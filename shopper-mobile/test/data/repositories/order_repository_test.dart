@@ -113,5 +113,65 @@ void main() {
       expect(item['taxAmount'], '0.00');
       expect(item['vatAmount'], '0.00');
     });
+
+    test('getOrders and getLocalOrders return persisted orders with items', () async {
+      final cartItem = cart_entity.CartItem(
+        id: 'ci1',
+        product: product_entity.Product(
+          id: 'p1',
+          nameEn: 'Green Tea',
+          price: 120.0,
+          stockQuantity: 10,
+          isActive: true,
+          isTaxable: false,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+        quantity: 2,
+        unitPrice: 120.0,
+        addedAt: DateTime.now(),
+      );
+      final cart = cart_entity.Cart(id: 'c1', items: [cartItem], createdAt: DateTime.now(), updatedAt: DateTime.now());
+      await repository.createOrder(cart: cart, paymentMethod: 'cash', amountPaid: 240.0);
+
+      final ordersRes = await repository.getOrders();
+      expect(ordersRes.isRight(), isTrue);
+      final orders = ordersRes.getOrElse(() => throw AssertionError());
+      expect(orders.length, 1);
+      expect(orders.single.total, 240.0);
+      expect(orders.single.items.length, 1);
+      expect(orders.single.items.single.productId, 'p1');
+
+      final localRes = await repository.getLocalOrders();
+      expect(localRes.isRight(), isTrue);
+      expect(localRes.getOrElse(() => throw AssertionError()).length, 1);
+    });
+
+    test('getOrders filters, then pages newest first', () async {
+      for (var i = 0; i < 5; i++) {
+        await database.insertOrder(OrdersCompanion.insert(
+          id: 'o$i',
+          orderNumber: 'N$i',
+          subtotal: 10.0 * i,
+          total: 10.0 * i,
+          status: i == 2 ? 'cancelled' : 'completed',
+          paymentStatus: 'paid',
+          createdAt: DateTime.utc(2026, 12, 1 + i),
+          updatedAt: DateTime.utc(2026, 12, 1 + i),
+        ));
+      }
+
+      final res = await repository.getOrders(
+        status: order_entity.OrderStatus.completed,
+        offset: 1,
+        limit: 2,
+      );
+      final orders = res.getOrElse(() => throw AssertionError());
+      // Completed, newest first: o4, o3, o1, o0. Skip one, take two.
+      expect(orders.map((o) => o.id), ['o3', 'o1']);
+
+      final empty = await repository.getOrders(offset: 10);
+      expect(empty.getOrElse(() => throw AssertionError()), isEmpty);
+    });
   });
 }

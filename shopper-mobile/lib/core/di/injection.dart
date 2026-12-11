@@ -74,6 +74,7 @@ Future<void> setupDependencyInjection() async {
     () => AuthRepositoryImpl(
       apiClient: getIt<ApiClient>(),
       preferences: getIt<AppPreferences>(),
+      database: getIt<AppDatabase>(),
     ),
   );
 
@@ -153,6 +154,10 @@ Future<void> setupDependencyInjection() async {
     () => GetOrdersUseCase(getIt<OrderRepository>()),
   );
 
+  getIt.registerLazySingleton<SyncOrdersUseCase>(
+    () => SyncOrdersUseCase(getIt<OrderRepository>()),
+  );
+
   // Settings
   getIt.registerLazySingleton<GetSettingsUseCase>(
     () => GetSettingsUseCase(getIt<SettingsRepository>()),
@@ -167,6 +172,7 @@ Future<void> setupDependencyInjection() async {
     () => AuthBloc(
       loginUseCase: getIt<LoginUseCase>(),
       logoutUseCase: getIt<LogoutUseCase>(),
+      authRepository: getIt<AuthRepository>(),
     ),
   );
 

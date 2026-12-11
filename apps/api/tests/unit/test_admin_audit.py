@@ -5,11 +5,9 @@ from uuid import UUID
 import pytest
 from fastapi import HTTPException
 
-from core.config import Settings
 from routers.admin import TenantStatusBody, set_tenant_status
 
 TENANT_ID = UUID("33333333-3333-4333-8333-333333333333")
-ADMIN_KEY = "admin-key"
 
 
 class FakeConn:
@@ -48,8 +46,8 @@ class FakePool:
 
 def _call(conn, status="suspended"):
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(migrate_pool=FakePool(conn))))
-    settings = Settings(_env_file=None, shopper_admin_api_key=ADMIN_KEY)
-    return set_tenant_status(request, TENANT_ID, TenantStatusBody(status=status), settings, ADMIN_KEY)
+    # The admin check now runs as a dependency, before the route body.
+    return set_tenant_status(request, TENANT_ID, TenantStatusBody(status=status), None)
 
 
 async def test_set_tenant_status_writes_audit_row():

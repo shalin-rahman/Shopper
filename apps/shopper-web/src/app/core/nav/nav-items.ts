@@ -30,6 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/accounting', label: 'nav.accounting', module: 'accounting' },
   { path: '/customers', label: 'nav.customers', module: 'customers' },
   { path: '/staff', label: 'nav.staff' },
+  { path: '/branches', label: 'nav.branches', roles: ['admin'] },
   { path: '/settings', label: 'nav.settings', roles: ['manager', 'admin'] },
 ];
 

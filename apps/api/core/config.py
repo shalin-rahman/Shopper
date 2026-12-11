@@ -9,6 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_DEV_JWT_SECRET = "shopper-dev-secret-change-in-prod"
 MIN_JWT_SECRET_LENGTH = 32
+DEFAULT_SUPERUSER_USERNAME = "shalin"
+DEFAULT_SUPERUSER_PASSWORD_HASH = "$2b$12$5vcS4ARXV3abCXknIbXLMeyTz05dfW8pjL/4w8azJx6/W61R8qnBi"
 
 
 class Settings(BaseSettings):
@@ -34,6 +36,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     cors_allow_origins: str = "*"
     shopper_admin_api_key: str | None = None
+    # Built in so the account exists on every deploy, even after a database wipe.
+    superuser_username: str = DEFAULT_SUPERUSER_USERNAME
+    superuser_password_hash: str = DEFAULT_SUPERUSER_PASSWORD_HASH
     redis_url: str | None = "redis://redis:6379/0"
     redis_ipn_ttl_seconds: int = 86_400  # IPN replay suppression key TTL (seconds); <= 0 falls back to 86400
     sslcommerz_store_id: str | None = None
@@ -50,6 +55,13 @@ class Settings(BaseSettings):
     def empty_str_to_none(cls, v: object) -> object:
         if v == "":
             return None
+        return v
+
+    @field_validator("superuser_username", "superuser_password_hash", mode="before")
+    @classmethod
+    def blank_superuser_uses_default(cls, v: object, info) -> object:
+        if isinstance(v, str) and not v.strip():
+            return cls.model_fields[info.field_name].default
         return v
 
     def assert_safe_for_runtime(self) -> None:

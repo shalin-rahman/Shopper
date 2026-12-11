@@ -10,12 +10,16 @@
    - `DATABASE_URL`: Main connection pool.
    - `MIGRATE_DATABASE_URL`: Migrator role connection.
    - `REDIS_URL`: For IPN idempotency and caching.
+   - `REDIS_IPN_TTL_SECONDS`: How long Redis remembers a handled IPN, so a repeat is ignored. Default 86400 (one day).
    - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard.
+   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Optional. The super user is built into the code. Set these only to change its name or bcrypt password hash. Its login works in every shop and at `POST /v1/admin/login`.
    - `JWT_SECRET_KEY`: Required. The API refuses to start with an empty or weak value.
+   - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`: Platform SSLCommerz keys, used when a shop has not saved its own keys in its settings. Leave empty to have no platform fallback.
    - `PRINTED_CHECKOUT_LINK_DAYS`: How many days the pay link in a printed invoice QR code works. Default 30, allowed 1 to 365.
    - `ALLOW_TENANT_OVERRIDE`: Keep `false` in production. When `true`, any caller can pick a tenant with the `X-Shopper-Tenant` header, and localhost or a bare IP falls back to `demo`. docker-compose defaults to `false`; `.env.example` sets `true` for local dev.
    - `PLATFORM_ROOT_DOMAIN`: the bare root domain, for example `shop.example`. The API reads the tenant from the Host: `acme.shop.example` is tenant `acme`. Do not put a scheme or path in it.
    - `STOREFRONT_PUBLIC_BASE_URL`: root URL of the tenant sites, for example `https://shop.example`. Links get the tenant in front of the host (`https://acme.shop.example`), or fill a `{subdomain}` placeholder. Use host style with no path: gateway callbacks go to `/api/...` on that host, and OpenResty serves `/api/` only at the root. Use the same root as `PLATFORM_ROOT_DOMAIN`, and make sure wildcard DNS and TLS cover it. Empty means `https://<tenant>.shopper.com`.
+   - `SHOPPER_API_URL` (Flutter build-time `--dart-define`): template used by mobile POS (`defaultValue: https://{tenant}.shopper.com/api`). For local emulator dev against `ALLOW_TENANT_OVERRIDE=true`, run `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (requests send `X-Shopper-Tenant` and `X-Shopper-Branch`).
    - `LETSENCRYPT_EMAIL`: for automated TLS.
 
 ## Deployment Steps

@@ -247,15 +247,16 @@ class _FakeConnection:
             return await self.stock.fetchval(query, *args)
         if "INSERT INTO tenant_data.invoices" in query:
             invoice_id = UUID("00000000-0000-0000-0000-000000000099")
-            self.state["invoices"][args[2]] = {
+            self.state["invoices"][args[3]] = {
                 "id": invoice_id,
-                "invoice_no": args[1],
+                "branch_id": args[1],
+                "invoice_no": args[2],
                 "status": "issued",
                 "amount_paid": Decimal("0"),
-                "balance_due": args[3],
-                "pos_tender": args[10],
+                "balance_due": args[4],
+                "pos_tender": args[11],
             }
-            self.state["effects"].append(("invoice", args[1]))
+            self.state["effects"].append(("invoice", args[2]))
             return invoice_id
         raise AssertionError(f"Unexpected fetchval query: {query}")
 

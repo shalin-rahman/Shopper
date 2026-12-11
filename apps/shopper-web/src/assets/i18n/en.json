@@ -17,6 +17,7 @@
     "customers": "Customers",
     "staff": "Staff",
     "payments": "Payments",
+    "branches": "Branches",
     "settings": "Settings"
   },
   "footer": {
@@ -323,6 +324,34 @@
       "phone": "Phone",
       "email": "Email",
       "address": "Address"
+    }
+  },
+  "branches": {
+    "title": "Branches",
+    "subtitle": "Manage shop locations and deactivate closed branches.",
+    "refresh": "Refresh",
+    "loadFailed": "Could not load branches.",
+    "addTitle": "Add branch",
+    "name": "Branch name",
+    "namePlaceholder": "e.g. Banani Outlet",
+    "code": "Code",
+    "codePlaceholder": "e.g. BANANI",
+    "addButton": "Add branch",
+    "formRequired": "Branch name and code are required.",
+    "createFailed": "Could not add branch.",
+    "loading": "Loading branches...",
+    "empty": "No branches yet.",
+    "mainBadge": "Main",
+    "edit": "Rename",
+    "save": "Save",
+    "cancel": "Cancel",
+    "nameRequired": "Branch name cannot be empty.",
+    "saveFailed": "Could not update branch.",
+    "cols": {
+      "name": "Name",
+      "code": "Code",
+      "main": "Main",
+      "active": "Active"
     }
   }
 }

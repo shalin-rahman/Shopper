@@ -141,8 +141,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 ShopperPrimaryButton(
                   text: 'Confirm Adjustment',
                   onPressed: () {
+                    final sku = product.sku?.toString().trim() ?? '';
+                    if (sku.isEmpty) {
+                      Navigator.pop(context);
+                      return;
+                    }
                     context.read<ProductsBloc>().add(AdjustStockRequested(
-                      sku: product.sku,
+                      sku: sku,
                       quantity: quantity,
                       type: type,
                       notes: notes,
@@ -232,8 +237,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             ),
                             ShopperSecondaryButton(
                               text: 'Adjust',
-                              
-                              onPressed: () => _showAdjustmentDialog(context, product),
+                              onPressed: (product.sku != null && product.sku!.trim().isNotEmpty)
+                                  ? () => _showAdjustmentDialog(context, product)
+                                  : null,
                             ),
                           ],
                         ),

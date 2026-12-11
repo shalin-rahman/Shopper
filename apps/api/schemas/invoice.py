@@ -33,6 +33,7 @@ class InvoiceCreate(BaseModel):
 class InvoiceOut(BaseModel):
     id: UUID
     tenant_id: UUID
+    branch_id: UUID | None = None
     customer_id: UUID | None
     invoice_no: str
     subtotal: Decimal

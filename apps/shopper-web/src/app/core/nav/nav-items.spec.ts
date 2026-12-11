@@ -49,6 +49,14 @@ describe('visibleNav', () => {
     const p = paths(null);
     expect(p).toContain('/');
     expect(p).not.toContain('/settings');
+    expect(p).not.toContain('/branches');
+  });
+
+  it('shows branches only to an admin', () => {
+    expect(paths('admin')).toContain('/branches');
+    for (const role of ['cashier', 'accountant', 'manager']) {
+      expect(paths(role)).not.toContain('/branches');
+    }
   });
 });
 

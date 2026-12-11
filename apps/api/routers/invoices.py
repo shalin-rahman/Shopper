@@ -136,7 +136,7 @@ def _apply_return_discount(allocations: list[dict], line_terms: dict[UUID, dict]
 
 
 @router.post("", response_model=InvoiceOut, status_code=201)
-async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, _auth: StaffDep):
+async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, _auth: StaffDep, branch: BranchDep):
     customer_id = body.customer_id
     subtotal, total_vat, total_amount, processed_lines = _calculate_invoice_totals(
         body.lines, body.discount
@@ -202,15 +202,17 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, _auth: StaffDep
                             detail=f"Product {line.product_id} is missing or inactive",
                         )
 
+            branch_id = await branch.resolve(conn)
             invoice_row = await conn.fetchrow(
                 """
                 INSERT INTO tenant_data.invoices (
-                    tenant_id, customer_id, invoice_no, subtotal, discount, total_vat,
+                    tenant_id, branch_id, customer_id, invoice_no, subtotal, discount, total_vat,
                     total_amount, amount_paid, balance_due, status, notes
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $7, 'draft', $8)
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9)
                 RETURNING *
                 """,
                 ctx.tenant_id,
+                branch_id,
                 customer_id,
                 body.invoice_no,
                 subtotal,
@@ -248,7 +250,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, _auth: StaffDep
 
 
 @router.post("/returns", response_model=CreditNoteOut, status_code=201)
-async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth: StaffDep):
+async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth: StaffDep, branch: BranchDep):
     """
     Creates a Sales Return (Mushak 6.7) and generates a Credit Note.
     Decreases the invoice's balance_due and records stock reversal.
@@ -256,13 +258,15 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
     async with ctx.transaction() as conn:
         invoice = await conn.fetchrow(
             """
-            SELECT id, invoice_no, buyer_name_en, total_amount, amount_paid, discount, status
+            SELECT id, branch_id, invoice_no, buyer_name_en, total_amount, amount_paid, discount, status
             FROM tenant_data.invoices WHERE id = $1 FOR UPDATE
             """,
             body.invoice_id,
         )
         if not invoice:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        if invoice.get("branch_id"):
+            await branch.check_access(conn, invoice["branch_id"])
         if invoice["status"] in ("draft", "cancelled"):
             raise HTTPException(status_code=400, detail="Only finalized invoices can be returned")
 
@@ -372,6 +376,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             await _restock_at_sale_cost(
                 conn, ctx, body.invoice_id, allocation["product_id"], allocation["qty"],
                 "return", cn_row["id"], f"Sales Return: {note_no}",
+                branch_id=invoice.get("branch_id"),
             )
 
         await _write_credit_note_vat_lines(conn, ctx, note_no, invoice, allocations)
@@ -408,6 +413,7 @@ async def list_invoices(
     settings = get_settings()
 
     if ctx.dedicated_db is None and settings.testing:
+        now = datetime.now()
         return [
             InvoiceOut(
                 id=UUID("00000000-0000-0000-0002-000000000001"),
@@ -421,11 +427,11 @@ async def list_invoices(
                 balance_due=Decimal("0.00"),
                 status="paid",
                 notes="POS Cash Sale (Mushak 6.3 compliant)",
-                created_at=datetime.now(),
+                created_at=now,
+                updated_at=now,
                 lines=[
                     InvoiceLineOut(
-                        id=1,
-                        invoice_id=UUID("00000000-0000-0000-0002-000000000001"),
+                        id=UUID("00000000-0000-0000-0003-000000000001"),
                         product_id=UUID("00000000-0000-0000-0000-000000000001"),
                         description="Sample Smartphone (MOCK-001)",
                         qty=Decimal("1"),
@@ -448,11 +454,11 @@ async def list_invoices(
                 balance_due=Decimal("250.00"),
                 status="partially_paid",
                 notes="Retail Storefront Order",
-                created_at=datetime.now(),
+                created_at=now,
+                updated_at=now,
                 lines=[
                     InvoiceLineOut(
-                        id=2,
-                        invoice_id=UUID("00000000-0000-0000-0002-000000000002"),
+                        id=UUID("00000000-0000-0000-0003-000000000002"),
                         product_id=UUID("00000000-0000-0000-0000-000000000002"),
                         description="Wireless Keyboard (MOCK-002)",
                         qty=Decimal("2"),
@@ -486,6 +492,7 @@ async def get_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     settings = get_settings()
 
     if ctx.dedicated_db is None and settings.testing:
+        now = datetime.now()
         return InvoiceOut(
             id=id,
             tenant_id=UUID("00000000-0000-0000-0000-000000000000"),
@@ -498,11 +505,11 @@ async def get_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
             balance_due=Decimal("0.00"),
             status="paid",
             notes="POS Cash Sale",
-            created_at=datetime.now(),
+            created_at=now,
+            updated_at=now,
             lines=[
                 InvoiceLineOut(
-                    id=1,
-                    invoice_id=id,
+                    id=UUID("00000000-0000-0000-0003-000000000001"),
                     product_id=UUID("00000000-0000-0000-0000-000000000001"),
                     description="Sample Smartphone (MOCK-001)",
                     qty=Decimal("1"),
@@ -605,6 +612,7 @@ async def _write_credit_note_vat_lines(conn, ctx, note_no: str, invoice, allocat
 async def _restock_at_sale_cost(
     conn, ctx, invoice_id: UUID, product_id: UUID, qty: Decimal,
     reference_type: str, reference_id: UUID, notes: str,
+    branch_id: UUID | None = None,
 ) -> None:
     """Put goods back at the cost they left at.
 
@@ -630,8 +638,8 @@ async def _restock_at_sale_cost(
         unit_cost = await conn.fetchval(
             "SELECT wac_cost FROM tenant_data.products WHERE id = $1", product_id
         )
-    # Goods go back to the branch they left from. Sales made before branches existed fall back to main.
-    branch_id = await conn.fetchval(
+    # Goods go back to the invoice's branch; legacy rows without branch_id check sale moves or main.
+    branch_id = branch_id or await conn.fetchval(
         """
         SELECT branch_id FROM tenant_data.stock_transactions
         WHERE reference_type = 'sale' AND reference_id = $1 AND product_id = $2 AND branch_id IS NOT NULL
@@ -657,11 +665,17 @@ async def _set_invoice_status(conn, id: UUID, status: str):
 
 @router.post("/{id}/issue", response_model=InvoiceOut)
 async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep):
-    """Issue a draft: take the stock out and write the Mushak 6.3 lines."""
+    """Issue a draft: take the stock out of the invoice's branch and write the Mushak 6.3 lines."""
     async with ctx.transaction() as conn:
         invoice = await _lock_invoice(conn, id)
         if invoice["status"] != "draft":
             raise HTTPException(status_code=409, detail="Only draft invoices can be issued")
+
+        # Drafts made before migration 034 have no branch: they take the issuer's branch, as before.
+        if invoice.get("branch_id"):
+            branch_id = await branch.resolve_for(conn, invoice["branch_id"])
+        else:
+            branch_id = await branch.resolve(conn)
 
         lines = await conn.fetch(
             "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id", id
@@ -671,7 +685,6 @@ async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: Br
             if line["product_id"]:
                 demand[line["product_id"]] = demand.get(line["product_id"], Decimal("0")) + Decimal(str(line["qty"]))
 
-        branch_id = await branch.resolve(conn)
         if demand:
             products = await conn.fetch(
                 """
@@ -702,13 +715,18 @@ async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: Br
             )
 
         await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("1"))
+        if not invoice.get("branch_id"):
+            # Store it so a later cancel or return restocks the branch the goods left.
+            await conn.execute(
+                "UPDATE tenant_data.invoices SET branch_id = $2 WHERE id = $1", id, branch_id
+            )
         updated = await _set_invoice_status(conn, id, "issued")
 
     return _row_to_out(updated, lines)
 
 
 @router.post("/{id}/cancel", response_model=InvoiceOut)
-async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
+async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep):
     """Cancel a draft, or an issued invoice that has no payments and no returns.
 
     Cancelling an issued invoice puts the stock back and writes negative 6.3 lines.
@@ -716,6 +734,8 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     """
     async with ctx.transaction() as conn:
         invoice = await _lock_invoice(conn, id)
+        if invoice.get("branch_id"):
+            await branch.check_access(conn, invoice["branch_id"])
         status = invoice["status"]
         if status == "cancelled":
             raise HTTPException(status_code=409, detail="Invoice is already cancelled")
@@ -749,6 +769,7 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
                 await _restock_at_sale_cost(
                     conn, ctx, id, line["product_id"], Decimal(str(line["qty"])),
                     "sale_cancel", id, f"Invoice cancelled: {invoice['invoice_no']}",
+                    branch_id=invoice.get("branch_id"),
                 )
             await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("-1"))
 

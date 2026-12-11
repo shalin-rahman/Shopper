@@ -4,13 +4,12 @@ Flutter POS app for Shopper. It keeps products and sales in a local database (dr
 
 ## Commands
 - `flutter pub get`
-- `flutter test` and `flutter analyze` (both passed on 2026-10-24)
-- `flutter run`
+- `flutter test` and `flutter analyze` (pending re-verification after E1–E4 updates)
+- `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (dev against local API with `ALLOW_TENANT_OVERRIDE=true`)
+- `flutter run` (defaults to `https://{tenant}.shopper.com/api`)
 
-## Status against the API (2026-11-13)
-The app does not yet work against the real API. Its tests pass because they use mocks.
-- The base URL is fixed to `https://api.shopper.com/v1`, and no tenant is sent. The API reads the tenant from the host, so every call is refused.
-- Login posts `{email, password}` to `/v1/auth/login`. The API takes `{username, password}` at `/v1/tenant/auth/login` and returns only `access_token`.
-- `/auth/refresh`, `/auth/me`, `/products` and `/orders` do not exist in the API.
-
-Fix: master plan sessions E1 to E4 ([plan](../docs/superpowers/plans/2026-11-13-master-plan.md)). After E1 the app is run with `--dart-define=SHOPPER_API_URL=...` and the login screen asks for a shop code, username and password.
+## API configuration (E1–E3)
+- `ApiConfig.baseFor(tenant)` resolves `SHOPPER_API_URL` (default `https://{tenant}.shopper.com/api`) and appends `/v1`.
+- Requests include `X-Shopper-Tenant` and, after POS catalog sync returns `branch_id`, `X-Shopper-Branch`.
+- Login posts `{username, password}` to `/v1/tenant/auth/login` after saving the shop code (tenant), decodes JWT claims (`uid`, `role`, `exp`), and clears expired/401 sessions without refresh.
+- Product sync calls `GET /v1/tenant/pos/sync` and stores catalog items and `branch_id` locally.

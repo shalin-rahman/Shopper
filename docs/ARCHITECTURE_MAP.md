@@ -1,32 +1,7 @@
 # Shopper Platform — Architecture Map
 
-> **Last Updated:** 2026-04-20 (sections 1 to 9); change list below updated 2026-11-27
+> **Last Updated:** 2026-12-09
 > **Rule:** Always update this map as the last step of any structural change.
-
-## Changes since 2026-04-20 (not yet merged into the sections below)
-
-The sections below describe the April 2026 structure. Master plan session G3 merges this list into them. Until then, this list is the current truth where they differ.
-
-- **API (`apps/api`)**
-  - `core/storefront_url.py`: tenant storefront base URL (subdomain in front of `STOREFRONT_PUBLIC_BASE_URL`, or `{subdomain}` placeholder). Used by invoice QR, product QR and gateway return URLs.
-  - `core/dependencies.py`: role deps `StaffDep`, `AccountantDep`, `ManagerDep`, `AdminDep`; `BranchDep` (`X-Shopper-Branch`, cashiers and accountants limited to `staff.branch_id`).
-  - `services/stock.py` (per-branch stock: `lock_products` then `lock_levels`), `services/payment_settlement.py` (reservations, 30-minute pending hold), `services/checkout_link.py` (signed pay links).
-  - Routers added: `branches.py`, `settings.py` (GET for any staff role, manager-only PATCH), `procurement.py`, `marketplace.py`, `registration.py`. Payments has review, resolve-review and refunds. Invoices has issue, cancel, checkout-link and QR.
-  - `routers/storefront.py`: `/v1/storefront/checkout/return/{success|fail|cancel}` takes the gateway's POST and sends the browser to the web page `/checkout/result`. Gateway IPN and return URLs are built from `STOREFRONT_PUBLIC_BASE_URL` (2026-11-22).
-  - Accounts transfer, supplier payments, expenses and staff create take typed bodies. Transfers and supplier payments need `AccountantDep` (2026-11-22).
-  - `core/db.py` sets its pools to None on shutdown, so a later start opens new ones.
-  - `tests/integration/`: `seed.py` (`seed_demo` makes a random tenant, `drop_tenant` removes it), POS end-to-end, commerce flows, cross-tenant foreign keys, marketplace and tenant status tests. They run against the scratch DB only.
-- **Database:** migrations 027 (hardening, forced RLS, unique payment order ids), 028 (credit-note VAT, Mushak 6.7), 029 (payment review), 030 (`branches`, `stock_levels`, products.stock_quantity as the sum), 031 (debit-note links, `staff.branch_id`, `payment_refunds`, quieter product audit), 032 (every tenant foreign key includes `tenant_id`; `po_lines.tenant_id`; precheck in `database/checks/032_precheck.sql`), 033 (cost layer and average cost added after the stock-in row is saved; layers added for stock that had none), 035 (marketplace search lists active, trialing and past_due shops). 034 is kept for master plan F2. `database/init/02_apply_migrations.sh` applies them on a fresh volume.
-- **Web (`apps/shopper-web`)**
-  - `core/auth` (AuthService with the token in sessionStorage, Bearer interceptor, `authGuard`), `/login` and the public `/checkout/:id` page.
-  - Pages added: `/payments` (review and refunds), `/settings` (tenant settings, manager only), invoice issue, cancel and pay-link actions.
-  - Header: separate scrolling nav row; Tailwind `shopper-*` colours map to the `--shopper-*` tokens; 12 themes in `src/styles.scss`. Bangla text has no letter-spacing (`[lang|=bn]`).
-  - `core/tenant/tenant-settings.store.ts`: the one store for shop settings, loaded after login. `SHOPPER_THEMES` in the theme service lists the themes.
-  - `core/nav/nav-items.ts` (`NAV_ITEMS`, `visibleNav` by role and module), `core/nav/module.guard.ts` (`moduleGuard`, `roleGuard`), `core/nav/unsaved-changes.guard.ts`.
-  - `/checkout/result` page for gateway returns. All page strings are in `en.json` and `bn.json`; `core/i18n/i18n-keys.spec.ts` checks the two files have the same keys.
-  - `e2e/` Playwright tests (`npm run e2e`) with every API call stubbed.
-- **Mobile (`shopper-mobile`):** sends money as 2-decimal strings in POS sync. Its `ApiClient` does not yet match the API (base URL, login body, several paths): master plan E1 to E4.
-- **Shared docs:** `AGENTS.md` (brief for every agent) and the [master plan](superpowers/plans/2026-11-13-master-plan.md).
 
 ---
 
@@ -141,8 +116,9 @@ graph TB
 | `TenantSettingsOut` | `BaseModel` | `tenant_id`, `theme_id`, `default_language`, `logo_url`, `legal_title_en/bn`, `bin`, `default_vat_rate_pct`, `module_access`, timestamps | Response |
 | `PaymentCreate` | `BaseModel` | `gateway` (enum), `amount`, `currency`, `description`, `order_id` | `POST /payments` |
 | `PaymentOut` | `BaseModel` | `id`, `gateway`, `amount`, `currency`, `status`, `gateway_transaction_id`, timestamps | Response |
-| `InvoiceOut` | `BaseModel` | `id`, `invoice_no`, `buyer_tin`, `grand_total`, `balance_due`, `status` | Response |
+| `InvoiceOut` | `BaseModel` | `id`, `tenant_id`, `branch_id`, `invoice_no`, `buyer_tin`, `grand_total`, `balance_due`, `status` | Response |
 | `InvoiceLineOut` | `BaseModel` | `id`, `description`, `qty`, `unit_price`, `vat_rate_pct`, `line_vat` | Response |
+| `BranchCreate` / `BranchUpdate` / `BranchOut` | `BaseModel` | `id`, `name`, `code`, `is_main`, `is_active`, `created_at` | `/v1/tenant/branches` |
 | `StockValuationOut` | `BaseModel` | `sku`, `name_en`, `qty`, `wac_cost`, `total_valuation` | Report |
 | `VATRegisterOut` | `BaseModel` | `mushak_form`, `invoice_no`, `taxable_value`, `vat_amount` | Report |
 | `BusinessAnalyticsOut` | `BaseModel` | `itr`, `eoq_recommendations[]` | Report |
@@ -181,8 +157,10 @@ graph TB
 |--------|------|----------|-------|
 | `POST` | `` | `create_payment` | initiate gateway + insert pending |
 | `POST` | `/ipn/{gateway}` | `handle_ipn` | IPN webhook (form + JSON) |
-| `POST` | `/{payment_id}/refunds` | `create_payment_refund` | record a refund (manager); total refunded never exceeds the payment |
-| `GET` | `/{payment_id}/refunds` | `list_payment_refunds` | list refunds; 404 for an unknown payment |
+| `GET` | `/review` | `list_payment_reviews` | `ManagerDep` review queue |
+| `POST` | `/{payment_id}/resolve-review` | `resolve_payment_review` | `ManagerDep` resolve mismatch |
+| `POST` | `/{payment_id}/refunds` | `create_refund` | `ManagerDep` record refund |
+| `GET` | `/{payment_id}/refunds` | `list_refunds` | `StaffDep` list payment refunds |
 
 **Classes:**
 - `PaymentGatewayInterface(ABC)` — methods: `initiate_payment()`, `verify_ipn()`, `ipn_payment_status()`
@@ -191,17 +169,33 @@ graph TB
 **Helpers:** `_get_gateway()`, `_decimal_or_none()`, `_ipn_payload_dict()`, `_ipn_refs()`
 
 #### `settings_router.py` — prefix `/v1/tenant/settings`
-| Method | Path | Function |
-|--------|------|----------|
-| `GET` | `` | `get_tenant_settings` |
-| `PATCH` | `` | `update_tenant_settings` |
+| Method | Path | Function | Auth |
+|--------|------|----------|------|
+| `GET` | `` | `get_tenant_settings` | `StaffDep` |
+| `PATCH` | `` | `update_tenant_settings` | `ManagerDep` |
 
-Lives in `routers/settings.py`. Both routes need a manager. PATCH takes `TenantSettingsUpdate` and changes only the fields sent; the NOT NULL fields (theme_id, default_language, default_vat_rate_pct, module_access) cannot be set to null.
+#### `auth.py`, `pos.py`, `marketplace.py`
+| Router | Endpoint | Function | Notes |
+|--------|----------|----------|-------|
+| `/v1/tenant/auth` | `POST /login` | `login` | `{username, password}` → JWT |
+| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, categories, products |
+| `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice |
+| `/v1/marketplace` | `GET /search` | `search_marketplace` | Lists active, trialing, past_due |
 
 #### `storefront_router.py` — prefix `/v1/storefront`
 | Method | Path | Function | Query Params |
 |--------|------|----------|------|
 | `GET` | `/products` | `storefront_products` | `q`, `limit`, `offset` |
+| `GET` | `/checkout/{invoice_id}` | `get_checkout_invoice` | `t`, `e` |
+| `POST` | `/checkout/{invoice_id}/pay` | `initiate_checkout_payment` | — |
+| `POST` | `/checkout/return/{status}` | `checkout_gateway_return` | redirects to `/checkout/result` |
+
+#### `branches.py` — prefix `/v1/tenant/branches`
+| Method | Path | Function | Auth |
+|--------|------|----------|------|
+| `GET` | `` | `list_branches` | `StaffDep` |
+| `POST` | `` | `create_branch` | `AdminDep` |
+| `PATCH` | `/{branch_id}` | `update_branch` | `AdminDep` |
 
 #### `reports_router.py` — prefix `/v1/tenant/reports`
 | Method | Path | Function |
@@ -286,11 +280,17 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 ### 📦 Component Mapping
 
 #### `invoices_router.py` — prefix `/v1/tenant/invoices`
-| Method | Path | Function |
-|--------|------|----------|
-| `GET` | `` | `list_invoices` |
-| `GET` | `/{id}` | `get_invoice` |
-| `POST` | `` | `create_invoice` |
+| Method | Path | Function | Notes |
+|--------|------|----------|-------|
+| `GET` | `` | `list_invoices` | Includes `branch_id` |
+| `GET` | `/{id}` | `get_invoice` | Includes `branch_id` and lines |
+| `POST` | `` | `create_invoice` | `BranchDep` stored in `branch_id` |
+| `POST` | `/{id}/issue` | `issue_invoice` | Deducts stock from `invoice.branch_id` |
+| `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id` |
+| `POST` | `/returns` | `create_sales_return` | Mushak 6.7 + restock to `invoice.branch_id` |
+| `POST` | `/{id}/checkout-link` | `create_checkout_link` | Signed pay link |
+| `GET` | `/{id}/qr` | `get_invoice_qr` | Signed storefront QR PNG |
+| `GET` | `/{id}/mushak` | `get_invoice_mushak_pdf` | Mushak 6.3 PDF |
 
 #### `receipt_router.py` — prefix `/v1/tenant/receipts`
 | Method | Path | Function | Notes |
@@ -338,13 +338,28 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `ipn_already_processed` | Check replay suppression key |
 | `ipn_record_processed` | Set replay suppression key with TTL |
 
+#### `core/dependencies.py`, `core/db.py`, & `services/*`
+| Module | Symbols | Description |
+|--------|---------|-------------|
+| `core/dependencies.py` | `StaffDep`, `AccountantDep`, `ManagerDep`, `AdminDep`, `BranchDep` | Role & branch enforcement (`X-Shopper-Branch`) |
+| `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
+| `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
+| `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, reservation helpers | Payment reservations & balance sync |
+| `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
+
+#### `core/storefront_url.py` & `scripts/export_openapi.py`
+| Symbol | Description |
+|--------|-------------|
+| `tenant_storefront_url` | Builds host-style tenant storefront/gateway return URLs |
+| `export_openapi.py` | Exports FastAPI OpenAPI schema to `docs/openapi.json` |
+
 #### `main.py`
 | Symbol | Description |
 |--------|-------------|
 | `RequestContextFilter` | Logging filter: `tenant_id`, `trace_id` context vars |
 | `lifespan()` | App startup/shutdown: pools + Redis |
 | `tenant_context()` | HTTP middleware: resolve subdomain, set context vars |
-| `app` | FastAPI instance with all routers |
+| `app` | FastAPI instance with all routers (including `branches`) |
 
 ---
 
@@ -372,9 +387,19 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 #### Multi-Tenancy (`core/tenant/`)
 | File | Class / Fn | Purpose |
 |------|-------|---------|
-| `tenant-settings.service.ts` | `TenantSettingsService` | Fetch tenant-specific theme, logo, and VAT config |
-| `theme.service.ts` | `ThemeService` | Manage 10+ dynamic themes via CSS variables |
+| `tenant-settings.service.ts` | `TenantSettingsService` | Fetch/update tenant theme, logo, VAT, and `module_access` |
+| `tenant-settings.store.ts` | `TenantSettingsStore` | Signal store for logged-in tenant settings |
+| `theme.service.ts` | `ThemeService` | Manage 12 dynamic themes via CSS variables |
 | `tenant-bootstrap.ts` | `tenantBootstrap` | App init: set `data-theme` and default language |
+
+#### Auth, Navigation & Guards (`core/auth/`, `core/nav/`)
+| File | Symbol | Purpose |
+|------|--------|---------|
+| `auth/auth.service.ts` | `AuthService` | Session JWT storage (`shopper.token`) & `role()` signal |
+| `auth/auth.guard.ts` | `authGuard` | Redirects unauthenticated staff routes to `/login` |
+| `nav/nav-items.ts` | `NAV_ITEMS`, `visibleNav` | Role- and module-filtered nav links (`/branches` for `admin`) |
+| `nav/module.guard.ts` | `moduleGuard`, `roleGuard` | Route guards for modules and roles |
+| `nav/unsaved-changes.guard.ts` | `unsavedChangesGuard` | Confirms leaving `/settings` with unsaved changes |
 
 #### Networking (`core/http/`)
 | File | Function | Header Injection |
@@ -608,11 +633,11 @@ Allowed roles: `admin`, `manager`, `cashier`, `staff`
 **class `AuthToken` extends `Equatable`**
 | Property | Type |
 |----------|------|
-| `accessToken`, `refreshToken`, `tokenType` | `String` |
-| `expiresAt` | `DateTime` |
+| `accessToken`, `tokenType` | `String` |
+| `refreshToken` | `String?` |
+| `expiresAt` | `DateTime?` |
 
-Getters: `isExpired`  
-Methods: `validate()`
+Getters: `isExpired`
 
 ---
 
@@ -728,7 +753,7 @@ Methods: `copyWith(...)`, `validate()`
 
 | Repository | Methods |
 |------------|---------|
-| `AuthRepository` | `login(email, password)`, `logout()`, `getCurrentUser()`, `refreshToken(token)`, `isLoggedIn()`, `authStateChanges` (Stream) |
+| `AuthRepository` | `login({tenant, username, password})`, `logout()`, `getCurrentUser()`, `refreshToken(token)`, `isLoggedIn()`, `authStateChanges` (Stream) |
 | `ProductRepository` | `getProducts(...)`, `getProductById(id)`, `searchProducts(query)`, `getCategories()`, `syncProducts()`, `getLocalProducts()`, `cacheProducts(list)`, `watchLocalProducts()` (Stream) |
 | `CartRepository` | `getCart()`, `addToCart(...)`, `updateCartItem(...)`, `removeFromCart(id)`, `clearCart()`, `watchCart()` (Stream), `getCartItemCount()` |
 | `OrderRepository` | `createOrder(cart, ...)`, `getOrders(...)`, `getOrderById(id)`, `updateOrderStatus(id, status)`, `getOrderSummary(date)`, `syncOrders()`, `getLocalOrders()`, `cacheOrders(list)`, `watchLocalOrders()` (Stream) |
@@ -740,7 +765,7 @@ Methods: `copyWith(...)`, `validate()`
 
 | Use Case | Params Class | Input Fields | Repository | Output |
 |----------|-------------|-------------|------------|--------|
-| `LoginUseCase` | `LoginParams` | `email`, `password` | `AuthRepository` | `AuthToken` |
+| `LoginUseCase` | `LoginParams` | `tenant`, `username`, `password` | `AuthRepository` | `AuthToken` |
 | `LogoutUseCase` | `NoParams` | — | `AuthRepository` | `void` |
 | `GetProductsUseCase` | `GetProductsParams` | `limit?`, `offset?`, `category?`, `searchQuery?` | `ProductRepository` | `List<Product>` |
 | `SearchProductsUseCase` | `SearchProductsParams` | `query` | `ProductRepository` | `List<Product>` |
@@ -798,7 +823,7 @@ Methods: `copyWith(...)`, `validate()`
 #### `AuthBloc` (Events, States)
 | Events | States | Dependencies |
 |--------|--------|--------------|
-| `LoginRequested(email, password)` | `AuthInitial` | `LoginUseCase` |
+| `LoginRequested({tenant, username, password})` | `AuthInitial` | `LoginUseCase` |
 | `LogoutRequested` | `AuthLoading` | `LogoutUseCase` |
 | `AuthStatusChecked` | `AuthAuthenticated` / `AuthUnauthenticated` / `AuthError(message)` | |
 
@@ -834,23 +859,16 @@ Methods: `copyWith(...)`, `validate()`
 
 ### 4.5 Data Layer (Sources & Repositories)
 
-#### `data/sources/remote/api_client.dart` — `ApiClient`
-| Property | Type |
-|----------|------|
-| `client` | `http.Client` |
-| `preferences` | `AppPreferences` |
-| `connectivity` | `Connectivity` |
-| `baseUrl` | `static const String` |
+#### `core/config/api_config.dart` & `data/sources/remote/api_client.dart` — `ApiClient`
+| Symbol | Type / Signature | Purpose |
+|--------|------------------|---------|
+| `ApiConfig.baseFor` | `String Function(String tenant)` | Resolves `SHOPPER_API_URL` template (`https://{tenant}.shopper.com/api`) |
+| `login` | `({tenant, username, password}) -> Either<Failure, AuthToken>` | Saves `tenant_code`, POST `/v1/tenant/auth/login`, decodes JWT claims |
+| `fetchPosCatalog` | `() -> Either<Failure, List<Product>>` | GET `/v1/tenant/pos/sync`, saves `branch_id`, maps categories & Decimal prices |
+| `offlinePunchOrders` | `(orders) -> Either<Failure, Map>` | POST `/v1/tenant/pos/offline-punch` |
+| `adjustStock` | `({adjustmentData}) -> Either<Failure, void>` | POST `/v1/tenant/inventory/adjust` |
 
-| Method | Return |
-|--------|--------|
-| `login(email, password)` | `Either<Failure, AuthToken>` |
-| `refreshToken(token)` | `Either<Failure, AuthToken>` |
-| `getCurrentUser()` | `Either<Failure, User>` |
-| `getProducts(limit?, offset?, category?, searchQuery?)` | `Either<Failure, List<Product>>` |
-| `createOrder(orderData)` | `Either<Failure, Order>` |
-
-Private: `_isConnected()`, `_getHeaders()`, `_handleResponse()`, `_validateApiResponse()`, `_refreshTokenIfNeeded()`
+Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X-Shopper-Tenant`, `X-Shopper-Branch`), `_handleResponse()` (clears token on 401), `_validateApiResponse()`.
 
 #### `data/sources/local/database/app_database.dart` — `AppDatabase`
 
@@ -872,6 +890,8 @@ Private: `_isConnected()`, `_getHeaders()`, `_handleResponse()`, `_validateApiRe
 | `getAuthToken()` | Read + parse |
 | `clearAuthToken()` | Delete |
 | `isLoggedIn()` | Check token validity |
+| `getTenantCode()` / `setTenantCode(code)` | Stored tenant shop code (`tenant_code`) |
+| `getBranchId()` / `setBranchId(id)` | Stored POS catalog branch ID (`branch_id`) |
 | `saveSettings(settings)` | SharedPreferences |
 | `getSettings()` | Read all settings keys |
 | `clearAll()` | Wipe everything |
@@ -1037,10 +1057,11 @@ Dependencies: `ApiClient`, `AppPreferences`
 |--------|------|-------------|
 | `id` | `UUID` | PK |
 | `tenant_id` | `UUID` | FK->tenants |
+| `branch_id` | `UUID` | nullable composite FK->`branches (tenant_id, id)` (`034`) |
 | `invoice_no` | `TEXT` | UNIQUE(tenant_id, invoice_no) |
 | `buyer_tin` | `TEXT` | nullable |
 | `grand_total`, `balance_due` | `NUMERIC(18,4)` | NOT NULL |
-| `status` | `TEXT` | `draft/paid/partial/void` |
+| `status` | `TEXT` | `draft/issued/partially_paid/paid/cancelled` |
 
 #### `tenant_data.invoice_lines`
 | Column | Type | Constraints |
@@ -1054,19 +1075,14 @@ Dependencies: `ApiClient`, `AppPreferences`
 
 | File | Purpose |
 |------|---------|
-| `002_tenant_settings.sql` | Tenant settings table |
-| `003_payments.sql` | Payments table |
-| `004_audit_log.sql` | Audit logging |
-| `005_stock.sql` | Stock transactions |
-| `006_ledger.sql` | Financial ledger |
-| `007_billing.sql` | Billing module |
-| `008_audit_triggers.sql` | Audit trigger functions |
-| `009_vat_sales_register_lines.sql` | VAT register lines |
-| `011_invoices.sql` | Invoices and line items |
-| `012_invoice_balances.sql`| Automatic balance triggers |
-| `013_inventory_valuation.sql`| Materialized WAC/FIFO logic |
-| `014_stock_triggers.sql` | Inventory audit triggers |
-| `015_audit_chaining.sql` | SHA-256 tamper-evident logs |
+| `002_tenant_settings.sql` – `015_audit_chaining.sql` | Core settings, payments, audit log, stock, ledger, billing, VAT register, invoices, valuation, RBAC, hash chaining |
+| `016_customer_tin_nid.sql` – `029_payment_review.sql` | TIN/NID, subscription states, suppliers/PO, expenses, COA, Mushak 6.5–6.10, payment reconciliation & review queue |
+| `030_branch_stock.sql` | Branches, per-branch `stock_levels`, product stock sync trigger |
+| `031_leftovers.sql` | Debit note links, `staff.branch_id`, `payment_refunds`, refund balance recalculation |
+| `032_tenant_fks.sql` | Tenant-qualified `(tenant_id, fk)` constraints across 35 links + `po_lines.tenant_id` |
+| `033_cost_layer_after_insert.sql` | Move FIFO cost-layer insert AFTER INSERT; backfill cost layers for legacy stock |
+| `034_invoice_branch.sql` | `invoices.branch_id`, sale `stock_transactions` backfill then main-branch fallback, composite FK, created index |
+| `035_marketplace_status.sql` | Marketplace public search includes `active`, `trialing`, and `past_due` tenants |
 
 ### 5.4 RLS Policies
 
@@ -1095,12 +1111,22 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_pos_e2e.py` | Full transaction sync lifecycle | E2E |
 | `test_isolation.py` | Cross-tenant data leakage prevention | Integration |
 | `test_integration_rls.py` | `test_tenant_a_cannot_see_tenant_b_products`, `test_tenant_product_fetch_isolation` | Integration (needs real DB) |
+| `test_openapi_current.py` | OpenAPI JSON freshness vs FastAPI app | Unit |
+| `test_migration_031`..`035` | Static SQL migration safety & RLS assertions | Unit |
+| `test_invoice_issue.py` | Invoice issue/cancel stock deduction on `invoice.branch_id` | Unit |
+| `test_commerce_flows.py` | Product, invoice branch, return, refund, cost layer flows | Integration (needs PostgreSQL) |
+| `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
+| `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
 | `conftest.py` | Shared fixtures | Config |
 
 ### 6.2 Mobile Tests (`shopper-mobile/test/`)
 
 | File | Test Groups | Description |
 |------|-------------|-------------|
+| `api_paths_test.dart` | OpenAPI contract | Asserts every `_base()` path in `ApiClient` exists in `docs/openapi.json` |
+| `core/config/api_config_test.dart` | URL template & headers | Verifies `ApiConfig.baseFor` and tenant/branch headers |
+| `data/sources/remote/api_client_auth_test.dart` | Login payload & endpoint | Verifies `MockClient` POST `/v1/tenant/auth/login` with `{username, password}` |
+| `data/repositories/product_repository_test.dart` | Catalog sync mapping | Verifies `/pos/sync` numeric/string prices & `branch_id` storage |
 | `validation_test.dart` | **Entity Validation:** User, AuthToken, Cart, Order, Settings | All entity `validate()` methods |
 | | **UseCase Validation:** LoginParams, AddToCartParams, GetProductsParams | Params validation |
 | | **ValidationFailure:** multiple/single errors | Error aggregation |
@@ -1110,6 +1136,10 @@ Dependencies: `ApiClient`, `AppPreferences`
 | File | Tests |
 |------|-------|
 | `app.component.spec.ts` | App component unit test |
+| `core/nav/nav-items.spec.ts` | Role/module nav filtering & route guards (`/branches` admin-only) |
+| `core/i18n/i18n-keys.spec.ts` | Verifies identical key sets in `en.json` and `bn.json` |
+| `features/branches/*.spec.ts` | `BranchService` HTTP & `BranchesPageComponent` tests |
+| `e2e/*.spec.ts` | Playwright layout/overflow/Bangla letter-spacing checks |
 
 ---
 
@@ -1274,7 +1304,7 @@ Routers access via:
 
 | Feature | BLoC Event | Input Fields | Validation |
 |---|---|---|---|
-| Login | `LoginRequested` | `email`, `password` | `LoginParams.validate()` |
+| Login | `LoginRequested` | `tenant`, `username`, `password` | `LoginParams.validate()` |
 | Add to Cart | `ItemAddedToCart` | `productId`, `quantity`, `discount?`, `notes?` | `AddToCartParams.validate()` |
 | Update Cart Item | `CartItemUpdated` | `cartItemId`, `quantity?`, `discount?`, `notes?` | *(none explicit)* |
 | Create Order | `OrderCreated` | `cart`, `customerName?`, `customerPhone?`, `notes?`, `paymentMethod`, `amountPaid` | `CreateOrderParams.validate()` |
@@ -1302,10 +1332,21 @@ Routers access via:
 | ├── `i18n/locale.service.ts` | TS | Multi-language Logic |
 | ├── `tenant/tenant-settings.service.ts` | TS | Dynamic Tenant Loader |
 | ├── `tenant/tenant-bootstrap.ts` | TS | Boot-time Theme Applicator |
+| `core/nav/nav-items.ts` | TS | Role/module nav filtering |
+| `core/nav/module.guard.ts` | TS | Route module & role guards |
+| `core/nav/unsaved-changes.guard.ts` | TS | Unsaved settings prompt guard |
 | `apps/shopper-web/src/app/features/` | | |
 | ├── `admin/admin-tenants.component.ts` | TS | Tenant Admin Logic |
 | ├── `admin/admin-tenants.component.html`| HTML | Tenant Admin UI |
 | ├── `admin/admin-platform.service.ts` | TS | Admin API Service |
+| ├── `branches/branches-page.component.ts` | TS | Branch management UI (`admin`) |
+| ├── `branches/branches-page.component.html` | HTML | Branch list/create/edit template |
+| ├── `branches/branch.service.ts` | TS | Branch HTTP service |
+| ├── `checkout/checkout-page.component.ts` | TS | Public pay-link checkout UI |
+| ├── `checkout/checkout-result.component.ts` | TS | Gateway return result page |
+| ├── `payments/payments-page.component.ts` | TS | Payment review & refunds UI |
+| ├── `settings/settings-page.component.ts` | TS | Shop theme, VAT & modules settings |
+| ├── `login/login-page.component.ts` | TS | Staff sign-in page |
 | ├── `home/home.component.ts` | TS | Landing Component |
 | ├── `home/home.component.html` | HTML | Landing UI |
 | ├── `products/products-page.component.ts`| TS | Product Management Logic |
@@ -1334,8 +1375,10 @@ Routers access via:
 | ├── `validation_errors.dart` | Dart | Error Banners & Popups |
 | ├── `index.dart` | Dart | Barrel Export |
 | `shopper-mobile/lib/core/` | | |
+| ├── `config/api_config.dart` | Dart | Multi-tenant API URL template (`SHOPPER_API_URL`) |
 | ├── `design_system.dart` | Dart | Color & Typography Tokens |
 | ├── `theme_provider.dart` | Dart | Theme Management Logic |
+| `shopper-mobile/lib/screens/login_screen.dart` | Dart | Shop code + username + password login |
 | `shopper-mobile/lib/l10n/` | | |
 | ├── `app_en.arb` | ARB | Internationalized Strings (EN) |
 | ├── `app_bn.arb` | ARB | Internationalized Strings (BN) |

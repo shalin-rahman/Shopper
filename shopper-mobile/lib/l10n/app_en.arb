@@ -39,5 +39,20 @@
   "enterPhoneNumber": "Enter phone number",
   "orderNotes": "Order Notes",
   "notes": "Notes",
-  "specialInstructions": "Special instructions..."
+  "specialInstructions": "Special instructions...",
+  "signIn": "Sign in",
+  "shopCode": "Shop code",
+  "shopCodeHint": "e.g. demo",
+  "shopCodeRequired": "Shop code is required",
+  "username": "Username",
+  "usernameHint": "Enter username",
+  "usernameRequired": "Username is required",
+  "password": "Password",
+  "passwordHint": "Enter password",
+  "passwordRequired": "Password is required",
+  "sessionExpired": "Session expired. Please sign in again.",
+  "offlineSignInToSync": "Offline. Sales are saved on this device. Sign in to sync.",
+  "logoutDiscardTitle": "Delete unsynced sales?",
+  "logoutDiscardBody": "These sales and stock changes are only on this device. Logging out deletes them for good. Sync first if you can.",
+  "logoutDiscardConfirm": "Delete and log out"
 }

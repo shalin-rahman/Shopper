@@ -225,12 +225,13 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
                     invoice_id = await conn.fetchval(
                         """
                         INSERT INTO tenant_data.invoices (
-                            tenant_id, invoice_no, source_order_id, total_amount, subtotal, discount,
+                            tenant_id, branch_id, invoice_no, source_order_id, total_amount, subtotal, discount,
                             total_vat, buyer_name_en, phone, status, amount_paid, balance_due, notes, pos_tender
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'issued', 0, $4, $10, $11)
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12)
                         RETURNING id
                         """,
                         ctx.tenant_id,
+                        branch_id,
                         order.order_number,
                         order.order_id,
                         order.total,

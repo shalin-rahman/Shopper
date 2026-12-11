@@ -130,4 +130,52 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get specialInstructions => 'বিশেষ নির্দেশাবলী...';
+
+  @override
+  String get signIn => 'সাইন ইন';
+
+  @override
+  String get shopCode => 'দোকান কোড';
+
+  @override
+  String get shopCodeHint => 'যেমন: demo';
+
+  @override
+  String get shopCodeRequired => 'দোকান কোড আবশ্যক';
+
+  @override
+  String get username => 'ইউজারনেম';
+
+  @override
+  String get usernameHint => 'ইউজারনেম লিখুন';
+
+  @override
+  String get usernameRequired => 'ইউজারনেম আবশ্যক';
+
+  @override
+  String get password => 'পাসওয়ার্ড';
+
+  @override
+  String get passwordHint => 'পাসওয়ার্ড লিখুন';
+
+  @override
+  String get passwordRequired => 'পাসওয়ার্ড আবশ্যক';
+
+  @override
+  String get sessionExpired =>
+      'সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার সাইন ইন করুন।';
+
+  @override
+  String get offlineSignInToSync =>
+      'অফলাইন। বিক্রি এই ডিভাইসে জমা থাকছে। সিঙ্ক করতে সাইন ইন করুন।';
+
+  @override
+  String get logoutDiscardTitle => 'সিঙ্ক না হওয়া বিক্রি মুছবেন?';
+
+  @override
+  String get logoutDiscardBody =>
+      'এই বিক্রি ও স্টক পরিবর্তন শুধু এই ডিভাইসে আছে। লগ আউট করলে এগুলো চিরতরে মুছে যাবে। পারলে আগে সিঙ্ক করুন।';
+
+  @override
+  String get logoutDiscardConfirm => 'মুছে লগ আউট করুন';
 }

@@ -1,43 +1,77 @@
+import 'dart:async';
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:rxdart/rxdart.dart';
 import '../../core/error/failures.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/entities/auth_token.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../sources/local/database/app_database.dart';
 import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   final ApiClient apiClient;
   final AppPreferences preferences;
+  final AppDatabase? database;
 
   final BehaviorSubject<bool> _authStateController = BehaviorSubject<bool>.seeded(false);
+  late final StreamSubscription<void> _sessionInvalidatedSub;
 
   AuthRepositoryImpl({
     required this.apiClient,
     required this.preferences,
+    this.database,
   }) {
-    // Initialize auth state
+    _sessionInvalidatedSub = preferences.sessionInvalidated.listen((_) {
+      if (!_authStateController.isClosed) {
+        _authStateController.add(false);
+      }
+    });
     _checkAuthState();
   }
 
-  void _checkAuthState() async {
-    final isLoggedIn = await preferences.isLoggedIn();
-    _authStateController.add(isLoggedIn);
+  // Read only: an expired token must survive until sessionStatus decides on offline mode.
+  Future<void> _checkAuthState() async {
+    final token = await preferences.getAuthToken();
+    if (!_authStateController.isClosed) {
+      _authStateController.add(token != null && !token.isExpired);
+    }
   }
 
   @override
   Future<Either<Failure, AuthToken>> login({
-    required String email,
+    required String tenant,
+    required String username,
     required String password,
   }) async {
     try {
-      final result = await apiClient.login(email: email, password: password);
+      final trimmedTenant = tenant.trim();
+      final previousTenant = (await preferences.getLastTenantCode())?.trim();
+      final switchingTenant = previousTenant != null &&
+          previousTenant.isNotEmpty &&
+          previousTenant != trimmedTenant;
+      if (switchingTenant && await _hasUnsyncedData()) {
+        return Left(BusinessLogicFailure(
+          'Shop $previousTenant has sales or stock changes that are not synced. '
+          'Log in to $previousTenant and sync first.',
+        ));
+      }
+      final result = await apiClient.login(
+        tenant: trimmedTenant,
+        username: username,
+        password: password,
+      );
 
-      return result.fold(
-        (failure) => Left(failure),
+      return await result.fold(
+        (failure) async => Left(failure),
         (authToken) async {
+          if (switchingTenant) {
+            await preferences.setBranchId(null);
+            await database?.clearTenantData();
+          }
+          await preferences.setLastTenantCode(trimmedTenant);
           await preferences.saveAuthToken(authToken);
+          await preferences.setUsername(username.trim());
           _authStateController.add(true);
           return Right(authToken);
         },
@@ -48,9 +82,17 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Failure, void>> logout() async {
+  Future<Either<Failure, void>> logout({bool discardUnsynced = false}) async {
     try {
-      await preferences.clearAuthToken();
+      if (!discardUnsynced && await _hasUnsyncedData()) {
+        return const Left(BusinessLogicFailure(
+          'Some sales or stock changes are not synced yet. Sync before logging out.',
+        ));
+      }
+      await preferences.clearAuthToken(notify: false);
+      await preferences.clearTenantContext();
+      await preferences.setLastTenantCode(null);
+      await database?.clearTenantData();
       _authStateController.add(false);
       return const Right(null);
     } catch (e) {
@@ -58,40 +100,60 @@ class AuthRepositoryImpl implements AuthRepository {
     }
   }
 
+  Future<bool> _hasUnsyncedData() async =>
+      await database?.hasUnsyncedTenantData() ?? false;
+
   @override
   Future<Either<Failure, User>> getCurrentUser() async {
     try {
-      final result = await apiClient.getCurrentUser();
-      return result.fold(
-        (failure) => Left(failure),
-        (user) => Right(user),
+      final token = await preferences.getAuthToken();
+      if (token == null || token.isExpired) {
+        await preferences.clearAuthToken();
+        return const Left(AuthFailure('Not authenticated'));
+      }
+      final claims = ApiClient.decodeJwtPayload(token.accessToken);
+      final username = await preferences.getUsername() ?? '';
+      final now = DateTime.now();
+      return Right(
+        User(
+          id: claims['uid']?.toString() ?? '',
+          email: '',
+          name: username.isNotEmpty ? username : (claims['uid']?.toString() ?? ''),
+          role: claims['role']?.toString() ?? 'cashier',
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        ),
       );
     } catch (e) {
-      return Left(ServerFailure('Failed to get current user: ${e.toString()}'));
+      return Left(AuthFailure('Failed to read user claims: ${e.toString()}'));
     }
   }
 
   @override
   Future<Either<Failure, AuthToken>> refreshToken(String refreshToken) async {
-    try {
-      final result = await apiClient.refreshToken(refreshToken);
-      return result.fold(
-        (failure) => Left(failure),
-        (authToken) async {
-          await preferences.saveAuthToken(authToken);
-          return Right(authToken);
-        },
-      );
-    } catch (e) {
-      return Left(ServerFailure('Token refresh failed: ${e.toString()}'));
-    }
+    await preferences.clearAuthToken();
+    return const Left(AuthFailure('Session expired'));
   }
 
   @override
-  Future<Either<Failure, bool>> isLoggedIn() async {
+  Future<Either<Failure, SessionStatus>> sessionStatus() async {
     try {
-      final isLoggedIn = await preferences.isLoggedIn();
-      return Right(isLoggedIn);
+      final token = await preferences.getAuthToken();
+      var status = SessionStatus.none;
+      if (token != null && !token.isExpired) {
+        status = SessionStatus.active;
+      } else if (token != null) {
+        if (await apiClient.isOnline()) {
+          await preferences.clearAuthToken(notify: false);
+        } else {
+          status = SessionStatus.offlineOnly;
+        }
+      }
+      if (!_authStateController.isClosed) {
+        _authStateController.add(status != SessionStatus.none);
+      }
+      return Right(status);
     } catch (e) {
       return Left(CacheFailure('Failed to check login status: ${e.toString()}'));
     }
@@ -101,6 +163,7 @@ class AuthRepositoryImpl implements AuthRepository {
   Stream<bool> get authStateChanges => _authStateController.stream;
 
   void dispose() {
+    _sessionInvalidatedSub.cancel();
     _authStateController.close();
   }
 }

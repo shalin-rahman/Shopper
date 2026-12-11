@@ -130,4 +130,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get specialInstructions => 'Special instructions...';
+
+  @override
+  String get signIn => 'Sign in';
+
+  @override
+  String get shopCode => 'Shop code';
+
+  @override
+  String get shopCodeHint => 'e.g. demo';
+
+  @override
+  String get shopCodeRequired => 'Shop code is required';
+
+  @override
+  String get username => 'Username';
+
+  @override
+  String get usernameHint => 'Enter username';
+
+  @override
+  String get usernameRequired => 'Username is required';
+
+  @override
+  String get password => 'Password';
+
+  @override
+  String get passwordHint => 'Enter password';
+
+  @override
+  String get passwordRequired => 'Password is required';
+
+  @override
+  String get sessionExpired => 'Session expired. Please sign in again.';
+
+  @override
+  String get offlineSignInToSync =>
+      'Offline. Sales are saved on this device. Sign in to sync.';
+
+  @override
+  String get logoutDiscardTitle => 'Delete unsynced sales?';
+
+  @override
+  String get logoutDiscardBody =>
+      'These sales and stock changes are only on this device. Logging out deletes them for good. Sync first if you can.';
+
+  @override
+  String get logoutDiscardConfirm => 'Delete and log out';
 }

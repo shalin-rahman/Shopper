@@ -171,11 +171,91 @@ class OrderRepositoryImpl implements OrderRepository {
     }
   }
 
+  Future<List<entity.Order>> _loadLocalOrders({
+    int? limit,
+    int? offset,
+    entity.OrderStatus? status,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    final rows = await database.getAllOrders();
+    rows.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    Iterable<Order> paged = rows.where((order) {
+      if (status != null && entity.OrderStatus.fromString(order.status) != status) {
+        return false;
+      }
+      if (startDate != null && order.createdAt.isBefore(startDate)) return false;
+      if (endDate != null && order.createdAt.isAfter(endDate)) return false;
+      return true;
+    });
+    if (offset != null && offset > 0) {
+      paged = paged.skip(offset);
+    }
+    if (limit != null && limit >= 0) {
+      paged = paged.take(limit);
+    }
+
+    final result = <entity.Order>[];
+    for (final order in paged) {
+      final orderStatus = entity.OrderStatus.fromString(order.status);
+      final dbItems = await database.getOrderItems(order.id);
+      final items = dbItems
+          .map(
+            (i) => entity.OrderItem(
+              id: i.id,
+              productId: i.productId,
+              productName: i.productName,
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              discount: i.discount,
+              taxAmount: i.taxAmount,
+              vatRatePct: i.vatRatePct,
+              vatAmount: i.vatAmount,
+              notes: i.notes,
+            ),
+          )
+          .toList();
+
+      result.add(
+        entity.Order(
+          id: order.id,
+          orderNumber: order.orderNumber,
+          items: items,
+          subtotal: order.subtotal,
+          total: order.total,
+          discount: order.discount,
+          taxAmount: order.taxAmount,
+          status: orderStatus,
+          paymentStatus: entity.PaymentStatus.fromString(order.paymentStatus),
+          customerName: order.customerName,
+          customerPhone: order.customerPhone,
+          notes: order.notes,
+          isSynced: order.isSynced,
+          serverInvoiceId: order.serverInvoiceId,
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+        ),
+      );
+    }
+    return result;
+  }
+
   @override
   Future<Either<Failure, List<entity.Order>>> getOrders({int? limit, int? offset, entity.OrderStatus? status, DateTime? startDate, DateTime? endDate}) async {
-     await database.getAllOrders(); // Just to keep the Future call without unused variable warning if needed, or remove it.
-     // Simplified implementation for now
-     return const Right([]);
+    try {
+      return Right(
+        await _loadLocalOrders(
+          limit: limit,
+          offset: offset,
+          status: status,
+          startDate: startDate,
+          endDate: endDate,
+        ),
+      );
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to load orders: ${e.toString()}'));
+    }
   }
 
   @override
@@ -259,8 +339,11 @@ class OrderRepositoryImpl implements OrderRepository {
 
   @override
   Future<Either<Failure, List<entity.Order>>> getLocalOrders() async {
-     await database.getAllOrders();
-     return const Right([]);
+    try {
+      return Right(await _loadLocalOrders());
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to load local orders: ${e.toString()}'));
+    }
   }
 
   @override

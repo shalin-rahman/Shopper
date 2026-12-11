@@ -39,5 +39,20 @@
   "cancel": "বাতিল করুন",
   "searchProducts": "পণ্য অনুসন্ধান করুন...",
   "noProductsFound": "কোনো পণ্য পাওয়া যায়নি",
-  "refresh": "রিফ্রেশ করুন"
+  "refresh": "রিফ্রেশ করুন",
+  "signIn": "সাইন ইন",
+  "shopCode": "দোকান কোড",
+  "shopCodeHint": "যেমন: demo",
+  "shopCodeRequired": "দোকান কোড আবশ্যক",
+  "username": "ইউজারনেম",
+  "usernameHint": "ইউজারনেম লিখুন",
+  "usernameRequired": "ইউজারনেম আবশ্যক",
+  "password": "পাসওয়ার্ড",
+  "passwordHint": "পাসওয়ার্ড লিখুন",
+  "passwordRequired": "পাসওয়ার্ড আবশ্যক",
+  "sessionExpired": "সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার সাইন ইন করুন।",
+  "offlineSignInToSync": "অফলাইন। বিক্রি এই ডিভাইসে জমা থাকছে। সিঙ্ক করতে সাইন ইন করুন।",
+  "logoutDiscardTitle": "সিঙ্ক না হওয়া বিক্রি মুছবেন?",
+  "logoutDiscardBody": "এই বিক্রি ও স্টক পরিবর্তন শুধু এই ডিভাইসে আছে। লগ আউট করলে এগুলো চিরতরে মুছে যাবে। পারলে আগে সিঙ্ক করুন।",
+  "logoutDiscardConfirm": "মুছে লগ আউট করুন"
 }

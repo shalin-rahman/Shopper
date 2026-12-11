@@ -8,6 +8,7 @@ import { SuppliersPageComponent } from './features/suppliers/suppliers-page.comp
 import { ExpensesPageComponent } from './features/expenses/expenses-page.component';
 import { CustomersPageComponent } from './features/customers/customers-page.component';
 import { StaffPageComponent } from './features/staff/staff-page.component';
+import { BranchesPageComponent } from './features/branches/branches-page.component';
 
 import { ProcurementPageComponent } from './features/procurement/procurement-page.component';
 import { InvoicesPageComponent } from './features/invoices/invoices-page.component';
@@ -44,6 +45,7 @@ export const routes: Routes = [
       { path: 'accounting', component: AccountingPageComponent, canActivate: [moduleGuard('accounting')] },
       { path: 'customers', component: CustomersPageComponent, canActivate: [moduleGuard('customers')] },
       { path: 'staff', component: StaffPageComponent },
+      { path: 'branches', component: BranchesPageComponent, canActivate: [roleGuard(['admin'])] },
       {
         path: 'settings',
         component: SettingsPageComponent,

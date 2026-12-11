@@ -28,7 +28,7 @@ void main() async {
       child: MultiBlocProvider(
         providers: [
           BlocProvider<AuthBloc>(
-            create: (context) => getIt<AuthBloc>(),
+            create: (context) => getIt<AuthBloc>()..add(AuthStatusChecked()),
           ),
           BlocProvider<ProductsBloc>(
             create: (context) => getIt<ProductsBloc>(),
@@ -49,28 +49,42 @@ void main() async {
   );
 }
 
-class ShopperMobileApp extends StatelessWidget {
+class ShopperMobileApp extends StatefulWidget {
   const ShopperMobileApp({super.key});
+
+  @override
+  State<ShopperMobileApp> createState() => _ShopperMobileAppState();
+}
+
+class _ShopperMobileAppState extends State<ShopperMobileApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
     return Consumer<ThemeProvider>(
       builder: (context, themeProvider, child) {
-        return MaterialApp(
-          title: 'Shopper Mobile',
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          supportedLocales: const [
-            Locale('en'), // English
-            Locale('bn'), // Bengali
-          ],
-          theme: themeProvider.themeData,
-          onGenerateRoute: AppRouter.generateRoute,
-          home: const MainNavigation(),
+        return BlocListener<AuthBloc, AuthState>(
+          listenWhen: (_, current) => current is AuthUnauthenticated,
+          listener: (context, state) {
+            _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+          },
+          child: MaterialApp(
+            navigatorKey: _navigatorKey,
+            title: 'Shopper Mobile',
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: const [
+              Locale('en'), // English
+              Locale('bn'), // Bengali
+            ],
+            theme: themeProvider.themeData,
+            onGenerateRoute: AppRouter.generateRoute,
+            home: const AuthGate(),
+          ),
         );
       },
     );

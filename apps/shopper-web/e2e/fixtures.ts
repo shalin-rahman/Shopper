@@ -22,6 +22,8 @@ function fakeJwt(role: string): string {
 }
 
 type Fixtures = {
+  /** Role put into the fake JWT (defaults to manager so role guards stay exercised). */
+  authRole: string;
   /** Bodies of PATCH /settings calls, in order. */
   settingsPatches: Record<string, unknown>[];
   /** Uncaught errors thrown in the page. */
@@ -29,6 +31,7 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
+  authRole: ['manager', { option: true }],
   settingsPatches: async ({}, use) => {
     await use([]);
   },
@@ -37,8 +40,8 @@ export const test = base.extend<Fixtures>({
     page.on('pageerror', (e) => errors.push(e.message));
     await use(errors);
   },
-  page: async ({ page, settingsPatches }, use) => {
-    const token = fakeJwt('manager');
+  page: async ({ page, authRole, settingsPatches }, use) => {
+    const token = fakeJwt(authRole);
     await page.addInitScript((t) => {
       sessionStorage.setItem('shopper.token', t);
       localStorage.setItem('shopper.lang', 'bn');
@@ -46,13 +49,22 @@ export const test = base.extend<Fixtures>({
 
     await page.route('**/api/v1/tenant/**', async (route) => {
       const req = route.request();
-      if (new URL(req.url()).pathname.endsWith('/v1/tenant/settings')) {
+      const pathname = new URL(req.url()).pathname;
+      if (pathname.endsWith('/v1/tenant/settings')) {
         if (req.method() === 'PATCH') {
           const body = req.postDataJSON() as Record<string, unknown>;
           settingsPatches.push(body);
           return route.fulfill({ json: { ...SETTINGS, ...body } });
         }
         return route.fulfill({ json: SETTINGS });
+      }
+      if (pathname.endsWith('/v1/tenant/branches') && req.method() === 'GET') {
+        return route.fulfill({
+          json: [
+            { id: 'b1', name: 'মূল শাখা', code: 'MAIN', is_main: true, is_active: true, created_at: '2026-11-01T00:00:00Z' },
+            { id: 'b2', name: 'বনানী শাখা', code: 'BNI', is_main: false, is_active: true, created_at: '2026-11-02T00:00:00Z' },
+          ],
+        });
       }
       return route.fulfill({ json: [] });
     });

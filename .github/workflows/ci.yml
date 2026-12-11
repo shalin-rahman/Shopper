@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, dev, dev2, dev_gStudio]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, dev, dev2, dev_gStudio]
 
 jobs:
   api-tests:
@@ -35,7 +35,22 @@ jobs:
           cache: npm
           cache-dependency-path: apps/shopper-web/package-lock.json
       - run: npm ci
+      - run: npx ng test --watch=false --browsers=ChromeHeadlessCI
       - run: npm run build
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shopper-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
 
   compose-config:
     runs-on: ubuntu-latest

@@ -86,16 +86,28 @@ class BranchChoice:
         # Set for roles that may only work at their own branch.
         self.staff_uid = staff_uid
 
+    async def _home_branch(self, conn) -> UUID:
+        staff = await conn.fetchrow(
+            "SELECT branch_id FROM tenant_data.staff WHERE id = $1", self.staff_uid
+        )
+        if staff is None:
+            raise HTTPException(status_code=403, detail="Unknown staff member")
+        # A staff member with no branch set works at the main branch.
+        return staff["branch_id"] or await main_branch_id(conn)
+
+    async def check_access(self, conn, branch_id: UUID) -> None:
+        """Refuse a branch-limited caller acting on a record that belongs to another branch."""
+        if self.staff_uid is not None and branch_id != await self._home_branch(conn):
+            raise HTTPException(status_code=403, detail="You can only work at your own branch")
+
+    async def resolve_for(self, conn, branch_id: UUID) -> UUID:
+        """Resolve a record's own branch, ignoring the request header, with the same checks as resolve()."""
+        return await BranchChoice(branch_id, self.staff_uid).resolve(conn)
+
     async def resolve(self, conn) -> UUID:
         branch_id = self.branch_id
         if self.staff_uid is not None:
-            staff = await conn.fetchrow(
-                "SELECT branch_id FROM tenant_data.staff WHERE id = $1", self.staff_uid
-            )
-            if staff is None:
-                raise HTTPException(status_code=403, detail="Unknown staff member")
-            # A staff member with no branch set works at the main branch.
-            home = staff["branch_id"] or await main_branch_id(conn)
+            home = await self._home_branch(conn)
             if branch_id is not None and branch_id != home:
                 raise HTTPException(status_code=403, detail="You can only work at your own branch")
             branch_id = home

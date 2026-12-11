@@ -1,0 +1,148 @@
+<div class="mx-auto max-w-5xl space-y-8 p-1 animate-in">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h2 class="text-3xl font-bold text-shopper-text">{{ 'branches.title' | transloco }}</h2>
+      <p class="muted mt-1 text-sm">{{ 'branches.subtitle' | transloco }}</p>
+    </div>
+    <app-shopper-button variant="secondary" (btnClick)="reload()">
+      {{ 'branches.refresh' | transloco }}
+    </app-shopper-button>
+  </div>
+
+  @if (loadError(); as err) {
+    <div class="notice notice--error" role="alert">
+      {{ err.text ?? (err.key | transloco) }}
+    </div>
+  }
+
+  <section class="rounded-3xl border border-shopper-border bg-shopper-surface/50 p-6 sm:p-8 space-y-5">
+    <h3 class="section-title text-shopper-text">{{ 'branches.addTitle' | transloco }}</h3>
+
+    @if (createError(); as ce) {
+      <div class="notice notice--error" role="alert">
+        {{ ce.text ?? (ce.key | transloco) }}
+      </div>
+    }
+
+    <form class="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end" (ngSubmit)="create()">
+      <label class="field min-w-0">
+        <span class="field__label">{{ 'branches.name' | transloco }}</span>
+        <input
+          name="branchName"
+          maxlength="120"
+          [(ngModel)]="newName"
+          [placeholder]="'branches.namePlaceholder' | transloco"
+          class="field__control"
+        />
+      </label>
+
+      <label class="field min-w-0">
+        <span class="field__label">{{ 'branches.code' | transloco }}</span>
+        <input
+          name="branchCode"
+          maxlength="20"
+          [(ngModel)]="newCode"
+          [placeholder]="'branches.codePlaceholder' | transloco"
+          class="field__control font-mono uppercase"
+        />
+      </label>
+
+      <div class="min-w-0">
+        <app-shopper-button type="submit" [disabled]="creating()" [loading]="creating()">
+          {{ 'branches.addButton' | transloco }}
+        </app-shopper-button>
+      </div>
+    </form>
+  </section>
+
+  <section class="rounded-3xl border border-shopper-border bg-shopper-bg overflow-hidden shadow-sm">
+    @if (loading()) {
+      <div class="p-8 text-center text-sm muted">{{ 'branches.loading' | transloco }}</div>
+    } @else if (!branches().length) {
+      <div class="p-8 text-center text-sm muted">{{ 'branches.empty' | transloco }}</div>
+    } @else {
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-shopper-border bg-shopper-surface/60">
+              <th class="px-4 py-3 text-xs font-bold text-shopper-muted">{{ 'branches.cols.name' | transloco }}</th>
+              <th class="px-4 py-3 text-xs font-bold text-shopper-muted">{{ 'branches.cols.code' | transloco }}</th>
+              <th class="px-4 py-3 text-xs font-bold text-shopper-muted">{{ 'branches.cols.main' | transloco }}</th>
+              <th class="px-4 py-3 text-xs font-bold text-shopper-muted">{{ 'branches.cols.active' | transloco }}</th>
+              <th class="px-4 py-3 text-xs font-bold text-shopper-muted text-right">{{ 'common.actions' | transloco }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-shopper-border/60">
+            @for (b of branches(); track b.id) {
+              <tr>
+                <td class="px-4 py-3 text-sm text-shopper-text">
+                  @if (editingId() === b.id) {
+                    <div class="flex flex-wrap items-center gap-2">
+                      <input
+                        class="field__control min-w-[10rem] flex-1"
+                        maxlength="120"
+                        [(ngModel)]="editName"
+                        [attr.aria-label]="'branches.name' | transloco"
+                      />
+                      <app-shopper-button
+                        size="sm"
+                        [disabled]="savingId() === b.id"
+                        (btnClick)="saveName(b)"
+                      >
+                        {{ 'branches.save' | transloco }}
+                      </app-shopper-button>
+                      <app-shopper-button
+                        variant="ghost"
+                        size="sm"
+                        (btnClick)="cancelEdit()"
+                      >
+                        {{ 'branches.cancel' | transloco }}
+                      </app-shopper-button>
+                    </div>
+                  } @else {
+                    <span class="font-semibold">{{ b.name }}</span>
+                  }
+                  @if (rowError(); as re) {
+                    @if (re.id === b.id) {
+                      <p class="mt-1 text-xs font-medium text-shopper-danger" role="alert">
+                        {{ re.text ?? (re.key | transloco) }}
+                      </p>
+                    }
+                  }
+                </td>
+                <td class="px-4 py-3 font-mono text-xs text-shopper-text">{{ b.code }}</td>
+                <td class="px-4 py-3 text-xs">
+                  @if (b.is_main) {
+                    <span class="inline-flex rounded-full bg-shopper-primary/15 px-2.5 py-0.5 font-bold text-shopper-primary">
+                      {{ 'branches.mainBadge' | transloco }}
+                    </span>
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
+                <td class="px-4 py-3">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    class="switch"
+                    [checked]="b.is_active"
+                    [disabled]="b.is_main || savingId() === b.id"
+                    [attr.aria-label]="b.name"
+                    (change)="toggleActive(b, $event)"
+                  />
+                </td>
+                <td class="px-4 py-3 text-right">
+                  @if (editingId() !== b.id) {
+                    <app-shopper-button variant="outline" size="sm" (btnClick)="startEdit(b)">
+                      {{ 'branches.edit' | transloco }}
+                    </app-shopper-button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</div>

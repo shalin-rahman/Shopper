@@ -20,6 +20,7 @@ module.exports = {
           surface: token('surface'),
           border: token('border'),
           muted: token('muted'),
+          danger: token('danger'),
         },
       },
     },

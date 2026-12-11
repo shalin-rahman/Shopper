@@ -6,7 +6,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/bloc/cart/cart_bloc.dart';
 import '../core/bloc/orders/orders_bloc.dart';
 import '../widgets/index.dart';
-import '../navigation/app_router.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -130,7 +129,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         if (state is OrderCreatedSuccess) {
           context.read<CartBloc>().add(CartCleared());
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.orderPlacedSuccess)));
-          Navigator.of(context).pushNamedAndRemoveUntil(AppRouter.home, (route) => false);
+          Navigator.of(context).popUntil((route) => route.isFirst);
         } else if (state is OrdersError) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(state.message)));
         }
