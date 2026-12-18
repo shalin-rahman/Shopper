@@ -452,6 +452,73 @@ void main() {
     });
   });
 
+  group('ApiClient.ownerShops', () {
+    test('signs in on the root domain, lists shops, and stores nothing', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        if (request.url.path.endsWith('/v1/admin/login')) {
+          return http.Response(json.encode({'access_token': 'owner.jwt.sig'}), 200);
+        }
+        return http.Response.bytes(
+          utf8.encode(json.encode({
+            'items': [
+              {'subdomain': 'demo', 'display_name_en': 'Demo Shop', 'status': 'active'},
+              {'subdomain': 'old', 'display_name_en': null, 'status': 'suspended'},
+            ],
+          })),
+          200,
+        );
+      });
+      final apiClient = ApiClient(client: client, preferences: preferences, connectivity: connectivity);
+
+      final res = await apiClient.ownerShops(username: ' shalin ', password: 'pw');
+
+      expect(requests, hasLength(2));
+      expect(requests[0].url.toString(), 'https://shopper.com/api/v1/admin/login');
+      expect(requests[0].headers.containsKey('X-Shopper-Tenant'), isFalse);
+      expect(json.decode(requests[0].body), {'username': 'shalin', 'password': 'pw'});
+      expect(requests[1].url.path, endsWith('/v1/admin/tenants'));
+      expect(requests[1].headers['Authorization'], 'Bearer owner.jwt.sig');
+      final shops = res.getOrElse(() => throw AssertionError());
+      expect(shops.map((s) => [s.code, s.name, s.status]), [
+        ['demo', 'Demo Shop', 'active'],
+        ['old', 'old', 'suspended'],
+      ]);
+      expect(await preferences.getAuthToken(), isNull);
+      expect(await preferences.getTenantCode(), isNull);
+    });
+
+    test('a wrong password returns AuthFailure without listing shops', () async {
+      var calls = 0;
+      final apiClient = ApiClient(
+        client: MockClient((_) async {
+          calls++;
+          return http.Response('{"detail":"Invalid credentials"}', 401);
+        }),
+        preferences: preferences,
+        connectivity: connectivity,
+      );
+
+      final res = await apiClient.ownerShops(username: 'shalin', password: 'bad');
+
+      expect(res.fold((f) => f, (_) => null), isA<AuthFailure>());
+      expect(calls, 1);
+    });
+
+    test('offline returns NetworkFailure', () async {
+      when(() => connectivity.checkConnectivity())
+          .thenAnswer((_) async => ConnectivityResult.none);
+      final apiClient = ApiClient(
+        client: MockClient((_) async => fail('no request expected')),
+        preferences: preferences,
+        connectivity: connectivity,
+      );
+      final res = await apiClient.ownerShops(username: 'shalin', password: 'pw');
+      expect(res.fold((f) => f, (_) => null), isA<NetworkFailure>());
+    });
+  });
+
   group('ApiClient.fetchPosCatalog', () {
     test('maps numeric and Decimal-string fields, decodes UTF-8 Bangla, and stores branch_id', () async {
       await preferences.setTenantCode('demo');

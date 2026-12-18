@@ -594,6 +594,19 @@
         "title": "DebitNoteOut",
         "type": "object"
       },
+      "DeleteTenantBody": {
+        "properties": {
+          "confirm": {
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "DeleteTenantBody",
+        "type": "object"
+      },
       "ExpenseCreate": {
         "properties": {
           "amount": {
@@ -3559,6 +3572,79 @@
           }
         ],
         "summary": "Provision Dedicated Db",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/tenants/{tenant_id}": {
+      "delete": {
+        "description": "Delete a shop and all of its data for good.",
+        "operationId": "delete_tenant_v1_admin_tenants__tenant_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteTenantBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Tenant",
         "tags": [
           "admin"
         ]

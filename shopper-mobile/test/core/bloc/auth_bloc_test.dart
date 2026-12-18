@@ -7,6 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shopper_mobile/core/bloc/auth/auth_bloc.dart';
 import 'package:shopper_mobile/core/error/failures.dart';
 import 'package:shopper_mobile/domain/entities/auth_token.dart';
+import 'package:shopper_mobile/domain/entities/owner_shop.dart';
 import 'package:shopper_mobile/domain/repositories/auth_repository.dart';
 import 'package:shopper_mobile/domain/usecases/auth/login_usecase.dart';
 import 'package:shopper_mobile/domain/usecases/auth/logout_usecase.dart';
@@ -174,6 +175,44 @@ void main() {
       verify: (_) {
         verify(() => logoutUseCase(const LogoutParams(discardUnsynced: true))).called(1);
       },
+    );
+
+    blocTest<AuthBloc, AuthState>(
+      'an empty shop code lists only open shops for the owner',
+      build: () {
+        when(() => authRepository.ownerShops(
+              username: any(named: 'username'),
+              password: any(named: 'password'),
+            )).thenAnswer((_) async => const Right([
+              OwnerShop(code: 'demo', name: 'Demo', status: 'active'),
+              OwnerShop(code: 'gone', name: 'Gone', status: 'deleted'),
+              OwnerShop(code: 'held', name: 'Held', status: 'suspended'),
+              OwnerShop(code: 'late', name: 'Late', status: 'past_due'),
+            ]));
+        return buildBloc();
+      },
+      act: (bloc) => bloc.add(const LoginRequested(tenant: '  ', username: 'shalin', password: 'p')),
+      expect: () => [
+        AuthLoading(),
+        const AuthShopChoice([
+          OwnerShop(code: 'demo', name: 'Demo', status: 'active'),
+          OwnerShop(code: 'late', name: 'Late', status: 'past_due'),
+        ]),
+      ],
+      verify: (_) => verifyNever(() => loginUseCase(any())),
+    );
+
+    blocTest<AuthBloc, AuthState>(
+      'a failed owner sign-in shows the error',
+      build: () {
+        when(() => authRepository.ownerShops(
+              username: any(named: 'username'),
+              password: any(named: 'password'),
+            )).thenAnswer((_) async => const Left(AuthFailure('Authentication failed')));
+        return buildBloc();
+      },
+      act: (bloc) => bloc.add(const LoginRequested(tenant: '', username: 'x', password: 'p')),
+      expect: () => [AuthLoading(), const AuthError('Authentication failed')],
     );
   });
 }

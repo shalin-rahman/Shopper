@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import re
 from typing import Annotated, Literal
 from uuid import UUID
@@ -17,6 +18,7 @@ from core.config import Settings
 from core.dependencies import SettingsDep, auth_scheme
 from core.superuser import SUPERUSER_ROLE, is_superuser_login
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
 _DB_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
@@ -214,6 +216,51 @@ async def set_tenant_status(
             body.status,
         )
     return dict(row)
+
+class DeleteTenantBody(BaseModel):
+    confirm: str
+
+
+# A live shop must be stopped first, so tills and users are already locked out.
+DELETABLE_STATUSES = frozenset({"pending", "suspended", "deleted", "canceled"})
+
+
+@router.delete("/tenants/{tenant_id}")
+async def delete_tenant(
+    request: Request,
+    tenant_id: UUID,
+    body: DeleteTenantBody,
+    _admin: PlatformAdminDep,
+):
+    """Delete a shop and all of its data for good."""
+    pool = _migrate_pool(request)
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Migrate database pool not configured")
+    from services.tenant_delete import delete_tenant_rows
+
+    async with pool.acquire() as conn, conn.transaction():
+        # The lock stops a status change from reactivating the shop mid-delete.
+        tenant = await conn.fetchrow(
+            "SELECT subdomain, status, dedicated_database_name FROM platform.tenants "
+            "WHERE id = $1 FOR NO KEY UPDATE",
+            tenant_id,
+        )
+        if tenant is None:
+            raise HTTPException(status_code=404, detail="Tenant not found")
+        if body.confirm.strip().lower() != tenant["subdomain"]:
+            raise HTTPException(status_code=400, detail="Type the shop code to confirm")
+        if tenant["status"] not in DELETABLE_STATUSES:
+            raise HTTPException(status_code=409, detail="Suspend the shop before deleting it")
+        if tenant.get("dedicated_database_name"):
+            raise HTTPException(
+                status_code=409, detail="Shop has its own database; remove it by hand"
+            )
+        await conn.execute("SET LOCAL lock_timeout = '10s'")
+        await delete_tenant_rows(conn, tenant_id)
+    # The shop's audit rows go with it, so the app log is the only record of the delete.
+    logger.warning("platform admin deleted shop %s (%s)", tenant["subdomain"], tenant_id)
+    return {"status": "deleted", "subdomain": tenant["subdomain"]}
+
 
 @router.get("/tenants/{tenant_id}/export")
 async def export_tenant_data(

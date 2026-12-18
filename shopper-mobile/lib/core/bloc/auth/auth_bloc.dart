@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
+import '../../../domain/entities/owner_shop.dart';
 import '../../../domain/repositories/auth_repository.dart';
 import '../../../domain/usecases/auth/login_usecase.dart';
 import '../../../domain/usecases/auth/logout_usecase.dart';
@@ -79,6 +80,16 @@ class AuthUnauthenticated extends AuthState {
   List<Object?> get props => [sessionExpired];
 }
 
+// Platform owner signed in with no shop code: pick a shop to open the POS in.
+class AuthShopChoice extends AuthState {
+  final List<OwnerShop> shops;
+
+  const AuthShopChoice(this.shops);
+
+  @override
+  List<Object?> get props => [shops];
+}
+
 class AuthError extends AuthState {
   final String message;
 
@@ -112,11 +123,27 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     });
   }
 
+  // Same as the API's TRANSACTING_TENANT_STATUSES: only these shops accept a staff login.
+  static const _openStatuses = {'active', 'trialing', 'past_due'};
+
   Future<void> _onLoginRequested(
     LoginRequested event,
     Emitter<AuthState> emit,
   ) async {
     emit(AuthLoading());
+
+    if (event.tenant.trim().isEmpty) {
+      final shops = await authRepository.ownerShops(
+        username: event.username,
+        password: event.password,
+      );
+      shops.fold(
+        (failure) => emit(AuthError(failure.message)),
+        (list) => emit(AuthShopChoice(
+            list.where((s) => s.code.isNotEmpty && _openStatuses.contains(s.status)).toList())),
+      );
+      return;
+    }
 
     final result = await loginUseCase(
       LoginParams(

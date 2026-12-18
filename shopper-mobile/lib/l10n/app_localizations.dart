@@ -368,6 +368,24 @@ abstract class AppLocalizations {
   /// **'Shop code is required'**
   String get shopCodeRequired;
 
+  /// No description provided for @shopCodeOwnerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. demo, or empty for owner'**
+  String get shopCodeOwnerHint;
+
+  /// No description provided for @ownerPickShop.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a shop'**
+  String get ownerPickShop;
+
+  /// No description provided for @ownerNoShops.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no shops yet.'**
+  String get ownerNoShops;
+
   /// No description provided for @username.
   ///
   /// In en, this message translates to:

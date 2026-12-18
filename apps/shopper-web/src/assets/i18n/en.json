@@ -89,7 +89,14 @@
     "statusPending": "Pending",
     "statusActive": "Active",
     "statusSuspended": "Suspended",
-    "statusDeleted": "Deleted"
+    "statusDeleted": "Deleted",
+    "ownerHint": "Signed in as the platform owner. You can see and manage every shop.",
+    "delete": "Delete",
+    "deleteHint": "Suspend the shop before deleting it.",
+    "deleteConfirm": "This removes shop {{code}} and all its data for good. Type {{code}} to confirm.",
+    "deleteMismatch": "The shop code did not match. Nothing was deleted.",
+    "deleteActive": "Suspend the shop before deleting it.",
+    "deleteFailed": "Could not delete the shop."
   },
   "home": {
     "sampleCurrency": "Sample currency",
@@ -228,6 +235,7 @@
     "submit": "Sign in",
     "badCredentials": "Wrong username or password.",
     "failed": "Could not sign in. Try again.",
+    "owner": "I am the platform owner (no shop)",
     "logout": "Sign out"
   },
   "invoices": {

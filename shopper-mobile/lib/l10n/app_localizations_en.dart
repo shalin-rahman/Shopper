@@ -144,6 +144,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shopCodeRequired => 'Shop code is required';
 
   @override
+  String get shopCodeOwnerHint => 'e.g. demo, or empty for owner';
+
+  @override
+  String get ownerPickShop => 'Choose a shop';
+
+  @override
+  String get ownerNoShops => 'There are no shops yet.';
+
+  @override
   String get username => 'Username';
 
   @override

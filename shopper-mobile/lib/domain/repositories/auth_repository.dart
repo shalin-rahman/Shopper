@@ -1,5 +1,6 @@
 import 'package:dartz/dartz.dart' hide Order;
 import '../../core/error/failures.dart';
+import '../entities/owner_shop.dart';
 import '../entities/user.dart';
 import 'package:shopper_mobile/domain/entities/auth_token.dart';
 
@@ -10,6 +11,12 @@ enum SessionStatus { active, offlineOnly, none }
 abstract class AuthRepository {
   Future<Either<Failure, AuthToken>> login({
     required String tenant,
+    required String username,
+    required String password,
+  });
+
+  // Platform owner sign-in with no shop: lists the shops the owner can open.
+  Future<Either<Failure, List<OwnerShop>>> ownerShops({
     required String username,
     required String password,
   });

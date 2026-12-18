@@ -4,6 +4,7 @@ import 'package:rxdart/rxdart.dart';
 import '../../core/error/failures.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/entities/auth_token.dart';
+import '../../domain/entities/owner_shop.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../sources/local/database/app_database.dart';
 import '../sources/local/preferences/app_preferences.dart';
@@ -80,6 +81,13 @@ class AuthRepositoryImpl implements AuthRepository {
       return Left(ServerFailure('Login failed: ${e.toString()}'));
     }
   }
+
+  @override
+  Future<Either<Failure, List<OwnerShop>>> ownerShops({
+    required String username,
+    required String password,
+  }) =>
+      apiClient.ownerShops(username: username, password: password);
 
   @override
   Future<Either<Failure, void>> logout({bool discardUnsynced = false}) async {

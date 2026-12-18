@@ -4,16 +4,26 @@
   <div class="flex items-center justify-between">
     <div>
       <h2 class="text-3xl font-black tracking-tighter text-shopper-text uppercase">{{ 'admin.title' | transloco }}</h2>
-      <p class="text-sm text-shopper-muted font-medium">{{ 'admin.keyHint' | transloco }}</p>
+      <p class="text-sm text-shopper-muted font-medium">{{ (owner() ? 'admin.ownerHint' : 'admin.keyHint') | transloco }}</p>
     </div>
-    @if (keySaved()) {
-      <app-shopper-button variant="secondary" (btnClick)="reload()">
-        <span>↺</span> {{ 'admin.refresh' | transloco }}
-      </app-shopper-button>
-    }
+    <div class="flex gap-3">
+      @if (keySaved() || owner()) {
+        <app-shopper-button variant="secondary" (btnClick)="reload()">
+          <span>↺</span> {{ 'admin.refresh' | transloco }}
+        </app-shopper-button>
+      }
+      @if (owner()) {
+        <app-shopper-button variant="ghost" (btnClick)="signOut()">{{ 'login.logout' | transloco }}</app-shopper-button>
+      }
+    </div>
   </div>
 
+  @if (owner() && loadError()) {
+    <div role="alert" class="rounded-xl bg-red-50 p-4 text-xs font-bold text-red-600">{{ loadError()! | transloco }}</div>
+  }
+
   <!-- API Key Security Card -->
+  @if (!owner()) {
   <section class="rounded-3xl border border-shopper-border bg-shopper-bg/80 backdrop-blur-md p-8 shadow-2xl shadow-indigo-500/5">
     <div class="flex flex-wrap items-end gap-6">
       <div class="flex-1 min-w-[300px] space-y-2">
@@ -49,9 +59,10 @@
       </div>
     }
   </section>
+  }
 
   <!-- Platform Management Table -->
-  @if (keySaved()) {
+  @if (keySaved() || owner()) {
     <div class="rounded-3xl border border-shopper-border bg-shopper-bg overflow-hidden shadow-xl">
       <app-shopper-data-grid
         title="Global Tenant Fleet"
@@ -60,7 +71,8 @@
           { key: 'subdomain', header: 'admin.subdomain' | transloco, width: '150px' },
           { key: 'display_name_en', header: 'admin.displayName' | transloco },
           { key: 'status', header: 'admin.status' | transloco, width: '180px' },
-          { key: 'dedicated_database_name', header: 'admin.dedicatedDb' | transloco, width: '200px' }
+          { key: 'dedicated_database_name', header: 'admin.dedicatedDb' | transloco, width: '200px' },
+          { key: 'actions', header: '', width: '120px' }
         ]"
       >
         <ng-template #cell let-row="row" let-col="col">
@@ -86,6 +98,15 @@
             <span class="font-mono text-[10px] px-2 py-1 bg-shopper-surface rounded-md border border-shopper-border text-shopper-muted">
               {{ row.dedicated_database_name || 'SHARED_CLUSTER' }}
             </span>
+          } @else if (col.key === 'actions') {
+            <app-shopper-button
+              variant="ghost"
+              [disabled]="!canDelete(row) || savingId() === row.id"
+              [attr.title]="canDelete(row) ? null : ('admin.deleteHint' | transloco)"
+              (btnClick)="remove(row)"
+            >
+              <span class="text-red-500">{{ 'admin.delete' | transloco }}</span>
+            </app-shopper-button>
           } @else {
             <span class="font-medium text-shopper-text">{{ row[col.key] }}</span>
           }

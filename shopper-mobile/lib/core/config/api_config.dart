@@ -16,4 +16,10 @@ class ApiConfig {
     }
     return urlTemplate.replaceAll('{tenant}', tenant).replaceAll(RegExp(r'/+$'), '');
   }
+
+  // Platform owner calls use the root domain, with no shop subdomain.
+  static String platformBase() => urlTemplate
+      .replaceAll('{tenant}.', '')
+      .replaceAll('{tenant}', '')
+      .replaceAll(RegExp(r'/+$'), '');
 }

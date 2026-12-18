@@ -7,6 +7,7 @@ import '../../../core/config/api_config.dart';
 import '../../../core/error/failures.dart';
 import '../../../core/validation/validation.dart';
 import '../../../domain/entities/auth_token.dart';
+import '../../../domain/entities/owner_shop.dart';
 import '../../../domain/entities/product.dart';
 import '../local/preferences/app_preferences.dart';
 
@@ -194,6 +195,54 @@ class ApiClient {
         (token) async {
           await preferences.setTenantCode(trimmedTenant);
           return Right(token);
+        },
+      );
+    } catch (e) {
+      return Left(NetworkFailure('Network error: ${e.toString()}'));
+    }
+  }
+
+  // Platform owner: the owner token stays in memory and is never stored.
+  Future<Either<Failure, List<OwnerShop>>> ownerShops({
+    required String username,
+    required String password,
+  }) async {
+    if (!await _isConnected()) {
+      return const Left(NetworkFailure('No internet connection'));
+    }
+    const jsonHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json'};
+    final base = '${ApiConfig.platformBase()}/v1/admin';
+    try {
+      final login = await client.post(
+        Uri.parse('$base/login'),
+        headers: jsonHeaders,
+        body: json.encode({'username': username.trim(), 'password': password}),
+      );
+      final token = await _handleResponse(
+        login,
+        (data) => data['access_token'] as String,
+        validateResponse: false,
+      );
+      return await token.fold(
+        (failure) async => Left(failure),
+        (accessToken) async {
+          final list = await client.get(
+            Uri.parse('$base/tenants'),
+            headers: {...jsonHeaders, 'Authorization': 'Bearer $accessToken'},
+          );
+          return _handleResponse(
+            list,
+            (data) => [
+              for (final row in (data['items'] as List? ?? const []))
+                if (row is Map<String, dynamic>)
+                  OwnerShop(
+                    code: row['subdomain']?.toString() ?? '',
+                    name: (row['display_name_en'] ?? row['subdomain'] ?? '').toString(),
+                    status: row['status']?.toString() ?? '',
+                  ),
+            ],
+            validateResponse: false,
+          );
         },
       );
     } catch (e) {

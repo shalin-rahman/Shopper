@@ -144,6 +144,15 @@ class AppLocalizationsBn extends AppLocalizations {
   String get shopCodeRequired => 'দোকান কোড আবশ্যক';
 
   @override
+  String get shopCodeOwnerHint => 'যেমন: demo, মালিক হলে খালি';
+
+  @override
+  String get ownerPickShop => 'একটি দোকান বেছে নিন';
+
+  @override
+  String get ownerNoShops => 'এখনো কোনো দোকান নেই।';
+
+  @override
   String get username => 'ইউজারনেম';
 
   @override
