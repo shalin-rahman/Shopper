@@ -4,5 +4,6 @@ title: "Shopper: multi-tenant ERP and POS for Bangladeshi shops"
 type: software
 authors:
   - name: shalin-rahman
+license: MIT
 repository-code: "https://github.com/shalin-rahman/Shopper"
 keywords: [erp, pos, multi-tenant, fastapi, angular, flutter, postgresql, row-level-security, bangladesh, bangla]

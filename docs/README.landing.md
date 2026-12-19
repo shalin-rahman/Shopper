@@ -4,6 +4,7 @@
 
 ![Shopper: multi-tenant ERP and POS for Bangladeshi shops](../assets/social-preview.png)
 
+[![license: MIT](https://img.shields.io/badge/license-MIT-green)](../LICENSE)
 ![status: pre-release](https://img.shields.io/badge/status-pre--release-orange)
 ![API: FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
 ![Web: Angular 17](https://img.shields.io/badge/web-Angular%2017-dd0031)
@@ -61,7 +62,7 @@ The API publishes 65 paths, listed in [openapi.json](openapi.json). Remaining wo
 
 ## Limits
 
-- No tagged release and no license file yet.
+- No tagged release yet.
 - Payment gateway and storefront flows need real gateway credentials and a host-style public URL. See the deployment guide.
 - This is a project for one shop-software market. It does not try to replace a general ERP.
 
@@ -81,4 +82,4 @@ Read [CONTRIBUTING.md](../CONTRIBUTING.md). If Shopper is useful to you, a star 
 
 ## License
 
-No license has been chosen yet. Until one is added, all rights are reserved.
+[MIT](../LICENSE).
