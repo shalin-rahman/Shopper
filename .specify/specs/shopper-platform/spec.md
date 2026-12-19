@@ -67,7 +67,7 @@ Acceptance criteria:
 - Unpaid finalized offline sales retain the full balance due and are not represented as drafts.
 - Offline POS settlement equals the collected amount; omitted `amount_paid` means unpaid and overpayment is rejected.
 
-Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid) and `test_pos_e2e.py`.
+Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid, an invoice keeps the branch it was created in when issued from another) and `test_pos_e2e.py`.
 
 ### REQ-BR-005: Inventory control and stock movement
 - Stock-in and stock-out events shall update inventory and preserve audit evidence.

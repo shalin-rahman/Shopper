@@ -64,11 +64,11 @@ Database-backed API tests need the environment described in the [deployment guid
 
 - Tenant-aware routing is implemented in [apps/api/main.py](apps/api/main.py) and [apps/api/core/tenant_context.py](apps/api/core/tenant_context.py).
 - POS sync and offline punch flows are implemented in [apps/api/routers/pos.py](apps/api/routers/pos.py).
-- The current task list tracks unresolved items such as auth guards, OpenAPI alignment, and mobile DI gaps in [.specify/specs/shopper-platform/tasks.md](.specify/specs/shopper-platform/tasks.md).
+- Open work and its order are in the [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). [tasks.md](.specify/specs/shopper-platform/tasks.md) keeps the history and the evidence.
 
 ## Verification status
 
-Latest recorded checks (2026-11-27): API unit tests had 369 passes and 35 skips; API integration tests had 28 passes on a scratch database. The web checks last ran on 2026-11-22: 97 unit tests passed, the build passed, and 37 Playwright checks passed. The mobile app has not been rechecked against the API.
+Latest recorded checks (2026-12-19): API unit tests had 422 passes and 36 skips; API integration tests had 29 passes on a scratch database (2026-12-18). Web: 118 unit tests passed, the build passed, and 40 Playwright checks passed. Mobile: 57 Flutter tests passed and `flutter analyze` found no issues. The CI workflow has not run on GitHub yet (master plan H2).
 
 Remaining work, in order, with tests and acceptance criteria: [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). Agents start with [AGENTS.md](AGENTS.md).
 

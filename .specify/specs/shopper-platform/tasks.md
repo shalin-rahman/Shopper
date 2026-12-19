@@ -27,7 +27,7 @@
 - [x] Include allocated POS discounts in VAT register rows, reports, and exports.
 - [x] Record sale returns against original invoice lines and reject quantities beyond the unreturned balance.
 - [x] Make offline POS sync replay-safe and roll back failures per order.
-- [ ] Run database-backed integration tests for product, invoice, return, and POS flows. → master plan A4, D1.
+- [x] Run database-backed integration tests for product, invoice, return, and POS flows. Done in master plan A4 and D1 (2026-11-27).
 - [x] Add location-level stock balances so branch transfers preserve destination inventory. Done 2026-10-23 with migration 030 (branches, stock_levels) and services/stock.py.
 
 ### Payment and settlement implementation evidence
@@ -109,25 +109,26 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
 - [x] DB-backed RLS integration tests run against the scratch DB (2026-11-06): 11 passed, 1 skipped. The test cleanup deleted tenants directly, which failed: the cascade hits audited tables, and their audit trigger writes a row for a tenant that is already gone (audit_log_tenant_id_fkey). Cleanup now deletes the audited rows and audit_log rows first. The app itself never deletes tenants.
 - [x] test_pos_e2e.py runs against the scratch DB (A4, 2026-11-27). It found that every stock-in failed on a real DB since 013. Migration 033 fixes this, and adds cost layers for stock that had none. Product, invoice, return and refund flows (D1), marketplace search and tenant status (D2) have DB-backed tests too.
 - [x] Marketplace search lists trialing and past_due shops as well as active ones. Migration 035 (D3, 2026-11-27).
-- [ ] Out of scope from the per-branch stock plan: per-branch FIFO costing (X2, deferred), branch on invoices and POS sales (F2), a branches screen on the web (F1), per-branch stock in mobile (E1, E3), storefront orders taking stock (X5: no storefront ordering exists).
+- [x] Per-branch follow-ups: branch on invoices and POS sales (F2, migration 034), a branches screen on the web (F1), the branch header in mobile (E1, E3). Still deferred: per-branch FIFO costing (X2) and storefront orders taking stock (X5: no storefront ordering exists).
 
 ### Found in the 2026-11-13 review (all planned in the master plan)
 - [x] Gateway IPN and return URLs are now built from STOREFRONT_PUBLIC_BASE_URL. Returns go to an API route that takes the POST and sends the browser on to /checkout/result (A2, 2026-11-22).
 - [x] Any staff role can read GET /v1/tenant/settings. The web loads settings after login through one store (A1, B1, 2026-11-22).
 - [x] The settings page shows module switches when module_access is `{}`. A missing key counts as on (B2, 2026-11-22).
 - [x] Accounts transfer, expenses and staff create take typed bodies. Transfers and supplier payments need accountant or above (A3, 2026-11-22; decision D2).
-- [ ] Mobile cannot talk to the API: fixed base URL with no tenant, login posts `{email}` to `/v1/auth/login`, calls `/auth/refresh`, `/auth/me`, `/v1/products`, `/v1/orders` that do not exist. → E1 to E4.
+- [x] Mobile talks to the API: shop code and API URL, login on `/tenant/auth/login`, products from `/pos/sync`, dead calls removed, and a path test against `docs/openapi.json` (E1 to E4, 2026-12-11).
 - [x] All web page strings are in en.json and bn.json, and a unit test checks both files have the same keys (B4, B5, 2026-11-22).
-- [ ] CI runs only on main/master (work happens on dev2), and has no web unit tests or Flutter job. → G1.
-- [ ] One-off scripts tracked in apps/api (fix_*.py, refactor.py) and scratch/. → G2.
+- [x] CI runs on dev, dev2 and dev_gStudio, with web unit tests and a Flutter job (G1, 2026-12-11). Its first GitHub run is master plan H2.
+- [x] One-off scripts removed from apps/api and scratch/ (G2, 2026-12-11).
 
 ### Handoff notes
+- 2026-12-19 (sessions E1 to G2, F3, H3, I0 to I4): API unit 422 passed, 36 skipped; integration 29 passed on shopper_verify, with migration 034 applied there twice. Web 118 unit tests passed, e2e 40 passed, ng build passes. Mobile: flutter test 57 passed, flutter analyze clean.
 - 2026-11-27 (sessions A1 to D3, not yet committed): API unit 369 passed, 35 skipped; integration 28 passed, 0 skipped on shopper_verify; migrations 032, 033 and 035 applied there. Web on 2026-11-22: 97 unit tests passed, e2e 37 passed, ng build passes. Mobile not rerun.
 - 2026-11-13: API 318 passed, 19 skipped (rerun); ng build passes. The 2026-11-06 work is committed (1fff976).
 - API tests: `python -m pytest -q` in apps/api.
 - Integration tests, from apps/api, on a scratch DB only: set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (a superuser or migrate role, used to seed and clean up), `DATABASE_URL` (a login role with shopper_app's rights and no BYPASSRLS) and a `JWT_SECRET_KEY` of 32+ chars, then `python -m pytest tests/integration -q`. Locally the shopper_app password is unknown, so a test role was made: `CREATE ROLE shopper_verify_app LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS IN ROLE shopper_app` (drop it with `DROP ROLE shopper_verify_app`).
 - Web tests: `npx ng test --watch=false --browsers=ChromeHeadless` and `npx ng build` in apps/shopper-web.
-- Migrations are numbered SQL files in database/migrations, applied in order by database/init/02_apply_migrations.sh or database/run_migrations.py. Each must be safe to rerun. 034 is kept for master plan F2. After that, the next free number is 036.
+- Migrations are numbered SQL files in database/migrations, applied in order by database/init/02_apply_migrations.sh or database/run_migrations.py. Each must be safe to rerun. 034 adds the branch to invoices (F2). 036 records deleted shops (I1). The next free number is 037.
 - Check migrations on a throwaway scratch database, never on a shared or production one.
 - The asyncpg pool has no JSONB codec. JSONB columns come back as text, so parse them, and write them as json.dumps(...) with a ::jsonb cast.
 - Lock order for stock: lock product rows (services.stock.lock_products) before lock_levels. A tenant-row lock taken before an audit insert must use FOR NO KEY UPDATE, or it deadlocks with the audit trigger's advisory lock.
