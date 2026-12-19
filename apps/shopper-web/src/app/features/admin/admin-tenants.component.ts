@@ -18,6 +18,11 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
 
 const DELETABLE: readonly string[] = ['pending', 'suspended', 'deleted', 'canceled'];
 
+/** Same rule as the API: only the platform owner, and only a stopped shop. */
+export function canDeleteShop(status: string, owner: boolean): boolean {
+  return owner && DELETABLE.includes(status);
+}
+
 @Component({
   selector: 'app-admin-tenants',
   standalone: true,
@@ -83,9 +88,9 @@ export class AdminTenantsComponent implements OnInit {
     void this.router.navigateByUrl('/login');
   }
 
-  /** Same list as the API; the user types the shop code to confirm. */
+  /** The user types the shop code to confirm. */
   canDelete(row: PlatformTenantRow): boolean {
-    return DELETABLE.includes(row.status);
+    return canDeleteShop(row.status, this.owner());
   }
 
   /** An expired owner session goes back to the login page. */

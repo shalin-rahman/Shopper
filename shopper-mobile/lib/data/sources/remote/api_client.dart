@@ -149,7 +149,7 @@ class ApiClient {
     required String password,
   }) async {
     if (!await _isConnected()) {
-      return const Left(NetworkFailure('No internet connection'));
+      return const Left(NetworkFailure(kNoConnectionMessage));
     }
 
     final trimmedTenant = tenant.trim();
@@ -208,7 +208,7 @@ class ApiClient {
     required String password,
   }) async {
     if (!await _isConnected()) {
-      return const Left(NetworkFailure('No internet connection'));
+      return const Left(NetworkFailure(kNoConnectionMessage));
     }
     const jsonHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json'};
     final base = '${ApiConfig.platformBase()}/v1/admin';
@@ -253,7 +253,7 @@ class ApiClient {
   // POS Catalog Sync
   Future<Either<Failure, List<Product>>> fetchPosCatalog() async {
     if (!await _isConnected()) {
-      return const Left(NetworkFailure('No internet connection'));
+      return const Left(NetworkFailure(kNoConnectionMessage));
     }
     if (await _hasExpiredStoredToken()) {
       return const Left(AuthFailure('Session expired'));
@@ -333,7 +333,7 @@ class ApiClient {
     List<Map<String, dynamic>> orders,
   ) async {
     if (!await _isConnected()) {
-      return const Left(NetworkFailure('No internet connection'));
+      return const Left(NetworkFailure(kNoConnectionMessage));
     }
     if (await _hasExpiredStoredToken()) {
       return const Left(AuthFailure('Session expired'));
@@ -368,7 +368,7 @@ class ApiClient {
     required Map<String, dynamic> adjustmentData,
   }) async {
     if (!await _isConnected()) {
-      return const Left(NetworkFailure('No internet connection'));
+      return const Left(NetworkFailure(kNoConnectionMessage));
     }
     if (await _hasExpiredStoredToken()) {
       return const Left(AuthFailure('Session expired'));

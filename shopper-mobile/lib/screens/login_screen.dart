@@ -40,6 +40,12 @@ class _LoginScreenState extends State<LoginScreen> {
         );
   }
 
+  String _errorText(AppLocalizations l10n, AuthError error) => switch (error.reason) {
+        AuthErrorReason.ownerLoginFailed => l10n.ownerLoginFailed,
+        AuthErrorReason.noInternet => l10n.noInternet,
+        null => error.message,
+      };
+
   Future<void> _pickShop(List<OwnerShop> shops) async {
     final l10n = AppLocalizations.of(context)!;
     final code = await showDialog<String>(
@@ -60,6 +66,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 subtitle: Text('${shop.code} · ${shop.status}'),
               ),
             ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.close),
+          ),
         ],
       ),
     );
@@ -123,7 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ? l10n.passwordRequired
                           : null,
                     ),
-                    if (state is AuthError) ShopperErrorText(error: state.message),
+                    if (state is AuthError) ShopperErrorText(error: _errorText(l10n, state)),
                     ShopperPrimaryButton(
                       text: l10n.signIn,
                       isLoading: isLoading,

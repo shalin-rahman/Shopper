@@ -18,8 +18,12 @@ class ApiConfig {
   }
 
   // Platform owner calls use the root domain, with no shop subdomain.
-  static String platformBase() => urlTemplate
-      .replaceAll('{tenant}.', '')
-      .replaceAll('{tenant}', '')
-      .replaceAll(RegExp(r'/+$'), '');
+  static String platformBase() => platformBaseFor(urlTemplate);
+
+  static String platformBaseFor(String template) {
+    if (template.contains('{tenant}') && !template.contains('://{tenant}.')) {
+      throw StateError('API_URL_TEMPLATE must start the host with {tenant}., as https://{tenant}.example.com/api');
+    }
+    return template.replaceAll('{tenant}.', '').replaceAll(RegExp(r'/+$'), '');
+  }
 }

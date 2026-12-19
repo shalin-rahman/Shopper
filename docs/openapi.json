@@ -3591,22 +3591,6 @@
               "title": "Tenant Id",
               "type": "string"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-Shopper-Admin-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Shopper-Admin-Key"
-            }
           }
         ],
         "requestBody": {

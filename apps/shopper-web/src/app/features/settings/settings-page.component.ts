@@ -14,14 +14,7 @@ import { SHOPPER_THEMES, ShopperTheme, ThemeService } from '../../core/theme/the
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { MODULE_KEYS, isModuleKey } from '../../core/nav/nav-items';
 import { HasUnsavedChanges } from '../../core/nav/unsaved-changes.guard';
-
-
-/** Fixed receipt wording, copied from apps/api/routers/receipts.py so the preview matches the print. */
-export const RECEIPT_TEXT = {
-  en: { bin: 'BIN:', mushak: 'Mushak 6.3 - Tax Invoice' },
-  bn: { bin: 'বিআইএন:', mushak: 'মূসক ৬.৩ - কর চালান' },
-} as const;
-
+import { ReceiptPreviewComponent } from './receipt-preview.component';
 
 interface SettingsForm {
   theme_id: string;
@@ -63,7 +56,7 @@ function textOrNull(value: string): string | null {
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent, ReceiptPreviewComponent],
   templateUrl: './settings-page.component.html',
   styleUrl: './settings-page.component.scss',
 })
@@ -73,7 +66,6 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
   private readonly store = inject(TenantSettingsStore);
 
   readonly themes = SHOPPER_THEMES;
-  readonly receiptText = RECEIPT_TEXT;
   readonly loaded = signal(false);
   /** The logo URL that last failed to load, so the preview can say so. */
   readonly brokenLogo = signal<string | null>(null);

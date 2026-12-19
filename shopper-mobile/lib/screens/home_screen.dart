@@ -1,15 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
-import '../widgets/index.dart';
 import '../core/design_system.dart';
+import '../core/di/injection.dart';
+import '../data/sources/local/database/app_database.dart';
+import '../data/sources/local/preferences/app_preferences.dart';
+import '../widgets/index.dart';
 
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, this.loadStats, this.loadShopCode});
+
+  // Tests pass these; the app reads the local database and preferences.
+  final Future<HomeStats> Function()? loadStats;
+  final Future<String?> Function()? loadShopCode;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  HomeStats? _stats;
+  String? _shopCode;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final stats = await (widget.loadStats ?? () => getIt<AppDatabase>().homeStats(DateTime.now()))();
+    final code = await (widget.loadShopCode ?? () => getIt<AppPreferences>().getTenantCode())();
+    if (!mounted) return;
+    setState(() {
+      _stats = stats;
+      _shopCode = code;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    
     return ShopperScreen(
       title: l10n.appTitle,
       body: SingleChildScrollView(
@@ -17,24 +47,17 @@ class HomeScreen extends StatelessWidget {
         child: ShopperColumn(
           spacing: kSpacing24,
           children: [
-            // Hero Welcome Section
-            _buildHero(context),
-
-            // Metrics Grid
-            _buildMetricsGrid(context),
-
-            // Recent Activities or Shortcuts
-            _buildShortcuts(context),
-            
-            // i18n & Localization Sample
-            _buildLocalizationSample(context),
+            _buildHero(l10n),
+            _buildMetricsGrid(l10n),
+            _buildShortcuts(context, l10n),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHero(BuildContext context) {
+  Widget _buildHero(AppLocalizations l10n) {
+    final code = _shopCode?.trim() ?? '';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(kSpacing24),
@@ -56,49 +79,42 @@ class HomeScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Good Morning!',
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
+          Text(
+            l10n.homeYourShop,
+            style: const TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           Text(
-            'Shopper Enterprise',
+            code.isEmpty ? l10n.appTitle : code,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: kHeadline3.copyWith(color: Colors.white, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Text(
-              'PRO PLAN • ACTIVE',
-              style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1),
-            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildMetricsGrid(BuildContext context) {
+  Widget _buildMetricsGrid(AppLocalizations l10n) {
+    final stats = _stats;
+    String show(Object? value) => value == null ? '—' : '$value';
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       crossAxisSpacing: kSpacing16,
       mainAxisSpacing: kSpacing16,
-      childAspectRatio: 1.4,
+      childAspectRatio: 1.2,
       children: [
-        _buildMetricCard('Total Sales', '৳45,230', Icons.trending_up, Colors.green),
-        _buildMetricCard('Invoices', '128', Icons.description_outlined, kPrimaryColor),
-        _buildMetricCard('Low Stock', '12 items', Icons.inventory_2_outlined, Colors.orange),
-        _buildMetricCard('VAT Status', 'Compliant', Icons.verified_user_outlined, Colors.blue),
+        _buildMetricCard(
+          l10n.homeTodaySales,
+          stats == null ? '—' : '৳${stats.salesTotal.toStringAsFixed(2)}',
+          Icons.trending_up,
+          Colors.green,
+        ),
+        _buildMetricCard(l10n.homeTodayCount, show(stats?.salesCount), Icons.receipt_long_outlined, kPrimaryColor),
+        _buildMetricCard(l10n.homeUnsynced, show(stats?.unsyncedSales), Icons.cloud_off_outlined, Colors.blue),
+        _buildMetricCard(l10n.homeLowStock, show(stats?.lowStock), Icons.inventory_2_outlined, Colors.orange),
       ],
     );
   }
@@ -114,8 +130,18 @@ class HomeScreen extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: kBodySmall.copyWith(color: Colors.grey, fontWeight: FontWeight.bold)),
-              Text(value, style: kHeadline6.copyWith(fontWeight: FontWeight.w900)),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kBodySmall.copyWith(color: Colors.grey, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kHeadline6.copyWith(fontWeight: FontWeight.w900),
+              ),
             ],
           ),
         ],
@@ -123,35 +149,33 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildShortcuts(BuildContext context) {
+  Widget _buildShortcuts(BuildContext context, AppLocalizations l10n) {
     return ShopperColumn(
       spacing: kSpacing12,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('QUICK ACTIONS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1)),
+        Text(
+          l10n.homeQuickActions,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey),
+        ),
         Row(
           children: [
-            Expanded(
-              child: _buildActionChip(context, 'New Sale', Icons.add_shopping_cart, kPrimaryColor),
-            ),
+            Expanded(child: _buildActionChip(l10n.homeNewSale, Icons.add_shopping_cart, kPrimaryColor)),
             const SizedBox(width: kSpacing12),
-            Expanded(
-              child: _buildActionChip(context, 'Reports', Icons.bar_chart, Colors.indigo),
-            ),
+            Expanded(child: _buildActionChip(l10n.reports, Icons.bar_chart, Colors.indigo)),
           ],
         ),
-        const SizedBox(height: kSpacing12),
         Row(
           children: [
             Expanded(
               child: _buildActionChip(
-                context, 
-                'Stock Adjustment', 
-                Icons.inventory_2_outlined, 
+                l10n.homeStockAdjustment,
+                Icons.inventory_2_outlined,
                 Colors.orange,
                 onTap: () => Navigator.pushNamed(context, '/inventory'),
               ),
             ),
+            const SizedBox(width: kSpacing12),
             const Expanded(child: SizedBox.shrink()),
           ],
         ),
@@ -159,7 +183,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildActionChip(BuildContext context, String label, IconData icon, Color color, {VoidCallback? onTap}) {
+  Widget _buildActionChip(String label, IconData icon, Color color, {VoidCallback? onTap}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -173,32 +197,16 @@ class HomeScreen extends StatelessWidget {
           children: [
             Icon(icon, color: color, size: 20),
             const SizedBox(width: 12),
-            Text(label, style: kBodyMedium.copyWith(fontWeight: FontWeight.bold, color: color)),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kBodyMedium.copyWith(fontWeight: FontWeight.bold, color: color),
+              ),
+            ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildLocalizationSample(BuildContext context) {
-    return const ShopperCard(
-      padding: EdgeInsets.all(kSpacing16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          ShopperColumn(
-            spacing: 4,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Native Bengali Support', style: TextStyle(fontWeight: FontWeight.bold)),
-              Text('Active locale: English', style: TextStyle(fontSize: 10, color: Colors.grey)),
-            ],
-          ),
-          Text(
-            '৳ ১২,৩৪,৫৬৭',
-            style: TextStyle(fontFamily: 'Bengali', fontSize: 20, fontWeight: FontWeight.bold, color: kPrimaryColor),
-          ),
-        ],
       ),
     );
   }

@@ -1,0 +1,58 @@
+:host {
+  display: block;
+  // Printed paper is white with black ink whatever the screen theme is.
+  --receipt-paper: #ffffff;
+  --receipt-ink: #1c1917;
+}
+
+// Receipt preview: the top of a 42-column, 80 mm thermal slip.
+
+.receipt {
+  position: relative;
+  max-width: 44ch;
+  padding: 1.25rem 1rem 1.5rem;
+  background: var(--receipt-paper);
+  color: var(--receipt-ink);
+  font-family: ui-monospace, Consolas, 'Courier New', monospace;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: 0 1px 0 var(--shopper-border), 0 8px 24px -12px color-mix(in srgb, var(--shopper-text) 35%, transparent);
+
+  // Torn bottom edge
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -0.5rem;
+    height: 0.5rem;
+    background:
+      linear-gradient(135deg, var(--receipt-paper) 0.35rem, transparent 0) 0 0 / 0.7rem 0.5rem repeat-x,
+      linear-gradient(-135deg, var(--receipt-paper) 0.35rem, transparent 0) 0 0 / 0.7rem 0.5rem repeat-x;
+  }
+
+  &__title {
+    font-weight: 700;
+    font-size: 0.9375rem;
+  }
+
+  &__rule {
+    margin: 0.5rem 0 0.75rem;
+    border-top: 1px dashed var(--receipt-ink);
+  }
+
+  &__ghost {
+    display: block;
+    height: 0.4rem;
+    width: 60%;
+    margin-bottom: 0.5rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--receipt-ink) 12%, transparent);
+
+    &--short {
+      width: 40%;
+    }
+  }
+}

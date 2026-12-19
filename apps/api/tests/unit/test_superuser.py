@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import UUID
 
 import jwt
@@ -170,6 +171,33 @@ def test_admin_key_still_works(client, monkeypatch):
     assert r.status_code == 503
 
 
+def test_admin_key_cannot_delete_a_shop(client, monkeypatch):
+    _admin_env(monkeypatch)
+    r = client.request(
+        "DELETE",
+        f"/v1/admin/tenants/{TENANT_ID}",
+        headers={"X-Shopper-Admin-Key": "real-key"},
+        json={"confirm": "demo"},
+    )
+    assert r.status_code == 403
+    assert r.json()["detail"] == "Only the platform owner can delete shops"
+
+
+def test_platform_token_passes_the_delete_owner_check(client, monkeypatch):
+    _admin_env(monkeypatch)
+    token = client.post("/v1/admin/login", json={"username": "shalin", "password": PASSWORD}).json()[
+        "access_token"
+    ]
+    r = client.request(
+        "DELETE",
+        f"/v1/admin/tenants/{TENANT_ID}",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"confirm": "demo"},
+    )
+    # Past the owner check: tests have no migrate pool.
+    assert r.status_code == 503
+
+
 def test_platform_token_does_not_open_shop_routes(client, monkeypatch):
     _admin_env(monkeypatch)
     token = client.post("/v1/admin/login", json={"username": "shalin", "password": PASSWORD}).json()[
@@ -180,3 +208,44 @@ def test_platform_token_does_not_open_shop_routes(client, monkeypatch):
         headers={"Authorization": f"Bearer {token}", "X-Shopper-Tenant": "demo"},
     )
     assert r.status_code == 403
+
+
+def _spy(seen):
+    async def run(fn, *args, **kwargs):
+        seen.append(fn.__name__)
+        return fn(*args, **kwargs)
+
+    return run
+
+
+async def test_shop_login_checks_passwords_off_the_event_loop(monkeypatch):
+    import routers.auth as auth_module
+
+    seen = []
+    monkeypatch.setattr(auth_module, "run_in_threadpool", _spy(seen))
+    conn = FakeConn(staff_row={"password_hash": DEFAULT_SUPERUSER_PASSWORD_HASH})
+    with pytest.raises(HTTPException) as exc:
+        await login(FakeCtx(conn), LoginBody(username="someone", password="wrong"))
+    assert exc.value.status_code == 401
+    assert seen == ["is_superuser_login", "verify"]
+
+
+def test_platform_login_checks_the_password_off_the_event_loop(client, monkeypatch):
+    import routers.admin as admin_module
+
+    seen = []
+    monkeypatch.setattr(admin_module, "run_in_threadpool", _spy(seen))
+    _admin_env(monkeypatch)
+    r = client.post("/v1/admin/login", json={"username": "shalin", "password": PASSWORD})
+    assert r.status_code == 200
+    assert seen == ["is_superuser_login"]
+
+
+def test_nginx_limits_sign_in_in_both_servers():
+    conf = (Path(__file__).resolve().parents[4] / "infra" / "openresty" / "nginx.conf").read_text(
+        encoding="utf-8"
+    )
+    assert "limit_req_zone $binary_remote_addr zone=shopper_login:10m rate=10r/m;" in conf
+    assert "limit_req_status 429;" in conf
+    assert conf.count("location ~ ^/api/v1/(admin/login|tenant/auth/login)$ {") == 2
+    assert conf.count("limit_req zone=shopper_login burst=5 nodelay;") == 2

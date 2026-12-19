@@ -13,6 +13,7 @@ import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from core.config import Settings
 from core.dependencies import SettingsDep, auth_scheme
@@ -71,6 +72,19 @@ def require_platform_admin(
 PlatformAdminDep = Annotated[None, Depends(require_platform_admin)]
 
 
+def require_platform_owner(
+    settings: SettingsDep,
+    credentials: HTTPAuthorizationCredentials | None = Depends(auth_scheme),
+) -> str:
+    """Only the super user's platform token; the admin key alone may not delete shops."""
+    if credentials and _is_superuser_token(credentials.credentials, settings):
+        return settings.superuser_username
+    raise HTTPException(status_code=403, detail="Only the platform owner can delete shops")
+
+
+PlatformOwnerDep = Annotated[str, Depends(require_platform_owner)]
+
+
 class PlatformLoginBody(BaseModel):
     username: str
     password: str
@@ -78,7 +92,7 @@ class PlatformLoginBody(BaseModel):
 
 @router.post("/login")
 async def platform_login(body: PlatformLoginBody, settings: SettingsDep):
-    if not is_superuser_login(body.username, body.password, settings):
+    if not await run_in_threadpool(is_superuser_login, body.username, body.password, settings):
         raise HTTPException(status_code=401, detail="Invalid username or password")
     from routers.auth import create_access_token
 
@@ -230,7 +244,7 @@ async def delete_tenant(
     request: Request,
     tenant_id: UUID,
     body: DeleteTenantBody,
-    _admin: PlatformAdminDep,
+    owner: PlatformOwnerDep,
 ):
     """Delete a shop and all of its data for good."""
     pool = _migrate_pool(request)
@@ -256,9 +270,16 @@ async def delete_tenant(
                 status_code=409, detail="Shop has its own database; remove it by hand"
             )
         await conn.execute("SET LOCAL lock_timeout = '10s'")
+        await conn.execute(
+            "INSERT INTO platform.tenant_deletions (tenant_id, subdomain, status, deleted_by) "
+            "VALUES ($1, $2, $3, $4)",
+            tenant_id,
+            tenant["subdomain"],
+            tenant["status"],
+            owner,
+        )
         await delete_tenant_rows(conn, tenant_id)
-    # The shop's audit rows go with it, so the app log is the only record of the delete.
-    logger.warning("platform admin deleted shop %s (%s)", tenant["subdomain"], tenant_id)
+    logger.warning("%s deleted shop %s (%s)", owner, tenant["subdomain"], tenant_id)
     return {"status": "deleted", "subdomain": tenant["subdomain"]}
 
 

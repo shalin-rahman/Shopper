@@ -93,6 +93,7 @@
     "ownerHint": "Signed in as the platform owner. You can see and manage every shop.",
     "delete": "Delete",
     "deleteHint": "Suspend the shop before deleting it.",
+    "deleteOwnerOnly": "Only the platform owner can delete shops.",
     "deleteConfirm": "This removes shop {{code}} and all its data for good. Type {{code}} to confirm.",
     "deleteMismatch": "The shop code did not match. Nothing was deleted.",
     "deleteActive": "Suspend the shop before deleting it.",

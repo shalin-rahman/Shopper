@@ -57,5 +57,16 @@
   "offlineSignInToSync": "Offline. Sales are saved on this device. Sign in to sync.",
   "logoutDiscardTitle": "Delete unsynced sales?",
   "logoutDiscardBody": "These sales and stock changes are only on this device. Logging out deletes them for good. Sync first if you can.",
-  "logoutDiscardConfirm": "Delete and log out"
+  "logoutDiscardConfirm": "Delete and log out",
+  "ownerLoginFailed": "Enter your shop code. Only the platform owner can leave it empty.",
+  "noInternet": "No internet connection",
+  "close": "Close",
+  "homeYourShop": "Your shop",
+  "homeTodaySales": "Today's sales",
+  "homeTodayCount": "Sales today",
+  "homeUnsynced": "Not synced",
+  "homeLowStock": "Low stock",
+  "homeQuickActions": "Quick actions",
+  "homeNewSale": "New sale",
+  "homeStockAdjustment": "Stock adjustment"
 }

@@ -102,7 +102,7 @@
             <app-shopper-button
               variant="ghost"
               [disabled]="!canDelete(row) || savingId() === row.id"
-              [attr.title]="canDelete(row) ? null : ('admin.deleteHint' | transloco)"
+              [attr.title]="canDelete(row) ? null : ((owner() ? 'admin.deleteHint' : 'admin.deleteOwnerOnly') | transloco)"
               (btnClick)="remove(row)"
             >
               <span class="text-red-500">{{ 'admin.delete' | transloco }}</span>

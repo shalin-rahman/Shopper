@@ -212,7 +212,40 @@ void main() {
         return buildBloc();
       },
       act: (bloc) => bloc.add(const LoginRequested(tenant: '', username: 'x', password: 'p')),
-      expect: () => [AuthLoading(), const AuthError('Authentication failed')],
+      expect: () => [
+        AuthLoading(),
+        const AuthError('Authentication failed', reason: AuthErrorReason.ownerLoginFailed),
+      ],
+    );
+
+    blocTest<AuthBloc, AuthState>(
+      'owner sign-in with no network says so',
+      build: () {
+        when(() => authRepository.ownerShops(
+              username: any(named: 'username'),
+              password: any(named: 'password'),
+            )).thenAnswer((_) async => const Left(NetworkFailure(kNoConnectionMessage)));
+        return buildBloc();
+      },
+      act: (bloc) => bloc.add(const LoginRequested(tenant: '', username: 'x', password: 'p')),
+      expect: () => [
+        AuthLoading(),
+        const AuthError(kNoConnectionMessage, reason: AuthErrorReason.noInternet),
+      ],
+    );
+
+    blocTest<AuthBloc, AuthState>(
+      'shop sign-in with no network says so',
+      build: () {
+        when(() => loginUseCase(any()))
+            .thenAnswer((_) async => const Left(NetworkFailure(kNoConnectionMessage)));
+        return buildBloc();
+      },
+      act: (bloc) => bloc.add(const LoginRequested(tenant: 'demo', username: 'x', password: 'p')),
+      expect: () => [
+        AuthLoading(),
+        const AuthError(kNoConnectionMessage, reason: AuthErrorReason.noInternet),
+      ],
     );
   });
 }

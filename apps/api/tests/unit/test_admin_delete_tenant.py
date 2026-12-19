@@ -51,7 +51,7 @@ class FakePool:
 
 def _call(conn, confirm="demo"):
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(migrate_pool=FakePool(conn))))
-    return delete_tenant(request, TENANT_ID, DeleteTenantBody(confirm=confirm), None)
+    return delete_tenant(request, TENANT_ID, DeleteTenantBody(confirm=confirm), "shalin")
 
 
 async def test_unknown_shop_is_404():
@@ -88,6 +88,11 @@ async def test_suspended_shop_is_deleted_children_first():
 
     assert result == {"status": "deleted", "subdomain": "demo"}
     assert "FOR NO KEY UPDATE" in conn.fetchrow_sql[0]
+    all_sql = [sql for sql, _ in conn.executed]
+    record = next(i for i, s in enumerate(all_sql) if s.startswith("INSERT INTO platform.tenant_deletions"))
+    first_delete = next(i for i, s in enumerate(all_sql) if s.startswith("DELETE"))
+    assert record < first_delete
+    assert conn.executed[record][1] == (TENANT_ID, "demo", "suspended", "shalin")
     deletes = [(sql, args) for sql, args in conn.executed if sql.startswith("DELETE")]
     sqls = [sql for sql, _ in deletes]
     assert sqls[0] == "DELETE FROM tenant_data.invoice_lines WHERE tenant_id = $1"

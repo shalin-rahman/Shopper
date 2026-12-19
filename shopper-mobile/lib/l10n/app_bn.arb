@@ -57,5 +57,16 @@
   "offlineSignInToSync": "অফলাইন। বিক্রি এই ডিভাইসে জমা থাকছে। সিঙ্ক করতে সাইন ইন করুন।",
   "logoutDiscardTitle": "সিঙ্ক না হওয়া বিক্রি মুছবেন?",
   "logoutDiscardBody": "এই বিক্রি ও স্টক পরিবর্তন শুধু এই ডিভাইসে আছে। লগ আউট করলে এগুলো চিরতরে মুছে যাবে। পারলে আগে সিঙ্ক করুন।",
-  "logoutDiscardConfirm": "মুছে লগ আউট করুন"
+  "logoutDiscardConfirm": "মুছে লগ আউট করুন",
+  "ownerLoginFailed": "আপনার দোকানের কোড লিখুন। শুধু প্ল্যাটফর্ম মালিক এটি খালি রাখতে পারেন।",
+  "noInternet": "ইন্টারনেট সংযোগ নেই",
+  "close": "বন্ধ করুন",
+  "homeYourShop": "আপনার দোকান",
+  "homeTodaySales": "আজকের বিক্রি",
+  "homeTodayCount": "আজ বিক্রির সংখ্যা",
+  "homeUnsynced": "সিঙ্ক বাকি",
+  "homeLowStock": "কম মজুদ",
+  "homeQuickActions": "দ্রুত কাজ",
+  "homeNewSale": "নতুন বিক্রি",
+  "homeStockAdjustment": "মজুদ সমন্বয়"
 }

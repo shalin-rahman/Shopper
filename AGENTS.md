@@ -6,7 +6,7 @@ Read this first. It is short on purpose. Claude, Cursor, Codex, Copilot and Gemi
 Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL RLS (`apps/api`), Angular 17 web (`apps/shopper-web`), Flutter POS (`shopper-mobile`), SQL migrations (`database/migrations`), OpenResty (`infra/openresty`). Requirements: `docs/ShopperRequirements.txt` (authoritative), traced in `.specify/specs/shopper-platform/spec.md`.
 
 ## Where the work is
-- **Plan for all remaining work:** `docs/superpowers/plans/2026-11-13-master-plan.md`. Sessions `A1`–`D3` are `done`; `E1`–`G2` code changes are in the tree (`doing`, awaiting external CI/DB/Flutter/Chrome runs). `I0` (owner login, shop delete, `run_local.bat`) is done; `I1`–`I4` are open and come before `G3`. Only session `G3` finalizes `README.md`, `docs/DEPLOY.md`, `spec.md`, and `tasks.md` after all non-blocked sessions pass verification.
+- **Plan for all remaining work:** `docs/superpowers/plans/2026-11-13-master-plan.md`. Sessions `A1`–`D3` are `done`; `E1`–`G2` code changes are in the tree (`doing`, awaiting external CI/DB/Flutter/Chrome runs). `H3` and `I0`–`I4` are done (emulator checks for I2–I4 not run); `G3` is next. Only session `G3` finalizes `README.md`, `docs/DEPLOY.md`, `spec.md`, and `tasks.md` after all non-blocked sessions pass verification.
 - `tasks.md` holds history and evidence. Older plans in `docs/superpowers/plans/2026-10-23-*` are finished. `docs/TODO.md`, `docs/AI_*`, `docs/Shopper-Refactor-Plan.md` are historical.
 
 ## Commands
@@ -17,7 +17,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 
 ## Rules that broke things before
 - Never use the `shopper`, `ShoppersDB` or any Neon database. Only the scratch DB `shopper_verify`.
-- Migrations: `002`–`035` are all present (including `034_invoice_branch.sql`); `036` is reserved for session `I1`; the next free number is `037`. One `BEGIN; ... COMMIT;`, safe to rerun, plus a static test `tests/unit/test_migration_0NN.py`.
+- Migrations: `002`–`035` are all present (including `034_invoice_branch.sql`); `036` is `tenant_deletions`; the next free number is `037`. One `BEGIN; ... COMMIT;`, safe to rerun, plus a static test `tests/unit/test_migration_0NN.py`.
 - Lock product rows (`services.stock.lock_products`) before `lock_levels`. A tenant-row lock before an audit insert must be `FOR NO KEY UPDATE` (the audit trigger takes an advisory lock).
 - asyncpg has no JSONB codec: parse JSONB text with `json.loads`, write with `json.dumps(...)` and `::jsonb`.
 - The API refuses to start without a real `JWT_SECRET_KEY` (32+ chars) unless `TESTING`. bcrypt stays `<5` (passlib 1.7.4).

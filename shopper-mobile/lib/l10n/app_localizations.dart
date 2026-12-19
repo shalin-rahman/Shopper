@@ -451,6 +451,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete and log out'**
   String get logoutDiscardConfirm;
+
+  /// No description provided for @ownerLoginFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your shop code. Only the platform owner can leave it empty.'**
+  String get ownerLoginFailed;
+
+  /// No description provided for @noInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet connection'**
+  String get noInternet;
+
+  /// No description provided for @close.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
+  /// No description provided for @homeYourShop.
+  ///
+  /// In en, this message translates to:
+  /// **'Your shop'**
+  String get homeYourShop;
+
+  /// No description provided for @homeTodaySales.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s sales'**
+  String get homeTodaySales;
+
+  /// No description provided for @homeTodayCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales today'**
+  String get homeTodayCount;
+
+  /// No description provided for @homeUnsynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced'**
+  String get homeUnsynced;
+
+  /// No description provided for @homeLowStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Low stock'**
+  String get homeLowStock;
+
+  /// No description provided for @homeQuickActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick actions'**
+  String get homeQuickActions;
+
+  /// No description provided for @homeNewSale.
+  ///
+  /// In en, this message translates to:
+  /// **'New sale'**
+  String get homeNewSale;
+
+  /// No description provided for @homeStockAdjustment.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock adjustment'**
+  String get homeStockAdjustment;
 }
 
 class _AppLocalizationsDelegate

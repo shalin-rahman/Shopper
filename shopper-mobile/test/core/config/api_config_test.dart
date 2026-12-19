@@ -34,6 +34,12 @@ void main() {
         expect(() => ApiConfig.baseFor(code), throwsArgumentError, reason: code);
       }
     });
+
+    test('platformBaseFor drops the shop subdomain and refuses other {tenant} places', () {
+      expect(ApiConfig.platformBaseFor('https://{tenant}.shopper.com/api/'), 'https://shopper.com/api');
+      expect(ApiConfig.platformBaseFor('http://127.0.0.1:8000'), 'http://127.0.0.1:8000');
+      expect(() => ApiConfig.platformBaseFor('http://host/{tenant}/api'), throwsStateError);
+    });
   });
 
   group('ApiClient headers and tenant context', () {

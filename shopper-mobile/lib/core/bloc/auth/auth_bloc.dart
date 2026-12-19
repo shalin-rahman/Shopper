@@ -90,13 +90,16 @@ class AuthShopChoice extends AuthState {
   List<Object?> get props => [shops];
 }
 
+enum AuthErrorReason { ownerLoginFailed, noInternet }
+
 class AuthError extends AuthState {
   final String message;
+  final AuthErrorReason? reason;
 
-  const AuthError(this.message);
+  const AuthError(this.message, {this.reason});
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, reason];
 }
 
 // BLoC
@@ -138,7 +141,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         password: event.password,
       );
       shops.fold(
-        (failure) => emit(AuthError(failure.message)),
+        (failure) => emit(AuthError(failure.message,
+            reason: _offline(failure) ??
+                (failure is AuthFailure ? AuthErrorReason.ownerLoginFailed : null))),
         (list) => emit(AuthShopChoice(
             list.where((s) => s.code.isNotEmpty && _openStatuses.contains(s.status)).toList())),
       );
@@ -160,12 +165,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
               ? failure.errors!.first
               : failure.message));
         } else {
-          emit(AuthError(failure.message));
+          emit(AuthError(failure.message, reason: _offline(failure)));
         }
       },
       (_) => emit(AuthAuthenticated()),
     );
   }
+
+  static AuthErrorReason? _offline(Failure failure) =>
+      failure is NetworkFailure && failure.message == kNoConnectionMessage
+          ? AuthErrorReason.noInternet
+          : null;
 
   Future<void> _onLogoutRequested(
     LogoutRequested event,

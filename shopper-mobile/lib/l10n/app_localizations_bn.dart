@@ -187,4 +187,38 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get logoutDiscardConfirm => 'মুছে লগ আউট করুন';
+
+  @override
+  String get ownerLoginFailed =>
+      'আপনার দোকানের কোড লিখুন। শুধু প্ল্যাটফর্ম মালিক এটি খালি রাখতে পারেন।';
+
+  @override
+  String get noInternet => 'ইন্টারনেট সংযোগ নেই';
+
+  @override
+  String get close => 'বন্ধ করুন';
+
+  @override
+  String get homeYourShop => 'আপনার দোকান';
+
+  @override
+  String get homeTodaySales => 'আজকের বিক্রি';
+
+  @override
+  String get homeTodayCount => 'আজ বিক্রির সংখ্যা';
+
+  @override
+  String get homeUnsynced => 'সিঙ্ক বাকি';
+
+  @override
+  String get homeLowStock => 'কম মজুদ';
+
+  @override
+  String get homeQuickActions => 'দ্রুত কাজ';
+
+  @override
+  String get homeNewSale => 'নতুন বিক্রি';
+
+  @override
+  String get homeStockAdjustment => 'মজুদ সমন্বয়';
 }

@@ -186,4 +186,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logoutDiscardConfirm => 'Delete and log out';
+
+  @override
+  String get ownerLoginFailed =>
+      'Enter your shop code. Only the platform owner can leave it empty.';
+
+  @override
+  String get noInternet => 'No internet connection';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get homeYourShop => 'Your shop';
+
+  @override
+  String get homeTodaySales => 'Today\'s sales';
+
+  @override
+  String get homeTodayCount => 'Sales today';
+
+  @override
+  String get homeUnsynced => 'Not synced';
+
+  @override
+  String get homeLowStock => 'Low stock';
+
+  @override
+  String get homeQuickActions => 'Quick actions';
+
+  @override
+  String get homeNewSale => 'New sale';
+
+  @override
+  String get homeStockAdjustment => 'Stock adjustment';
 }
