@@ -27,6 +27,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - Text files are stored LF (`.gitattributes`). Do not rewrite whole files for line endings.
 - Do not edit `README.md`, `docs/DEPLOY.md`, `spec.md`, or `tasks.md` outside session `G3` (except adding env vars to `DEPLOY.md` and `.env.example` when a session adds one).
 - Commit only when the user asks.
+- The project is MIT licensed (`LICENSE`). `docs/README.landing.md` is the draft landing page for `README.md`; it is merged only in a `README.md` session.
 
 ## After a change
 Add or update a test. If you add an env var, update `.env.example` and `docs/DEPLOY.md`. If routes change after session E4, rerun `python apps/api/scripts/export_openapi.py`.

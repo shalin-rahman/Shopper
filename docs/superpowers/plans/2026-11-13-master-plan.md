@@ -104,7 +104,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | G3 | Docs close-out (README, DEPLOY, ARCHITECTURE_MAP, spec, tasks, AGENTS) | F3, H3, I1, I2, I3, I4 | done | 2026-12-19: docs closed; API 422/36, web 118, e2e 40, flutter 57 |
 | H1 | Requirements: fold the root `ShopperRequirments.txt` into `docs/ShopperRequirements.txt` | user decision | done | 2026-12-11: root copy deleted (user chose option 1). |
 | H4 | Repo: remove stray untracked copies | user decision | done | 2026-12-11: removed root `ARCHITECTURE_MAP.md` (`cmp` equal to the docs copy) and `shopper-mobile/COMPONENTS_README.md`, `THEME_SYSTEM.md`, `VALIDATION_README.md`. |
-| H2 | CI: commit the work and watch the first CI run | G3, H1, H4, user commit | todo | All jobs pass locally on 2026-12-11; the workflow has never run on GitHub. |
+| H2 | CI: commit the work and watch the first CI run | G3, H1, H4, user commit | todo | All jobs pass locally on 2026-12-11; the workflow has never run on GitHub. Added 2026-12-20, also unrun: `.github/workflows/codeql.yml`, `.github/workflows/link-check.yml`, `.github/dependabot.yml`. Check them in the first run too. The link check may list dead links in older docs. |
 
 Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, F3, H3, I1, I2, I3, I4, G3, H1, H4, H2. H1 and H4 wait for the user's answer and may run any time after it.
 
