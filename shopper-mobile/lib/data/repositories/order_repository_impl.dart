@@ -181,13 +181,24 @@ class OrderRepositoryImpl implements OrderRepository {
     final rows = await database.getAllOrders();
     rows.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-    final result = <entity.Order>[];
-    for (final order in rows) {
-      final orderStatus = entity.OrderStatus.fromString(order.status);
-      if (status != null && orderStatus != status) continue;
-      if (startDate != null && order.createdAt.isBefore(startDate)) continue;
-      if (endDate != null && order.createdAt.isAfter(endDate)) continue;
+    Iterable<Order> paged = rows.where((order) {
+      if (status != null && entity.OrderStatus.fromString(order.status) != status) {
+        return false;
+      }
+      if (startDate != null && order.createdAt.isBefore(startDate)) return false;
+      if (endDate != null && order.createdAt.isAfter(endDate)) return false;
+      return true;
+    });
+    if (offset != null && offset > 0) {
+      paged = paged.skip(offset);
+    }
+    if (limit != null && limit >= 0) {
+      paged = paged.take(limit);
+    }
 
+    final result = <entity.Order>[];
+    for (final order in paged) {
+      final orderStatus = entity.OrderStatus.fromString(order.status);
       final dbItems = await database.getOrderItems(order.id);
       final items = dbItems
           .map(
@@ -227,15 +238,7 @@ class OrderRepositoryImpl implements OrderRepository {
         ),
       );
     }
-
-    Iterable<entity.Order> paged = result;
-    if (offset != null && offset > 0) {
-      paged = paged.skip(offset);
-    }
-    if (limit != null && limit >= 0) {
-      paged = paged.take(limit);
-    }
-    return paged.toList();
+    return result;
   }
 
   @override

@@ -14,7 +14,7 @@ describe('LoginPageComponent', () => {
   let store: jasmine.SpyObj<TenantSettingsStore>;
 
   function make(next: string | null) {
-    auth = jasmine.createSpyObj<AuthService>('AuthService', ['login']);
+    auth = jasmine.createSpyObj<AuthService>('AuthService', ['login', 'platformLogin']);
     router = jasmine.createSpyObj<Router>('Router', ['navigateByUrl']);
     router.navigateByUrl.and.resolveTo(true);
     store = jasmine.createSpyObj<TenantSettingsStore>('TenantSettingsStore', ['load']);
@@ -69,6 +69,30 @@ describe('LoginPageComponent', () => {
     expect(page.busy()).toBeFalse();
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     expect(store.load).not.toHaveBeenCalled();
+  });
+
+  it('signs the owner in without a shop and opens the shop list', () => {
+    const page = make('/invoices');
+    auth.platformLogin.and.returnValue(of(undefined));
+    page.username = 'shalin';
+    page.password = 'pw';
+    page.owner = true;
+    page.submit();
+    expect(auth.platformLogin).toHaveBeenCalledWith('shalin', 'pw');
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(store.load).not.toHaveBeenCalled();
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/admin/tenants');
+  });
+
+  it('shows a bad-credentials message when the owner login fails', () => {
+    const page = make(null);
+    auth.platformLogin.and.returnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
+    page.username = 'shalin';
+    page.password = 'wrong';
+    page.owner = true;
+    page.submit();
+    expect(page.error()).toBe('login.badCredentials');
+    expect(page.password).toBe('');
   });
 
   it('does not call the API with an empty form', () => {

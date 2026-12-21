@@ -12,6 +12,7 @@ import 'package:shopper_mobile/data/repositories/auth_repository.dart';
 import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
 import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
 import 'package:shopper_mobile/data/sources/remote/api_client.dart';
+import 'package:shopper_mobile/domain/repositories/auth_repository.dart';
 
 import '../../../helpers/test_database.dart';
 
@@ -222,6 +223,77 @@ void main() {
       authRepo.dispose();
     });
 
+    group('cold start with an expired token', () {
+      late ApiClient apiClient;
+
+      Future<AuthRepositoryImpl> signInThenExpire() async {
+        final pastExp = DateTime.now().toUtc().subtract(const Duration(minutes: 5)).millisecondsSinceEpoch ~/ 1000;
+        final expiredJwt = _makeJwt({'uid': 'u1', 'role': 'cashier', 'exp': pastExp});
+        apiClient = ApiClient(
+          client: MockClient((_) async => http.Response(json.encode({'access_token': expiredJwt}), 200)),
+          preferences: preferences,
+          connectivity: connectivity,
+        );
+        final first = AuthRepositoryImpl(apiClient: apiClient, preferences: preferences);
+        await first.login(tenant: 'demo', username: 'cashier1', password: 'pw');
+        first.dispose();
+        // A new repository stands for the app starting again.
+        final repo = AuthRepositoryImpl(apiClient: apiClient, preferences: preferences);
+        await Future<void>.delayed(Duration.zero);
+        return repo;
+      }
+
+      test('offline: opens in offline-only mode and keeps the token', () async {
+        final repo = await signInThenExpire();
+        when(() => connectivity.checkConnectivity())
+            .thenAnswer((_) async => ConnectivityResult.none);
+
+        final status = await repo.sessionStatus();
+        expect(status.getOrElse(() => SessionStatus.none), SessionStatus.offlineOnly);
+        expect(await preferences.getAuthToken(), isNotNull);
+        expect(await preferences.getTenantCode(), 'demo');
+
+        // Network back: the first API call ends the session so the user signs in to sync.
+        when(() => connectivity.checkConnectivity())
+            .thenAnswer((_) async => ConnectivityResult.wifi);
+        final expiredSignals = <bool>[];
+        final sub = repo.authStateChanges.listen(expiredSignals.add);
+        final res = await apiClient.fetchPosCatalog();
+        await Future<void>.delayed(Duration.zero);
+        expect(res.fold((f) => f, (_) => null), isA<AuthFailure>());
+        expect(expiredSignals.last, isFalse);
+        expect(await preferences.getAuthToken(), isNull);
+        await sub.cancel();
+        repo.dispose();
+      });
+
+      test('online: clears the expired token and asks for login', () async {
+        final repo = await signInThenExpire();
+
+        final status = await repo.sessionStatus();
+        expect(status.getOrElse(() => SessionStatus.offlineOnly), SessionStatus.none);
+        expect(await preferences.getAuthToken(), isNull);
+        repo.dispose();
+      });
+
+      test('no stored token: no session even when offline', () async {
+        when(() => connectivity.checkConnectivity())
+            .thenAnswer((_) async => ConnectivityResult.none);
+        final repo = AuthRepositoryImpl(
+          apiClient: ApiClient(
+            client: MockClient((_) async => http.Response('{}', 200)),
+            preferences: preferences,
+            connectivity: connectivity,
+          ),
+          preferences: preferences,
+        );
+
+        final status = await repo.sessionStatus();
+        expect(status.getOrElse(() => SessionStatus.active), SessionStatus.none);
+        repo.dispose();
+      });
+    });
+
     test('logout and cross-tenant login wipe prior shop SQLite data', () async {
       final db = createTestDatabase();
       addTearDown(() async => await db.close());
@@ -273,6 +345,178 @@ void main() {
 
       authRepo.dispose();
     });
+
+    test('logout and shop switch are refused while sales or stock changes are unsynced', () async {
+      final db = createTestDatabase();
+      addTearDown(() async => await db.close());
+
+      final futureExp = DateTime.now().toUtc().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000;
+      final jwt = _makeJwt({'uid': 'u1', 'role': 'cashier', 'exp': futureExp});
+      var loginCalls = 0;
+      final apiClient = ApiClient(
+        client: MockClient((_) async {
+          loginCalls++;
+          return http.Response(json.encode({'access_token': jwt}), 200);
+        }),
+        preferences: preferences,
+        connectivity: connectivity,
+      );
+      final authRepo = AuthRepositoryImpl(
+        apiClient: apiClient,
+        preferences: preferences,
+        database: db,
+      );
+      addTearDown(authRepo.dispose);
+
+      await authRepo.login(tenant: 'shop-a', username: 'cashier1', password: 'pw');
+      await db.insertOrder(OrdersCompanion.insert(
+        id: 'offline-1',
+        orderNumber: 'OFF-1',
+        subtotal: 50.0,
+        total: 50.0,
+        status: 'completed',
+        paymentStatus: 'paid',
+        createdAt: DateTime.utc(2026, 12, 1),
+        updatedAt: DateTime.utc(2026, 12, 1),
+      ));
+
+      final out = await authRepo.logout();
+      expect(out.isLeft(), isTrue);
+      out.fold((f) => expect(f, isA<BusinessLogicFailure>()), (_) => fail('logout should be refused'));
+      expect(await preferences.getAuthToken(), isNotNull);
+      expect(await db.getAllOrders(), hasLength(1));
+
+      // Session expiry keeps the order; logging in to another shop must not wipe it.
+      await preferences.clearAuthToken();
+      final callsBefore = loginCalls;
+      final other = await authRepo.login(tenant: 'shop-b', username: 'cashier2', password: 'pw');
+      expect(other.isLeft(), isTrue);
+      expect(loginCalls, callsBefore);
+      expect(await db.getAllOrders(), hasLength(1));
+      expect(await preferences.getTenantCode(), 'shop-a');
+
+      // The same shop can still log in to sync.
+      final same = await authRepo.login(tenant: 'shop-a', username: 'cashier1', password: 'pw');
+      expect(same.isRight(), isTrue);
+
+      // Once synced, logout goes through.
+      await db.update(db.orders).write(const OrdersCompanion(isSynced: Value(true)));
+      await db.insertAdjustment(StockAdjustmentsCompanion.insert(
+        id: 'adj-1',
+        sku: 'SKU-1',
+        quantity: -1,
+        type: 'damage',
+        createdAt: DateTime.utc(2026, 12, 1),
+      ));
+      expect((await authRepo.logout()).isLeft(), isTrue);
+      await db.markAdjustmentSynced('adj-1');
+      expect((await authRepo.logout()).isRight(), isTrue);
+      expect(await db.getAllOrders(), isEmpty);
+    });
+
+    test('logout with discardUnsynced deletes unsynced sales and signs out', () async {
+      final db = createTestDatabase();
+      addTearDown(() async => await db.close());
+
+      final futureExp = DateTime.now().toUtc().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000;
+      final jwt = _makeJwt({'uid': 'u1', 'role': 'cashier', 'exp': futureExp});
+      final authRepo = AuthRepositoryImpl(
+        apiClient: ApiClient(
+          client: MockClient((_) async => http.Response(json.encode({'access_token': jwt}), 200)),
+          preferences: preferences,
+          connectivity: connectivity,
+        ),
+        preferences: preferences,
+        database: db,
+      );
+      addTearDown(authRepo.dispose);
+
+      await authRepo.login(tenant: 'shop-a', username: 'cashier1', password: 'pw');
+      await db.insertOrder(OrdersCompanion.insert(
+        id: 'rejected-1',
+        orderNumber: 'OFF-1',
+        subtotal: 50.0,
+        total: 50.0,
+        status: 'completed',
+        paymentStatus: 'paid',
+        createdAt: DateTime.utc(2026, 12, 1),
+        updatedAt: DateTime.utc(2026, 12, 1),
+      ));
+      expect((await authRepo.logout()).isLeft(), isTrue);
+
+      final out = await authRepo.logout(discardUnsynced: true);
+      expect(out.isRight(), isTrue);
+      expect(await db.getAllOrders(), isEmpty);
+      expect(await preferences.getAuthToken(), isNull);
+      expect(await preferences.getLastTenantCode(), isNull);
+    });
+  });
+
+  group('ApiClient.ownerShops', () {
+    test('signs in on the root domain, lists shops, and stores nothing', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        if (request.url.path.endsWith('/v1/admin/login')) {
+          return http.Response(json.encode({'access_token': 'owner.jwt.sig'}), 200);
+        }
+        return http.Response.bytes(
+          utf8.encode(json.encode({
+            'items': [
+              {'subdomain': 'demo', 'display_name_en': 'Demo Shop', 'status': 'active'},
+              {'subdomain': 'old', 'display_name_en': null, 'status': 'suspended'},
+            ],
+          })),
+          200,
+        );
+      });
+      final apiClient = ApiClient(client: client, preferences: preferences, connectivity: connectivity);
+
+      final res = await apiClient.ownerShops(username: ' shalin ', password: 'pw');
+
+      expect(requests, hasLength(2));
+      expect(requests[0].url.toString(), 'https://shopper.com/api/v1/admin/login');
+      expect(requests[0].headers.containsKey('X-Shopper-Tenant'), isFalse);
+      expect(json.decode(requests[0].body), {'username': 'shalin', 'password': 'pw'});
+      expect(requests[1].url.path, endsWith('/v1/admin/tenants'));
+      expect(requests[1].headers['Authorization'], 'Bearer owner.jwt.sig');
+      final shops = res.getOrElse(() => throw AssertionError());
+      expect(shops.map((s) => [s.code, s.name, s.status]), [
+        ['demo', 'Demo Shop', 'active'],
+        ['old', 'old', 'suspended'],
+      ]);
+      expect(await preferences.getAuthToken(), isNull);
+      expect(await preferences.getTenantCode(), isNull);
+    });
+
+    test('a wrong password returns AuthFailure without listing shops', () async {
+      var calls = 0;
+      final apiClient = ApiClient(
+        client: MockClient((_) async {
+          calls++;
+          return http.Response('{"detail":"Invalid credentials"}', 401);
+        }),
+        preferences: preferences,
+        connectivity: connectivity,
+      );
+
+      final res = await apiClient.ownerShops(username: 'shalin', password: 'bad');
+
+      expect(res.fold((f) => f, (_) => null), isA<AuthFailure>());
+      expect(calls, 1);
+    });
+
+    test('offline returns NetworkFailure', () async {
+      when(() => connectivity.checkConnectivity())
+          .thenAnswer((_) async => ConnectivityResult.none);
+      final apiClient = ApiClient(
+        client: MockClient((_) async => fail('no request expected')),
+        preferences: preferences,
+        connectivity: connectivity,
+      );
+      final res = await apiClient.ownerShops(username: 'shalin', password: 'pw');
+      expect(res.fold((f) => f, (_) => null), isA<NetworkFailure>());
+    });
   });
 
   group('ApiClient.fetchPosCatalog', () {
@@ -284,6 +528,7 @@ void main() {
           utf8.encode(
             json.encode({
               'branch_id': 'branch-99',
+              'default_vat_rate_pct': '7.50',
               'categories': [
                 {'id': 'cat-1', 'name_en': 'Beverages', 'name_bn': 'পানীয়'},
               ],
@@ -324,6 +569,7 @@ void main() {
       final result = await apiClient.fetchPosCatalog();
       expect(result.isRight(), isTrue);
       expect(await preferences.getBranchId(), 'branch-99');
+      expect(await preferences.getDefaultVatRate(), 7.5);
 
       final products = result.getOrElse(() => throw AssertionError());
       expect(products.length, 2);

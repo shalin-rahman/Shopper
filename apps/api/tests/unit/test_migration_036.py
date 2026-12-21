@@ -1,26 +1,23 @@
-"""Static checks on migration 036 (Operating Expenses 5001 & collection AR 1100)."""
+"""Static checks on migration 036 (record of deleted shops)."""
 
 from pathlib import Path
 
-SQL = (
-    Path(__file__).resolve().parents[4] / "database" / "migrations" / "036_ledger_and_account_fixes.sql"
-).read_text(encoding="utf-8")
+MIGRATIONS = Path(__file__).resolve().parents[4] / "database" / "migrations"
+SQL = (MIGRATIONS / "036_tenant_deletions.sql").read_text(encoding="utf-8")
 FLAT = " ".join(SQL.split())
 
 
 def test_036_is_one_transaction():
-    assert SQL.lstrip().splitlines()[0].startswith("--")
+    assert SQL.startswith("--")
     assert "BEGIN;" in SQL and SQL.rstrip().endswith("COMMIT;")
     assert FLAT.count("BEGIN;") == 1 and FLAT.count("COMMIT;") == 1
 
 
-def test_036_provisions_5001_and_backfills_existing_tenants():
-    assert "(tid, '5001', 'Operating Expenses', 'পরিচালন ব্যয়', 'expense', true)" in FLAT
-    assert "ON CONFLICT (tenant_id, code) DO NOTHING;" in FLAT
-    assert "SELECT tenant_data.provision_system_accounts(id) FROM platform.tenants;" in FLAT
+def test_036_is_safe_to_rerun():
+    assert "CREATE TABLE IF NOT EXISTS platform.tenant_deletions (" in FLAT
+    assert "CREATE INDEX IF NOT EXISTS idx_tenant_deletions_deleted_at" in FLAT
 
 
-def test_036_updates_customer_collection_trigger_to_credit_1100():
-    assert "CREATE OR REPLACE FUNCTION tenant_data.apply_customer_collection()" in FLAT
-    assert "NEW.tenant_id, '1100', NEW.amount" in FLAT
-    assert "VALUES ( NEW.tenant_id, 'AR-CUSTOMER-'" not in FLAT
+def test_036_has_no_foreign_key_and_grants_migrate():
+    assert "REFERENCES" not in FLAT
+    assert "GRANT SELECT, INSERT ON platform.tenant_deletions TO shopper_migrate;" in FLAT

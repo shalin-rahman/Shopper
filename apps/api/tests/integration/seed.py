@@ -7,6 +7,7 @@ import uuid
 import asyncpg
 
 from routers.auth import pwd_context
+from services.tenant_delete import delete_tenant_rows
 
 ADMIN_USERNAME = "admin"
 ADMIN_PASSWORD = "password-e2e"
@@ -58,57 +59,12 @@ async def seed_demo(migrate_dsn: str) -> dict:
     }
 
 
-async def _child_first_tables(conn: asyncpg.Connection) -> list[str]:
-    tables = [
-        r["table_name"]
-        for r in await conn.fetch(
-            """
-            SELECT table_name FROM information_schema.columns
-             WHERE table_schema = 'tenant_data' AND column_name = 'tenant_id'
-               AND table_name <> 'audit_log'
-             ORDER BY table_name
-            """
-        )
-    ]
-    edges = await conn.fetch(
-        """
-        SELECT DISTINCT c.relname AS child, p.relname AS parent
-          FROM pg_constraint con
-          JOIN pg_class c ON c.oid = con.conrelid
-          JOIN pg_class p ON p.oid = con.confrelid
-          JOIN pg_namespace n ON n.oid = c.relnamespace
-          JOIN pg_namespace pn ON pn.oid = p.relnamespace
-         WHERE con.contype = 'f' AND n.nspname = 'tenant_data' AND pn.nspname = 'tenant_data'
-           AND c.oid <> p.oid
-        """
-    )
-    children: dict[str, set[str]] = {t: set() for t in tables}
-    for e in edges:
-        if e["parent"] in children and e["child"] in children:
-            children[e["parent"]].add(e["child"])
-    # A table is deleted once every table that points at it is already gone.
-    ordered: list[str] = []
-    remaining = set(tables)
-    while remaining:
-        ready = sorted(t for t in remaining if not (children[t] & remaining))
-        if not ready:
-            raise RuntimeError(f"FK cycle among {sorted(remaining)}")
-        ordered.extend(ready)
-        remaining -= set(ready)
-    return ordered
-
 
 async def drop_tenant(migrate_dsn: str, tenant_id: uuid.UUID) -> None:
     """Delete the tenant's rows, children before parents, audit_log last, then the tenant."""
     conn = await asyncpg.connect(migrate_dsn)
     try:
         async with conn.transaction():
-            for table in await _child_first_tables(conn):
-                await conn.execute(f"DELETE FROM tenant_data.{table} WHERE tenant_id = $1", tenant_id)
-            # Deleting audited rows writes audit_log rows, so it goes after them.
-            await conn.execute("DELETE FROM tenant_data.audit_log WHERE tenant_id = $1", tenant_id)
-            for table in ("billing_transactions", "subscriptions", "tenant_settings"):
-                await conn.execute(f"DELETE FROM platform.{table} WHERE tenant_id = $1", tenant_id)
-            await conn.execute("DELETE FROM platform.tenants WHERE id = $1", tenant_id)
+            await delete_tenant_rows(conn, tenant_id)
     finally:
         await conn.close()

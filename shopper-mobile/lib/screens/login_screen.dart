@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/auth/auth_bloc.dart';
 import '../core/design_system.dart';
+import '../domain/entities/owner_shop.dart';
 import '../widgets/index.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -39,6 +40,44 @@ class _LoginScreenState extends State<LoginScreen> {
         );
   }
 
+  String _errorText(AppLocalizations l10n, AuthError error) => switch (error.reason) {
+        AuthErrorReason.ownerLoginFailed => l10n.ownerLoginFailed,
+        AuthErrorReason.noInternet => l10n.noInternet,
+        null => error.message,
+      };
+
+  Future<void> _pickShop(List<OwnerShop> shops) async {
+    final l10n = AppLocalizations.of(context)!;
+    final code = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(l10n.ownerPickShop),
+        children: [
+          if (shops.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(kSpacing16),
+              child: Text(l10n.ownerNoShops),
+            ),
+          for (final shop in shops)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(dialogContext).pop(shop.code),
+              child: ListTile(
+                title: Text(shop.name),
+                subtitle: Text('${shop.code} · ${shop.status}'),
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.close),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || code == null) return;
+    _shopCodeController.text = code;
+    _submit();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -48,6 +87,10 @@ class _LoginScreenState extends State<LoginScreen> {
       showBackButton: false,
       body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
+          if (state is AuthShopChoice) {
+            _pickShop(state.shops);
+            return;
+          }
           if (state is AuthAuthenticated &&
               ModalRoute.of(context)?.isFirst == false) {
             Navigator.of(context).popUntil((route) => route.isFirst);
@@ -71,10 +114,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ShopperInputField(
                       controller: _shopCodeController,
                       label: l10n.shopCode,
-                      hint: l10n.shopCodeHint,
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? l10n.shopCodeRequired
-                          : null,
+                      hint: l10n.shopCodeOwnerHint,
                     ),
                     ShopperInputField(
                       controller: _usernameController,
@@ -93,7 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ? l10n.passwordRequired
                           : null,
                     ),
-                    if (state is AuthError) ShopperErrorText(error: state.message),
+                    if (state is AuthError) ShopperErrorText(error: _errorText(l10n, state)),
                     ShopperPrimaryButton(
                       text: l10n.signIn,
                       isLoading: isLoading,

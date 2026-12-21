@@ -122,16 +122,12 @@
         <h3 id="settings-preview" class="section-title">{{ 'settings.preview.title' | transloco }}</h3>
         <p class="muted mt-1 text-sm">{{ 'settings.preview.hint' | transloco }}</p>
 
-        <div class="receipt mt-4" [attr.lang]="f.default_language">
-          <p class="receipt__title">{{ receiptTitle() || '········' }}</p>
-          @if (f.bin.trim()) {
-            <p>{{ receiptText[f.default_language].bin }} {{ f.bin.trim() }}</p>
-          }
-          <p>{{ receiptText[f.default_language].mushak }}</p>
-          <p class="receipt__rule" aria-hidden="true"></p>
-          <span class="receipt__ghost" aria-hidden="true"></span>
-          <span class="receipt__ghost receipt__ghost--short" aria-hidden="true"></span>
-        </div>
+        <app-receipt-preview
+          class="mt-4"
+          [title]="receiptTitle()"
+          [bin]="f.bin"
+          [lang]="f.default_language"
+        />
 
         @if (!receiptTitle()) {
           <p class="muted mt-3 text-sm">{{ 'settings.preview.noName' | transloco }}</p>

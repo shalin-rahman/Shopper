@@ -144,6 +144,15 @@ class AppLocalizationsBn extends AppLocalizations {
   String get shopCodeRequired => 'দোকান কোড আবশ্যক';
 
   @override
+  String get shopCodeOwnerHint => 'যেমন: demo, মালিক হলে খালি';
+
+  @override
+  String get ownerPickShop => 'একটি দোকান বেছে নিন';
+
+  @override
+  String get ownerNoShops => 'এখনো কোনো দোকান নেই।';
+
+  @override
   String get username => 'ইউজারনেম';
 
   @override
@@ -273,4 +282,52 @@ class AppLocalizationsBn extends AppLocalizations {
   String get itemsCount => 'টি পণ্য';
   @override
   String get printReceipt => 'রসিদ প্রিন্ট';
+
+  @override
+  String get offlineSignInToSync =>
+      'অফলাইন। বিক্রি এই ডিভাইসে জমা থাকছে। সিঙ্ক করতে সাইন ইন করুন।';
+
+  @override
+  String get logoutDiscardTitle => 'সিঙ্ক না হওয়া বিক্রি মুছবেন?';
+
+  @override
+  String get logoutDiscardBody =>
+      'এই বিক্রি ও স্টক পরিবর্তন শুধু এই ডিভাইসে আছে। লগ আউট করলে এগুলো চিরতরে মুছে যাবে। পারলে আগে সিঙ্ক করুন।';
+
+  @override
+  String get logoutDiscardConfirm => 'মুছে লগ আউট করুন';
+
+  @override
+  String get ownerLoginFailed =>
+      'আপনার দোকানের কোড লিখুন। শুধু প্ল্যাটফর্ম মালিক এটি খালি রাখতে পারেন।';
+
+  @override
+  String get noInternet => 'ইন্টারনেট সংযোগ নেই';
+
+  @override
+  String get close => 'বন্ধ করুন';
+
+  @override
+  String get homeYourShop => 'আপনার দোকান';
+
+  @override
+  String get homeTodaySales => 'আজকের বিক্রি';
+
+  @override
+  String get homeTodayCount => 'আজ বিক্রির সংখ্যা';
+
+  @override
+  String get homeUnsynced => 'সিঙ্ক বাকি';
+
+  @override
+  String get homeLowStock => 'কম মজুদ';
+
+  @override
+  String get homeQuickActions => 'দ্রুত কাজ';
+
+  @override
+  String get homeNewSale => 'নতুন বিক্রি';
+
+  @override
+  String get homeStockAdjustment => 'মজুদ সমন্বয়';
 }

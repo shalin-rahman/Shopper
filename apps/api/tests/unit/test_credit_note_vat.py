@@ -5,7 +5,9 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from fastapi import HTTPException
 
+from core.dependencies import BranchChoice
 from routers.invoices import _restock_at_sale_cost, _write_credit_note_vat_lines, create_sales_return
 from routers.reports import business_analytics_report
 from schemas import SalesReturnCreate
@@ -161,11 +163,14 @@ def test_028_allows_form_6_7_and_keeps_old_forms():
 class ReturnConn:
     """Drives create_sales_return on an invoice with one line each of P1 and P2."""
 
-    def __init__(self, amount_paid="0", discount="0"):
+    def __init__(self, amount_paid="0", discount="0", branch_id=None, staff_branch=None, sale_branch=MAIN_BRANCH):
+        self.staff_branch = staff_branch
+        self.sale_branch = sale_branch
+        self.staff_queries = 0
         self.invoice = {
             "id": INVOICE, "invoice_no": "INV-1", "buyer_name_en": "Rahim",
             "total_amount": Decimal("330") - Decimal(discount), "amount_paid": Decimal(amount_paid),
-            "discount": Decimal(discount), "status": "issued",
+            "discount": Decimal(discount), "status": "issued", "branch_id": branch_id,
         }
         self.executed = []
         self.locked = []
@@ -177,6 +182,9 @@ class ReturnConn:
             return {"id": UUID(int=7)}
         if "FROM tenant_data.invoices" in sql:
             return self.invoice
+        if "FROM tenant_data.staff" in sql:
+            self.staff_queries += 1
+            return {"branch_id": self.staff_branch}
         if "INSERT INTO tenant_data.credit_notes" in sql:
             self.executed.append((" ".join(sql.split()), args))
             return {
@@ -190,7 +198,7 @@ class ReturnConn:
         if self.stock.handles(sql):
             return await self.stock.fetchval(sql, *args)
         if _sale_branch_query(sql):
-            return MAIN_BRANCH
+            return self.sale_branch
         if "FROM tenant_data.stock_transactions" in sql:
             return Decimal("40")
         raise AssertionError(sql)
@@ -233,7 +241,7 @@ def _return_body(items=None):
 async def test_return_locks_products_in_id_order_before_writing():
     conn = ReturnConn()
 
-    await create_sales_return(Ctx(conn), _return_body(), {})
+    await create_sales_return(Ctx(conn), _return_body(), {}, BranchChoice(None))
 
     assert conn.locked == [[P1, P2]]
 
@@ -242,7 +250,7 @@ async def test_return_locks_products_in_id_order_before_writing():
 async def test_return_on_unpaid_invoice_keeps_its_status():
     conn = ReturnConn(amount_paid="0")
 
-    await create_sales_return(Ctx(conn), _return_body(), {})
+    await create_sales_return(Ctx(conn), _return_body(), {}, BranchChoice(None))
 
     (update,) = [sql for sql, _ in conn.executed if sql.startswith("UPDATE tenant_data.invoices")]
     # Unpaid stays issued, even after a full return; only a payment moves it on.
@@ -259,7 +267,42 @@ async def test_return_gives_back_the_discount_issue_put_on_each_line(items, expe
     # Issue split 30 by ex-VAT subtotal: P1 (200) took 20, P2 (100) took 10.
     conn = ReturnConn(discount="30")
 
-    await create_sales_return(Ctx(conn), _return_body(items), {})
+    await create_sales_return(Ctx(conn), _return_body(items), {}, BranchChoice(None))
 
     (args,) = [a for sql, a in conn.executed if sql.startswith("INSERT INTO tenant_data.credit_notes")]
     assert args[6] == expected
+
+
+OTHER_BRANCH = UUID("00000000-0000-0000-0000-0000000000b2")
+CASHIER = UUID("00000000-0000-0000-0000-0000000000c1")
+
+
+@pytest.mark.asyncio
+async def test_return_refuses_cashier_from_another_branch_without_writes():
+    conn = ReturnConn(branch_id=OTHER_BRANCH, staff_branch=MAIN_BRANCH)
+
+    with pytest.raises(HTTPException) as exc:
+        await create_sales_return(Ctx(conn), _return_body(), {}, BranchChoice(None, CASHIER))
+
+    assert exc.value.status_code == 403
+    assert conn.executed == [] and conn.locked == []
+
+
+@pytest.mark.asyncio
+async def test_return_lets_cashier_return_at_their_own_branch():
+    conn = ReturnConn(branch_id=OTHER_BRANCH, staff_branch=OTHER_BRANCH)
+
+    await create_sales_return(Ctx(conn), _return_body(), {}, BranchChoice(None, CASHIER))
+
+    assert conn.locked == [[P1, P2]]
+
+
+@pytest.mark.asyncio
+async def test_return_on_legacy_invoice_without_branch_skips_access_and_restocks_at_sale_branch():
+    conn = ReturnConn(branch_id=None, staff_branch=MAIN_BRANCH, sale_branch=OTHER_BRANCH)
+
+    await create_sales_return(Ctx(conn), _return_body(), {}, BranchChoice(None, CASHIER))
+
+    assert conn.staff_queries == 0
+    restock = [a for sql, a in conn.executed if sql.startswith("INSERT INTO tenant_data.stock_transactions")]
+    assert [a[1] for a in restock] == [OTHER_BRANCH, OTHER_BRANCH]

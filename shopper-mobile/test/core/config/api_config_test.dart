@@ -21,6 +21,25 @@ void main() {
     test('baseFor substitutes {tenant} and strips trailing slashes', () {
       expect(ApiConfig.baseFor('acme'), 'https://acme.shopper.com/api');
     });
+
+    test('accepts shop codes that are one DNS label', () {
+      for (final code in ['acme', 'a', 'shop-1', 'Acme9']) {
+        expect(ApiConfig.isValidTenantCode(code), isTrue, reason: code);
+      }
+    });
+
+    test('rejects shop codes that would change the host', () {
+      for (final code in ['', 'evil.com/#', 'a.b', 'acme/x', 'a@b', '-acme', 'acme-', 'a' * 64]) {
+        expect(ApiConfig.isValidTenantCode(code), isFalse, reason: code);
+        expect(() => ApiConfig.baseFor(code), throwsArgumentError, reason: code);
+      }
+    });
+
+    test('platformBaseFor drops the shop subdomain and refuses other {tenant} places', () {
+      expect(ApiConfig.platformBaseFor('https://{tenant}.shopper.com/api/'), 'https://shopper.com/api');
+      expect(ApiConfig.platformBaseFor('http://127.0.0.1:8000'), 'http://127.0.0.1:8000');
+      expect(() => ApiConfig.platformBaseFor('http://host/{tenant}/api'), throwsStateError);
+    });
   });
 
   group('ApiClient headers and tenant context', () {

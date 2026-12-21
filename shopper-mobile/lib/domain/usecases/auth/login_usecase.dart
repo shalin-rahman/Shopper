@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:equatable/equatable.dart';
 import 'package:shopper_mobile/domain/entities/auth_token.dart';
+import '../../../core/config/api_config.dart';
 import '../../../core/error/failures.dart';
 import '../../../core/usecase/usecase.dart';
 import '../../../core/validation/validation.dart';
@@ -21,6 +22,8 @@ class LoginParams extends Equatable {
   ValidationResult validate() {
     final List<ValidationResult> validations = [
       ValidationUtils.validateRequired(tenant, 'Shop code'),
+      if (tenant.trim().isNotEmpty && !ApiConfig.isValidTenantCode(tenant.trim()))
+        ValidationResult.invalid(['Shop code may use only letters, digits and hyphens']),
       ValidationUtils.validateRequired(username, 'Username'),
       ValidationUtils.validateRequired(password, 'Password'),
       ValidationUtils.validateMaxLength(password, 128, 'Password'),

@@ -152,9 +152,15 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
             """,
             branch_id,
         )
+        # The till applies this rate to products that have none of their own.
+        default_vat = await conn.fetchval(
+            "SELECT default_vat_rate_pct FROM platform.tenant_settings WHERE tenant_id = $1",
+            ctx.tenant_id,
+        )
 
     return {
         "branch_id": branch_id,
+        "default_vat_rate_pct": default_vat,
         "categories": [dict(c) for c in categories],
         "products": [dict(p) for p in products]
     }

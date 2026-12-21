@@ -380,6 +380,52 @@ body {
 
 /* Page entrance used by 12 pages ("animate-in fade-in slide-in-from-bottom-4").
    No Tailwind plugin provides these, so they are defined here. */
+// The save bar stays at the bottom of the screen while the form is longer than it.
+
+.savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--shopper-border);
+  background: var(--shopper-bg);
+
+  &__status {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  &__discard {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--shopper-muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    border-radius: 0.25rem;
+
+    &:hover {
+      color: var(--shopper-text);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--shopper-focus-ring);
+    }
+  }
+
+  // On a phone Save takes its own full-width row, so long Bangla labels still fit.
+  @media (max-width: 639px) {
+    &__save {
+      flex: 1 1 100%;
+    }
+  }
+}
+
 .animate-in {
   animation: page-enter 500ms ease-out both;
 }

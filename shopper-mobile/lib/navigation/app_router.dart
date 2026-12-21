@@ -77,11 +77,7 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<AuthBloc, AuthState>(
-      listenWhen: (_, current) => current is AuthUnauthenticated,
-      listener: (context, state) {
-        Navigator.maybeOf(context)?.popUntil((route) => route.isFirst);
-      },
+    return BlocBuilder<AuthBloc, AuthState>(
       buildWhen: (_, current) => current is! AuthLoading,
       builder: (context, state) {
         if (state is AuthInitial) {
@@ -127,7 +123,16 @@ class _MainNavigationState extends State<MainNavigation> {
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      body: _screens[_selectedIndex],
+      body: Column(
+        children: [
+          BlocBuilder<AuthBloc, AuthState>(
+            builder: (context, state) => state is AuthOfflineOnly
+                ? const _OfflineOnlyBanner()
+                : const SizedBox.shrink(),
+          ),
+          Expanded(child: _screens[_selectedIndex]),
+        ],
+      ),
       bottomNavigationBar: BottomNavigationBar(
         items: [
           BottomNavigationBarItem(
@@ -154,6 +159,36 @@ class _MainNavigationState extends State<MainNavigation> {
         currentIndex: _selectedIndex,
         onTap: _onItemTapped,
         type: BottomNavigationBarType.fixed,
+      ),
+    );
+  }
+}
+
+class _OfflineOnlyBanner extends StatelessWidget {
+  const _OfflineOnlyBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.errorContainer,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.cloud_off, color: colors.onErrorContainer),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context)!.offlineSignInToSync,
+                  style: TextStyle(color: colors.onErrorContainer),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

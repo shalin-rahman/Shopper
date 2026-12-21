@@ -144,6 +144,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shopCodeRequired => 'Shop code is required';
 
   @override
+  String get shopCodeOwnerHint => 'e.g. demo, or empty for owner';
+
+  @override
+  String get ownerPickShop => 'Choose a shop';
+
+  @override
+  String get ownerNoShops => 'There are no shops yet.';
+
+  @override
   String get username => 'Username';
 
   @override
@@ -272,4 +281,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get itemsCount => 'items';
   @override
   String get printReceipt => 'Print Receipt';
+
+  @override
+  String get offlineSignInToSync =>
+      'Offline. Sales are saved on this device. Sign in to sync.';
+
+  @override
+  String get logoutDiscardTitle => 'Delete unsynced sales?';
+
+  @override
+  String get logoutDiscardBody =>
+      'These sales and stock changes are only on this device. Logging out deletes them for good. Sync first if you can.';
+
+  @override
+  String get logoutDiscardConfirm => 'Delete and log out';
+
+  @override
+  String get ownerLoginFailed =>
+      'Enter your shop code. Only the platform owner can leave it empty.';
+
+  @override
+  String get noInternet => 'No internet connection';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get homeYourShop => 'Your shop';
+
+  @override
+  String get homeTodaySales => 'Today\'s sales';
+
+  @override
+  String get homeTodayCount => 'Sales today';
+
+  @override
+  String get homeUnsynced => 'Not synced';
+
+  @override
+  String get homeLowStock => 'Low stock';
+
+  @override
+  String get homeQuickActions => 'Quick actions';
+
+  @override
+  String get homeNewSale => 'New sale';
+
+  @override
+  String get homeStockAdjustment => 'Stock adjustment';
 }

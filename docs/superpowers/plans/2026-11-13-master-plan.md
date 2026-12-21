@@ -15,10 +15,27 @@ The three 2026-10-23 plans are finished and kept as history.
 
 A session is sized for one sitting: at most about 6 files changed and one test file added. Do not merge sessions.
 
+## How a session is written (so every agent does the same thing)
+
+Any agent, of any make, that follows a session must end with the same files and the same results. So each session from F3 on has these parts, and nothing in them is left to the agent's taste:
+
+- **Needs:** the sessions that must be `done` first.
+- **Files:** the closed list of files the session may create, change or delete. Touch no other file.
+- **Steps:** numbered. Each step is one of: full code for a new file; an exact edit (old text → new text, copied from the file); or an exact command. Never "find", "e.g.", "if needed", "where possible", "or similar", or a choice between two ways. The plan makes every decision.
+- **Verify:** exact commands, each with the result it must give (a count, `0`, "no output", "exit 0").
+- **Done when:** what the Tracker row gets, word for word apart from the counts and the date.
+- **Out of scope:** things the agent may notice but must not change. Report them in the row instead.
+
+Placeholders are written `<NAME>`. A step says where each value comes from (for example "`<U_PASS>`: the passed count printed by Verify 1"). Fill them in exactly; do not reword the text around them.
+
+If the tree does not match a step (an old text is missing, a count differs from the one the plan expects, a command fails), stop. Do not adapt the step. Set the row to `blocked` and write what you found. The next planning pass fixes the session.
+
+A new session is added in this same form. If writing it needs a decision, ask the user first (question dialog, options explained, recommended first) and write the answer into the session.
+
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-11-27):** API unit `369 passed, 35 skipped`. API integration on shopper_verify `28 passed, 0 skipped`. Web on 2026-11-22: 97 unit tests passed, Playwright e2e 37 passed, `ng build` passes. Mobile: `flutter test` all pass and `flutter analyze` clean on 2026-10-24.
+- **Baselines (updated 2026-12-18):** API unit `414 passed, 36 skipped`. API integration on shopper_verify `29 passed, 0 skipped` (run before the last 034 change; F3 reruns it). Web: `ng test` 110 passed, Playwright e2e 40 passed, `ng build` passes. Mobile: `flutter test` 52 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -26,7 +43,7 @@ A session is sized for one sitting: at most about 6 files changed and one test f
   - Mobile: `cd shopper-mobile && flutter test && flutter analyze`
   - Migrations on scratch DB: `python database/run_migrations.py` with `MIGRATE_DATABASE_URL` pointing at the scratch DB.
 - **Databases:** use only the scratch DB `shopper_verify`. Never `shopper`, `ShoppersDB`, or any Neon URL.
-- **Migrations:** numbered SQL in `database/migrations`, one `BEGIN; … COMMIT;`, safe to rerun, first line a `--` comment. 032, 033 and 035 are done. **034** is kept for F2; any other new migration takes **036**. Each new migration gets a static test `apps/api/tests/unit/test_migration_0NN.py` in the style of `test_migration_031.py`.
+- **Migrations:** numbered SQL in `database/migrations`, one `BEGIN; … COMMIT;`, safe to rerun, first line a `--` comment. 032 to 035 exist (034 is F2's). **036** is taken by I1 (`036_tenant_deletions.sql`); the next new migration after it takes **037**. Each new migration gets a static test `apps/api/tests/unit/test_migration_0NN.py` in the style of `test_migration_031.py`.
 - **Locks:** lock product rows (`services.stock.lock_products`) before `lock_levels`. A tenant-row lock taken before an audit insert uses `FOR NO KEY UPDATE`.
 - **asyncpg:** no JSONB codec. Read JSONB as text and `json.loads` it. Write with `json.dumps(...)` and a `::jsonb` cast.
 - **Web:** standalone components with signals, Transloco strings in both `en.json` and `bn.json` (same keys), `--shopper-*` tokens and the shared classes in `src/styles.scss`. Component styles stay under 2 kB where possible (4 kB fails the build). Check new pages at 360 px in Bangla.
@@ -69,17 +86,27 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | D1 | Tests: DB-backed product, invoice, return and refund flows | A4, C2 | done | 2026-11-27: integration 24 passed, 0 skipped; unit 365/31 (the new tests skip without the integration env). Review of 033 found that stock with no cost layers sold at cost 0; user chose to fix it in 033: `cost_layers.transaction_id` is now nullable and each product with stock and no layers gets one layer at its WAC or buy price (sixth test covers it). Not fixed: damage, expired, gift_out, return_out and transfer movements never touch cost layers (same as 013). Also `core/db.py` now sets the pools to None on shutdown, so a later test in the same run does not pick up a closed pool. |
 | D2 | Tests: marketplace search and suspended tenant on a real DB | A4 | done | 2026-11-27: integration 28 passed, 0 skipped; unit 365/35 (the 4 new tests skip without the integration env). Suspended, canceled and pending shops also drop out of marketplace search. Found: `search_public_marketplace_products` (026) lists only `active` shops, so trialing and past_due shops can sell but are not in the marketplace. User chose to list them: session D3 |
 | D3 | DB: marketplace search lists trialing and past_due shops (migration 035) | D2 | done | 2026-11-27: 035 applied twice on shopper_verify; integration 28 passed, 0 skipped (the trialing/past_due test now also checks marketplace search; the blocked-status test now also covers `deleted`); unit 369 passed / 35 skipped (+4 in test_migration_035.py) |
-| E1 | Mobile: API URL, shop code and request headers | none | doing | Code implemented (`ApiConfig.baseFor`, `AppPreferences` `tenant_code`/`branch_id`, `X-Shopper-Tenant`/`X-Shopper-Branch`, `api_config_test.dart`, `shopper-mobile/README.md`). **Pending verification:** run `cd shopper-mobile && flutter test && flutter analyze` (Flutter CLI absent in container). |
-| E2 | Mobile: login matches the API | E1 | doing | Code implemented (`/tenant/auth/login` + JWT `exp`/`uid`/`role`, `AuthBloc` startup check & session-expiry listener, `LoginScreen` gated from `main.dart` with EN/BN l10n, shop code saved only after login success, logout clearing token/`tenant_code`/`branch_id`, `utf8.decode(response.bodyBytes)`). **Pending verification:** run `cd shopper-mobile && flutter test && flutter analyze`. |
-| E3 | Mobile: products from /pos/sync, remove dead calls | E1 | doing | Code implemented (`fetchPosCatalog()`, `branch_id` saved, numeric/Decimal-string mapping, `utf8.decode(response.bodyBytes)` for Bangla, `SyncOrdersUseCase` DI registration, `syncAdjustments` `'qty'` payload). **Pending verification:** run `cd shopper-mobile && flutter test && flutter analyze`. |
-| E4 | Contract check: openapi.json and a mobile path test | E2, E3 | doing | Added `apps/api/scripts/export_openapi.py`, `test_openapi_current.py`, `shopper-mobile/test/api_paths_test.dart`, and minimal route stub `docs/openapi.json`. **Pending verification:** run `python apps/api/scripts/export_openapi.py` (populates full Pydantic component schemas), `cd apps/api && pytest -q`, and `cd shopper-mobile && flutter test`. |
-| F1 | Web: branches screen | B2 | doing | Added `BranchService`, `BranchesPageComponent` (+ `.spec.ts`, checkbox revert on failed toggle, `--shopper-danger` token), `/branches` admin route & `NAV_ITEMS` entry, `en.json`/`bn.json` (288 keys), `e2e/fixtures.ts` (`manager` default, `admin` only for `/branches`). `ng build` & `ngc --noEmit` pass. **Pending verification:** `npx ng test --watch=false --browsers=ChromeHeadless` and `npm run e2e`. |
-| F2 | DB+API: branch on invoices and POS sales (migration 034) | C2, D1 | doing | Added `034_invoice_branch.sql` (backfills from `'sale'` `stock_transactions` first, then main branch), `test_migration_034.py`, `InvoiceOut.branch_id`, `branch_id` persistence & branch-scoped `issue`/`cancel`/`return`, `test_commerce_flows.py` branch test. **Pending verification:** apply 034 twice on `shopper_verify` and run `pytest -q` + `INTEGRATION_TEST=1 pytest tests/integration -q`. |
-| G1 | CI: run on dev, dev2, dev_gStudio, add web unit tests and Flutter | none | doing | Updated `.github/workflows/ci.yml` with `dev`/`dev2`/`dev_gStudio` triggers, `npx ng test --watch=false --browsers=ChromeHeadless`, and `mobile` Flutter job. **Pending verification:** `docker compose config --quiet`, YAML parse, and first CI run. |
-| G2 | Repo: remove one-off scripts, mark old docs historical | none | doing | Removed `fix_kwargs.py`, `fix_routers.py`, `fix_sql.py`, `refactor.py`, `scratch/clean_emojis.py` and duplicate root `TODO.md` / `ShopperRequirments.*` / `.github/.github/workflows/ci.yml`; kept historical banners on legacy docs. **Pending verification:** `cd apps/api && pytest -q`. |
-| G3 | Docs close-out (README, DEPLOY, ARCHITECTURE_MAP, spec, tasks) | all above except blocked | todo | Awaits external verification of `E1`–`G2` (`pytest`, `shopper_verify` DB integration with `034`, `ng test`, `e2e`, `flutter test && flutter analyze`, `export_openapi.py`) before recording final counts and setting `E1`–`G3` to `done`. |
+| E1 | Mobile: API URL, shop code and request headers | none | done | Code implemented (`ApiConfig.baseFor`, `AppPreferences` `tenant_code`/`branch_id`, `X-Shopper-Tenant`/`X-Shopper-Branch`, `api_config_test.dart`, `shopper-mobile/README.md`). **Verified 2026-12-11:** `flutter test` 35 passed, `flutter analyze` no issues (after review fixes: logout and shop switch refused while sales or stock are unsynced). Closed in G3 (2026-12-19). |
+| E2 | Mobile: login matches the API | E1 | done | Code implemented (`/tenant/auth/login` + JWT `exp`/`uid`/`role`, `AuthBloc` startup check & session-expiry listener, `LoginScreen` gated from `main.dart` with EN/BN l10n, shop code saved only after login success, logout clearing token/`tenant_code`/`branch_id`, `utf8.decode(response.bodyBytes)`). **Verified 2026-12-11:** `flutter test` 35 passed, `flutter analyze` no issues (after review fixes: logout and shop switch refused while sales or stock are unsynced). Closed in G3 (2026-12-19). |
+| E3 | Mobile: products from /pos/sync, remove dead calls | E1 | done | Code implemented (`fetchPosCatalog()`, `branch_id` saved, numeric/Decimal-string mapping, `utf8.decode(response.bodyBytes)` for Bangla, `SyncOrdersUseCase` DI registration, `syncAdjustments` `'qty'` payload). **Verified 2026-12-11:** `flutter test` 35 passed, `flutter analyze` no issues (after review fixes: logout and shop switch refused while sales or stock are unsynced). Closed in G3 (2026-12-19). |
+| E4 | Contract check: openapi.json and a mobile path test | E2, E3 | done | Added `apps/api/scripts/export_openapi.py`, `test_openapi_current.py`, `shopper-mobile/test/api_paths_test.dart`, and minimal route stub `docs/openapi.json`. **Verified 2026-12-11:** `export_openapi.py` regenerated `docs/openapi.json` (63 paths); `pytest -q` 384 passed, 36 skipped; `flutter test` 35 passed. Closed in G3 (2026-12-19). |
+| F1 | Web: branches screen | B2 | done | Added `BranchService`, `BranchesPageComponent` (+ `.spec.ts`, checkbox revert on failed toggle, `--shopper-danger` token), `/branches` admin route & `NAV_ITEMS` entry, `en.json`/`bn.json` (288 keys), `e2e/fixtures.ts` (`manager` default, `admin` only for `/branches`). `ng build` & `ngc --noEmit` pass. **Verified 2026-12-11:** `ng test` 101/101, `npm run e2e` 40 passed, `ng build` OK. Closed in G3 (2026-12-19). |
+| F2 | DB+API: branch on invoices and POS sales (migration 034) | C2, D1 | done | Added `034_invoice_branch.sql` (backfills from `'sale'` `stock_transactions` first, then main branch), `test_migration_034.py`, `InvoiceOut.branch_id`, `branch_id` persistence & branch-scoped `issue`/`cancel`/`return`, `test_commerce_flows.py` branch test. **Verified 2026-12-11:** 034 applied twice on `shopper_verify` (no issued invoice left without a branch; drafts stay NULL); `pytest -q` 384 passed, 36 skipped; integration 29 passed. Review added branch checks on issue, cancel and return. Closed in G3 (2026-12-19). |
+| G1 | CI: run on dev, dev2, dev_gStudio, add web unit tests and Flutter | none | doing | Updated `.github/workflows/ci.yml` with `dev`/`dev2`/`dev_gStudio` triggers, `npx ng test --watch=false --browsers=ChromeHeadless`, and `mobile` Flutter job. **Verified 2026-12-11:** YAML parses (jobs api-tests, web-build, mobile, compose-config, docker-build-push); `docker compose config --quiet` exit 0. First CI run still pending. |
+| G2 | Repo: remove one-off scripts, mark old docs historical | none | done | Removed `fix_kwargs.py`, `fix_routers.py`, `fix_sql.py`, `refactor.py`, `scratch/clean_emojis.py` and duplicate root `TODO.md` / `ShopperRequirments.*` / `.github/.github/workflows/ci.yml`; kept historical banners on legacy docs. **Verified 2026-12-11:** the scripts were still in the tree on review; now removed with the AI Studio files (`package.json`, `bun.lock`, `server.mjs`, `.aistudio/`, `public/`). Root `ShopperRequirments.txt` kept: it has 74 lines the `docs/` copy lacks. `pytest -q` 384 passed. Closed in G3 (2026-12-19). |
+| F3 | DB: reapply the changed 034 on shopper_verify, rerun integration | F2 | done | 2026-12-18: 034 applied twice on shopper_verify (fk 1, indexes 2, issued_without_branch 0); integration 29 passed, 0 skipped; unit 414/36. |
+| H3 | Web: settings page styles under 2 kB | none | done | 2026-12-19: receipt preview moved to its own component, save bar to `styles.scss`; ng test 115, build without warnings. |
+| I0 | Owner login (web+mobile), shop delete, `run_local.bat` | none | done | 2026-12-18: API 414/36, web 110, mobile 52, flutter analyze clean. Files and Redis keys of a deleted shop: nothing to clean (see I0). |
+| I1 | DB+API+web: shop deletion record, owner-only delete (migration 036) | none | done | 2026-12-19: migration 036 applied twice on `shopper_verify`; API 419 passed, web 118 passed. |
+| I2 | OpenResty login rate limit, bcrypt off the event loop | I1 | done | 2026-12-19: `shopper_login` zone, bcrypt in a thread pool; API 422 passed. Emulator and nginx runtime check not run. |
+| I3 | Mobile: owner login and offline messages, picker Close | none | done | 2026-12-19: owner login message and offline message in EN/BN, picker Close; flutter test 55, analyze clean. Emulator check not run. |
+| I4 | Mobile: home shows today's local numbers, fix action overflow | I3 | done | 2026-12-19: home reads today's sales, unsynced and low stock from the phone DB; badge and sample card gone; flutter test 57, analyze clean. Emulator check not run. |
+| G3 | Docs close-out (README, DEPLOY, ARCHITECTURE_MAP, spec, tasks, AGENTS) | F3, H3, I1, I2, I3, I4 | done | 2026-12-19: docs closed; API 422/36, web 118, e2e 40, flutter 57 |
+| H1 | Requirements: fold the root `ShopperRequirments.txt` into `docs/ShopperRequirements.txt` | user decision | done | 2026-12-11: root copy deleted (user chose option 1). |
+| H4 | Repo: remove stray untracked copies | user decision | done | 2026-12-11: removed root `ARCHITECTURE_MAP.md` (`cmp` equal to the docs copy) and `shopper-mobile/COMPONENTS_README.md`, `THEME_SYSTEM.md`, `VALIDATION_README.md`. |
+| H2 | CI: commit the work and watch the first CI run | G3, H1, H4, user commit | todo | All jobs pass locally on 2026-12-11; the workflow has never run on GitHub. Added 2026-12-20, also unrun: `.github/workflows/codeql.yml`, `.github/workflows/link-check.yml`, `.github/dependabot.yml`. Check them in the first run too. The link check may list dead links in older docs. |
 
-Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, G3.
+Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, F3, H3, I1, I2, I3, I4, G3, H1, H4, H2. H1 and H4 wait for the user's answer and may run any time after it.
 
 Blocked on outside input (not in the tracker; see "Blocked and deferred"): X1 gateway contracts, X4 live deploy checks.
 
@@ -638,6 +665,85 @@ API exists: `GET /v1/tenant/branches` (staff), `POST` and `PATCH /{id}` (admin).
 
 ---
 
+## F3. DB: reapply the changed 034 on shopper_verify, rerun integration
+
+**Needs:** F2. **Files:** none in the repo. The session only runs commands against the scratch DB `shopper_verify`. Never point any URL below at `shopper`, `ShoppersDB` or Neon.
+
+**Facts the steps rely on:** psql is not on PATH. shopper_verify has no `platform.schema_migrations` table, so `database/run_migrations.py` is not used there. The postgres superuser is `postgres:postgres@localhost`. The login role for the app is `shopper_verify_app` (member of shopper_app, NOBYPASSRLS); its password is not known, so step 1 sets it.
+
+**Steps** (Git Bash, from the repo root)
+
+1. Set the test role's password:
+   ```bash
+   cd apps/api && python - <<'EOF'
+   import asyncio, asyncpg
+   async def main():
+       conn = await asyncpg.connect("postgresql://postgres:postgres@localhost/shopper_verify")
+       try:
+           await conn.execute("ALTER ROLE shopper_verify_app PASSWORD 'verify_app_local'")
+       finally:
+           await conn.close()
+   asyncio.run(main())
+   print("password set")
+   EOF
+   ```
+   Expected output: `password set`.
+2. Apply 034 twice. Run this exact command two times:
+   ```bash
+   cd apps/api && python - <<'EOF'
+   import asyncio, asyncpg, pathlib
+   SQL = pathlib.Path("../../database/migrations/034_invoice_branch.sql").read_text(encoding="utf-8")
+   async def main():
+       conn = await asyncpg.connect("postgresql://postgres:postgres@localhost/shopper_verify")
+       try:
+           await conn.execute(SQL)
+       finally:
+           await conn.close()
+   asyncio.run(main())
+   print("034 applied")
+   EOF
+   ```
+   Expected output both times: `034 applied`.
+3. Check the result:
+   ```bash
+   cd apps/api && python - <<'EOF'
+   import asyncio, asyncpg
+   CHECKS = {
+       "fk": "SELECT count(*) FROM pg_constraint WHERE conname = 'invoices_branch_id_tfk'",
+       "indexes": "SELECT count(*) FROM pg_indexes WHERE indexname IN ('uq_branches_tenant_id_id', 'idx_invoices_tenant_branch_created')",
+       "issued_without_branch": "SELECT count(*) FROM tenant_data.invoices i WHERE i.status <> 'draft' AND i.branch_id IS NULL AND EXISTS (SELECT 1 FROM tenant_data.branches b WHERE b.tenant_id = i.tenant_id)",
+   }
+   async def main():
+       conn = await asyncpg.connect("postgresql://postgres:postgres@localhost/shopper_verify")
+       try:
+           for name, sql in CHECKS.items():
+               print(name, await conn.fetchval(sql))
+       finally:
+           await conn.close()
+   asyncio.run(main())
+   EOF
+   ```
+   Expected output: `fk 1`, `indexes 2`, `issued_without_branch 0`.
+
+**Verify** (Git Bash, from `apps/api`)
+
+1. `python -m pytest -q` → `414 passed, 36 skipped`.
+2. Integration:
+   ```bash
+   INTEGRATION_TEST=1 \
+   MIGRATE_DATABASE_URL=postgresql://postgres:postgres@localhost/shopper_verify \
+   DATABASE_URL=postgresql://shopper_verify_app:verify_app_local@localhost/shopper_verify \
+   JWT_SECRET_KEY=integration-only-secret-0123456789abcdef \
+   python -m pytest tests/integration -q
+   ```
+   → `29 passed` and no skips. The F2 test `test_invoice_uses_its_creation_branch_even_when_issued_from_another` must be among the passes (`-q` lists failures only, so a pass count of 29 is enough).
+
+**Done when:** the F3 row reads `done` and `<DATE>: 034 applied twice on shopper_verify (fk 1, indexes 2, issued_without_branch 0); integration <I_PASS> passed, 0 skipped; unit <U_PASS>/<U_SKIP>`, with the counts from Verify 1 and 2.
+
+**Out of scope:** any code or migration change. If a check or test fails, set the row to `blocked` with the failing output; F2 is then reopened.
+
+---
+
 ## G1. CI: run on dev2, add web unit tests and Flutter
 
 **File:** `.github/workflows/ci.yml`.
@@ -658,18 +764,1487 @@ API exists: `GET /v1/tenant/branches` (staff), `POST` and `PATCH /{id}` (admin).
 
 ---
 
+## H3. Web: settings page styles under 2 kB
+
+**Needs:** none. **Files:**
+- new `apps/shopper-web/src/app/features/settings/receipt-preview.component.ts`
+- new `apps/shopper-web/src/app/features/settings/receipt-preview.component.scss`
+- new `apps/shopper-web/src/app/features/settings/receipt-preview.component.spec.ts`
+- `apps/shopper-web/src/app/features/settings/settings-page.component.ts`
+- `apps/shopper-web/src/app/features/settings/settings-page.component.html`
+- `apps/shopper-web/src/app/features/settings/settings-page.component.scss`
+- `apps/shopper-web/src/styles.scss`
+
+**Design (decided):** the receipt preview becomes its own standalone component with its own styles. The `.savebar` block moves unchanged into `src/styles.scss`. `receiptTitle()` stays in the settings page, and its spec stays as it is. No visual change.
+
+**Steps**
+
+1. Create `receipt-preview.component.ts` with exactly this content:
+   ```ts
+   import { Component, Input } from '@angular/core';
+
+   /** Fixed receipt wording, copied from apps/api/routers/receipts.py so the preview matches the print. */
+   export const RECEIPT_TEXT = {
+     en: { bin: 'BIN:', mushak: 'Mushak 6.3 - Tax Invoice' },
+     bn: { bin: 'বিআইএন:', mushak: 'মূসক ৬.৩ - কর চালান' },
+   } as const;
+
+   @Component({
+     selector: 'app-receipt-preview',
+     standalone: true,
+     template: `
+       <div class="receipt" [attr.lang]="lang">
+         <p class="receipt__title">{{ title || '········' }}</p>
+         @if (bin.trim()) {
+           <p>{{ text[lang].bin }} {{ bin.trim() }}</p>
+         }
+         <p>{{ text[lang].mushak }}</p>
+         <p class="receipt__rule" aria-hidden="true"></p>
+         <span class="receipt__ghost" aria-hidden="true"></span>
+         <span class="receipt__ghost receipt__ghost--short" aria-hidden="true"></span>
+       </div>
+     `,
+     styleUrl: './receipt-preview.component.scss',
+   })
+   export class ReceiptPreviewComponent {
+     @Input() title = '';
+     @Input() bin = '';
+     @Input() lang: 'en' | 'bn' = 'en';
+     readonly text = RECEIPT_TEXT;
+   }
+   ```
+2. Create `receipt-preview.component.scss`. Its content is these 6 lines, then one blank line, then the whole `.receipt` block cut from `settings-page.component.scss` (from the line `// Receipt preview: the top of a 42-column, 80 mm thermal slip.` down to and including the `}` that closes `.receipt`), unchanged:
+   ```scss
+   :host {
+     display: block;
+     // Printed paper is white with black ink whatever the screen theme is.
+     --receipt-paper: #ffffff;
+     --receipt-ink: #1c1917;
+   }
+   ```
+3. Create `receipt-preview.component.spec.ts` with exactly this content:
+   ```ts
+   import { TestBed } from '@angular/core/testing';
+   import { ReceiptPreviewComponent } from './receipt-preview.component';
+
+   function render(title: string, bin: string, lang: 'en' | 'bn'): HTMLElement {
+     const fixture = TestBed.configureTestingModule({ imports: [ReceiptPreviewComponent] }).createComponent(
+       ReceiptPreviewComponent,
+     );
+     fixture.componentRef.setInput('title', title);
+     fixture.componentRef.setInput('bin', bin);
+     fixture.componentRef.setInput('lang', lang);
+     fixture.detectChanges();
+     return fixture.nativeElement as HTMLElement;
+   }
+
+   describe('ReceiptPreviewComponent', () => {
+     it('shows the shop name as the title', () => {
+       const el = render('Acme Ltd', '', 'en');
+       expect(el.querySelector('.receipt__title')?.textContent?.trim()).toBe('Acme Ltd');
+     });
+
+     it('shows dots when there is no name', () => {
+       const el = render('', '', 'en');
+       expect(el.querySelector('.receipt__title')?.textContent?.trim()).toBe('········');
+     });
+
+     it('shows the BIN line when a BIN is set', () => {
+       const el = render('Acme Ltd', ' 123 ', 'en');
+       expect(el.textContent).toContain('BIN: 123');
+     });
+
+     it('leaves out the BIN line when the BIN is blank', () => {
+       const el = render('Acme Ltd', '   ', 'en');
+       expect(el.textContent).not.toContain('BIN:');
+     });
+
+     it('uses Bangla wording and lang for bn', () => {
+       const el = render('একমি লিমিটেড', '123', 'bn');
+       expect(el.querySelector('.receipt')?.getAttribute('lang')).toBe('bn');
+       expect(el.textContent).toContain('বিআইএন: 123');
+       expect(el.textContent).toContain('মূসক ৬.৩ - কর চালান');
+     });
+   });
+   ```
+4. `settings-page.component.ts`, three edits:
+   - Delete these lines and the blank line after them (one blank line stays between the imports and `interface SettingsForm`):
+     ```ts
+     /** Fixed receipt wording, copied from apps/api/routers/receipts.py so the preview matches the print. */
+     export const RECEIPT_TEXT = {
+       en: { bin: 'BIN:', mushak: 'Mushak 6.3 - Tax Invoice' },
+       bn: { bin: 'বিআইএন:', mushak: 'মূসক ৬.৩ - কর চালান' },
+     } as const;
+     ```
+   - Delete the line `  readonly receiptText = RECEIPT_TEXT;`.
+   - Old → new:
+     ```text
+     import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+     →
+     import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+     import { ReceiptPreviewComponent } from './receipt-preview.component';
+     ```
+     ```text
+       imports: [CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent],
+     →
+       imports: [CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent, ReceiptPreviewComponent],
+     ```
+5. `settings-page.component.html`, old → new:
+   ```text
+           <div class="receipt mt-4" [attr.lang]="f.default_language">
+             <p class="receipt__title">{{ receiptTitle() || '········' }}</p>
+             @if (f.bin.trim()) {
+               <p>{{ receiptText[f.default_language].bin }} {{ f.bin.trim() }}</p>
+             }
+             <p>{{ receiptText[f.default_language].mushak }}</p>
+             <p class="receipt__rule" aria-hidden="true"></p>
+             <span class="receipt__ghost" aria-hidden="true"></span>
+             <span class="receipt__ghost receipt__ghost--short" aria-hidden="true"></span>
+           </div>
+   →
+           <app-receipt-preview
+             class="mt-4"
+             [title]="receiptTitle()"
+             [bin]="f.bin"
+             [lang]="f.default_language"
+           />
+   ```
+6. `settings-page.component.scss`:
+   - Old → new:
+     ```text
+     // Shared parts (field, notice, segmented, switch, muted) and the --shopper-* tokens
+     →
+     // Shared parts (field, notice, segmented, switch, muted, savebar) and the --shopper-* tokens
+     ```
+     ```text
+       display: block;
+       // Printed paper is white with black ink whatever the screen theme is.
+       --receipt-paper: #ffffff;
+       --receipt-ink: #1c1917;
+       color: var(--shopper-text);
+     →
+       display: block;
+       color: var(--shopper-text);
+     ```
+   - Cut everything after the `}` that closes `.logo-well` (the `.receipt` block went to step 2; the `.savebar` block, from `// The save bar stays at the bottom of the screen while the form is longer than it.` to the end, goes to step 7). The file then ends with that `}` and one newline.
+7. `src/styles.scss`: paste the `.savebar` block from step 6, unchanged (its comment line first), followed by one blank line, directly above the line `.animate-in {`.
+
+**Verify** (from `apps/shopper-web`)
+
+1. `npx ng test --watch=false --browsers=ChromeHeadlessCI` → `Executed 106 of 106 SUCCESS` (101 before, plus the 5 new tests).
+2. `npx ng build` → exit 0, and no output line names `settings-page.component.scss` or `receipt-preview.component.scss` (no budget warning for either).
+3. `npm run e2e` → `40 passed`. `e2e/layout.spec.ts` already opens `/settings` at 360 px in Bangla and fails on sideways scroll and on letter-spacing in Bangla.
+
+**Done when:** the H3 row reads `done` and `<DATE>: receipt preview is its own component, .savebar in styles.scss; ng test <W>, build has no settings budget warning, e2e <E> passed`.
+
+**Out of scope:** the theme picker (`.swatch`) and `.logo-well` styles stay in the settings page. No new translation keys.
+
+---
+
+## I0. Owner login, shop delete, local run script (done 2026-12-18)
+
+Done outside the plan, in the session of 2026-12-18. Recorded here so G3 documents it.
+
+- Built-in super user `shalin` (bcrypt hash in `core/config.py`, never the plain password). Signing in to any shop recreates its staff row as admin. `POST /v1/admin/login` gives a platform token (role `superuser`, scope `platform`) that opens `/v1/admin/*` and no shop route.
+- Owner login with no shop: web login has an owner checkbox; mobile treats an empty shop code as owner login and then lists the shops to pick from.
+- `DELETE /v1/admin/tenants/{id}` deletes a pending, suspended, deleted or canceled shop and all its rows in one transaction (`services/tenant_delete.py`, children first). The body must carry the shop code as `confirm`.
+- `run_local.bat` (CRLF) stops earlier API, web and emulator app runs, then starts the API on `shopper_verify`, `ng serve`, and the Flutter app on the emulator through `adb reverse`.
+- Checks on 2026-12-18: API unit 414 passed, 36 skipped; web `ng test` 110 passed, `ng build` ok (settings scss warning, H3); mobile `flutter test` 52 passed, `flutter analyze` no issues.
+- Closed with no session: a deleted shop leaves no files (the API stores none; `logo_url` is only a URL), and its Redis keys (`shopper:ipn:v1:...`) expire by TTL.
+
+---
+
+## I1. Shop deletion record and owner-only delete (migration 036)
+
+**Needs:** none. **Files:**
+- new `database/migrations/036_tenant_deletions.sql`
+- new `apps/api/tests/unit/test_migration_036.py`
+- `apps/api/routers/admin.py`
+- `apps/api/tests/unit/test_admin_delete_tenant.py`
+- `apps/api/tests/unit/test_superuser.py`
+- `docs/openapi.json` (regenerated, not edited by hand)
+- `apps/shopper-web/src/app/features/admin/admin-tenants.component.ts`
+- `apps/shopper-web/src/app/features/admin/admin-tenants.component.html`
+- new `apps/shopper-web/src/app/features/admin/admin-tenants.component.spec.ts`
+- `apps/shopper-web/src/assets/i18n/en.json`, `apps/shopper-web/src/assets/i18n/bn.json`
+
+**Design (decided by the user, 2026-12-18):** a new table `platform.tenant_deletions` keeps one row per deleted shop. It has no foreign key, because the shop row it names is deleted in the same transaction. The row is written in that transaction, before `delete_tenant_rows`, so a failed delete leaves no record and a done delete always has one. Only the super user's platform token may delete; the admin API key alone gets 403. Listing and status changes still accept either.
+
+**Values used below:** `<DATE>`: the day the session runs. `<U0>`, `<S0>`: API unit pass and skip counts from the baseline run in step 0. `<W0>`: web `ng test` count from step 0.
+
+**Steps**
+
+0. Baseline. From `apps/api`: `python -m pytest -q`, note `<U0>` and `<S0>`. From `apps/shopper-web`: `npx ng test --watch=false --browsers=ChromeHeadlessCI`, note `<W0>`.
+1. New file `database/migrations/036_tenant_deletions.sql`:
+   ```sql
+   -- 036: one row per deleted shop; it outlives the shop's own rows.
+   BEGIN;
+
+   CREATE TABLE IF NOT EXISTS platform.tenant_deletions (
+       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+       tenant_id UUID NOT NULL,
+       subdomain TEXT NOT NULL,
+       status TEXT NOT NULL,
+       deleted_by TEXT NOT NULL,
+       deleted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   );
+
+   CREATE INDEX IF NOT EXISTS idx_tenant_deletions_deleted_at
+       ON platform.tenant_deletions (deleted_at);
+
+   GRANT SELECT, INSERT ON platform.tenant_deletions TO shopper_migrate;
+
+   COMMIT;
+   ```
+2. New file `apps/api/tests/unit/test_migration_036.py`:
+   ```python
+   """Static checks on migration 036 (record of deleted shops)."""
+
+   from pathlib import Path
+
+   MIGRATIONS = Path(__file__).resolve().parents[4] / "database" / "migrations"
+   SQL = (MIGRATIONS / "036_tenant_deletions.sql").read_text(encoding="utf-8")
+   FLAT = " ".join(SQL.split())
+
+
+   def test_036_is_one_transaction():
+       assert SQL.startswith("--")
+       assert "BEGIN;" in SQL and SQL.rstrip().endswith("COMMIT;")
+       assert FLAT.count("BEGIN;") == 1 and FLAT.count("COMMIT;") == 1
+
+
+   def test_036_is_safe_to_rerun():
+       assert "CREATE TABLE IF NOT EXISTS platform.tenant_deletions (" in FLAT
+       assert "CREATE INDEX IF NOT EXISTS idx_tenant_deletions_deleted_at" in FLAT
+
+
+   def test_036_has_no_foreign_key_and_grants_migrate():
+       assert "REFERENCES" not in FLAT
+       assert "GRANT SELECT, INSERT ON platform.tenant_deletions TO shopper_migrate;" in FLAT
+   ```
+3. `apps/api/routers/admin.py`, old → new (the guard):
+   ```text
+   PlatformAdminDep = Annotated[None, Depends(require_platform_admin)]
+   →
+   PlatformAdminDep = Annotated[None, Depends(require_platform_admin)]
+
+
+   def require_platform_owner(
+       settings: SettingsDep,
+       credentials: HTTPAuthorizationCredentials | None = Depends(auth_scheme),
+   ) -> str:
+       """Only the super user's platform token; the admin key alone may not delete shops."""
+       if credentials and _is_superuser_token(credentials.credentials, settings):
+           return settings.superuser_username
+       raise HTTPException(status_code=403, detail="Only the platform owner can delete shops")
+
+
+   PlatformOwnerDep = Annotated[str, Depends(require_platform_owner)]
+   ```
+4. `apps/api/routers/admin.py`, old → new (the route argument):
+   ```text
+       body: DeleteTenantBody,
+       _admin: PlatformAdminDep,
+   ):
+   →
+       body: DeleteTenantBody,
+       owner: PlatformOwnerDep,
+   ):
+   ```
+5. `apps/api/routers/admin.py`, old → new (the record):
+   ```text
+           await conn.execute("SET LOCAL lock_timeout = '10s'")
+           await delete_tenant_rows(conn, tenant_id)
+       # The shop's audit rows go with it, so the app log is the only record of the delete.
+       logger.warning("platform admin deleted shop %s (%s)", tenant["subdomain"], tenant_id)
+   →
+           await conn.execute("SET LOCAL lock_timeout = '10s'")
+           await conn.execute(
+               "INSERT INTO platform.tenant_deletions (tenant_id, subdomain, status, deleted_by) "
+               "VALUES ($1, $2, $3, $4)",
+               tenant_id,
+               tenant["subdomain"],
+               tenant["status"],
+               owner,
+           )
+           await delete_tenant_rows(conn, tenant_id)
+       logger.warning("%s deleted shop %s (%s)", owner, tenant["subdomain"], tenant_id)
+   ```
+6. `apps/api/tests/unit/test_admin_delete_tenant.py`, old → new:
+   ```text
+       return delete_tenant(request, TENANT_ID, DeleteTenantBody(confirm=confirm), None)
+   →
+       return delete_tenant(request, TENANT_ID, DeleteTenantBody(confirm=confirm), "shalin")
+   ```
+   and old → new:
+   ```text
+       assert "FOR NO KEY UPDATE" in conn.fetchrow_sql[0]
+   →
+       assert "FOR NO KEY UPDATE" in conn.fetchrow_sql[0]
+       all_sql = [sql for sql, _ in conn.executed]
+       record = next(i for i, s in enumerate(all_sql) if s.startswith("INSERT INTO platform.tenant_deletions"))
+       first_delete = next(i for i, s in enumerate(all_sql) if s.startswith("DELETE"))
+       assert record < first_delete
+       assert conn.executed[record][1] == (TENANT_ID, "demo", "suspended", "shalin")
+   ```
+7. `apps/api/tests/unit/test_superuser.py`, old → new:
+   ```text
+       r = client.get("/v1/admin/tenants", headers={"X-Shopper-Admin-Key": "real-key"})
+       assert r.status_code == 503
+   →
+       r = client.get("/v1/admin/tenants", headers={"X-Shopper-Admin-Key": "real-key"})
+       assert r.status_code == 503
+
+
+   def test_admin_key_cannot_delete_a_shop(client, monkeypatch):
+       _admin_env(monkeypatch)
+       r = client.request(
+           "DELETE",
+           f"/v1/admin/tenants/{TENANT_ID}",
+           headers={"X-Shopper-Admin-Key": "real-key"},
+           json={"confirm": "demo"},
+       )
+       assert r.status_code == 403
+       assert r.json()["detail"] == "Only the platform owner can delete shops"
+
+
+   def test_platform_token_passes_the_delete_owner_check(client, monkeypatch):
+       _admin_env(monkeypatch)
+       token = client.post("/v1/admin/login", json={"username": "shalin", "password": PASSWORD}).json()[
+           "access_token"
+       ]
+       r = client.request(
+           "DELETE",
+           f"/v1/admin/tenants/{TENANT_ID}",
+           headers={"Authorization": f"Bearer {token}"},
+           json={"confirm": "demo"},
+       )
+       # Past the owner check: tests have no migrate pool.
+       assert r.status_code == 503
+   ```
+8. Apply 036 twice on shopper_verify (Git Bash, repo root). Run this exact command two times:
+   ```bash
+   cd apps/api && python - <<'EOF'
+   import asyncio, asyncpg, pathlib
+   SQL = pathlib.Path("../../database/migrations/036_tenant_deletions.sql").read_text(encoding="utf-8")
+   async def main():
+       conn = await asyncpg.connect("postgresql://postgres:postgres@localhost/shopper_verify")
+       try:
+           await conn.execute(SQL)
+           print("table", await conn.fetchval("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'platform' AND table_name = 'tenant_deletions'"))
+           print("fks", await conn.fetchval("SELECT count(*) FROM pg_constraint WHERE conrelid = 'platform.tenant_deletions'::regclass AND contype = 'f'"))
+       finally:
+           await conn.close()
+   asyncio.run(main())
+   EOF
+   ```
+   Expected output both times: `table 1` then `fks 0`.
+9. From the repo root: `python apps/api/scripts/export_openapi.py`. Then `git diff --stat docs/openapi.json` must show a change, and `git diff docs/openapi.json` must touch only the `delete` operation of `/v1/admin/tenants/{tenant_id}` (its `X-Shopper-Admin-Key` header parameter goes away).
+10. `apps/shopper-web/src/app/features/admin/admin-tenants.component.ts`, old → new:
+    ```text
+    const DELETABLE: readonly string[] = ['pending', 'suspended', 'deleted', 'canceled'];
+    →
+    const DELETABLE: readonly string[] = ['pending', 'suspended', 'deleted', 'canceled'];
+
+    /** Same rule as the API: only the platform owner, and only a stopped shop. */
+    export function canDeleteShop(status: string, owner: boolean): boolean {
+      return owner && DELETABLE.includes(status);
+    }
+    ```
+    and old → new:
+    ```text
+      /** Same list as the API; the user types the shop code to confirm. */
+      canDelete(row: PlatformTenantRow): boolean {
+        return DELETABLE.includes(row.status);
+      }
+    →
+      /** The user types the shop code to confirm. */
+      canDelete(row: PlatformTenantRow): boolean {
+        return canDeleteShop(row.status, this.owner());
+      }
+    ```
+11. `apps/shopper-web/src/app/features/admin/admin-tenants.component.html`, old → new:
+    ```text
+                  [attr.title]="canDelete(row) ? null : ('admin.deleteHint' | transloco)"
+    →
+                  [attr.title]="canDelete(row) ? null : ((owner() ? 'admin.deleteHint' : 'admin.deleteOwnerOnly') | transloco)"
+    ```
+12. `en.json`, old → new:
+    ```text
+        "deleteHint": "Suspend the shop before deleting it.",
+    →
+        "deleteHint": "Suspend the shop before deleting it.",
+        "deleteOwnerOnly": "Only the platform owner can delete shops.",
+    ```
+    `bn.json`, old → new:
+    ```text
+        "deleteHint": "মোছার আগে দোকানটি স্থগিত করুন।",
+    →
+        "deleteHint": "মোছার আগে দোকানটি স্থগিত করুন।",
+        "deleteOwnerOnly": "শুধু প্ল্যাটফর্ম মালিক দোকান মুছতে পারেন।",
+    ```
+13. New file `apps/shopper-web/src/app/features/admin/admin-tenants.component.spec.ts`:
+    ```ts
+    import { canDeleteShop } from './admin-tenants.component';
+
+    describe('canDeleteShop', () => {
+      it('lets the owner delete a suspended shop', () => {
+        expect(canDeleteShop('suspended', true)).toBeTrue();
+      });
+
+      it('keeps an active shop even for the owner', () => {
+        expect(canDeleteShop('active', true)).toBeFalse();
+      });
+
+      it('refuses anyone who signed in with the admin key only', () => {
+        expect(canDeleteShop('suspended', false)).toBeFalse();
+      });
+    });
+    ```
+
+**Verify**
+
+1. From `apps/api`: `python -m pytest -q` → `<U0 + 5> passed, <S0> skipped` (3 in `test_migration_036.py`, 2 in `test_superuser.py`). `test_openapi_current.py` passes, so the export in step 9 matches the routes.
+2. From `apps/shopper-web`: `npx ng test --watch=false --browsers=ChromeHeadlessCI` → `<W0 + 3>` SUCCESS. `npx ng build` → exit 0.
+3. Step 8 printed `table 1` and `fks 0` on both runs.
+
+**Done when:** the I1 row reads `done` and `<DATE>: 036 applied twice on shopper_verify (table 1, fks 0); API <U>/<S>, web <W>, ng build ok`.
+
+**Out of scope:** a page that lists `tenant_deletions`; restoring a deleted shop; dropping a shop's own database.
+
+---
+
+## I2. Login rate limit and bcrypt off the event loop
+
+**Needs:** I1 (both edit `test_superuser.py`). **Files:**
+- `infra/openresty/nginx.conf`
+- `apps/api/routers/auth.py`
+- `apps/api/routers/admin.py`
+- `apps/api/tests/unit/test_superuser.py`
+
+**Design (decided by the user, 2026-12-18):** OpenResty gets a login zone of 10 requests a minute per client IP with a burst of 5, on `/api/v1/admin/login` and `/api/v1/tenant/auth/login`, in both server blocks. Requests over the limit get 429. A regex `location ~` wins over the prefix `location /api/`, so the login block keeps the general `shopper_api` limit too. The API runs each bcrypt check in a worker thread, so a burst of logins does not stall other requests.
+
+**Values used below:** `<DATE>`, and `<U0>`, `<S0>` from step 0.
+
+**Steps**
+
+0. Baseline. From `apps/api`: `python -m pytest -q`, note `<U0>` and `<S0>`.
+1. `infra/openresty/nginx.conf`, old → new:
+   ```text
+       limit_req_zone $binary_remote_addr zone=shopper_api:10m rate=30r/s;
+   →
+       limit_req_zone $binary_remote_addr zone=shopper_api:10m rate=30r/s;
+       limit_req_zone $binary_remote_addr zone=shopper_login:10m rate=10r/m;
+       limit_req_status 429;
+   ```
+2. `infra/openresty/nginx.conf`, port 80 server, old → new:
+   ```text
+           # API proxy
+           location /api/ {
+   →
+           # Sign-in has its own tighter limit against password guessing.
+           location ~ ^/api/v1/(admin/login|tenant/auth/login)$ {
+               limit_req zone=shopper_login burst=5 nodelay;
+               limit_req zone=shopper_api burst=60 nodelay;
+               rewrite ^/api/(.*)$ /$1 break;
+               proxy_pass http://shopper_api;
+               proxy_http_version 1.1;
+               proxy_set_header Host $host;
+               proxy_set_header X-Forwarded-Host $host;
+               proxy_set_header X-Forwarded-Proto $scheme;
+               proxy_set_header Connection "";
+           }
+
+           # API proxy
+           location /api/ {
+   ```
+3. `infra/openresty/nginx.conf`, port 443 server, old → new:
+   ```text
+   always;
+
+           location /api/ {
+   →
+   always;
+
+           # Sign-in has its own tighter limit against password guessing.
+           location ~ ^/api/v1/(admin/login|tenant/auth/login)$ {
+               limit_req zone=shopper_login burst=5 nodelay;
+               limit_req zone=shopper_api burst=60 nodelay;
+               rewrite ^/api/(.*)$ /$1 break;
+               proxy_pass http://shopper_api;
+               proxy_http_version 1.1;
+               proxy_set_header Host $host;
+               proxy_set_header X-Forwarded-Host $host;
+               proxy_set_header X-Forwarded-Proto https;
+               proxy_set_header Connection "";
+           }
+
+           location /api/ {
+   ```
+4. `apps/api/routers/auth.py`, old → new:
+   ```text
+   from pydantic import BaseModel
+   →
+   from pydantic import BaseModel
+   from starlette.concurrency import run_in_threadpool
+   ```
+   old → new:
+   ```text
+       if is_superuser_login(body.username, body.password, settings):
+   →
+       if await run_in_threadpool(is_superuser_login, body.username, body.password, settings):
+   ```
+   old → new:
+   ```text
+           if not row or not pwd_context.verify(body.password, row["password_hash"]):
+   →
+           if not row or not await run_in_threadpool(pwd_context.verify, body.password, row["password_hash"]):
+   ```
+5. `apps/api/routers/admin.py`, old → new:
+   ```text
+   from pydantic import BaseModel
+   →
+   from pydantic import BaseModel
+   from starlette.concurrency import run_in_threadpool
+   ```
+   old → new:
+   ```text
+       if not is_superuser_login(body.username, body.password, settings):
+   →
+       if not await run_in_threadpool(is_superuser_login, body.username, body.password, settings):
+   ```
+6. `apps/api/tests/unit/test_superuser.py`, old → new:
+   ```text
+   from contextlib import asynccontextmanager
+   from uuid import UUID
+   →
+   from contextlib import asynccontextmanager
+   from pathlib import Path
+   from uuid import UUID
+   ```
+   Then append at the end of the file:
+   ```python
+
+
+   def _spy(seen):
+       async def run(fn, *args, **kwargs):
+           seen.append(fn.__name__)
+           return fn(*args, **kwargs)
+
+       return run
+
+
+   async def test_shop_login_checks_passwords_off_the_event_loop(monkeypatch):
+       import routers.auth as auth_module
+
+       seen = []
+       monkeypatch.setattr(auth_module, "run_in_threadpool", _spy(seen))
+       conn = FakeConn(staff_row={"password_hash": DEFAULT_SUPERUSER_PASSWORD_HASH})
+       with pytest.raises(HTTPException) as exc:
+           await login(FakeCtx(conn), LoginBody(username="someone", password="wrong"))
+       assert exc.value.status_code == 401
+       assert seen == ["is_superuser_login", "verify"]
+
+
+   def test_platform_login_checks_the_password_off_the_event_loop(client, monkeypatch):
+       import routers.admin as admin_module
+
+       seen = []
+       monkeypatch.setattr(admin_module, "run_in_threadpool", _spy(seen))
+       _admin_env(monkeypatch)
+       r = client.post("/v1/admin/login", json={"username": "shalin", "password": PASSWORD})
+       assert r.status_code == 200
+       assert seen == ["is_superuser_login"]
+
+
+   def test_nginx_limits_sign_in_in_both_servers():
+       conf = (Path(__file__).resolve().parents[4] / "infra" / "openresty" / "nginx.conf").read_text(
+           encoding="utf-8"
+       )
+       assert "limit_req_zone $binary_remote_addr zone=shopper_login:10m rate=10r/m;" in conf
+       assert "limit_req_status 429;" in conf
+       assert conf.count("location ~ ^/api/v1/(admin/login|tenant/auth/login)$ {") == 2
+       assert conf.count("limit_req zone=shopper_login burst=5 nodelay;") == 2
+   ```
+
+**Verify**
+
+1. From `apps/api`: `python -m pytest -q` → `<U0 + 3> passed, <S0> skipped`.
+2. `git diff --stat infra/openresty/nginx.conf` → `1 file changed, 30 insertions(+)` and no deletions.
+
+**Done when:** the I2 row reads `done` and `<DATE>: login zone 10r/m burst 5 in both servers, 429 status; bcrypt in a worker thread; API <U>/<S>`.
+
+**Out of scope:** a live `nginx -t` and a real 429 check (they need the deploy stack, X4); account lockout; limits on any other route.
+
+---
+
+## I3. Mobile: owner login messages
+
+**Needs:** none. **Files:**
+- `shopper-mobile/lib/core/error/failures.dart`
+- `shopper-mobile/lib/data/sources/remote/api_client.dart`
+- `shopper-mobile/lib/core/config/api_config.dart`
+- `shopper-mobile/lib/core/bloc/auth/auth_bloc.dart`
+- `shopper-mobile/lib/screens/login_screen.dart`
+- `shopper-mobile/lib/l10n/app_en.arb`, `shopper-mobile/lib/l10n/app_bn.arb`
+- `shopper-mobile/lib/l10n/app_localizations.dart`, `app_localizations_en.dart`, `app_localizations_bn.dart` (regenerated by `flutter gen-l10n`, not edited by hand)
+- `shopper-mobile/test/core/bloc/auth_bloc_test.dart`
+- `shopper-mobile/test/core/config/api_config_test.dart`
+
+**Design (decided by the user, 2026-12-18):** an empty shop code still means owner login. When that login fails with a wrong name or password, the screen shows "Enter your shop code. Only the platform owner can leave it empty." in the app's language, not the raw "Authentication failed". With no network, both logins show "No internet connection" in the app's language. The shop picker gets a Close button, so an owner with no shops can leave it. `platformBase()` refuses a URL template where `{tenant}` is not the first part of the host, since cutting it out elsewhere gives a wrong URL.
+
+**Values used below:** `<DATE>`, and `<F0>`: the `flutter test` pass count from step 0.
+
+**Steps** (from `shopper-mobile`)
+
+0. Baseline: `flutter test`, note `<F0>`.
+1. `lib/core/error/failures.dart`, old → new:
+   ```text
+   import 'package:equatable/equatable.dart';
+   →
+   import 'package:equatable/equatable.dart';
+
+   const kNoConnectionMessage = 'No internet connection';
+   ```
+2. `lib/data/sources/remote/api_client.dart`: replace all 5 occurrences of `NetworkFailure('No internet connection')` with `NetworkFailure(kNoConnectionMessage)`:
+   ```bash
+   sed -i "s/NetworkFailure('No internet connection')/NetworkFailure(kNoConnectionMessage)/" lib/data/sources/remote/api_client.dart
+   grep -c "NetworkFailure(kNoConnectionMessage)" lib/data/sources/remote/api_client.dart
+   ```
+   Expected output: `5`.
+3. `lib/core/config/api_config.dart`, old → new:
+   ```text
+     // Platform owner calls use the root domain, with no shop subdomain.
+     static String platformBase() => urlTemplate
+         .replaceAll('{tenant}.', '')
+         .replaceAll('{tenant}', '')
+         .replaceAll(RegExp(r'/+$'), '');
+   →
+     // Platform owner calls use the root domain, with no shop subdomain.
+     static String platformBase() => platformBaseFor(urlTemplate);
+
+     static String platformBaseFor(String template) {
+       if (template.contains('{tenant}') && !template.contains('://{tenant}.')) {
+         throw StateError('API_URL_TEMPLATE must start the host with {tenant}., as https://{tenant}.example.com/api');
+       }
+       return template.replaceAll('{tenant}.', '').replaceAll(RegExp(r'/+$'), '');
+     }
+   ```
+4. `lib/core/bloc/auth/auth_bloc.dart`, old → new:
+   ```text
+   class AuthError extends AuthState {
+     final String message;
+
+     const AuthError(this.message);
+
+     @override
+     List<Object?> get props => [message];
+   }
+   →
+   enum AuthErrorReason { ownerLoginFailed, noInternet }
+
+   class AuthError extends AuthState {
+     final String message;
+     final AuthErrorReason? reason;
+
+     const AuthError(this.message, {this.reason});
+
+     @override
+     List<Object?> get props => [message, reason];
+   }
+   ```
+   old → new:
+   ```text
+           (failure) => emit(AuthError(failure.message)),
+           (list) => emit(AuthShopChoice(
+   →
+           (failure) => emit(AuthError(failure.message,
+               reason: _offline(failure) ??
+                   (failure is AuthFailure ? AuthErrorReason.ownerLoginFailed : null))),
+           (list) => emit(AuthShopChoice(
+   ```
+   old → new:
+   ```text
+           } else {
+             emit(AuthError(failure.message));
+           }
+   →
+           } else {
+             emit(AuthError(failure.message, reason: _offline(failure)));
+           }
+   ```
+   old → new:
+   ```text
+     Future<void> _onLogoutRequested(
+   →
+     static AuthErrorReason? _offline(Failure failure) =>
+         failure is NetworkFailure && failure.message == kNoConnectionMessage
+             ? AuthErrorReason.noInternet
+             : null;
+
+     Future<void> _onLogoutRequested(
+   ```
+5. `lib/screens/login_screen.dart`, old → new:
+   ```text
+     Future<void> _pickShop(List<OwnerShop> shops) async {
+   →
+     String _errorText(AppLocalizations l10n, AuthError error) => switch (error.reason) {
+           AuthErrorReason.ownerLoginFailed => l10n.ownerLoginFailed,
+           AuthErrorReason.noInternet => l10n.noInternet,
+           null => error.message,
+         };
+
+     Future<void> _pickShop(List<OwnerShop> shops) async {
+   ```
+   old → new:
+   ```text
+                   subtitle: Text('${shop.code} · ${shop.status}'),
+                 ),
+               ),
+           ],
+   →
+                   subtitle: Text('${shop.code} · ${shop.status}'),
+                 ),
+               ),
+             SimpleDialogOption(
+               onPressed: () => Navigator.of(dialogContext).pop(),
+               child: Text(l10n.close),
+             ),
+           ],
+   ```
+   old → new:
+   ```text
+                       if (state is AuthError) ShopperErrorText(error: state.message),
+   →
+                       if (state is AuthError) ShopperErrorText(error: _errorText(l10n, state)),
+   ```
+6. `lib/l10n/app_en.arb`, old → new:
+   ```text
+     "logoutDiscardConfirm": "Delete and log out"
+   }
+   →
+     "logoutDiscardConfirm": "Delete and log out",
+     "ownerLoginFailed": "Enter your shop code. Only the platform owner can leave it empty.",
+     "noInternet": "No internet connection",
+     "close": "Close"
+   }
+   ```
+   `lib/l10n/app_bn.arb`, old → new:
+   ```text
+     "logoutDiscardConfirm": "মুছে লগ আউট করুন"
+   }
+   →
+     "logoutDiscardConfirm": "মুছে লগ আউট করুন",
+     "ownerLoginFailed": "আপনার দোকানের কোড লিখুন। শুধু প্ল্যাটফর্ম মালিক এটি খালি রাখতে পারেন।",
+     "noInternet": "ইন্টারনেট সংযোগ নেই",
+     "close": "বন্ধ করুন"
+   }
+   ```
+   Then run `flutter gen-l10n`. Expected: exit 0, and `grep -c "ownerLoginFailed" lib/l10n/app_localizations_bn.dart` prints `1`.
+7. `test/core/bloc/auth_bloc_test.dart`, old → new:
+   ```text
+         expect: () => [AuthLoading(), const AuthError('Authentication failed')],
+       );
+     });
+   }
+   →
+         expect: () => [
+           AuthLoading(),
+           const AuthError('Authentication failed', reason: AuthErrorReason.ownerLoginFailed),
+         ],
+       );
+
+       blocTest<AuthBloc, AuthState>(
+         'owner sign-in with no network says so',
+         build: () {
+           when(() => authRepository.ownerShops(
+                 username: any(named: 'username'),
+                 password: any(named: 'password'),
+               )).thenAnswer((_) async => const Left(NetworkFailure(kNoConnectionMessage)));
+           return buildBloc();
+         },
+         act: (bloc) => bloc.add(const LoginRequested(tenant: '', username: 'x', password: 'p')),
+         expect: () => [
+           AuthLoading(),
+           const AuthError(kNoConnectionMessage, reason: AuthErrorReason.noInternet),
+         ],
+       );
+
+       blocTest<AuthBloc, AuthState>(
+         'shop sign-in with no network says so',
+         build: () {
+           when(() => loginUseCase(any()))
+               .thenAnswer((_) async => const Left(NetworkFailure(kNoConnectionMessage)));
+           return buildBloc();
+         },
+         act: (bloc) => bloc.add(const LoginRequested(tenant: 'demo', username: 'x', password: 'p')),
+         expect: () => [
+           AuthLoading(),
+           const AuthError(kNoConnectionMessage, reason: AuthErrorReason.noInternet),
+         ],
+       );
+     });
+   }
+   ```
+8. `test/core/config/api_config_test.dart`, old → new:
+   ```text
+           expect(() => ApiConfig.baseFor(code), throwsArgumentError, reason: code);
+         }
+       });
+     });
+   →
+           expect(() => ApiConfig.baseFor(code), throwsArgumentError, reason: code);
+         }
+       });
+
+       test('platformBaseFor drops the shop subdomain and refuses other {tenant} places', () {
+         expect(ApiConfig.platformBaseFor('https://{tenant}.shopper.com/api/'), 'https://shopper.com/api');
+         expect(ApiConfig.platformBaseFor('http://127.0.0.1:8000'), 'http://127.0.0.1:8000');
+         expect(() => ApiConfig.platformBaseFor('http://host/{tenant}/api'), throwsStateError);
+       });
+     });
+   ```
+
+**Verify** (from `shopper-mobile`)
+
+1. `flutter test` → `<F0 + 3>` passed, none failed.
+2. `flutter analyze` → `No issues found!`
+3. On the emulator (`run_local.bat`), leave the shop code empty, sign in as `staff1` with any password: the red text under the form reads the new owner message (English), and in Bangla after switching language in Settings.
+
+**Done when:** the I3 row reads `done` and `<DATE>: owner login message and offline message in EN/BN, picker Close; flutter test <F>, analyze clean`.
+
+**Out of scope:** owner login on the web; changing what an empty shop code means.
+
+---
+
+## I4. Mobile: home shows today's numbers from the phone, fix the action overflow
+
+**Needs:** I3 (both append to the arb files). **Files:**
+- `shopper-mobile/lib/data/sources/local/database/app_database.dart`
+- `shopper-mobile/lib/screens/home_screen.dart` (full new content)
+- `shopper-mobile/lib/l10n/app_en.arb`, `shopper-mobile/lib/l10n/app_bn.arb`, and the three regenerated `app_localizations*.dart`
+- new `shopper-mobile/test/data/sources/local/home_stats_test.dart`
+- new `shopper-mobile/test/screens/home_screen_test.dart`
+
+**Design (decided by the user, 2026-12-18):** the home screen reads the phone's own database, so it works offline: today's completed sales (total and count), sales not yet synced, and active products at or under their minimum stock. The made-up numbers, the "PRO PLAN • ACTIVE" badge and the Bengali sample card go. The hero greets with the shop code, since the app stores only the code, not the shop name. Each quick action label gets one line with an ellipsis, which fixes the "Stock Adjustment" overflow at 360 px. The screen reloads its numbers each time its tab opens, because `MainNavigation` rebuilds the tab body on each switch. New Sale and Reports stay without a tap action.
+
+**Values used below:** `<DATE>`, and `<F0>`: the `flutter test` pass count from step 0.
+
+**Steps** (from `shopper-mobile`)
+
+0. Baseline: `flutter test`, note `<F0>`.
+1. `lib/data/sources/local/database/app_database.dart`, old → new (the end of the class, then a new class after it):
+   ```text
+         await clearAllAdjustments();
+       });
+     }
+   }
+   →
+         await clearAllAdjustments();
+       });
+     }
+
+     Future<HomeStats> homeStats(DateTime now) async {
+       final dayStart = DateTime(now.year, now.month, now.day);
+       final today = await (select(orders)..where((t) => t.createdAt.isBiggerOrEqualValue(dayStart))).get();
+       final sales = today.where((o) => o.status == 'completed').toList();
+       final unsynced = await (select(orders)..where((t) => t.isSynced.equals(false))).get();
+       final active = await (select(products)..where((t) => t.isActive.equals(true))).get();
+       return HomeStats(
+         salesTotal: sales.fold(0.0, (sum, o) => sum + o.total),
+         salesCount: sales.length,
+         unsyncedSales: unsynced.length,
+         lowStock: active
+             .where((p) => p.minStockLevel != null && p.stockQuantity <= p.minStockLevel!)
+             .length,
+       );
+     }
+   }
+
+   class HomeStats {
+     const HomeStats({
+       required this.salesTotal,
+       required this.salesCount,
+       required this.unsyncedSales,
+       required this.lowStock,
+     });
+
+     final double salesTotal;
+     final int salesCount;
+     final int unsyncedSales;
+     final int lowStock;
+   }
+   ```
+2. `lib/l10n/app_en.arb`, old → new:
+   ```text
+     "close": "Close"
+   }
+   →
+     "close": "Close",
+     "homeYourShop": "Your shop",
+     "homeTodaySales": "Today's sales",
+     "homeTodayCount": "Sales today",
+     "homeUnsynced": "Not synced",
+     "homeLowStock": "Low stock",
+     "homeQuickActions": "Quick actions",
+     "homeNewSale": "New sale",
+     "homeStockAdjustment": "Stock adjustment"
+   }
+   ```
+   `lib/l10n/app_bn.arb`, old → new:
+   ```text
+     "close": "বন্ধ করুন"
+   }
+   →
+     "close": "বন্ধ করুন",
+     "homeYourShop": "আপনার দোকান",
+     "homeTodaySales": "আজকের বিক্রি",
+     "homeTodayCount": "আজ বিক্রির সংখ্যা",
+     "homeUnsynced": "সিঙ্ক বাকি",
+     "homeLowStock": "কম মজুদ",
+     "homeQuickActions": "দ্রুত কাজ",
+     "homeNewSale": "নতুন বিক্রি",
+     "homeStockAdjustment": "মজুদ সমন্বয়"
+   }
+   ```
+   Then run `flutter gen-l10n` → exit 0.
+3. Replace all of `lib/screens/home_screen.dart` with:
+   ```dart
+   import 'package:flutter/material.dart';
+   import 'package:shopper_mobile/l10n/app_localizations.dart';
+   import '../core/design_system.dart';
+   import '../core/di/injection.dart';
+   import '../data/sources/local/database/app_database.dart';
+   import '../data/sources/local/preferences/app_preferences.dart';
+   import '../widgets/index.dart';
+
+   class HomeScreen extends StatefulWidget {
+     const HomeScreen({super.key, this.loadStats, this.loadShopCode});
+
+     // Tests pass these; the app reads the local database and preferences.
+     final Future<HomeStats> Function()? loadStats;
+     final Future<String?> Function()? loadShopCode;
+
+     @override
+     State<HomeScreen> createState() => _HomeScreenState();
+   }
+
+   class _HomeScreenState extends State<HomeScreen> {
+     HomeStats? _stats;
+     String? _shopCode;
+
+     @override
+     void initState() {
+       super.initState();
+       _load();
+     }
+
+     Future<void> _load() async {
+       final stats = await (widget.loadStats ?? () => getIt<AppDatabase>().homeStats(DateTime.now()))();
+       final code = await (widget.loadShopCode ?? () => getIt<AppPreferences>().getTenantCode())();
+       if (!mounted) return;
+       setState(() {
+         _stats = stats;
+         _shopCode = code;
+       });
+     }
+
+     @override
+     Widget build(BuildContext context) {
+       final l10n = AppLocalizations.of(context)!;
+       return ShopperScreen(
+         title: l10n.appTitle,
+         body: SingleChildScrollView(
+           padding: const EdgeInsets.all(kSpacing16),
+           child: ShopperColumn(
+             spacing: kSpacing24,
+             children: [
+               _buildHero(l10n),
+               _buildMetricsGrid(l10n),
+               _buildShortcuts(context, l10n),
+             ],
+           ),
+         ),
+       );
+     }
+
+     Widget _buildHero(AppLocalizations l10n) {
+       final code = _shopCode?.trim() ?? '';
+       return Container(
+         width: double.infinity,
+         padding: const EdgeInsets.all(kSpacing24),
+         decoration: BoxDecoration(
+           gradient: LinearGradient(
+             colors: [kPrimaryColor, kPrimaryColor.withValues(alpha: 0.8)],
+             begin: Alignment.topLeft,
+             end: Alignment.bottomRight,
+           ),
+           borderRadius: BorderRadius.circular(kBorderRadiusLarge * 2),
+           boxShadow: [
+             BoxShadow(
+               color: kPrimaryColor.withValues(alpha: 0.3),
+               blurRadius: 20,
+               offset: const Offset(0, 10),
+             ),
+           ],
+         ),
+         child: Column(
+           crossAxisAlignment: CrossAxisAlignment.start,
+           children: [
+             Text(
+               l10n.homeYourShop,
+               style: const TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.bold),
+             ),
+             const SizedBox(height: 8),
+             Text(
+               code.isEmpty ? l10n.appTitle : code,
+               maxLines: 1,
+               overflow: TextOverflow.ellipsis,
+               style: kHeadline3.copyWith(color: Colors.white, fontWeight: FontWeight.w900),
+             ),
+           ],
+         ),
+       );
+     }
+
+     Widget _buildMetricsGrid(AppLocalizations l10n) {
+       final stats = _stats;
+       String show(Object? value) => value == null ? '—' : '$value';
+       return GridView.count(
+         crossAxisCount: 2,
+         shrinkWrap: true,
+         physics: const NeverScrollableScrollPhysics(),
+         crossAxisSpacing: kSpacing16,
+         mainAxisSpacing: kSpacing16,
+         childAspectRatio: 1.4,
+         children: [
+           _buildMetricCard(
+             l10n.homeTodaySales,
+             stats == null ? '—' : '৳${stats.salesTotal.toStringAsFixed(2)}',
+             Icons.trending_up,
+             Colors.green,
+           ),
+           _buildMetricCard(l10n.homeTodayCount, show(stats?.salesCount), Icons.receipt_long_outlined, kPrimaryColor),
+           _buildMetricCard(l10n.homeUnsynced, show(stats?.unsyncedSales), Icons.cloud_off_outlined, Colors.blue),
+           _buildMetricCard(l10n.homeLowStock, show(stats?.lowStock), Icons.inventory_2_outlined, Colors.orange),
+         ],
+       );
+     }
+
+     Widget _buildMetricCard(String label, String value, IconData icon, Color color) {
+       return ShopperCard(
+         padding: const EdgeInsets.all(kSpacing16),
+         child: Column(
+           crossAxisAlignment: CrossAxisAlignment.start,
+           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+           children: [
+             Icon(icon, color: color, size: 24),
+             Column(
+               crossAxisAlignment: CrossAxisAlignment.start,
+               children: [
+                 Text(
+                   label,
+                   maxLines: 1,
+                   overflow: TextOverflow.ellipsis,
+                   style: kBodySmall.copyWith(color: Colors.grey, fontWeight: FontWeight.bold),
+                 ),
+                 Text(
+                   value,
+                   maxLines: 1,
+                   overflow: TextOverflow.ellipsis,
+                   style: kHeadline6.copyWith(fontWeight: FontWeight.w900),
+                 ),
+               ],
+             ),
+           ],
+         ),
+       );
+     }
+
+     Widget _buildShortcuts(BuildContext context, AppLocalizations l10n) {
+       return ShopperColumn(
+         spacing: kSpacing12,
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+           Text(
+             l10n.homeQuickActions,
+             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey),
+           ),
+           Row(
+             children: [
+               Expanded(child: _buildActionChip(l10n.homeNewSale, Icons.add_shopping_cart, kPrimaryColor)),
+               const SizedBox(width: kSpacing12),
+               Expanded(child: _buildActionChip(l10n.reports, Icons.bar_chart, Colors.indigo)),
+             ],
+           ),
+           Row(
+             children: [
+               Expanded(
+                 child: _buildActionChip(
+                   l10n.homeStockAdjustment,
+                   Icons.inventory_2_outlined,
+                   Colors.orange,
+                   onTap: () => Navigator.pushNamed(context, '/inventory'),
+                 ),
+               ),
+               const SizedBox(width: kSpacing12),
+               const Expanded(child: SizedBox.shrink()),
+             ],
+           ),
+         ],
+       );
+     }
+
+     Widget _buildActionChip(String label, IconData icon, Color color, {VoidCallback? onTap}) {
+       return GestureDetector(
+         onTap: onTap,
+         child: Container(
+           decoration: BoxDecoration(
+             color: color.withValues(alpha: 0.05),
+             borderRadius: BorderRadius.circular(kBorderRadiusLarge),
+             border: Border.all(color: color.withValues(alpha: 0.15)),
+           ),
+           padding: const EdgeInsets.all(kSpacing16),
+           child: Row(
+             children: [
+               Icon(icon, color: color, size: 20),
+               const SizedBox(width: 12),
+               Flexible(
+                 child: Text(
+                   label,
+                   maxLines: 1,
+                   overflow: TextOverflow.ellipsis,
+                   style: kBodyMedium.copyWith(fontWeight: FontWeight.bold, color: color),
+                 ),
+               ),
+             ],
+           ),
+         ),
+       );
+     }
+   }
+   ```
+4. New file `test/data/sources/local/home_stats_test.dart`:
+   ```dart
+   import 'package:drift/drift.dart' hide isNull;
+   import 'package:flutter_test/flutter_test.dart';
+   import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
+
+   import '../../../helpers/test_database.dart';
+
+   void main() {
+     test('homeStats counts today, unsynced sales and low stock', () async {
+       final db = createTestDatabase();
+       addTearDown(db.close);
+       final now = DateTime(2026, 12, 18, 15);
+       final today = DateTime(2026, 12, 18, 9);
+       final yesterday = DateTime(2026, 12, 17, 20);
+
+       Future<void> order(String id, double total, String status, DateTime at, bool synced) =>
+           db.into(db.orders).insert(OrdersCompanion.insert(
+                 id: id,
+                 orderNumber: id,
+                 subtotal: total,
+                 total: total,
+                 status: status,
+                 paymentStatus: 'paid',
+                 createdAt: at,
+                 updatedAt: at,
+                 isSynced: Value(synced),
+               ));
+       await order('o1', 100, 'completed', today, true);
+       await order('o2', 50.5, 'completed', today, false);
+       await order('o3', 999, 'cancelled', today, false);
+       await order('o4', 70, 'completed', yesterday, true);
+
+       Future<void> product(String id, int stock, int? min, bool active) =>
+           db.into(db.products).insert(ProductsCompanion.insert(
+                 id: id,
+                 nameEn: id,
+                 price: 10,
+                 stockQuantity: stock,
+                 createdAt: now,
+                 updatedAt: now,
+                 minStockLevel: Value(min),
+                 isActive: Value(active),
+               ));
+       await product('p1', 2, 5, true);
+       await product('p2', 10, 5, true);
+       await product('p3', 0, null, true);
+       await product('p4', 1, 5, false);
+
+       final stats = await db.homeStats(now);
+       expect(stats.salesTotal, 150.5);
+       expect(stats.salesCount, 2);
+       expect(stats.unsyncedSales, 2);
+       expect(stats.lowStock, 1);
+     });
+   }
+   ```
+5. New file `test/screens/home_screen_test.dart`:
+   ```dart
+   import 'package:flutter/material.dart';
+   import 'package:flutter_test/flutter_test.dart';
+   import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
+   import 'package:shopper_mobile/l10n/app_localizations.dart';
+   import 'package:shopper_mobile/screens/home_screen.dart';
+
+   void main() {
+     testWidgets('home shows local numbers and the shop code at 360 px in Bangla', (tester) async {
+       tester.view.physicalSize = const Size(360, 800);
+       tester.view.devicePixelRatio = 1;
+       addTearDown(tester.view.reset);
+
+       await tester.pumpWidget(MaterialApp(
+         localizationsDelegates: AppLocalizations.localizationsDelegates,
+         supportedLocales: AppLocalizations.supportedLocales,
+         locale: const Locale('bn'),
+         home: HomeScreen(
+           loadStats: () async =>
+               const HomeStats(salesTotal: 1250.5, salesCount: 3, unsyncedSales: 2, lowStock: 4),
+           loadShopCode: () async => 'demo',
+         ),
+       ));
+       await tester.pumpAndSettle();
+
+       expect(find.text('demo'), findsOneWidget);
+       expect(find.text('৳1250.50'), findsOneWidget);
+       expect(find.text('3'), findsOneWidget);
+       expect(find.text('2'), findsOneWidget);
+       expect(find.text('4'), findsOneWidget);
+       expect(find.text('মজুদ সমন্বয়'), findsOneWidget);
+       expect(find.text('PRO PLAN • ACTIVE'), findsNothing);
+       expect(tester.takeException(), isNull);
+     });
+   }
+   ```
+
+**Verify** (from `shopper-mobile`)
+
+1. `flutter test` → `<F0 + 2>` passed, none failed. A layout overflow fails the widget test, so a pass also covers the 360 px fix.
+2. `flutter analyze` → `No issues found!`
+3. On the emulator (`run_local.bat`): sign in to `demo`, make one cash sale, open Home. Today's sales shows the sale total, the count is 1, Not synced is 1 while offline and 0 after a sync. Switch to Bangla: the Stock adjustment chip shows no yellow-black overflow stripe.
+
+**Done when:** the I4 row reads `done` and `<DATE>: home reads today's sales, unsynced and low stock from the phone DB; badge and sample card gone; flutter test <F>, analyze clean`.
+
+**Out of scope:** tap actions for New sale and Reports; the shop name on the phone (the API login reply does not send it); server-side numbers.
+
+---
+
 ## G3. Docs close-out
 
-Run once, after the last non-blocked session. On 2026-11-13 a status pass already added known-issue notes to DEPLOY.md, ARCHITECTURE_AND_SECURITY_REVIEW.md, the web and mobile READMEs, and a "Changes since 2026-04-20" list at the top of ARCHITECTURE_MAP.md. G3 removes the known-issue notes that the sessions fixed and merges that list into the map's sections.
+**Needs:** F3, H3, I1, I2, I3, I4. **Files:** `README.md`, `docs/DEPLOY.md`, `.specify/specs/shopper-platform/spec.md`, `.specify/specs/shopper-platform/tasks.md`, `docs/ARCHITECTURE_MAP.md`, `AGENTS.md`, this plan's Tracker.
 
-On 2026-11-27 the user asked for an early docs pass covering A1 to A4, B1 to B7, C1, C2 and D1 to D3. README, DEPLOY (migrations, URLs, isolation suite), the security review, the web README, the ARCHITECTURE_MAP change list, tasks.md and the spec's "Tested" lines are current up to D3. G3 now only adds what the later sessions change, and it still has to merge the map's change list into its sections.
+**Values used below**
+- `<DATE>`: the day this session runs, `YYYY-MM-DD`.
+- `<U_PASS>`, `<U_SKIP>`: from Step 1a. `<W>`: from 1b. `<E>`: from 1c. `<F>`: from 1d.
+- `<I_PASS>` and `<I_DATE>`: the integration count and date in the F3 row (G3 does not rerun integration).
 
-1. Rerun all suites; write the counts and date in README "Verification status".
-2. DEPLOY.md: `STOREFRONT_PUBLIC_BASE_URL` must be host style (A2); gateway URLs it produces; mobile `SHOPPER_API_URL` (E1); migrations up to 034; precheck before 032 on real data.
-3. ARCHITECTURE_MAP.md: refresh "Last Updated", list new files (storefront_url, checkout return route, tenant settings store, nav items, guards, branches page, migrations 032-034, openapi export).
-4. spec.md: tick the acceptance criteria now covered by integration tests (REQ-BR-002/003/004/005/009/010).
-5. tasks.md: replace "Still open" with what is left (blocked items only) and the new baselines.
-6. AGENTS.md and `.claude/memory`: update "Current state" and the baselines.
+**Steps**
+
+1. Run the suites and note the counts. Each must pass; if one fails, stop (`blocked`).
+   - a. `cd apps/api && python -m pytest -q`
+   - b. `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`
+   - c. `cd apps/shopper-web && npm run e2e`
+   - d. `cd shopper-mobile && flutter test && flutter analyze` (analyze must print `No issues found!`)
+2. `README.md`, old → new:
+   ```text
+   - The current task list tracks unresolved items such as auth guards, OpenAPI alignment, and mobile DI gaps in [.specify/specs/shopper-platform/tasks.md](.specify/specs/shopper-platform/tasks.md).
+   →
+   - Open work and its order are in the [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). [tasks.md](.specify/specs/shopper-platform/tasks.md) keeps the history and the evidence.
+   ```
+   ```text
+   Latest recorded checks (2026-11-27): API unit tests had 369 passes and 35 skips; API integration tests had 28 passes on a scratch database. The web checks last ran on 2026-11-22: 97 unit tests passed, the build passed, and 37 Playwright checks passed. The mobile app has not been rechecked against the API.
+   →
+   Latest recorded checks (<DATE>): API unit tests had <U_PASS> passes and <U_SKIP> skips; API integration tests had <I_PASS> passes on a scratch database (<I_DATE>). Web: <W> unit tests passed, the build passed, and <E> Playwright checks passed. Mobile: <F> Flutter tests passed and `flutter analyze` found no issues. The CI workflow has not run on GitHub yet (master plan H2).
+   ```
+3. `docs/DEPLOY.md`, old → new:
+   ```text
+   2. **Apply Migrations** (01 to 033 and 035 today; 034 is kept for master plan session F2 and will be added later):
+   →
+   2. **Apply Migrations** (01 to 035):
+   ```
+4. `.specify/specs/shopper-platform/spec.md`, old → new (the REQ-BR-004 "Tested" line):
+   ```text
+   Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid) and `test_pos_e2e.py`.
+   →
+   Tested on PostgreSQL (<I_DATE>): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid, an invoice keeps the branch it was created in when issued from another) and `test_pos_e2e.py`.
+   ```
+5. `.specify/specs/shopper-platform/tasks.md`, old → new, each line whole:
+   ```text
+   - [ ] Run database-backed integration tests for product, invoice, return, and POS flows. → master plan A4, D1.
+   →
+   - [x] Run database-backed integration tests for product, invoice, return, and POS flows. Done in master plan A4 and D1 (2026-11-27).
+   ```
+   ```text
+   - [ ] Out of scope from the per-branch stock plan: per-branch FIFO costing (X2, deferred), branch on invoices and POS sales (F2), a branches screen on the web (F1), per-branch stock in mobile (E1, E3), storefront orders taking stock (X5: no storefront ordering exists).
+   →
+   - [x] Per-branch follow-ups: branch on invoices and POS sales (F2, migration 034), a branches screen on the web (F1), the branch header in mobile (E1, E3). Still deferred: per-branch FIFO costing (X2) and storefront orders taking stock (X5: no storefront ordering exists).
+   ```
+   ```text
+   - [ ] Mobile cannot talk to the API: fixed base URL with no tenant, login posts `{email}` to `/v1/auth/login`, calls `/auth/refresh`, `/auth/me`, `/v1/products`, `/v1/orders` that do not exist. → E1 to E4.
+   →
+   - [x] Mobile talks to the API: shop code and API URL, login on `/tenant/auth/login`, products from `/pos/sync`, dead calls removed, and a path test against `docs/openapi.json` (E1 to E4, 2026-12-11).
+   ```
+   ```text
+   - [ ] CI runs only on main/master (work happens on dev2), and has no web unit tests or Flutter job. → G1.
+   →
+   - [x] CI runs on dev, dev2 and dev_gStudio, with web unit tests and a Flutter job (G1, 2026-12-11). Its first GitHub run is master plan H2.
+   ```
+   ```text
+   - [ ] One-off scripts tracked in apps/api (fix_*.py, refactor.py) and scratch/. → G2.
+   →
+   - [x] One-off scripts removed from apps/api and scratch/ (G2, 2026-12-11).
+   ```
+   ```text
+   034 is kept for master plan F2. After that, the next free number is 036.
+   →
+   034 adds the branch to invoices (F2). 036 records deleted shops (I1). The next free number is 037.
+   ```
+   Then add this line directly under `### Handoff notes`:
+   ```text
+   - <DATE> (sessions E1 to G2, F3, H3, I0 to I4): API unit <U_PASS> passed, <U_SKIP> skipped; integration <I_PASS> passed on shopper_verify, with migration 034 applied there twice. Web <W> unit tests passed, e2e <E> passed, ng build passes. Mobile: flutter test <F> passed, flutter analyze clean.
+   ```
+6. `docs/ARCHITECTURE_MAP.md`:
+   - `> **Last Updated:** 2026-12-09` → `> **Last Updated:** <DATE>`.
+   - Rename these headings, old → new, each line whole:
+
+     | Old | New |
+     |---|---|
+     | `### 3.3 HTTP Interceptors` | `### 3.5 HTTP Interceptors` |
+     | `### 3.4 Feature Components` | `### 3.6 Feature Components` |
+     | `### 4.4 BLoC Layer (State Management)` | `### 4.5 BLoC Layer (State Management)` |
+     | `### 4.5 Data Layer (Sources & Repositories)` | `### 4.6 Data Layer (Sources & Repositories)` |
+     | `### 4.6 Presentation Layer (Screens & Demo)` | `### 4.7 Presentation Layer (Screens & Demo)` |
+     | `### 4.5 Global UI Widgets (Theming & Base)` | `### 4.8 Global UI Widgets (Theming & Base)` |
+     | `### 4.6 Data Display & List Widgets` | `### 4.9 Data Display & List Widgets` |
+     | `### 4.7 Layout & Spacer Widgets` | `### 4.10 Layout & Spacer Widgets` |
+
+     (`### 3.3 Feature Components (UI Layer)`, `### 3.4 Mobile POS UI (Flutter)` and `### 4.4 Core Layer` keep their numbers.)
+   - Replace the Table of Contents entries for sections 3 and 4 (from `3. [Web Frontend (Angular 17+)](#3-web-frontend)` down to the `4.9` line) with:
+     ```text
+     3. [Web Frontend (Angular 17+)](#3-web-frontend)
+         - [3.1 App Layout & Routing](#31-app-layout--routing)
+         - [3.2 Core Services & Interceptors](#32-core-services--interceptors)
+         - [3.3 Feature Components (UI Layer)](#33-feature-components-ui-layer)
+         - [3.4 Mobile POS UI (Flutter)](#34-mobile-pos-ui-flutter)
+         - [3.5 HTTP Interceptors](#35-http-interceptors)
+         - [3.6 Feature Components](#36-feature-components)
+     4. [Mobile App (Flutter / Dart)](#4-mobile-app)
+         - [4.1 Domain Entities](#41-domain-entities)
+         - [4.2 Domain Repositories](#42-domain-repositories-contracts)
+         - [4.3 Domain Use Cases](#43-domain-use-cases)
+         - [4.4 Core Layer](#44-core-layer)
+         - [4.5 BLoC Layer (State Management)](#45-bloc-layer-state-management)
+         - [4.6 Data Layer (Sources & Repositories)](#46-data-layer-sources--repositories)
+         - [4.7 Presentation Layer (Screens & Demo)](#47-presentation-layer-screens--demo)
+         - [4.8 Global UI Widgets](#48-global-ui-widgets-theming--base)
+         - [4.9 Data Display & List Widgets](#49-data-display--list-widgets)
+         - [4.10 Layout & Spacer Widgets](#410-layout--spacer-widgets)
+     ```
+   - In section 2.4 Core Modules, add this block, followed by one blank line, directly above the line ``#### `main.py` ``:
+     ```text
+     #### `core/superuser.py`
+     | Function | Signature | Description |
+     |----------|-----------|-------------|
+     | `is_superuser_login` | `(username, password, settings) -> bool` | Checks the built-in super user's name and password hash; the hash check always runs |
+     | `reject_reserved_username` | `(username, settings) -> None` | 400 when a normal user would take the super user's name |
+     | `ensure_superuser_staff` | `async (conn, tenant_id, settings) -> UUID` | Creates or repairs the super user's admin staff row in a shop |
+     ```
+   - In the 6.3 Web Tests table, add this row directly under the `app.component.spec.ts` row:
+     ```text
+     | `karma.conf.js` | Karma config; `ChromeHeadlessCI` launcher (`--no-sandbox`) for CI and local headless runs |
+     ```
+7. `AGENTS.md`, old → new, each line whole:
+   ```text
+   - **Plan for all remaining work:** `docs/superpowers/plans/2026-11-13-master-plan.md`. Sessions `A1`–`D3` are `done`; `E1`–`G2` code changes are in the tree (`doing`, awaiting external CI/DB/Flutter/Chrome runs). Only session `G3` finalizes `README.md`, `docs/DEPLOY.md`, `spec.md`, and `tasks.md` after all non-blocked sessions pass verification.
+   →
+   - **Plan for all remaining work:** `docs/superpowers/plans/2026-11-13-master-plan.md`. Take the first `todo` row in its Tracker whose Needs are done. Sessions are written step by step: follow them exactly, and set the row to `blocked` if the tree does not match a step. `G1` stays `doing` until its first GitHub run (`H2`).
+   ```
+   ```text
+   - API: `cd apps/api && python -m pytest -q` (recorded baseline 2026-11-27: 369 passed, 35 skipped; re-run needed after `export_openapi.py` and `034` changes).
+   →
+   - API: `cd apps/api && python -m pytest -q` (recorded <DATE>: <U_PASS> passed, <U_SKIP> skipped).
+   ```
+   ```text
+   - API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-11-27: 28 passed, 0 skipped; `F2` branch-invoice test not yet run).
+   →
+   - API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded <I_DATE>: <I_PASS> passed, 0 skipped).
+   ```
+   ```text
+   - Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadless && npx ng build` (`ng build` & `ngc --noEmit` verified; Karma/Playwright pending ChromeHeadless).
+   →
+   - Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded <DATE>: <W> unit tests, <E> e2e passed).
+   ```
+   ```text
+   - Mobile: `cd shopper-mobile && flutter test && flutter analyze` (updated E1–E4 + auth/UTF-8 fixes; pending Flutter CLI verification).
+   →
+   - Mobile: `cd shopper-mobile && flutter test && flutter analyze` (recorded <DATE>: <F> passed, analyze clean).
+   ```
+8. This plan's Tracker: in rows E1, E2, E3, E4, F1, F2 and G2 change the status `doing` → `done` and add ` Closed in G3 (<DATE>).` at the end of the Result. G1 stays `doing`.
+
+**Verify**
+1. `git grep -n "034 is kept" -- README.md docs/DEPLOY.md .specify AGENTS.md` → no output.
+2. `grep -nE "^### [34]\.[0-9]+ " docs/ARCHITECTURE_MAP.md` → 3.1 to 3.6, then 4.1 to 4.10, in order, each number once.
+3. Run `git diff --stat` before step 2 and again after step 8. The only files whose line counts changed between the two are the seven in **Files**.
+
+**Done when:** the G3 row reads `done` and `<DATE>: docs closed; API <U_PASS>/<U_SKIP>, web <W>, e2e <E>, flutter <F>`.
+
+**Out of scope:** ticking more spec acceptance criteria or tasks.md priority boxes (REQ-BR-008/009/010 stay open), the "Recommended interpretation" part of README, and any code.
+
+---
+
+## H1. Requirements: the root `ShopperRequirments.txt`
+
+**Needs:** a user decision, asked in the question dialog. The root file (510 lines, old spelling, opens with a "Mission and scope" summary) is a different document from the authoritative `docs/ShopperRequirements.txt` (793 lines). The options to offer, recommended first:
+1. Delete the root copy (the docs copy is authoritative).
+2. Move the root file to `docs/history/ShopperRequirments-original.txt` with a first line `Historical (superseded by docs/ShopperRequirements.txt).`
+3. Merge its "Mission and scope" summary into `docs/ShopperRequirements.txt` as a new opening section, then delete the root copy.
+
+**Decision (2026-12-11):** option 1, delete the root copy.
+
+**Files:** `ShopperRequirments.txt` at the repo root (untracked; last tracked before commit a05f125, so `git show a05f125^:ShopperRequirments.txt` restores it).
+
+**Steps** (Git Bash, from the repo root)
+1. `rm ShopperRequirments.txt`
+
+**Verify:** `git grep -n "ShopperRequirments" -- ':!docs/AI_IMPLEMENTATION_PLAN.md' ':!docs/superpowers/plans/2026-11-13-master-plan.md'` → no output. (`docs/AI_*` is historical and keeps its old mentions.) `ls ShopperRequirments.txt` → `No such file or directory`.
+
+**Done when:** the H1 row reads `done` and `<DATE>: root copy deleted (user chose option 1)`.
+
+---
+
+## H4. Repo: remove stray untracked copies
+
+**Needs:** a user decision, asked in the question dialog: delete these four untracked files, or keep them.
+- `ARCHITECTURE_MAP.md` at the repo root (byte copy of `docs/ARCHITECTURE_MAP.md`).
+- `shopper-mobile/COMPONENTS_README.md`, `shopper-mobile/THEME_SYSTEM.md`, `shopper-mobile/VALIDATION_README.md` (tracked until commit a05f125, then removed from git; the copies came back on 2026-12-11).
+
+**Decision (2026-12-11):** delete. All four were last tracked before commit a05f125 (`git show a05f125^:<path>` restores one).
+
+**Steps**
+1. `cmp ARCHITECTURE_MAP.md docs/ARCHITECTURE_MAP.md` → no output. If it prints a difference, stop (`blocked`).
+2. `rm ARCHITECTURE_MAP.md shopper-mobile/COMPONENTS_README.md shopper-mobile/THEME_SYSTEM.md shopper-mobile/VALIDATION_README.md`
+
+**Verify:** `git status --short -- ARCHITECTURE_MAP.md shopper-mobile/*.md` → no line starting with `??` for these four.
+
+**Done when:** the H4 row reads `done` and `<DATE>: removed` (or `<DATE>: kept by the user`).
+
+---
+
+## H2. CI: commit and watch the first run
+
+**Needs:** G3, H1, H4 (so no stray file is left to stage), and the user asking for the commit. Commit only when the user asks.
+
+**Steps**
+1. When the user asks: on `dev_gStudio`, run `git add -A`, then `git status --short`. If any staged path is a `.env` file or holds a secret, stop (`blocked`). Commit with the subject `chore: master plan E1 to H4`, unless the user gives a message.
+2. The user pushes (or asks the agent to push).
+3. `gh run list --branch dev_gStudio --limit 1` → note the run id. `gh run watch <id>`.
+4. Expected jobs: `api-tests`, `web-build` (with Karma), `mobile` (Flutter), `compose-config`. `docker-build-push` does not run on this branch.
+
+**Verify:** `gh run view <id>` shows every job above as success.
+
+**Done when:** the H2 row reads `done` and `<DATE>: first CI run <id> green`; the G1 row goes `doing` → `done` with ` First GitHub run <id> green (<DATE>).` added. If a job fails in CI, set H2 to `blocked` with the failing job and its first error line; the fix becomes a new session written in the form above.
 
 ---
 

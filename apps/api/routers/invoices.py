@@ -250,7 +250,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, _auth: StaffDep
 
 
 @router.post("/returns", response_model=CreditNoteOut, status_code=201)
-async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth: StaffDep):
+async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth: StaffDep, branch: BranchDep):
     """
     Creates a Sales Return (Mushak 6.7) and generates a Credit Note.
     Decreases the invoice's balance_due and records stock reversal.
@@ -265,6 +265,8 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
         )
         if not invoice:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        if invoice.get("branch_id"):
+            await branch.check_access(conn, invoice["branch_id"])
         if invoice["status"] in ("draft", "cancelled"):
             raise HTTPException(status_code=400, detail="Only finalized invoices can be returned")
 
@@ -662,12 +664,18 @@ async def _set_invoice_status(conn, id: UUID, status: str):
 
 
 @router.post("/{id}/issue", response_model=InvoiceOut)
-async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
+async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep):
     """Issue a draft: take the stock out of the invoice's branch and write the Mushak 6.3 lines."""
     async with ctx.transaction() as conn:
         invoice = await _lock_invoice(conn, id)
         if invoice["status"] != "draft":
             raise HTTPException(status_code=409, detail="Only draft invoices can be issued")
+
+        # Drafts made before migration 034 have no branch: they take the issuer's branch, as before.
+        if invoice.get("branch_id"):
+            branch_id = await branch.resolve_for(conn, invoice["branch_id"])
+        else:
+            branch_id = await branch.resolve(conn)
 
         lines = await conn.fetch(
             "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id", id
@@ -677,7 +685,6 @@ async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
             if line["product_id"]:
                 demand[line["product_id"]] = demand.get(line["product_id"], Decimal("0")) + Decimal(str(line["qty"]))
 
-        branch_id = invoice.get("branch_id") or await main_branch_id(conn)
         if demand:
             products = await conn.fetch(
                 """
@@ -708,13 +715,18 @@ async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
             )
 
         await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("1"))
+        if not invoice.get("branch_id"):
+            # Store it so a later cancel or return restocks the branch the goods left.
+            await conn.execute(
+                "UPDATE tenant_data.invoices SET branch_id = $2 WHERE id = $1", id, branch_id
+            )
         updated = await _set_invoice_status(conn, id, "issued")
 
     return _row_to_out(updated, lines)
 
 
 @router.post("/{id}/cancel", response_model=InvoiceOut)
-async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
+async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep):
     """Cancel a draft, or an issued invoice that has no payments and no returns.
 
     Cancelling an issued invoice puts the stock back and writes negative 6.3 lines.
@@ -722,6 +734,8 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     """
     async with ctx.transaction() as conn:
         invoice = await _lock_invoice(conn, id)
+        if invoice.get("branch_id"):
+            await branch.check_access(conn, invoice["branch_id"])
         status = invoice["status"]
         if status == "cancelled":
             raise HTTPException(status_code=409, detail="Invoice is already cancelled")

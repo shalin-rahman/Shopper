@@ -5,6 +5,9 @@ from passlib.context import CryptContext
 import asyncpg
 from uuid import uuid4
 
+from core.config import get_settings
+from core.superuser import reject_reserved_username
+
 router = APIRouter(prefix="/v1/register", tags=["onboarding"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -21,6 +24,8 @@ async def register_tenant(request: Request, body: RegisterTenantBody):
     Self-service registration for new tenants.
     Creates the tenant record and the initial admin user.
     """
+    reject_reserved_username(body.admin_username, get_settings())
+
     # Registration writes platform rows and the first staff row before any tenant
     # context exists, so it needs the BYPASSRLS migrate role.
     pool = getattr(request.app.state, "migrate_pool", None)

@@ -7,7 +7,9 @@ import asyncpg
 from fastapi import APIRouter, HTTPException
 from passlib.context import CryptContext
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
+from core.superuser import ensure_superuser_staff, is_superuser_login
 from core.tenant_context import TenantCtxDep
 
 router = APIRouter(prefix="/v1/tenant/auth", tags=["auth"])
@@ -43,13 +45,24 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
         })
         return {"access_token": token, "token_type": "bearer"}
 
+    if await run_in_threadpool(is_superuser_login, body.username, body.password, settings):
+        async with ctx.transaction() as conn:
+            uid = await ensure_superuser_staff(conn, ctx.tenant_id, settings)
+        token = create_access_token({
+            "uid": str(uid),
+            "tid": str(ctx.tenant_id),
+            "role": "admin",
+            "su": True,
+        })
+        return {"access_token": token, "token_type": "bearer"}
+
     async with ctx.transaction() as conn:
         row = await conn.fetchrow(
             "SELECT id, username, password_hash, role FROM tenant_data.staff WHERE username = $1 AND is_active = true",
             body.username
         )
         
-        if not row or not pwd_context.verify(body.password, row["password_hash"]):
+        if not row or not await run_in_threadpool(pwd_context.verify, body.password, row["password_hash"]):
             raise HTTPException(status_code=401, detail="Invalid username or password")
 
     token = create_access_token({

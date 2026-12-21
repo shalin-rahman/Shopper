@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import re
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, Header, HTTPException, Request
+import jwt
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from core.config import Settings
-from core.dependencies import SettingsDep
+from core.dependencies import SettingsDep, auth_scheme
+from core.superuser import SUPERUSER_ROLE, is_superuser_login
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
 _DB_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
@@ -34,14 +40,74 @@ class MigrateTenantBody(BaseModel):
     target_db: str
 
 
+def _require_admin(x_shopper_admin_key: str | None, settings: Settings) -> None:
+    expected = (settings.shopper_admin_api_key or "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Admin API disabled (set SHOPPER_ADMIN_API_KEY)")
+    if not x_shopper_admin_key or not hmac.compare_digest(
+        x_shopper_admin_key.encode(), expected.encode()
+    ):
+        raise HTTPException(status_code=401, detail="Invalid admin key")
+
+
+def _is_superuser_token(token: str, settings: Settings) -> bool:
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    except jwt.PyJWTError:
+        return False
+    return payload.get("role") == SUPERUSER_ROLE and payload.get("scope") == "platform"
+
+
+def require_platform_admin(
+    settings: SettingsDep,
+    credentials: HTTPAuthorizationCredentials | None = Depends(auth_scheme),
+    x_shopper_admin_key: str | None = Header(default=None, alias="X-Shopper-Admin-Key"),
+) -> None:
+    """Allow the super user's platform token, or else the admin API key."""
+    if credentials and _is_superuser_token(credentials.credentials, settings):
+        return
+    _require_admin(x_shopper_admin_key, settings)
+
+
+PlatformAdminDep = Annotated[None, Depends(require_platform_admin)]
+
+
+def require_platform_owner(
+    settings: SettingsDep,
+    credentials: HTTPAuthorizationCredentials | None = Depends(auth_scheme),
+) -> str:
+    """Only the super user's platform token; the admin key alone may not delete shops."""
+    if credentials and _is_superuser_token(credentials.credentials, settings):
+        return settings.superuser_username
+    raise HTTPException(status_code=403, detail="Only the platform owner can delete shops")
+
+
+PlatformOwnerDep = Annotated[str, Depends(require_platform_owner)]
+
+
+class PlatformLoginBody(BaseModel):
+    username: str
+    password: str
+
+
+@router.post("/login")
+async def platform_login(body: PlatformLoginBody, settings: SettingsDep):
+    if not await run_in_threadpool(is_superuser_login, body.username, body.password, settings):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    from routers.auth import create_access_token
+
+    token = create_access_token(
+        {"sub": settings.superuser_username, "role": SUPERUSER_ROLE, "scope": "platform"}
+    )
+    return {"access_token": token, "token_type": "bearer"}
+
+
 @router.post("/tenants/provision-db")
 async def provision_dedicated_db(
     request: Request,
     body: ProvisionDedicatedDBBody,
-    settings: SettingsDep,
-    x_shopper_admin_key: str | None = Header(default=None, alias="X-Shopper-Admin-Key"),
+    _admin: PlatformAdminDep,
 ):
-    _require_admin(x_shopper_admin_key, settings)
     pool = _migrate_pool(request)
     if pool is None:
         raise HTTPException(status_code=503, detail="Migrate database pool not configured")
@@ -91,10 +157,8 @@ async def provision_dedicated_db(
 async def migrate_tenant(
     request: Request,
     body: MigrateTenantBody,
-    settings: SettingsDep,
-    x_shopper_admin_key: str | None = Header(default=None, alias="X-Shopper-Admin-Key"),
+    _admin: PlatformAdminDep,
 ):
-    _require_admin(x_shopper_admin_key, settings)
     from services.migration_service import migrate_to_dedicated
     
     success = await migrate_to_dedicated(
@@ -111,23 +175,11 @@ def _migrate_pool(request: Request) -> asyncpg.Pool | None:
     return getattr(request.app.state, "migrate_pool", None)
 
 
-def _require_admin(x_shopper_admin_key: str | None, settings: Settings) -> None:
-    expected = (settings.shopper_admin_api_key or "").strip()
-    if not expected:
-        raise HTTPException(status_code=503, detail="Admin API disabled (set SHOPPER_ADMIN_API_KEY)")
-    if not x_shopper_admin_key or not hmac.compare_digest(
-        x_shopper_admin_key.encode(), expected.encode()
-    ):
-        raise HTTPException(status_code=401, detail="Invalid admin key")
-
-
 @router.get("/tenants")
 async def list_tenants(
     request: Request,
-    settings: SettingsDep,
-    x_shopper_admin_key: str | None = Header(default=None, alias="X-Shopper-Admin-Key"),
+    _admin: PlatformAdminDep,
 ):
-    _require_admin(x_shopper_admin_key, settings)
     pool = _migrate_pool(request)
     if pool is None:
         raise HTTPException(status_code=503, detail="Migrate database pool not configured")
@@ -148,10 +200,8 @@ async def set_tenant_status(
     request: Request,
     tenant_id: UUID,
     body: TenantStatusBody,
-    settings: SettingsDep,
-    x_shopper_admin_key: str | None = Header(default=None, alias="X-Shopper-Admin-Key"),
+    _admin: PlatformAdminDep,
 ):
-    _require_admin(x_shopper_admin_key, settings)
     pool = _migrate_pool(request)
     if pool is None:
         raise HTTPException(status_code=503, detail="Migrate database pool not configured")
@@ -190,18 +240,68 @@ async def set_tenant_status(
         )
     return dict(row)
 
+class DeleteTenantBody(BaseModel):
+    confirm: str
+
+
+# A live shop must be stopped first, so tills and users are already locked out.
+DELETABLE_STATUSES = frozenset({"pending", "suspended", "deleted", "canceled"})
+
+
+@router.delete("/tenants/{tenant_id}")
+async def delete_tenant(
+    request: Request,
+    tenant_id: UUID,
+    body: DeleteTenantBody,
+    owner: PlatformOwnerDep,
+):
+    """Delete a shop and all of its data for good."""
+    pool = _migrate_pool(request)
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Migrate database pool not configured")
+    from services.tenant_delete import delete_tenant_rows
+
+    async with pool.acquire() as conn, conn.transaction():
+        # The lock stops a status change from reactivating the shop mid-delete.
+        tenant = await conn.fetchrow(
+            "SELECT subdomain, status, dedicated_database_name FROM platform.tenants "
+            "WHERE id = $1 FOR NO KEY UPDATE",
+            tenant_id,
+        )
+        if tenant is None:
+            raise HTTPException(status_code=404, detail="Tenant not found")
+        if body.confirm.strip().lower() != tenant["subdomain"]:
+            raise HTTPException(status_code=400, detail="Type the shop code to confirm")
+        if tenant["status"] not in DELETABLE_STATUSES:
+            raise HTTPException(status_code=409, detail="Suspend the shop before deleting it")
+        if tenant.get("dedicated_database_name"):
+            raise HTTPException(
+                status_code=409, detail="Shop has its own database; remove it by hand"
+            )
+        await conn.execute("SET LOCAL lock_timeout = '10s'")
+        await conn.execute(
+            "INSERT INTO platform.tenant_deletions (tenant_id, subdomain, status, deleted_by) "
+            "VALUES ($1, $2, $3, $4)",
+            tenant_id,
+            tenant["subdomain"],
+            tenant["status"],
+            owner,
+        )
+        await delete_tenant_rows(conn, tenant_id)
+    logger.warning("%s deleted shop %s (%s)", owner, tenant["subdomain"], tenant_id)
+    return {"status": "deleted", "subdomain": tenant["subdomain"]}
+
+
 @router.get("/tenants/{tenant_id}/export")
 async def export_tenant_data(
     request: Request,
     tenant_id: UUID,
-    settings: SettingsDep,
-    x_shopper_admin_key: str | None = Header(default=None, alias="X-Shopper-Admin-Key"),
+    _admin: PlatformAdminDep,
 ):
     """
     Consolidates ALL data for a tenant into a single portable JSON structure.
     Used for secure offboarding or legal portability requests.
     """
-    _require_admin(x_shopper_admin_key, settings)
     pool = _migrate_pool(request)
     if pool is None:
         raise HTTPException(status_code=503, detail="Migrate database pool not configured")
@@ -231,8 +331,7 @@ async def export_tenant_data(
 @router.post("/cron/dunning")
 async def run_dunning_cron(
     request: Request,
-    settings: SettingsDep,
-    x_shopper_admin_key: str | None = Header(default=None, alias="X-Shopper-Admin-Key"),
+    _admin: PlatformAdminDep,
 ):
     """
     SaaS Billing Platform Automation:
@@ -240,7 +339,6 @@ async def run_dunning_cron(
     2. Identifies tenants in 'past_due' for > 14 days -> transitions to 'suspended' (Day 14)
     Suspended tenants automatically lose database access / API token validation.
     """
-    _require_admin(x_shopper_admin_key, settings)
     pool = _migrate_pool(request)
     if pool is None:
         raise HTTPException(status_code=503, detail="Migrate database pool not configured")

@@ -1,5 +1,6 @@
 """POS sync sends the stock held at the till's branch, not the tenant-wide total."""
 
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from routers.pos import pos_sync_data
 
 SHOP = UUID("00000000-0000-0000-0000-0000000000b2")
+TENANT = UUID("00000000-0000-0000-0000-0000000000a1")
 
 
 def _flat(sql):
@@ -28,6 +30,10 @@ class Conn:
             return [{"id": UUID(int=5), "name_en": "Food", "name_bn": None}]
         return [{"id": UUID(int=1), "stock_quantity": 3}]
 
+    async def fetchval(self, sql, *args):
+        self.calls.append((_flat(sql), args))
+        return Decimal("7.5")
+
 
 class Tx:
     def __init__(self, conn):
@@ -41,6 +47,8 @@ class Tx:
 
 
 class Ctx:
+    tenant_id = TENANT
+
     def __init__(self, conn):
         self.conn = conn
 
@@ -62,3 +70,15 @@ async def test_sync_reads_the_branch_stock_level():
     assert out["branch_id"] == SHOP
     assert out["products"] == [{"id": UUID(int=1), "stock_quantity": 3}]
     assert len(out["categories"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_sync_sends_the_shop_default_vat_rate():
+    conn = Conn()
+
+    out = await pos_sync_data(Ctx(conn), None, Branch())
+
+    sql, args = next(c for c in conn.calls if "tenant_settings" in c[0])
+    assert sql == "SELECT default_vat_rate_pct FROM platform.tenant_settings WHERE tenant_id = $1"
+    assert args == (TENANT,)
+    assert out["default_vat_rate_pct"] == Decimal("7.5")

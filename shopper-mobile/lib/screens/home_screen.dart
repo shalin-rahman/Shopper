@@ -1,65 +1,63 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
-import '../core/bloc/orders/orders_bloc.dart';
-import '../core/bloc/products/products_bloc.dart';
 import '../core/design_system.dart';
-import '../domain/entities/order.dart';
+import '../core/di/injection.dart';
+import '../data/sources/local/database/app_database.dart';
+import '../data/sources/local/preferences/app_preferences.dart';
 import '../widgets/index.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.loadStats, this.loadShopCode});
+
+  // Tests pass these; the app reads the local database and preferences.
+  final Future<HomeStats> Function()? loadStats;
+  final Future<String?> Function()? loadShopCode;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  HomeStats? _stats;
+  String? _shopCode;
+
   @override
   void initState() {
     super.initState();
-    final ordersBloc = context.read<OrdersBloc>();
-    if (ordersBloc.state is OrdersInitial) {
-      ordersBloc.add(const OrdersLoaded());
-    }
-    final productsBloc = context.read<ProductsBloc>();
-    if (productsBloc.state is ProductsInitial) {
-      productsBloc.add(const ProductsLoaded());
-    }
+    _load();
+  }
+
+  Future<void> _load() async {
+    final stats = await (widget.loadStats ?? () => getIt<AppDatabase>().homeStats(DateTime.now()))();
+    final code = await (widget.loadShopCode ?? () => getIt<AppPreferences>().getTenantCode())();
+    if (!mounted) return;
+    setState(() {
+      _stats = stats;
+      _shopCode = code;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-
     return ShopperScreen(
       title: l10n.appTitle,
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.refresh),
-          tooltip: l10n.refresh,
-          onPressed: () {
-            context.read<OrdersBloc>().add(OrdersRefreshed());
-            context.read<ProductsBloc>().add(ProductsRefreshed());
-          },
-        ),
-      ],
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(kSpacing16),
         child: ShopperColumn(
           spacing: kSpacing24,
           children: [
-            _buildHero(context, l10n),
-            _buildMetricsGrid(context, l10n),
+            _buildHero(l10n),
+            _buildMetricsGrid(l10n),
             _buildShortcuts(context, l10n),
-            _buildLocalizationSummary(context),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHero(BuildContext context, AppLocalizations l10n) {
+  Widget _buildHero(AppLocalizations l10n) {
+    final code = _shopCode?.trim() ?? '';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(kSpacing24),
@@ -82,153 +80,71 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            l10n.welcomeMessage,
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-            ),
+            l10n.homeYourShop,
+            style: const TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           Text(
-            l10n.appTitle,
+            code.isEmpty ? l10n.appTitle : code,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: kHeadline3.copyWith(color: Colors.white, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 16),
-          BlocBuilder<OrdersBloc, OrdersState>(
-            builder: (context, ordersState) {
-              final unsyncedCount = ordersState is OrdersLoadSuccess
-                  ? ordersState.orders.where((o) => !o.isSynced).length
-                  : 0;
-              final statusLabel = unsyncedCount > 0
-                  ? '$unsyncedCount OFFLINE QUEUED'
-                  : l10n.syncComplete.toUpperCase();
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1,
-                  ),
-                ),
-              );
-            },
           ),
         ],
       ),
     );
   }
 
-  Widget _buildMetricsGrid(BuildContext context, AppLocalizations l10n) {
-    return BlocBuilder<OrdersBloc, OrdersState>(
-      builder: (context, ordersState) {
-        return BlocBuilder<ProductsBloc, ProductsState>(
-          builder: (context, productsState) {
-            final orders = ordersState is OrdersLoadSuccess ? ordersState.orders : const <Order>[];
-            final activeOrders = orders.where(
-              (o) => o.status != OrderStatus.cancelled && o.status != OrderStatus.refunded,
-            );
-            final totalSales = activeOrders.fold<double>(0.0, (sum, o) => sum + o.total);
-            final unsyncedCount = orders.where((o) => !o.isSynced).length;
-
-            final products = productsState is ProductsLoadSuccess ? productsState.products : const [];
-            final lowStockCount = products.where((p) {
-              if (p.minStockLevel != null) return p.isLowStock;
-              return p.stockQuantity < 5;
-            }).length;
-
-            final salesValue = ordersState is OrdersLoading && orders.isEmpty
-                ? l10n.loading
-                : '৳${totalSales.toStringAsFixed(2)}';
-            final invoiceValue = ordersState is OrdersLoading && orders.isEmpty
-                ? '...'
-                : '${orders.length}';
-            final lowStockValue = productsState is ProductsLoading && products.isEmpty
-                ? '...'
-                : '$lowStockCount items';
-            final syncValue = unsyncedCount == 0 ? l10n.syncComplete : '$unsyncedCount pending';
-
-            return GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: kSpacing16,
-              mainAxisSpacing: kSpacing16,
-              childAspectRatio: 1.4,
-              children: [
-                _buildMetricCard(
-                  'Total Sales',
-                  salesValue,
-                  Icons.trending_up,
-                  Colors.green,
-                  onTap: () => Navigator.pushNamed(context, '/sales-register'),
-                ),
-                _buildMetricCard(
-                  'Invoices',
-                  invoiceValue,
-                  Icons.description_outlined,
-                  kPrimaryColor,
-                  onTap: () => Navigator.pushNamed(context, '/sales-register'),
-                ),
-                _buildMetricCard(
-                  'Low Stock',
-                  lowStockValue,
-                  Icons.inventory_2_outlined,
-                  Colors.orange,
-                  onTap: () => Navigator.pushNamed(context, '/inventory-summary'),
-                ),
-                _buildMetricCard(
-                  'Sync Queue',
-                  syncValue,
-                  Icons.sync,
-                  unsyncedCount > 0 ? Colors.orange : Colors.blue,
-                  onTap: () => Navigator.pushNamed(context, '/sales-register'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+  Widget _buildMetricsGrid(AppLocalizations l10n) {
+    final stats = _stats;
+    String show(Object? value) => value == null ? '—' : '$value';
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      crossAxisSpacing: kSpacing16,
+      mainAxisSpacing: kSpacing16,
+      childAspectRatio: 1.2,
+      children: [
+        _buildMetricCard(
+          l10n.homeTodaySales,
+          stats == null ? '—' : '৳${stats.salesTotal.toStringAsFixed(2)}',
+          Icons.trending_up,
+          Colors.green,
+        ),
+        _buildMetricCard(l10n.homeTodayCount, show(stats?.salesCount), Icons.receipt_long_outlined, kPrimaryColor),
+        _buildMetricCard(l10n.homeUnsynced, show(stats?.unsyncedSales), Icons.cloud_off_outlined, Colors.blue),
+        _buildMetricCard(l10n.homeLowStock, show(stats?.lowStock), Icons.inventory_2_outlined, Colors.orange),
+      ],
     );
   }
 
-  Widget _buildMetricCard(
-    String label,
-    String value,
-    IconData icon,
-    Color color, {
-    VoidCallback? onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: ShopperCard(
-        padding: const EdgeInsets.all(kSpacing16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Icon(icon, color: color, size: 24),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: kBodySmall.copyWith(color: Colors.grey, fontWeight: FontWeight.bold)),
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kHeadline6.copyWith(fontWeight: FontWeight.w900),
-                ),
-              ],
-            ),
-          ],
-        ),
+  Widget _buildMetricCard(String label, String value, IconData icon, Color color) {
+    return ShopperCard(
+      padding: const EdgeInsets.all(kSpacing16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Icon(icon, color: color, size: 24),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kBodySmall.copyWith(color: Colors.grey, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kHeadline6.copyWith(fontWeight: FontWeight.w900),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -238,25 +154,16 @@ class _HomeScreenState extends State<HomeScreen> {
       spacing: kSpacing12,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'QUICK ACTIONS',
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1),
+        Text(
+          l10n.homeQuickActions,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey),
         ),
         Row(
           children: [
-            Expanded(
-              child: _buildActionChip(
-                context,
-                'New Sale',
-                Icons.add_shopping_cart,
-                kPrimaryColor,
-                onTap: () => Navigator.pushNamed(context, '/products'),
-              ),
-            ),
+            Expanded(child: _buildActionChip(l10n.homeNewSale, Icons.add_shopping_cart, kPrimaryColor)),
             const SizedBox(width: kSpacing12),
             Expanded(
               child: _buildActionChip(
-                context,
                 l10n.reports,
                 Icons.bar_chart,
                 Colors.indigo,
@@ -265,41 +172,25 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        const SizedBox(height: kSpacing12),
         Row(
           children: [
             Expanded(
               child: _buildActionChip(
-                context,
-                'Stock Adjustment',
+                l10n.homeStockAdjustment,
                 Icons.inventory_2_outlined,
                 Colors.orange,
                 onTap: () => Navigator.pushNamed(context, '/inventory'),
               ),
             ),
             const SizedBox(width: kSpacing12),
-            Expanded(
-              child: _buildActionChip(
-                context,
-                'Sales Register',
-                Icons.receipt_long,
-                Colors.teal,
-                onTap: () => Navigator.pushNamed(context, '/sales-register'),
-              ),
-            ),
+            const Expanded(child: SizedBox.shrink()),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildActionChip(
-    BuildContext context,
-    String label,
-    IconData icon,
-    Color color, {
-    VoidCallback? onTap,
-  }) {
+  Widget _buildActionChip(String label, IconData icon, Color color, {VoidCallback? onTap}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -313,7 +204,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Icon(icon, color: color, size: 20),
             const SizedBox(width: 12),
-            Expanded(
+            Flexible(
               child: Text(
                 label,
                 maxLines: 1,
@@ -323,33 +214,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildLocalizationSummary(BuildContext context) {
-    final isBengali = Localizations.localeOf(context).languageCode == 'bn';
-    return ShopperCard(
-      padding: const EdgeInsets.all(kSpacing16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          ShopperColumn(
-            spacing: 4,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Bilingual POS', style: TextStyle(fontWeight: FontWeight.bold)),
-              Text(
-                'Active locale: ${isBengali ? 'বাংলা' : 'English'}',
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-            ],
-          ),
-          TextButton(
-            onPressed: () => Navigator.pushNamed(context, '/settings'),
-            child: Text(isBengali ? 'বাংলা / EN' : 'EN / বাংলা'),
-          ),
-        ],
       ),
     );
   }

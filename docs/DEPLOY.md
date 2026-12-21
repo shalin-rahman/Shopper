@@ -10,8 +10,11 @@
    - `DATABASE_URL`: Main connection pool.
    - `MIGRATE_DATABASE_URL`: Migrator role connection.
    - `REDIS_URL`: For IPN idempotency and caching.
+   - `REDIS_IPN_TTL_SECONDS`: How long Redis remembers a handled IPN, so a repeat is ignored. Default 86400 (one day).
    - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard.
+   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Optional. The super user is built into the code. Set these only to change its name or bcrypt password hash. Its login works in every shop and at `POST /v1/admin/login`.
    - `JWT_SECRET_KEY`: Required. The API refuses to start with an empty or weak value.
+   - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`: Platform SSLCommerz keys, used when a shop has not saved its own keys in its settings. Leave empty to have no platform fallback.
    - `PRINTED_CHECKOUT_LINK_DAYS`: How many days the pay link in a printed invoice QR code works. Default 30, allowed 1 to 365.
    - `ALLOW_TENANT_OVERRIDE`: Keep `false` in production. When `true`, any caller can pick a tenant with the `X-Shopper-Tenant` header, and localhost or a bare IP falls back to `demo`. docker-compose defaults to `false`; `.env.example` sets `true` for local dev.
    - `PLATFORM_ROOT_DOMAIN`: the bare root domain, for example `shop.example`. The API reads the tenant from the Host: `acme.shop.example` is tenant `acme`. Do not put a scheme or path in it.
@@ -24,14 +27,13 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (`002` through `035`):
+2. **Apply Migrations** (01 to 036):
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
    - 033 fixes stock-in. Since 013, every stock-in failed on a real database. 033 also gives each product that has stock but no cost layer one layer at its average or buy price, so its sales are no longer costed at 0.
-   - 034 adds nullable `branch_id` to `tenant_data.invoices`, backfills existing rows from their earliest `'sale'` row in `stock_transactions` (then falls back to the tenant's main branch) with a composite `(tenant_id, branch_id)` FK (`NOT VALID` + `VALIDATE CONSTRAINT`), and adds `idx_invoices_tenant_branch_created`.
    - 035 lets trialing and past_due shops appear in marketplace search, not only active ones.
-   The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (such as 034) is still applied.
-   ```sh
+   The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
+   ```bash
    docker compose exec api python database/run_migrations.py
    ```
 
@@ -54,10 +56,8 @@
 - Ensure `database/migrations/` are version-controlled alongside your code.
 
 ---
-## Before production
-Verified up to 2026-11-27: A1–A4, B1–B7, C1–C2, D1–D3. Code/migration/CI changes for E1–G2 are in the repository awaiting external suite execution. Still required before production:
-1. Run all verification suites (`pytest`, scratch DB integration tests with 034 applied, `ng test`, Playwright `e2e`, `flutter test && flutter analyze`, and `export_openapi.py`).
-2. Complete live checks in `X4` (wildcard DNS and TLS, one SSLCommerz sandbox payment end to end, printed QR opens the right tenant) and provider contracts in `X1` (bKash, Nagad, Rocket).
+## Before production (updated 2026-11-27)
+Done: A2 (gateway URLs), A3 (money endpoint roles), C1 and C2 (tenant-qualified foreign keys), D1 to D3 (DB-backed tests, marketplace status). Still needed from the [master plan](superpowers/plans/2026-11-13-master-plan.md): the live checks in X4 (wildcard DNS and TLS, one SSLCommerz sandbox payment end to end, printed QR opens the right tenant). The mobile POS cannot work against this API until E1 to E4 are done.
 
 ---
-**Status:** awaiting full external suite run and live gateway/DNS verification. Open work: [master plan](superpowers/plans/2026-11-13-master-plan.md). History and evidence: [tasks.md](../.specify/specs/shopper-platform/tasks.md).
+**Status:** not yet production ready. Open work: [master plan](superpowers/plans/2026-11-13-master-plan.md). History and evidence: [tasks.md](../.specify/specs/shopper-platform/tasks.md).

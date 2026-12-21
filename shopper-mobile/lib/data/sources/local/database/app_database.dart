@@ -265,6 +265,15 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> clearAllAdjustments() => delete(stockAdjustments).go();
 
+  Future<bool> hasUnsyncedTenantData() async {
+    final order = await (select(orders)
+          ..where((t) => t.isSynced.equals(false))
+          ..limit(1))
+        .getSingleOrNull();
+    if (order != null) return true;
+    return (await getUnsyncedAdjustments()).isNotEmpty;
+  }
+
   Future<void> clearTenantData() async {
     await transaction(() async {
       await clearCart();
@@ -274,4 +283,34 @@ class AppDatabase extends _$AppDatabase {
       await clearAllAdjustments();
     });
   }
+
+  Future<HomeStats> homeStats(DateTime now) async {
+    final dayStart = DateTime(now.year, now.month, now.day);
+    final today = await (select(orders)..where((t) => t.createdAt.isBiggerOrEqualValue(dayStart))).get();
+    final sales = today.where((o) => o.status == 'completed').toList();
+    final unsynced = await (select(orders)..where((t) => t.isSynced.equals(false))).get();
+    final active = await (select(products)..where((t) => t.isActive.equals(true))).get();
+    return HomeStats(
+      salesTotal: sales.fold(0.0, (sum, o) => sum + o.total),
+      salesCount: sales.length,
+      unsyncedSales: unsynced.length,
+      lowStock: active
+          .where((p) => p.minStockLevel != null && p.stockQuantity <= p.minStockLevel!)
+          .length,
+    );
+  }
+}
+
+class HomeStats {
+  const HomeStats({
+    required this.salesTotal,
+    required this.salesCount,
+    required this.unsyncedSales,
+    required this.lowStock,
+  });
+
+  final double salesTotal;
+  final int salesCount;
+  final int unsyncedSales;
+  final int lowStock;
 }

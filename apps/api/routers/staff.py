@@ -3,6 +3,8 @@ from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException
 from passlib.context import CryptContext
+from core.config import get_settings
+from core.superuser import reject_reserved_username
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchChoice, StaffDep
 from schemas import StaffCreate, StaffUpdate
@@ -27,6 +29,7 @@ async def list_staff(ctx: TenantCtxDep, _auth: StaffDep):
 async def create_staff(ctx: TenantCtxDep, body: StaffCreate, auth: StaffDep):
     if auth["role"] != "admin":
         raise HTTPException(status_code=403, detail="Only admins can create staff")
+    reject_reserved_username(body.username, get_settings())
 
     pwd_hash = pwd_context.hash(body.password)
     branch_id = body.branch_id

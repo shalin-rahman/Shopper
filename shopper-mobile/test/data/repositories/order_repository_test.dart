@@ -306,5 +306,32 @@ void main() {
       expect(summary.totalRevenue, 330.0);
       expect(summary.validate().isValid, isTrue);
     });
+
+    test('getOrders filters, then pages newest first', () async {
+      for (var i = 0; i < 5; i++) {
+        await database.insertOrder(OrdersCompanion.insert(
+          id: 'o$i',
+          orderNumber: 'N$i',
+          subtotal: 10.0 * i,
+          total: 10.0 * i,
+          status: i == 2 ? 'cancelled' : 'completed',
+          paymentStatus: 'paid',
+          createdAt: DateTime.utc(2026, 12, 1 + i),
+          updatedAt: DateTime.utc(2026, 12, 1 + i),
+        ));
+      }
+
+      final res = await repository.getOrders(
+        status: order_entity.OrderStatus.completed,
+        offset: 1,
+        limit: 2,
+      );
+      final orders = res.getOrElse(() => throw AssertionError());
+      // Completed, newest first: o4, o3, o1, o0. Skip one, take two.
+      expect(orders.map((o) => o.id), ['o3', 'o1']);
+
+      final empty = await repository.getOrders(offset: 10);
+      expect(empty.getOrElse(() => throw AssertionError()), isEmpty);
+    });
   });
 }

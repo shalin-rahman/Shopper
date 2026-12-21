@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <rect width="1280" height="640" fill="#0f172a"/>
+  <rect x="0" y="0" width="16" height="640" fill="#10b981"/>
+  <g transform="translate(90 90)">
+    <rect width="96" height="96" rx="22" fill="#10b981"/>
+    <path d="M28 36h40l-5 32H33z M38 36a10 10 0 0 1 20 0" fill="none" stroke="#0f172a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <text x="215" y="162" font-family="Segoe UI, Arial, sans-serif" font-size="84" font-weight="700" fill="#f8fafc">Shopper</text>
+  <text x="90" y="300" font-family="Segoe UI, Arial, sans-serif" font-size="46" fill="#e2e8f0">Multi-tenant ERP and POS</text>
+  <text x="90" y="360" font-family="Segoe UI, Arial, sans-serif" font-size="46" fill="#e2e8f0">for Bangladeshi shops</text>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#a7f3d0">
+    <rect x="90" y="430" width="230" height="56" rx="28" fill="#064e3b"/><text x="205" y="467" text-anchor="middle">FastAPI</text>
+    <rect x="340" y="430" width="290" height="56" rx="28" fill="#064e3b"/><text x="485" y="467" text-anchor="middle">PostgreSQL RLS</text>
+    <rect x="650" y="430" width="230" height="56" rx="28" fill="#064e3b"/><text x="765" y="467" text-anchor="middle">Angular 17</text>
+    <rect x="900" y="430" width="270" height="56" rx="28" fill="#064e3b"/><text x="1035" y="467" text-anchor="middle">Flutter POS</text>
+  </g>
+  <text x="90" y="570" font-family="Consolas, monospace" font-size="28" fill="#94a3b8">github.com/shalin-rahman/Shopper</text>
+</svg>

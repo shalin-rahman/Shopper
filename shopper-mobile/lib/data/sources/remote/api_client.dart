@@ -7,6 +7,7 @@ import '../../../core/config/api_config.dart';
 import '../../../core/error/failures.dart';
 import '../../../core/validation/validation.dart';
 import '../../../domain/entities/auth_token.dart';
+import '../../../domain/entities/owner_shop.dart';
 import '../../../domain/entities/product.dart';
 import '../local/preferences/app_preferences.dart';
 
@@ -47,6 +48,8 @@ class ApiClient {
     final result = await connectivity.checkConnectivity();
     return result != ConnectivityResult.none;
   }
+
+  Future<bool> isOnline() => _isConnected();
 
   Future<Map<String, String>> _getHeaders({
     String? tenantOverride,
@@ -146,12 +149,12 @@ class ApiClient {
     required String password,
   }) async {
     if (!await _isConnected()) {
-      return const Left(NetworkFailure('No internet connection'));
+      return const Left(NetworkFailure(kNoConnectionMessage));
     }
 
     final trimmedTenant = tenant.trim();
     if (trimmedTenant.isEmpty) {
-      return const Left(ValidationFailure(['Shop code is required']));
+      return Left(ValidationFailure(const ['Shop code is required']));
     }
 
     try {
@@ -190,12 +193,56 @@ class ApiClient {
       return await parsed.fold(
         (failure) async => Left(failure),
         (token) async {
-          final previousTenant = (await preferences.getTenantCode())?.trim();
-          if (previousTenant != null && previousTenant != trimmedTenant) {
-            await preferences.setBranchId(null);
-          }
           await preferences.setTenantCode(trimmedTenant);
           return Right(token);
+        },
+      );
+    } catch (e) {
+      return Left(NetworkFailure('Network error: ${e.toString()}'));
+    }
+  }
+
+  // Platform owner: the owner token stays in memory and is never stored.
+  Future<Either<Failure, List<OwnerShop>>> ownerShops({
+    required String username,
+    required String password,
+  }) async {
+    if (!await _isConnected()) {
+      return const Left(NetworkFailure(kNoConnectionMessage));
+    }
+    const jsonHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json'};
+    final base = '${ApiConfig.platformBase()}/v1/admin';
+    try {
+      final login = await client.post(
+        Uri.parse('$base/login'),
+        headers: jsonHeaders,
+        body: json.encode({'username': username.trim(), 'password': password}),
+      );
+      final token = await _handleResponse(
+        login,
+        (data) => data['access_token'] as String,
+        validateResponse: false,
+      );
+      return await token.fold(
+        (failure) async => Left(failure),
+        (accessToken) async {
+          final list = await client.get(
+            Uri.parse('$base/tenants'),
+            headers: {...jsonHeaders, 'Authorization': 'Bearer $accessToken'},
+          );
+          return _handleResponse(
+            list,
+            (data) => [
+              for (final row in (data['items'] as List? ?? const []))
+                if (row is Map<String, dynamic>)
+                  OwnerShop(
+                    code: row['subdomain']?.toString() ?? '',
+                    name: (row['display_name_en'] ?? row['subdomain'] ?? '').toString(),
+                    status: row['status']?.toString() ?? '',
+                  ),
+            ],
+            validateResponse: false,
+          );
         },
       );
     } catch (e) {
@@ -206,7 +253,7 @@ class ApiClient {
   // POS Catalog Sync
   Future<Either<Failure, List<Product>>> fetchPosCatalog() async {
     if (!await _isConnected()) {
-      return const Left(NetworkFailure('No internet connection'));
+      return const Left(NetworkFailure(kNoConnectionMessage));
     }
     if (await _hasExpiredStoredToken()) {
       return const Left(AuthFailure('Session expired'));
@@ -236,8 +283,6 @@ class ApiClient {
 
           if (data['default_vat_rate_pct'] != null) {
             await preferences.setDefaultVatRate(toDouble(data['default_vat_rate_pct']));
-          } else {
-            await fetchTenantSettings();
           }
 
           final categoryMap = <String, String>{};
@@ -257,6 +302,7 @@ class ApiClient {
           final rawProducts = (data['products'] as List?) ?? const [];
           final products = rawProducts.whereType<Map<String, dynamic>>().map((p) {
             final price = toDouble(p['sell_price']);
+            // No product rate: leave it null so the cart uses the shop's default VAT rate.
             final taxRate = p['vat_rate_pct'] != null ? toDouble(p['vat_rate_pct']) : null;
             final categoryId = p['category_id']?.toString();
             return Product(
@@ -322,7 +368,7 @@ class ApiClient {
     List<Map<String, dynamic>> orders,
   ) async {
     if (!await _isConnected()) {
-      return const Left(NetworkFailure('No internet connection'));
+      return const Left(NetworkFailure(kNoConnectionMessage));
     }
     if (await _hasExpiredStoredToken()) {
       return const Left(AuthFailure('Session expired'));
@@ -357,7 +403,7 @@ class ApiClient {
     required Map<String, dynamic> adjustmentData,
   }) async {
     if (!await _isConnected()) {
-      return const Left(NetworkFailure('No internet connection'));
+      return const Left(NetworkFailure(kNoConnectionMessage));
     }
     if (await _hasExpiredStoredToken()) {
       return const Left(AuthFailure('Session expired'));

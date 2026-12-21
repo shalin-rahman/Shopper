@@ -27,7 +27,7 @@
 - [x] Include allocated POS discounts in VAT register rows, reports, and exports.
 - [x] Record sale returns against original invoice lines and reject quantities beyond the unreturned balance.
 - [x] Make offline POS sync replay-safe and roll back failures per order.
-- [x] Run database-backed integration tests for product, invoice, return, and POS flows (2026-11-27 baseline: `A4`, `D1`: `test_pos_e2e.py`, `test_commerce_flows.py`). Note: `F2` branch-invoice test added later and NOT YET RUN on PostgreSQL.
+- [x] Run database-backed integration tests for product, invoice, return, and POS flows. Done in master plan A4 and D1 (2026-11-27).
 - [x] Add location-level stock balances so branch transfers preserve destination inventory. Done 2026-10-23 with migration 030 (branches, stock_levels) and services/stock.py.
 
 ### Payment and settlement implementation evidence
@@ -45,7 +45,7 @@
 - [ ] REQ-BR-008/009/010 — Verify reports, storefront, marketplace, and admin business flows.
   - [x] Fix marketplace search failing on undefined database-pool access, observed in smoke tests.
   - [x] Return the expected unavailable-database response when tenant pool state is absent.
-  - [x] Verify non-empty global marketplace results through an explicitly public, RLS-safe data path. Done 2026-11-27 (`D2`, `D3`: `test_public_and_lifecycle.py` + migration `035`).
+  - [ ] Verify non-empty global marketplace results through an explicitly public, RLS-safe data path; current smoke tests run without PostgreSQL. → master plan D2.
 - [ ] REQ-BR-002 / REQ-NFR-001/002 — Complete tenant-isolation, security, and audit validation.
   - [x] Bind staff JWT tenant claims to the resolved request tenant and limit the no-token development bypass to testing mode.
   - [x] Explicitly prevent the shopper_app database role from being superuser or bypassing RLS.
@@ -86,23 +86,49 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
   - Purchase returns need a received PO. Each product must be on the PO, and the total returned cannot pass the PO line qty. Cost comes from the PO line, not today's buy_price. The PO total drops by cost without VAT; the debit note keeps the VAT.
   - Checkout error messages are translated (checkout.noPaymentPage, checkout.payFailed).
 
-- [ ] Pending external verification for `E1`–`G3` (`docs/superpowers/plans/2026-11-13-master-plan.md` tracker: `doing` / `todo` until suites pass):
-  - Web `/branches` admin screen (`F1`), mobile API URL/login/`/pos/sync`/UTF-8/auth-lifecycle & OpenAPI contract (`E1`–`E4`), migration `034` invoice branch tracking (`F2`), CI triggers (`dev`, `dev2`, `dev_gStudio`) + Flutter/web jobs (`G1`), and legacy script removal (`G2`) are implemented in code and await full external suite execution.
+### Still open
+- [x] Printed QR links and gateway return URLs now put the tenant subdomain in front of STOREFRONT_PUBLIC_BASE_URL (core/storefront_url.py), or fill a `{subdomain}` placeholder in it (2026-11-06). Wildcard DNS and TLS must cover the host. Still check on the real deploy.
+- [x] Product QR payloads now use the subdomain rule (`https://{sub}.{base}/p/{sku}`) through core/storefront_url.py, like invoice QR links (2026-11-06). No backfill: products created before this keep the old path-prefix payload until they are edited or recreated.
+- [ ] Rocket gateway returns 501. bKash and Nagad fail closed until provider contracts arrive. → X1 (blocked).
+- [x] Foreign key checks bypassed RLS. Migration 032 makes every tenant foreign key include `tenant_id` (35 links, plus `po_lines.tenant_id`). Applied on the scratch DB, and integration tests show one shop cannot point at another's rows (C1, C2, 2026-11-27).
+- [x] Web /settings page for tenant settings (manager only), 2026-11-06: route, nav link, PATCH in the service, page, spec and en/bn strings. Shared form parts (field, notice, segmented, switch) and the --shopper-muted/-tint/-focus-ring/-danger tokens moved to src/styles.scss so the page style fits the budget (2.73 kB; warns over 2 kB, fails over 4 kB). Checked in a browser at 1440, 390 and 360 px (no sideways scroll, save sends only changed fields).
+- [x] Web layout and theme fixes, 2026-11-06 (commit a086c86 plus later uncommitted work):
+  - Header nav has its own row that scrolls sideways at every width. Phones now get a nav. The current page is marked and kept in view.
+  - tailwind.config.js maps the shopper-* colors to the --shopper-* tokens with color-mix. Classes like bg-shopper-primary/10 and hover:bg-shopper-* now emit CSS. Before this they did nothing on every page.
+  - Header theme dots use each theme's own primary. Theme names are translated (settings.themeNames).
+  - Tokens added for the six themes that had none. Cyberpunk primary darkened to #d000d0 so white text passes 4.5:1.
+  - Footer translated (footer.rights), dead "Security / Privacy / Infrastructure" items removed. Logo is a real link. EN/BN buttons have aria-pressed.
+  - .animate-in (used on 12 pages) is defined in styles.scss. No Tailwind plugin provides it. Off under reduced motion.
+- [x] Web: looked over all pages (B6, 2026-11-22). Fixed sideways scroll at 360 px on home, procurement tabs and suppliers. Bangla letter-spacing and pale grey text fixed in B7.
+- [x] Web: nav links hide by role and by module. The Admin link left the staff nav (B1, B2, 2026-11-22; decisions D1, D3).
+- [x] Web: /settings asks before you leave with unsaved changes (B3, 2026-11-22).
+- [x] Web: no theme switch on screens under 1024 px except the /settings page. Verified 2026-11-13: the header theme dots are `hidden lg:flex`; /settings has its own picker.
+- [x] Web: Playwright tests check every page for sideways scroll, /settings at 360 px in Bangla included (B6, 2026-11-22; e2e 37 passed).
+- [x] Repo: .gitattributes stores text as LF (2026-11-13, commit 1fff976).
+- [x] The QR link expiry stays an app setting (decision D5, 2026-11-13). Reopen only if a tenant asks (X6).
+- [x] DB-backed RLS integration tests run against the scratch DB (2026-11-06): 11 passed, 1 skipped. The test cleanup deleted tenants directly, which failed: the cascade hits audited tables, and their audit trigger writes a row for a tenant that is already gone (audit_log_tenant_id_fkey). Cleanup now deletes the audited rows and audit_log rows first. The app itself never deletes tenants.
+- [x] test_pos_e2e.py runs against the scratch DB (A4, 2026-11-27). It found that every stock-in failed on a real DB since 013. Migration 033 fixes this, and adds cost layers for stock that had none. Product, invoice, return and refund flows (D1), marketplace search and tenant status (D2) have DB-backed tests too.
+- [x] Marketplace search lists trialing and past_due shops as well as active ones. Migration 035 (D3, 2026-11-27).
+- [x] Per-branch follow-ups: branch on invoices and POS sales (F2, migration 034), a branches screen on the web (F1), the branch header in mobile (E1, E3). Still deferred: per-branch FIFO costing (X2) and storefront orders taking stock (X5: no storefront ordering exists).
 
-### Remaining blocked and deferred items
-- [ ] `X1` (Blocked): Implement Rocket gateway and verified bKash/Nagad initiation & callback flows (Rocket returns 501; bKash/Nagad fail closed until provider API contracts and sandbox keys arrive).
-- [ ] `X2` (Deferred / D5): Per-branch FIFO costing (`cost_layers.branch_id` and branch COGS), pending accounting policy decision.
-- [ ] `X3` (Deferred / D3): Server-side API enforcement of `module_access` (`ModuleDep`), currently UI-only unless requested.
-- [ ] `X4` (Blocked): Live host deployment verification (wildcard DNS + TLS, end-to-end SSLCommerz sandbox payment, and printed invoice QR resolution).
-- Note: `X5` (storefront orders taking stock) is not a defect (no storefront ordering feature exists), and `X6` (QR link expiry) stays an app setting (`D5`).
+### Found in the 2026-11-13 review (all planned in the master plan)
+- [x] Gateway IPN and return URLs are now built from STOREFRONT_PUBLIC_BASE_URL. Returns go to an API route that takes the POST and sends the browser on to /checkout/result (A2, 2026-11-22).
+- [x] Any staff role can read GET /v1/tenant/settings. The web loads settings after login through one store (A1, B1, 2026-11-22).
+- [x] The settings page shows module switches when module_access is `{}`. A missing key counts as on (B2, 2026-11-22).
+- [x] Accounts transfer, expenses and staff create take typed bodies. Transfers and supplier payments need accountant or above (A3, 2026-11-22; decision D2).
+- [x] Mobile talks to the API: shop code and API URL, login on `/tenant/auth/login`, products from `/pos/sync`, dead calls removed, and a path test against `docs/openapi.json` (E1 to E4, 2026-12-11).
+- [x] All web page strings are in en.json and bn.json, and a unit test checks both files have the same keys (B4, B5, 2026-11-22).
+- [x] CI runs on dev, dev2 and dev_gStudio, with web unit tests and a Flutter job (G1, 2026-12-11). Its first GitHub run is master plan H2.
+- [x] One-off scripts removed from apps/api and scratch/ (G2, 2026-12-11).
 
-### Handoff notes and baselines
-- **Recorded baselines (2026-11-27, prior to `E1`–`F2` additions):** API unit `369 passed, 35 skipped`; API integration on `shopper_verify` `28 passed, 0 skipped`; web unit `97 passed`, Playwright e2e `37 passed`, `ng build` clean (2026-11-22); mobile `flutter test` & `flutter analyze` clean (2026-10-24).
-- **Container static/build checks only (not runtime proof):** `ng build`, `ngc --noEmit`, `tsc -p tsconfig.spec.json --noEmit`, 288-key `en.json`/`bn.json` parity, Python AST parse, and Dart path/import checks pass. **Still required externally before closing `E1`–`G3` to `done`:** `python apps/api/scripts/export_openapi.py`, `pytest -q`, apply `034` twice & `INTEGRATION_TEST=1 pytest tests/integration -q` on `shopper_verify`, `ng test --watch=false --browsers=ChromeHeadless`, `npm run e2e`, and `cd shopper-mobile && flutter test && flutter analyze`.
+### Handoff notes
+- 2026-12-19 (sessions E1 to G2, F3, H3, I0 to I4): API unit 422 passed, 36 skipped; integration 29 passed on shopper_verify, with migration 034 applied there twice. Web 118 unit tests passed, e2e 40 passed, ng build passes. Mobile: flutter test 57 passed, flutter analyze clean.
+- 2026-11-27 (sessions A1 to D3, not yet committed): API unit 369 passed, 35 skipped; integration 28 passed, 0 skipped on shopper_verify; migrations 032, 033 and 035 applied there. Web on 2026-11-22: 97 unit tests passed, e2e 37 passed, ng build passes. Mobile not rerun.
+- 2026-11-13: API 318 passed, 19 skipped (rerun); ng build passes. The 2026-11-06 work is committed (1fff976).
 - API tests: `python -m pytest -q` in apps/api.
 - Integration tests, from apps/api, on a scratch DB only: set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (a superuser or migrate role, used to seed and clean up), `DATABASE_URL` (a login role with shopper_app's rights and no BYPASSRLS) and a `JWT_SECRET_KEY` of 32+ chars, then `python -m pytest tests/integration -q`. Locally the shopper_app password is unknown, so a test role was made: `CREATE ROLE shopper_verify_app LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS IN ROLE shopper_app` (drop it with `DROP ROLE shopper_verify_app`).
 - Web tests: `npx ng test --watch=false --browsers=ChromeHeadless` and `npx ng build` in apps/shopper-web.
-- Migrations are numbered SQL files in database/migrations, applied in order by database/init/02_apply_migrations.sh or database/run_migrations.py. Each must be safe to rerun. Migrations `002`–`035` exist (including `034_invoice_branch.sql`); next free number is `036`.
+- Migrations are numbered SQL files in database/migrations, applied in order by database/init/02_apply_migrations.sh or database/run_migrations.py. Each must be safe to rerun. 034 adds the branch to invoices (F2). 036 records deleted shops (I1). The next free number is 037.
 - Check migrations on a throwaway scratch database, never on a shared or production one.
 - The asyncpg pool has no JSONB codec. JSONB columns come back as text, so parse them, and write them as json.dumps(...) with a ::jsonb cast.
 - Lock order for stock: lock product rows (services.stock.lock_products) before lock_levels. A tenant-row lock taken before an audit insert must use FOR NO KEY UPDATE, or it deadlocks with the audit trigger's advisory lock.

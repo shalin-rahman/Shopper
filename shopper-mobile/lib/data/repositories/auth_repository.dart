@@ -4,6 +4,7 @@ import 'package:rxdart/rxdart.dart';
 import '../../core/error/failures.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/entities/auth_token.dart';
+import '../../domain/entities/owner_shop.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../sources/local/database/app_database.dart';
 import '../sources/local/preferences/app_preferences.dart';
@@ -30,10 +31,11 @@ class AuthRepositoryImpl implements AuthRepository {
     _checkAuthState();
   }
 
+  // Read only: an expired token must survive until sessionStatus decides on offline mode.
   Future<void> _checkAuthState() async {
-    final loggedIn = await preferences.isLoggedIn();
+    final token = await preferences.getAuthToken();
     if (!_authStateController.isClosed) {
-      _authStateController.add(loggedIn);
+      _authStateController.add(token != null && !token.isExpired);
     }
   }
 
@@ -45,6 +47,16 @@ class AuthRepositoryImpl implements AuthRepository {
   }) async {
     try {
       final trimmedTenant = tenant.trim();
+      final previousTenant = (await preferences.getLastTenantCode())?.trim();
+      final switchingTenant = previousTenant != null &&
+          previousTenant.isNotEmpty &&
+          previousTenant != trimmedTenant;
+      if (switchingTenant && await _hasUnsyncedData()) {
+        return Left(BusinessLogicFailure(
+          'Shop $previousTenant has sales or stock changes that are not synced. '
+          'Log in to $previousTenant and sync first.',
+        ));
+      }
       final result = await apiClient.login(
         tenant: trimmedTenant,
         username: username,
@@ -54,10 +66,7 @@ class AuthRepositoryImpl implements AuthRepository {
       return await result.fold(
         (failure) async => Left(failure),
         (authToken) async {
-          final previousTenant = (await preferences.getLastTenantCode())?.trim();
-          if (previousTenant != null &&
-              previousTenant.isNotEmpty &&
-              previousTenant != trimmedTenant) {
+          if (switchingTenant) {
             await preferences.setBranchId(null);
             await database?.clearTenantData();
           }
@@ -74,8 +83,20 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Failure, void>> logout() async {
+  Future<Either<Failure, List<OwnerShop>>> ownerShops({
+    required String username,
+    required String password,
+  }) =>
+      apiClient.ownerShops(username: username, password: password);
+
+  @override
+  Future<Either<Failure, void>> logout({bool discardUnsynced = false}) async {
     try {
+      if (!discardUnsynced && await _hasUnsyncedData()) {
+        return const Left(BusinessLogicFailure(
+          'Some sales or stock changes are not synced yet. Sync before logging out.',
+        ));
+      }
       await preferences.clearAuthToken(notify: false);
       await preferences.clearTenantContext();
       await preferences.setLastTenantCode(null);
@@ -86,6 +107,9 @@ class AuthRepositoryImpl implements AuthRepository {
       return Left(CacheFailure('Logout failed: ${e.toString()}'));
     }
   }
+
+  Future<bool> _hasUnsyncedData() async =>
+      await database?.hasUnsyncedTenantData() ?? false;
 
   @override
   Future<Either<Failure, User>> getCurrentUser() async {
@@ -121,13 +145,23 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Failure, bool>> isLoggedIn() async {
+  Future<Either<Failure, SessionStatus>> sessionStatus() async {
     try {
-      final loggedIn = await preferences.isLoggedIn();
-      if (!_authStateController.isClosed) {
-        _authStateController.add(loggedIn);
+      final token = await preferences.getAuthToken();
+      var status = SessionStatus.none;
+      if (token != null && !token.isExpired) {
+        status = SessionStatus.active;
+      } else if (token != null) {
+        if (await apiClient.isOnline()) {
+          await preferences.clearAuthToken(notify: false);
+        } else {
+          status = SessionStatus.offlineOnly;
+        }
       }
-      return Right(loggedIn);
+      if (!_authStateController.isClosed) {
+        _authStateController.add(status != SessionStatus.none);
+      }
+      return Right(status);
     } catch (e) {
       return Left(CacheFailure('Failed to check login status: ${e.toString()}'));
     }

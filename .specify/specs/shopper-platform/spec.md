@@ -67,7 +67,7 @@ Acceptance criteria:
 - Unpaid finalized offline sales retain the full balance due and are not represented as drafts.
 - Offline POS settlement equals the collected amount; omitted `amount_paid` means unpaid and overpayment is rejected.
 
-Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid) and `test_pos_e2e.py`. Added later in `F2` (NOT YET RUN on PostgreSQL): `034_invoice_branch.sql` stores `branch_id` on invoices and POS sales, and issue/cancel/return use the invoice's branch (`test_invoice_uses_its_creation_branch_even_when_issued_from_another`).
+Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid, an invoice keeps the branch it was created in when issued from another) and `test_pos_e2e.py`.
 
 ### REQ-BR-005: Inventory control and stock movement
 - Stock-in and stock-out events shall update inventory and preserve audit evidence.
@@ -77,7 +77,7 @@ Acceptance criteria:
 - Failed steps cause transaction rollback rather than partial state.
 - POS sync rejects aggregate demand greater than locked, available stock.
 
-Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py` (an issue above stock is refused and changes nothing; stock without cost layers sells at the backfilled cost, migration 033) and `test_pos_e2e.py`. Code added later (pending Karma/Playwright/DB re-run): `/branches` admin management UI on web (`F1`) and invoice branch stock deductions/restocks (`F2`).
+Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py` (an issue above stock is refused and changes nothing; stock without cost layers sells at the backfilled cost, migration 033) and `test_pos_e2e.py`.
 
 ### REQ-BR-006: Offline POS sync and offline punch
 - The system shall support offline mobile sales capture and later synchronization.
@@ -88,8 +88,6 @@ Acceptance criteria:
 - Valid orders sync successfully.
 - Invalid payloads are rejected with clear error semantics.
 - Mobile tender values are API-compatible, with explicit bKash/Nagad/Rocket choices and zero-settlement credit sales.
-
-Code implemented for `E1`–`E4` (NOT YET VERIFIED with `flutter test`, `export_openapi.py`, or `pytest`): `ApiConfig.baseFor` (`SHOPPER_API_URL`), `X-Shopper-Tenant`/`X-Shopper-Branch` headers, `/tenant/auth/login` with JWT claims, `fetchPosCatalog()` on `/tenant/pos/sync`, `export_openapi.py` + `test_openapi_current.py`, and `api_paths_test.dart` (full `docs/openapi.json` export pending Python environment).
 
 ### REQ-BR-007: Payments and gateways
 - The platform shall support Bangladesh payment methods and verify callbacks safely.

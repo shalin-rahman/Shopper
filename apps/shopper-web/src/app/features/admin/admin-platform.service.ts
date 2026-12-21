@@ -58,4 +58,11 @@ export class AdminPlatformService {
       {},
     );
   }
+
+  /** `confirm` must be the shop code; the API refuses active shops. */
+  deleteTenant(tenantId: string, confirm: string): Observable<void> {
+    return this.http
+      .delete(`${this.base}/v1/admin/tenants/${tenantId}`, { body: { confirm } })
+      .pipe(map(() => undefined));
+  }
 }

@@ -1,6 +1,6 @@
 # Shopper Platform — Architecture Map
 
-> **Last Updated:** 2026-12-09
+> **Last Updated:** 2026-12-19
 > **Rule:** Always update this map as the last step of any structural change.
 
 ---
@@ -13,16 +13,20 @@
     - [3.1 App Layout & Routing](#31-app-layout--routing)
     - [3.2 Core Services & Interceptors](#32-core-services--interceptors)
     - [3.3 Feature Components (UI Layer)](#33-feature-components-ui-layer)
+    - [3.4 Mobile POS UI (Flutter)](#34-mobile-pos-ui-flutter)
+    - [3.5 HTTP Interceptors](#35-http-interceptors)
+    - [3.6 Feature Components](#36-feature-components)
 4. [Mobile App (Flutter / Dart)](#4-mobile-app)
     - [4.1 Domain Entities](#41-domain-entities)
-    - [4.2 Domain Repositories](#42-domain-repositories)
+    - [4.2 Domain Repositories](#42-domain-repositories-contracts)
     - [4.3 Domain Use Cases](#43-domain-use-cases)
-    - [4.4 BLoC Layer (State Management)](#44-bloc-layer-state-management)
-    - [4.5 Data Layer (Sources & Repositories)](#45-data-layer-sources--repositories)
-    - [4.6 Presentation Layer (Screens & Demo)](#46-presentation-layer-screens--demo)
-    - [4.7 Global UI Widgets](#47-global-ui-widgets)
-    - [4.8 Data Display & List Widgets](#48-data-display--list-widgets)
-    - [4.9 Layout & Spacer Widgets](#49-layout--spacer-widgets)
+    - [4.4 Core Layer](#44-core-layer)
+    - [4.5 BLoC Layer (State Management)](#45-bloc-layer-state-management)
+    - [4.6 Data Layer (Sources & Repositories)](#46-data-layer-sources--repositories)
+    - [4.7 Presentation Layer (Screens & Demo)](#47-presentation-layer-screens--demo)
+    - [4.8 Global UI Widgets](#48-global-ui-widgets-theming--base)
+    - [4.9 Data Display & List Widgets](#49-data-display--list-widgets)
+    - [4.10 Layout & Spacer Widgets](#410-layout--spacer-widgets)
 5. [Database Schema (PostgreSQL)](#5-database-schema)
 6. [Test Suites](#6-test-suites)
 7. [Dependency Injection Maps](#7-dependency-injection-maps)
@@ -353,6 +357,13 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `tenant_storefront_url` | Builds host-style tenant storefront/gateway return URLs |
 | `export_openapi.py` | Exports FastAPI OpenAPI schema to `docs/openapi.json` |
 
+#### `core/superuser.py`
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `is_superuser_login` | `(username, password, settings) -> bool` | Checks the built-in super user's name and password hash; the hash check always runs |
+| `reject_reserved_username` | `(username, settings) -> None` | 400 when a normal user would take the super user's name |
+| `ensure_superuser_staff` | `async (conn, tenant_id, settings) -> UUID` | Creates or repairs the super user's admin staff row in a shop |
+
 #### `main.py`
 | Symbol | Description |
 |--------|-------------|
@@ -462,7 +473,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `screens/reports_screen.dart` | `ReportsScreen` | Analytics dashboard shell |
 | `screens/settings_screen.dart`| `SettingsScreen`| Configuration & Language toggle |
 
-### 3.3 HTTP Interceptors
+### 3.5 HTTP Interceptors
 
 | File | Name | Trigger | Header |
 |------|------|---------|--------|
@@ -471,7 +482,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 
 **Constant:** `SHOPPER_ADMIN_KEY_STORAGE = 'shopper.adminKey'`
 
-### 3.4 Feature Components
+### 3.6 Feature Components
 
 #### `features/products/product.service.ts` — `ProductService`
 | Method | Return | Endpoint |
@@ -816,7 +827,7 @@ Methods: `copyWith(...)`, `validate()`
 
 ---
 
-### 4.4 BLoC Layer (State Management)
+### 4.5 BLoC Layer (State Management)
 
 **Root:** `shopper-mobile/lib/core/bloc/`
 
@@ -857,7 +868,7 @@ Methods: `copyWith(...)`, `validate()`
 | `SettingsUpdated(settings)` | `SettingsLoaded(settings)` | `UpdateSettingsUseCase` |
 | `SettingsReset` | `SettingsUpdatedSuccess(settings)` / `SettingsError(message)` | |
 
-### 4.5 Data Layer (Sources & Repositories)
+### 4.6 Data Layer (Sources & Repositories)
 
 #### `core/config/api_config.dart` & `data/sources/remote/api_client.dart` — `ApiClient`
 | Symbol | Type / Signature | Purpose |
@@ -899,7 +910,7 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 #### `data/repositories/auth_repository.dart` — `AuthRepository` (impl)
 Dependencies: `ApiClient`, `AppPreferences`
 
-### 4.6 Presentation Layer (Screens & Demo)
+### 4.7 Presentation Layer (Screens & Demo)
 
 **Root:** `shopper-mobile/lib/screens/`
 
@@ -908,7 +919,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `components_demo.dart` | `ComponentsDemoScreen` | Visual catalog of all custom Shopper widgets |
 | `validation_demo.dart` | `ValidationDemoScreen` | Live demonstration of form validation logic |
 
-### 4.5 Global UI Widgets (Theming & Base)
+### 4.8 Global UI Widgets (Theming & Base)
 
 **Root:** `shopper-mobile/lib/widgets/`
 
@@ -942,7 +953,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `ValidationErrorText` | Bottom-field error message widget |
 | `ValidatedTextFormField` | `TextFormField` with direct `errorText` binding |
 
-### 4.6 Data Display & List Widgets
+### 4.9 Data Display & List Widgets
 
 **File:** `widgets/data_display.dart`
 
@@ -959,7 +970,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `ShopperSortDropdown` | Specifically for sorting options | `options`, `value`, `onChanged` |
 | `ShopperFilterBar` | Horizontal scroll of filters | `filters`, `onClearAll` |
 
-### 4.7 Layout & Spacer Widgets
+### 4.10 Layout & Spacer Widgets
 
 **File:** `widgets/layouts.dart`
 
@@ -1136,6 +1147,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | File | Tests |
 |------|-------|
 | `app.component.spec.ts` | App component unit test |
+| `karma.conf.js` | Karma config; `ChromeHeadlessCI` launcher (`--no-sandbox`) for CI and local headless runs |
 | `core/nav/nav-items.spec.ts` | Role/module nav filtering & route guards (`/branches` admin-only) |
 | `core/i18n/i18n-keys.spec.ts` | Verifies identical key sets in `en.json` and `bn.json` |
 | `features/branches/*.spec.ts` | `BranchService` HTTP & `BranchesPageComponent` tests |

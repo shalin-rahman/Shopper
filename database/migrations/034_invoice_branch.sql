@@ -25,12 +25,26 @@ WHERE sale_branch.tenant_id = i.tenant_id
   AND sale_branch.reference_id = i.id
   AND i.branch_id IS NULL;
 
+-- Drafts stay NULL: issue gives them the issuer's branch, as it did before this migration.
 UPDATE tenant_data.invoices i
 SET branch_id = b.id
 FROM tenant_data.branches b
 WHERE b.tenant_id = i.tenant_id
   AND b.is_main
-  AND i.branch_id IS NULL;
+  AND i.branch_id IS NULL
+  AND i.status <> 'draft';
+
+-- A tenant without a main branch falls back to its oldest branch.
+UPDATE tenant_data.invoices i
+SET branch_id = first_branch.id
+FROM (
+    SELECT DISTINCT ON (b.tenant_id) b.tenant_id, b.id
+    FROM tenant_data.branches b
+    ORDER BY b.tenant_id, b.created_at, b.id
+) first_branch
+WHERE first_branch.tenant_id = i.tenant_id
+  AND i.branch_id IS NULL
+  AND i.status <> 'draft';
 
 DO $$
 BEGIN
@@ -55,13 +69,9 @@ BEGIN
             ADD CONSTRAINT invoices_branch_id_tfk
             FOREIGN KEY (tenant_id, branch_id)
             REFERENCES tenant_data.branches (tenant_id, id)
-            ON DELETE NO ACTION
-            NOT VALID;
+            ON DELETE NO ACTION;
     END IF;
 END $$;
-
-ALTER TABLE tenant_data.invoices
-    VALIDATE CONSTRAINT invoices_branch_id_tfk;
 
 CREATE INDEX IF NOT EXISTS idx_invoices_tenant_branch_created
     ON tenant_data.invoices (tenant_id, branch_id, created_at);
