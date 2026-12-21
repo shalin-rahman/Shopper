@@ -155,6 +155,9 @@ graph TB
 |--------|------|----------|
 | `GET` | `` | `list_customers` |
 | `POST` | `` | `create_customer` |
+| `PATCH` | `/{customer_id}` | `update_customer` |
+| `GET` | `/collections` | `list_collections` |
+| `POST` | `/collections` | `create_collection` (debits Cash `1000` or Bank `1001`; the trigger credits AR `1100`) |
 
 #### `payments_router.py` — prefix `/v1/tenant/payments`
 | Method | Path | Function | Notes |
@@ -182,7 +185,7 @@ graph TB
 | Router | Endpoint | Function | Notes |
 |--------|----------|----------|-------|
 | `/v1/tenant/auth` | `POST /login` | `login` | `{username, password}` → JWT |
-| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, categories, products |
+| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, categories, products |
 | `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice |
 | `/v1/marketplace` | `GET /search` | `search_marketplace` | Lists active, trialing, past_due |
 
@@ -247,19 +250,21 @@ graph TB
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `` | `list_suppliers` |
-| `POST` | `` | `create_supplier` |
+| `POST` | `` | `create_supplier` (typed `SupplierCreate`; blank `name_bn` takes `name_en`) |
+| `PATCH` | `/{supplier_id}` | `update_supplier` |
 
 #### `staff_router.py` — prefix `/v1/tenant/staff`
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `` | `list_staff` |
 | `POST` | `` | `create_staff` |
+| `PATCH` | `/{staff_id}` | `update_staff` (admin only: name, role, active, branch) |
 
 #### `expenses_router.py` — prefix `/v1/tenant/expenses`
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `/categories` | `list_categories` |
-| `POST` | `` | `create_expense` |
+| `POST` | `` | `create_expense` (debit Operating Expenses `5001`, credit Cash `1000`) |
 
 #### `accounts_router.py` — prefix `/v1/tenant/accounts`
 | Method | Path | Function | Description |
@@ -386,7 +391,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `app.component.html` | Template | Main layout, `<router-outlet>`, navigation links |
 | `app.component.scss` | Styles | Global root styles |
 | `app.config.ts` | Config | Providers: `provideRouter`, `provideHttpClient`, `provideTransloco` |
-| `app.routes.ts` | `routes` | Path mapping: `/`, `/products`, `/admin/tenants` |
+| `app.routes.ts` | `routes` | `/login` and `/` load eagerly; every other page is a lazy `loadComponent` chunk. Public: `/register`, `/marketplace`, `/checkout/*`, `/admin/tenants`. Staff: products, invoices, inventory, payments, procurement, suppliers, expenses, accounting, reports, customers, staff, branches, settings |
 
 ### 3.2 Core Services & Interceptors
 
@@ -423,6 +428,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 |------|-----------|---------|
 | `shopper-button.component.ts` | `ShopperButtonComponent` | Reusable button with variants |
 | `shopper-data-grid.component.ts`| `ShopperDataGridComponent` | Reusable data table with sorting/pagination |
+| `api-health-status.component.ts` | `ApiHealthStatusComponent` | Header badge from `GET /health` (ok, degraded, down) |
 
 ### 3.3 Feature Components (UI Layer)
 
@@ -470,8 +476,11 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion |
 | `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift) |
 | `screens/daily_sales_register_screen.dart`| `DailySalesRegisterScreen`| Offline-to-Online transaction audit |
-| `screens/reports_screen.dart` | `ReportsScreen` | Analytics dashboard shell |
-| `screens/settings_screen.dart`| `SettingsScreen`| Configuration & Language toggle |
+| `screens/reports_screen.dart` | `ReportsScreen` | Reports hub: links to the four report screens below |
+| `screens/inventory_summary_screen.dart` | `InventorySummaryScreen` | Stock value from the local catalog |
+| `screens/vat_report_screen.dart` | `VatReportScreen` | Mushak 6.3 totals from local orders |
+| `screens/business_analytics_screen.dart` | `BusinessAnalyticsScreen` | Sales and reorder figures from local orders and products |
+| `screens/settings_screen.dart`| `SettingsScreen`| Theme, language, Bluetooth printer, logout (asks before dropping unsynced sales) |
 
 ### 3.5 HTTP Interceptors
 
@@ -1094,6 +1103,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `033_cost_layer_after_insert.sql` | Move FIFO cost-layer insert AFTER INSERT; backfill cost layers for legacy stock |
 | `034_invoice_branch.sql` | `invoices.branch_id`, sale `stock_transactions` backfill then main-branch fallback, composite FK, created index |
 | `035_marketplace_status.sql` | Marketplace public search includes `active`, `trialing`, and `past_due` tenants |
+| `036_tenant_deletions.sql` | `platform.tenant_deletions`: record of shops deleted by the platform owner |
+| `037_ledger_and_account_fixes.sql` | Operating Expenses account `5001` for every shop; old `EXPENSE` and `AR-CUSTOMER-*` ledger rows moved to `5001` and `1100`; collection trigger credits `1100` |
 
 ### 5.4 RLS Policies
 
@@ -1123,11 +1134,13 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_isolation.py` | Cross-tenant data leakage prevention | Integration |
 | `test_integration_rls.py` | `test_tenant_a_cannot_see_tenant_b_products`, `test_tenant_product_fetch_isolation` | Integration (needs real DB) |
 | `test_openapi_current.py` | OpenAPI JSON freshness vs FastAPI app | Unit |
-| `test_migration_031`..`035` | Static SQL migration safety & RLS assertions | Unit |
+| `test_migration_031`..`037` | Static SQL migration safety & RLS assertions | Unit |
 | `test_invoice_issue.py` | Invoice issue/cancel stock deduction on `invoice.branch_id` | Unit |
 | `test_commerce_flows.py` | Product, invoice branch, return, refund, cost layer flows | Integration (needs PostgreSQL) |
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
 | `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
+| `test_api_fixes.py` | Health breakdown, customer/supplier/staff updates, collection and expense double entry, Bangla PDF receipt, export tables | Unit |
+| `test_reports_and_admin.py` | Reports, provision-db, export, dunning on a real DB | Integration (needs PostgreSQL; not yet run, plan M2) |
 | `conftest.py` | Shared fixtures | Config |
 
 ### 6.2 Mobile Tests (`shopper-mobile/test/`)
@@ -1276,14 +1289,17 @@ Routers access via:
 | `POST /v1/tenant/payments` | *(not wired yet)* | *(not wired yet)* |
 | `POST /v1/tenant/payments/ipn/{gw}` | *(server-to-server webhook)* | *(N/A)* |
 | `GET /v1/storefront/products` | *(not wired yet)* | *(not wired yet)* |
-| `GET /v1/tenant/reports/inventory-aging` | *(not wired yet)* | *(not wired yet)* |
-| `GET /v1/tenant/suppliers` | *(not wired yet)* | *(not wired yet)* |
+| `GET /v1/tenant/reports/inventory-aging` | `ReportsPageComponent` (also stock-valuation, business-analytics, vat-register, mushak-6-1, mushak-6-10) | *(mobile reports read local data)* |
+| `GET /v1/tenant/suppliers` | `SuppliersPageComponent`, `ProcurementPageComponent` | *(not wired yet)* |
 | `POST /v1/tenant/expenses` | *(not wired yet)* | *(not wired yet)* |
-| `POST /v1/register` | `RegistrationPageComponent` | *(not wired yet)* |
-| `GET /v1/tenant/staff` | `StaffPageComponent` | *(not wired yet)* |
+| `POST /v1/register` | `RegisterPageComponent` (`/register`) | *(not wired yet)* |
+| `GET /v1/tenant/staff`, `PATCH /v1/tenant/staff/{id}` | `StaffPageComponent` | *(not wired yet)* |
 | `GET /v1/tenant/accounts` | `AccountingDashboardComponent` | *(not wired yet)* |
 | `POST /v1/tenant/accounts/transfer` | `AccountingDashboardComponent` | *(not wired yet)* |
 | `GET /v1/tenant/receipts/{id}/pdf` | *(not wired yet)* | *(not wired yet)* |
+| `GET /v1/marketplace/search` | `MarketplacePageComponent` (`/marketplace`) | *(N/A)* |
+| `GET /health` | `ApiHealthStatusComponent` | *(N/A)* |
+| `POST /v1/admin/tenants/provision-db`, `POST /v1/admin/cron/dunning` | `AdminTenantsComponent` | *(no mobile admin)* |
 | `GET /v1/tenant/inventory/transfer` | *(not wired yet)* | *(not wired yet)* |
 | `GET /v1/admin/tenants/{id}/export` | *(platform admin only)* | *(N/A)* |
 

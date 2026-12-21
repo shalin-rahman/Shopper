@@ -27,20 +27,25 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 036):
+2. **Apply Migrations** (01 to 037):
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
    - 033 fixes stock-in. Since 013, every stock-in failed on a real database. 033 also gives each product that has stock but no cost layer one layer at its average or buy price, so its sales are no longer costed at 0.
    - 035 lets trialing and past_due shops appear in marketplace search, not only active ones.
+   - 036 adds `platform.tenant_deletions`, the record kept when the platform owner deletes a shop.
+   - 037 adds the Operating Expenses account (`5001`) to every shop and fixes old ledger rows: expense debits move from `EXPENSE` to `5001`, and customer collection credits move from `AR-CUSTOMER-<id>` to Accounts Receivable (`1100`). It rewrites existing `ledger_entries`, so take a backup first. Not yet applied on the scratch database (master plan M2).
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
    docker compose exec api python database/run_migrations.py
    ```
+   Compose mounts `./database` read-only into the API container at `/app/database`. The API image includes `postgresql-client`; without `psql` the script applies the files with asyncpg instead.
 
 ## Post-Deployment Verification
-- **Health Check**: `GET /health`
-- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-11-27 on a local scratch DB: 28 passed, 0 skipped.
+- **Health Check**: `GET /health` returns `status` and a `services` map (`api`, `database`, `redis`). It answers 503 with `status: degraded` when the database is down; Redis being down or not configured does not fail it. The web header shows the same status as a badge.
+- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-12-18 on a local scratch DB: 29 passed, 0 skipped. `test_reports_and_admin.py` (added with the dev merge) has not run on a database yet.
 - **E2E and flow tests**: the same command also runs the POS end-to-end test, product, invoice, return and refund flows, cross-tenant foreign key checks, marketplace search, and tenant status checks. Each test seeds its own random tenant and deletes it afterwards.
+
+- **Bangla receipts**: the Mushak 6.3 PDF (`?lang=bn`) uses Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels.
 
 ## Payment & Webhook Configuration
 - The IPN route is `POST /v1/tenant/payments/ipn/{gateway}?tenant=<subdomain>`. Behind OpenResty it is reached at `https://<tenant>.<root>/api/v1/tenant/payments/ipn/sslcommerz?tenant=<tenant>` (OpenResty strips `/api`).
@@ -56,8 +61,8 @@
 - Ensure `database/migrations/` are version-controlled alongside your code.
 
 ---
-## Before production (updated 2026-11-27)
-Done: A2 (gateway URLs), A3 (money endpoint roles), C1 and C2 (tenant-qualified foreign keys), D1 to D3 (DB-backed tests, marketplace status). Still needed from the [master plan](superpowers/plans/2026-11-13-master-plan.md): the live checks in X4 (wildcard DNS and TLS, one SSLCommerz sandbox payment end to end, printed QR opens the right tenant). The mobile POS cannot work against this API until E1 to E4 are done.
+## Before production (updated 2026-12-22)
+Done: A2 (gateway URLs), A3 (money endpoint roles), C1 and C2 (tenant-qualified foreign keys), D1 to D3 (DB-backed tests, marketplace status), E1 to E4 (mobile POS talks to this API), I1 (shop deletion, 036). Still needed from the [master plan](superpowers/plans/2026-11-13-master-plan.md): M2 (apply 037 on the scratch database and run the integration tests), H2 (first CI run on GitHub), and the live checks in X4 (wildcard DNS and TLS, one SSLCommerz sandbox payment end to end, printed QR opens the right tenant).
 
 ---
 **Status:** not yet production ready. Open work: [master plan](superpowers/plans/2026-11-13-master-plan.md). History and evidence: [tasks.md](../.specify/specs/shopper-platform/tasks.md).
