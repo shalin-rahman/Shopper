@@ -1,4 +1,5 @@
 .env
+.local-dev/
 *.log
 __pycache__/
 *.pyc
@@ -10,3 +11,11 @@ node_modules/
 dist/
 .dart_tool/
 build/
+.claude/memory/
+.playwright-mcp/*.png
+.playwright-mcp/*.log
+!.playwright-mcp/payments.png
+!.playwright-mcp/products.png
+.angular/
+apps/shopper-web/test-results/
+apps/shopper-web/playwright-report/

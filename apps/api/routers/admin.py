@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import re
 from typing import Literal
 from uuid import UUID
@@ -50,11 +51,16 @@ async def provision_dedicated_db(
     async with pool.acquire() as conn:
         # Check if tenant exists
         tenant = await conn.fetchrow(
-            "SELECT id, subdomain FROM platform.tenants WHERE id = $1",
+            "SELECT * FROM platform.tenants WHERE id = $1",
             body.tenant_id,
         )
         if not tenant:
             raise HTTPException(status_code=404, detail="Tenant not found")
+
+        tenant_settings = await conn.fetchrow(
+            "SELECT * FROM platform.tenant_settings WHERE tenant_id = $1",
+            body.tenant_id,
+        )
 
         db_name = body.database_name.strip().lower()
         if not _DB_NAME_RE.fullmatch(db_name):
@@ -67,14 +73,18 @@ async def provision_dedicated_db(
         except asyncpg.exceptions.DuplicateDatabaseError:
             pass  # Already exists
 
-        # Update tenant
+        from services.migration_service import bootstrap_dedicated_database
+
+        applied = await bootstrap_dedicated_database(db_name, tenant, tenant_settings)
+
+        # Update tenant registry in primary DB
         await conn.execute(
-            "UPDATE platform.tenants SET dedicated_database_name = $1 WHERE id = $2",
+            "UPDATE platform.tenants SET dedicated_database_name = $1, updated_at = now() WHERE id = $2",
             db_name,
             body.tenant_id,
         )
 
-    return {"status": "provisioned", "database": db_name}
+    return {"status": "provisioned", "database": db_name, "applied_migrations": applied}
 
 
 @router.post("/tenants/migrate")
@@ -105,7 +115,9 @@ def _require_admin(x_shopper_admin_key: str | None, settings: Settings) -> None:
     expected = (settings.shopper_admin_api_key or "").strip()
     if not expected:
         raise HTTPException(status_code=503, detail="Admin API disabled (set SHOPPER_ADMIN_API_KEY)")
-    if not x_shopper_admin_key or x_shopper_admin_key != expected:
+    if not x_shopper_admin_key or not hmac.compare_digest(
+        x_shopper_admin_key.encode(), expected.encode()
+    ):
         raise HTTPException(status_code=401, detail="Invalid admin key")
 
 
@@ -143,7 +155,15 @@ async def set_tenant_status(
     pool = _migrate_pool(request)
     if pool is None:
         raise HTTPException(status_code=503, detail="Migrate database pool not configured")
-    async with pool.acquire() as conn:
+    async with pool.acquire() as conn, conn.transaction():
+        old_status = await conn.fetchval(
+            # NO KEY UPDATE, not UPDATE: audit inserts take KEY SHARE on this row
+            # for their FK check while holding the audit lock; FOR UPDATE deadlocks.
+            "SELECT status FROM platform.tenants WHERE id = $1 FOR NO KEY UPDATE",
+            tenant_id,
+        )
+        if old_status is None:
+            raise HTTPException(status_code=404, detail="Tenant not found")
         row = await conn.fetchrow(
             """
             UPDATE platform.tenants
@@ -155,8 +175,19 @@ async def set_tenant_status(
             tenant_id,
             body.status,
         )
-    if not row:
-        raise HTTPException(status_code=404, detail="Tenant not found")
+        await conn.execute(
+            """
+            INSERT INTO tenant_data.audit_log
+                (tenant_id, table_name, record_id, action, old_values, new_values, changed_by)
+            VALUES ($1, 'platform.tenants', $1, 'UPDATE',
+                    jsonb_build_object('status', $2::text),
+                    jsonb_build_object('status', $3::text),
+                    'platform-admin')
+            """,
+            tenant_id,
+            old_status,
+            body.status,
+        )
     return dict(row)
 
 @router.get("/tenants/{tenant_id}/export")
@@ -185,19 +216,15 @@ async def export_tenant_data(
             "data": {}
         }
         
-        tables = [
-            "customers", "product_categories", "products", 
-            "invoices", "invoice_lines", "payments", 
-            "stock_transactions", "vat_sales_register_lines"
-        ]
-        
-        for table in tables:
+        from services.migration_service import TENANT_EXPORT_TABLES
+
+        for table in TENANT_EXPORT_TABLES:
             rows = await conn.fetch(
-                f"SELECT * FROM tenant_data.{table} WHERE tenant_id = $1", 
-                tenant_id
+                f"SELECT * FROM tenant_data.{table} WHERE tenant_id = $1",
+                tenant_id,
             )
             export_body["data"][table] = [dict(r) for r in rows]
-            
+
     return export_body
 
 
@@ -218,32 +245,76 @@ async def run_dunning_cron(
     if pool is None:
         raise HTTPException(status_code=503, detail="Migrate database pool not configured")
 
-    actions = {"past_due": [], "suspended": []}
+    actions: dict[str, list[str]] = {"past_due": [], "suspended": []}
 
     async with pool.acquire() as conn:
         async with conn.transaction():
-            # Rule 1: Trial expired -> Past Due
-            rows_past_due = await conn.fetch(
+            # Rule 1: Trial expired -> Past Due (lock with FOR NO KEY UPDATE before audit writes)
+            past_due_targets = await conn.fetch(
                 """
-                UPDATE platform.tenants
-                SET status = 'past_due', updated_at = now(), last_payment_failed_at = now()
+                SELECT id, subdomain, status
+                FROM platform.tenants
                 WHERE status = 'trialing' AND trial_ends_at < now()
-                RETURNING id, subdomain
+                ORDER BY id
+                FOR NO KEY UPDATE
                 """
             )
-            actions["past_due"] = [r["subdomain"] for r in rows_past_due]
+            for row in past_due_targets:
+                await conn.execute(
+                    """
+                    UPDATE platform.tenants
+                    SET status = 'past_due', updated_at = now(), last_payment_failed_at = now()
+                    WHERE id = $1
+                    """,
+                    row["id"],
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO tenant_data.audit_log
+                        (tenant_id, table_name, record_id, action, old_values, new_values, changed_by)
+                    VALUES ($1, 'platform.tenants', $1, 'UPDATE',
+                            jsonb_build_object('status', $2::text),
+                            jsonb_build_object('status', 'past_due'::text),
+                            'dunning-cron')
+                    """,
+                    row["id"],
+                    row["status"],
+                )
+                actions["past_due"].append(row["subdomain"])
 
             # Rule 2: Past Due longer than 14 days -> Suspended (Locks down access)
-            rows_suspended = await conn.fetch(
+            suspended_targets = await conn.fetch(
                 """
-                UPDATE platform.tenants
-                SET status = 'suspended', updated_at = now()
-                WHERE status = 'past_due' 
+                SELECT id, subdomain, status
+                FROM platform.tenants
+                WHERE status = 'past_due'
                   AND last_payment_failed_at < now() - interval '14 days'
-                RETURNING id, subdomain
+                ORDER BY id
+                FOR NO KEY UPDATE
                 """
             )
-            actions["suspended"] = [r["subdomain"] for r in rows_suspended]
+            for row in suspended_targets:
+                await conn.execute(
+                    """
+                    UPDATE platform.tenants
+                    SET status = 'suspended', updated_at = now()
+                    WHERE id = $1
+                    """,
+                    row["id"],
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO tenant_data.audit_log
+                        (tenant_id, table_name, record_id, action, old_values, new_values, changed_by)
+                    VALUES ($1, 'platform.tenants', $1, 'UPDATE',
+                            jsonb_build_object('status', $2::text),
+                            jsonb_build_object('status', 'suspended'::text),
+                            'dunning-cron')
+                    """,
+                    row["id"],
+                    row["status"],
+                )
+                actions["suspended"].append(row["subdomain"])
 
     return {"status": "success", "processed_actions": actions}
 

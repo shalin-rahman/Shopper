@@ -1,65 +1,77 @@
-# Shopper Multi-Tenant ERP Platform (Hardened)
+# Shopper Repository
 
-A production-grade SaaS ERP platform for Bangladesh with bilingual support (English/Bengali), deep multi-tenancy isolation via RLS and Dedicated Databases, and hardened financial infrastructure.
+This repository is a multi-tenant ERP/POS platform in active implementation. It is not a single completed production release. The authoritative business specification is maintained in [docs/ShopperRequirements.txt](docs/ShopperRequirements.txt).
 
-## 🚀 Architecture
+## What the repository currently contains
 
-- **Backend**: FastAPI (Python 3.11+) with PostgreSQL (AsyncPG), Redis (IPN Idempotency), and Pydantic.
-- **Frontend**: Angular 17+ (Web Dashboard) + Flutter (Mobile POS).
-- **Database**: Advanced PostgreSQL schema with SHA-256 Audit Chaining and Row-Level Security (RLS).
-- **Isolation**: Dynamic resolving of shared RLS or Dedicated Database instances per tenant.
-- **Payments**: Integrated SSLCommerz, bKash, and Nagad core with IPN validation.
-- **Reporting**: Mushak 6.3/6.1 compliant bilingual invoicing and stock valuation (WAC/FIFO).
+- FastAPI backend under [apps/api](apps/api)
+- Angular frontend under [apps/shopper-web](apps/shopper-web)
+- Flutter mobile prototype under [shopper-mobile](shopper-mobile)
+- PostgreSQL and migration assets under [database](database)
+- Supporting architecture, refactor, and status documents under [docs](docs)
 
-## ✨ Key Features
+## Current repo status
 
-- **Hardened Multi-Tenancy**: Zero-leakage verified isolation with automatic subdomain-to-tenant mapping.
-- **Offline-First POS**: High-performance mobile sync protocol with FTS5 search (10k+ SKUs) and Bluetooth thermal printing.
-- **Bilingual Invoicing**: Full English/Bengali support for Tax Invoices (PDF) and POS Receipts (ESC/POS).
-- **Inventory Intelligence**: Weighted Average Cost (WAC) and FIFO layering with stock aging and valuation reports.
-- **Tamper-Evident Audit**: SHA-256 hash-chaining of all DML operations for financial integrity.
-- **Multi-Theme Engine**: 10+ premium palettes (Cyberpunk, Emerald, etc.) across Mobile and Web platforms.
-- **SaaS Lifecycle & Dunning**: Automated 14-day grace period enforcement and database lockdown routines.
-- **Global Data Aggregation**: Cross-tenant marketplace API for `publicportal.org` discovery features.
-- **Hardware Integrations**: POS ESC/POS receipt printing + PDF 1D Thermal Barcode sticker generation (Code128).
+The repository implements multi-tenant API routing, PostgreSQL RLS migrations (`002`–`035`), an Angular 17 web client (including `/branches`, `/settings`, `/payments`, and `/checkout/:id`), and a Flutter POS mobile client targeting `/v1/tenant/auth/login` and `/v1/tenant/pos/sync`. Code for the later sessions (`E1`–`G2`) is present in the tree and still requires external suite verification (PostgreSQL integration, full OpenAPI export, Karma/Playwright, and Flutter tests), alongside external provider contracts and live deployment checks (`X1`, `X2`, `X4`). See the [master plan](docs/superpowers/plans/2026-11-13-master-plan.md) for session tracking.
 
-## 🛠️ Quick Start
+## Run locally
 
-1. **Setup Environment**:
-   ```bash
-   cp .env.example .env
-   # Configure DATABASE_URL, REDIS_URL, and Gateway credentials
-   ```
+You need Docker Compose. Copy `.env.example` to `.env`, then set a strong `JWT_SECRET_KEY` and any other required values. In PowerShell:
 
-2. **Deploy with Docker**:
-   ```bash
-   docker compose up --build
-   ```
+```powershell
+Copy-Item .env.example .env
+```
 
-3. **Verify Installation**:
-   - Backend: `GET http://localhost:8000/health`
-   - Master Roadmap: View [tasks.txt](./tasks.txt) for 100% completion status.
+On macOS or Linux, use `cp .env.example .env`. Then start the services and apply the database migrations:
 
-## 🧪 Testing & QA
+```sh
+docker compose up -d --build
+docker compose exec api python database/run_migrations.py
+```
 
-| Component | Command | Target |
-|-----------|---------|---------|
-| **API** | `cd apps/api && pytest` | Unit & Integration (Isolation, Billing, E2E POS) |
-| **Mobile** | `cd shopper-mobile && flutter test` | Core Units (Theme, Logic) |
-| **Web** | `cd apps/shopper-web && ng test --watch=false` | Core Services (Theme, I18n) |
+Open the web app at <http://localhost> or the API docs at <http://localhost:8000/docs>. See the [deployment guide](docs/DEPLOY.md) for environment settings and production requirements. The example configuration allows tenant override for local development; do not enable it in production.
 
-## 🛡️ Security
+## Run tests
 
-- **RLS Safety**: transaction-scoped `app.tenant_id` and `app.changed_by` GUCs.
-- **Audit Chaining**: Verifiable hash-chain on `tenant_data.audit_log`.
-- **RBAC**: Multi-role enforcement (Staff, Accountant, Manager) on all management routes.
-- **HMAC**: Mandatory signature verification for external gateway webhooks.
+For the API:
 
-## 📊 Documentation
+```sh
+cd apps/api
+python -m pip install -r requirements.txt
+python -m pytest -q
+```
 
-Detailed technical documentation and implementation plans are available in the artifact reports.
-- **Final Report**: [final_project_report.md](./final_project_report.md)
-- **Roadmap**: [tasks.txt](./tasks.txt)
+For the web client:
 
----
-**Status:** **[PRODUCTION READY]**
+```sh
+cd apps/shopper-web
+npm ci
+npm test -- --watch=false
+npm run build
+```
+
+Database-backed API tests need the environment described in the [deployment guide](docs/DEPLOY.md). Run them against a scratch or staging database, never production.
+
+## Primary sources of truth
+
+- Business and functional requirements: [docs/ShopperRequirements.txt](docs/ShopperRequirements.txt)
+- Remaining session plan and tracker: [master plan](docs/superpowers/plans/2026-11-13-master-plan.md)
+- Current specification and remediation tasks: [.specify/specs/shopper-platform](.specify/specs/shopper-platform)
+- Historical status/review documents may contain superseded claims; use the current requirements and verification evidence.
+
+## Immediate evidence from the codebase
+
+- Tenant-aware routing is implemented in [apps/api/main.py](apps/api/main.py) and [apps/api/core/tenant_context.py](apps/api/core/tenant_context.py).
+- POS sync and offline punch flows are implemented in [apps/api/routers/pos.py](apps/api/routers/pos.py).
+- The OpenAPI export script and mobile path check live in [apps/api/scripts/export_openapi.py](apps/api/scripts/export_openapi.py), [docs/openapi.json](docs/openapi.json), and [shopper-mobile/test/api_paths_test.dart](shopper-mobile/test/api_paths_test.dart).
+- Task history and remaining external blockers are tracked in [.specify/specs/shopper-platform/tasks.md](.specify/specs/shopper-platform/tasks.md).
+
+## Verification status
+
+- **Build & static checks (container):** Angular `ng build`, `ngc --noEmit`, and spec TypeScript typecheck pass; Python AST parse and `en.json`/`bn.json` 288-key parity pass. These do not cover runtime API/DB behavior.
+- **Recorded full-suite baselines (2026-11-27, prior to E1–F2 additions):** API unit tests `369 passed, 35 skipped`; API integration tests on `shopper_verify` `28 passed, 0 skipped`; web unit tests `97 passed`, Playwright e2e `37 passed` (2026-11-22).
+- **Pending external verification (must run before marking E1–G3 done):** Run `python apps/api/scripts/export_openapi.py` to regenerate full component schemas in `docs/openapi.json`, run API unit & PostgreSQL integration suites (`pytest -q`, apply migration `034` and run `INTEGRATION_TEST=1 pytest tests/integration -q` on `shopper_verify`, including the `F2` branch-invoice test), run web Karma/Playwright suites (`npx ng test --watch=false --browsers=ChromeHeadless`, `npm run e2e`), and run mobile checks (`cd shopper-mobile && flutter test && flutter analyze`).
+
+## Recommended interpretation
+
+Treat sessions `A1`–`D3` as verified against the 2026-11-27 baselines, sessions `E1`–`G2` as code-implemented awaiting full CI/DB/Flutter/Chrome test execution, and `X1` / `X4` as blocked on external provider contracts and live deployment verification. Start from [AGENTS.md](AGENTS.md) and the [master plan](docs/superpowers/plans/2026-11-13-master-plan.md).

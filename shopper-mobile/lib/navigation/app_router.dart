@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
+import '../core/bloc/auth/auth_bloc.dart';
 import '../screens/components_demo.dart';
 import '../screens/products_screen.dart';
 import '../screens/cart_screen.dart';
@@ -7,25 +9,35 @@ import '../screens/checkout_screen.dart';
 
 import '../screens/home_screen.dart';
 import '../screens/reports_screen.dart';
+import '../screens/inventory_summary_screen.dart';
+import '../screens/vat_report_screen.dart';
+import '../screens/business_analytics_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/inventory_screen.dart';
 import '../screens/daily_sales_register_screen.dart';
+import '../screens/login_screen.dart';
 
 class AppRouter {
+  static const String login = '/login';
   static const String home = '/';
   static const String products = '/products';
   static const String cart = '/cart';
   static const String checkout = '/checkout';
   static const String reports = '/reports';
+  static const String inventorySummary = '/inventory-summary';
   static const String salesRegister = '/sales-register';
+  static const String vatReport = '/vat-report';
+  static const String businessAnalytics = '/business-analytics';
   static const String settings = '/settings';
   static const String inventory = '/inventory';
   static const String componentsDemo = '/components-demo';
 
   static Route<dynamic> generateRoute(RouteSettings routeSettings) {
     switch (routeSettings.name) {
+      case login:
+        return MaterialPageRoute(builder: (_) => const LoginScreen());
       case home:
-        return MaterialPageRoute(builder: (_) => const HomeScreen());
+        return MaterialPageRoute(builder: (_) => const AuthGate());
       case products:
         return MaterialPageRoute(builder: (_) => const ProductsScreen());
       case cart:
@@ -34,8 +46,14 @@ class AppRouter {
         return MaterialPageRoute(builder: (_) => const CheckoutScreen());
       case reports:
         return MaterialPageRoute(builder: (_) => const ReportsScreen());
+      case inventorySummary:
+        return MaterialPageRoute(builder: (_) => const InventorySummaryScreen());
       case salesRegister:
         return MaterialPageRoute(builder: (_) => const DailySalesRegisterScreen());
+      case vatReport:
+        return MaterialPageRoute(builder: (_) => const VatReportScreen());
+      case businessAnalytics:
+        return MaterialPageRoute(builder: (_) => const BusinessAnalyticsScreen());
       case settings:
         return MaterialPageRoute(builder: (_) => const SettingsScreen());
       case inventory:
@@ -51,6 +69,32 @@ class AppRouter {
           ),
         );
     }
+  }
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<AuthBloc, AuthState>(
+      listenWhen: (_, current) => current is AuthUnauthenticated,
+      listener: (context, state) {
+        Navigator.maybeOf(context)?.popUntil((route) => route.isFirst);
+      },
+      buildWhen: (_, current) => current is! AuthLoading,
+      builder: (context, state) {
+        if (state is AuthInitial) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (state is AuthAuthenticated) {
+          return const MainNavigation();
+        }
+        return const LoginScreen();
+      },
+    );
   }
 }
 

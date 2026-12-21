@@ -1,0 +1,948 @@
+{
+  "components": {
+    "schemas": {
+      "InvoiceOut": {
+        "properties": {
+          "branch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoice_no": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Shopper API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/v1/admin/cron/dunning": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/tenants": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/tenants/migrate": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/tenants/provision-db": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/tenants/{tenant_id}/export": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/tenants/{tenant_id}/status": {
+      "patch": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/marketplace/search": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "marketplace"
+        ]
+      }
+    },
+    "/v1/register": {
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "registration"
+        ]
+      }
+    },
+    "/v1/storefront/checkout/{invoice_id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "storefront"
+        ]
+      }
+    },
+    "/v1/storefront/checkout/{invoice_id}/pay": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "storefront"
+        ]
+      }
+    },
+    "/v1/storefront/products": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "storefront"
+        ]
+      }
+    },
+    "/v1/tenant/accounts": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/v1/tenant/accounts/transfer": {
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/v1/tenant/auth/login": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/tenant/branches": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "branches"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "branches"
+        ]
+      }
+    },
+    "/v1/tenant/branches/{branch_id}": {
+      "patch": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "branches"
+        ]
+      }
+    },
+    "/v1/tenant/customers": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "customers"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/v1/tenant/customers/collections": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "customers"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/v1/tenant/expenses": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/v1/tenant/expenses/categories": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/adjust": {
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/history": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/receive": {
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/transfer": {
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/transfer/{tx_id}/mushak-6-5": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/invoices": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "invoices"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/returns": {
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/cancel": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/checkout-link": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/issue": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/mushak": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/qr": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/maintenance/health": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/v1/tenant/maintenance/ledger-reconcile": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/v1/tenant/payments": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/v1/tenant/payments/ipn/{gateway}": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/v1/tenant/payments/review": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/v1/tenant/payments/{payment_id}/refunds": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "payments"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/v1/tenant/payments/{payment_id}/resolve-review": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/v1/tenant/pos/offline-punch": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/v1/tenant/pos/sync": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/v1/tenant/procurement/payments": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "procurement"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/v1/tenant/procurement/po": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "procurement"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/v1/tenant/procurement/po/{po_id}/receive": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/v1/tenant/procurement/returns": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/v1/tenant/products": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "products"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/tenant/products/{product_id}": {
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "products"
+        ]
+      },
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "products"
+        ]
+      },
+      "patch": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/tenant/products/{product_id}/label": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/tenant/receipts/{invoice_id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "receipts"
+        ]
+      }
+    },
+    "/v1/tenant/receipts/{invoice_id}/pdf": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "receipts"
+        ]
+      }
+    },
+    "/v1/tenant/reports/business-analytics": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/reports/inventory-aging": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/reports/mushak-6-1": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/reports/mushak-6-10": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/reports/stock-valuation": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/reports/vat-register": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/reports/vat-register/export/excel": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      },
+      "patch": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/v1/tenant/staff": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "staff"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "staff"
+        ]
+      }
+    },
+    "/v1/tenant/suppliers": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "suppliers"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
+    "/v1/tenant/suppliers/returns": {
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          }
+        },
+        "tags": [
+          "suppliers"
+        ]
+      }
+    }
+  }
+}

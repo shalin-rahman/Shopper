@@ -1,6 +1,6 @@
 from __future__ import annotations
 from uuid import UUID
-from fastapi import APIRouter, HTTPException, Request, Response, Query
+from fastapi import APIRouter, HTTPException, Response, Query
 from core.tenant_context import TenantCtxDep
 from core.dependencies import StaffDep
 
@@ -8,7 +8,7 @@ router = APIRouter(prefix="/v1/tenant/receipts", tags=["pos"])
 
 @router.get("/{invoice_id}")
 async def get_thermal_receipt(
-    request: Request, 
+    ctx: TenantCtxDep, 
     invoice_id: UUID, 
     _auth: StaffDep,
     lang: str = Query("en", pattern="^(en|bn)$")
@@ -16,11 +16,7 @@ async def get_thermal_receipt(
     """
     Generates a bilingual Mushak 6.3 receipt for thermal printers (80mm).
     """
-    sub = subdomain_from_request(request)
-    tenant = await resolve_tenant_id(pool, sub)
-    tenant_id = tenant["id"]
-
-    async with tenant_transaction(request, tenant_id, tenant["dedicated_database_name"]) as conn:
+    async with ctx.transaction() as conn:
         inv = await conn.fetchrow(
             """
             SELECT i.*, c.name_en as cust_en, c.name_bn as cust_bn, c.phone as cust_phone
@@ -42,7 +38,7 @@ async def get_thermal_receipt(
             """, 
             invoice_id
         )
-        tenant_settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", tenant_id)
+        tenant_settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id)
 
     cols = 42 # 80mm standard
     is_bn = lang == "bn"
@@ -50,7 +46,7 @@ async def get_thermal_receipt(
     
     # 1. Header
     title = (tenant_settings['legal_title_bn' if is_bn else 'legal_title_en'] 
-             or tenant_settings['legal_title_en'] or sub)
+             or tenant_settings['legal_title_en'] or ctx.subdomain)
     res.append(title.center(cols))
     
     if tenant_settings and tenant_settings.get('bin'):
@@ -126,7 +122,7 @@ async def get_thermal_receipt(
 
 @router.get("/{invoice_id}/pdf", responses={200: {"content": {"application/pdf": {}}}})
 async def get_pdf_receipt(
-    request: Request, 
+    ctx: TenantCtxDep, 
     invoice_id: UUID, 
     _auth: StaffDep,
     lang: str = Query("en", pattern="^(en|bn)$")
@@ -135,15 +131,14 @@ async def get_pdf_receipt(
     Generates a formal A4 Mushak 6.3 PDF Tax Invoice.
     """
     import io
+    from pathlib import Path
     from reportlab.pdfgen import canvas
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import inch
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
     
-    sub = subdomain_from_request(request)
-    tenant = await resolve_tenant_id(pool, sub)
-    tenant_id = tenant["id"]
-
-    async with tenant_transaction(request, tenant_id, tenant["dedicated_database_name"]) as conn:
+    async with ctx.transaction() as conn:
         inv = await conn.fetchrow(
             """
             SELECT i.*, c.name_en as cust_en, c.name_bn as cust_bn, c.phone as cust_phone,
@@ -162,60 +157,100 @@ async def get_pdf_receipt(
             "LEFT JOIN tenant_data.products p ON l.product_id = p.id WHERE l.invoice_id = $1",
             invoice_id
         )
-        settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", tenant_id)
+        settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id)
+
+    is_bn = lang == "bn"
+    regular_font = "Helvetica"
+    bold_font = "Helvetica-Bold"
+    use_unicode_bn = False
+
+    if is_bn:
+        font_candidates = [
+            "/usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSerifBengali-Regular.ttf",
+            "/usr/share/fonts/truetype/lohit-bengali/Lohit-Bengali.ttf",
+        ]
+        for candidate in font_candidates:
+            if Path(candidate).exists():
+                try:
+                    if "ShopperBn" not in pdfmetrics.getRegisteredFontNames():
+                        pdfmetrics.registerFont(TTFont("ShopperBn", candidate))
+                    regular_font = "ShopperBn"
+                    bold_font = "ShopperBn"
+                    use_unicode_bn = True
+                except Exception:
+                    pass
+                break
 
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     width, height = A4
-    
+
+    def _txt(bn_val: str | None, en_val: str | None) -> str:
+        if use_unicode_bn and bn_val:
+            return bn_val
+        return en_val or bn_val or ""
+
+    legal_title = _txt(
+        settings['legal_title_bn'] if settings else None,
+        settings['legal_title_en'] if settings else ctx.subdomain,
+    ) or ctx.subdomain
+    bin_text = settings['bin'] if settings and settings.get('bin') else 'N/A'
+    cust_name = _txt(inv.get('cust_bn'), inv.get('cust_en')) or ('নগদ' if use_unicode_bn else 'Cash')
+
     # PDF Header
-    c.setFont("Helvetica-Bold", 14)
-    c.drawCentredString(width/2, height - 1*inch, settings['legal_title_en'] if settings else sub)
-    c.setFont("Helvetica", 10)
-    c.drawCentredString(width/2, height - 1.2*inch, f"BIN: {settings['bin'] if settings else 'N/A'}")
-    c.setFont("Helvetica-Bold", 16)
-    c.drawCentredString(width/2, height - 1.6*inch, "Mushak 6.3 - Tax Invoice")
+    c.setFont(bold_font, 14)
+    c.drawCentredString(width/2, height - 1*inch, legal_title)
+    c.setFont(regular_font, 10)
+    c.drawCentredString(width/2, height - 1.2*inch, f"{'বিআইএন' if use_unicode_bn else 'BIN'}: {bin_text}")
+    c.setFont(bold_font, 16)
+    c.drawCentredString(width/2, height - 1.6*inch, "মূসক ৬.৩ - কর চালান" if use_unicode_bn else "Mushak 6.3 - Tax Invoice")
     
     # Invoice Meta
-    c.setFont("Helvetica", 10)
-    c.drawString(1*inch, height - 2*inch, f"Invoice No: {inv['invoice_no']}")
-    c.drawString(1*inch, height - 2.2*inch, f"Date: {inv['created_at'].strftime('%Y-%m-%d %H:%M')}")
+    c.setFont(regular_font, 10)
+    c.drawString(1*inch, height - 2*inch, f"{'চালান নং' if use_unicode_bn else 'Invoice No'}: {inv['invoice_no']}")
+    c.drawString(1*inch, height - 2.2*inch, f"{'তারিখ' if use_unicode_bn else 'Date'}: {inv['created_at'].strftime('%Y-%m-%d %H:%M')}")
     
-    c.drawString(width - 3*inch, height - 2*inch, f"Customer: {inv['cust_en'] or 'Cash'}")
-    c.drawString(width - 3*inch, height - 2.2*inch, f"Phone: {inv['cust_phone'] or '-'}")
+    c.drawString(width - 3*inch, height - 2*inch, f"{'গ্রাহক' if use_unicode_bn else 'Customer'}: {cust_name}")
+    c.drawString(width - 3*inch, height - 2.2*inch, f"{'ফোন' if use_unicode_bn else 'Phone'}: {inv['cust_phone'] or '-'}")
     
     # Table Header
     y = height - 3*inch
     c.line(1*inch, y, width - 1*inch, y)
-    c.drawString(1.1*inch, y - 0.2*inch, "Item / SKU")
-    c.drawString(3*inch, y - 0.2*inch, "Qty")
-    c.drawString(4*inch, y - 0.2*inch, "Price")
-    c.drawString(5*inch, y - 0.2*inch, "VAT")
-    c.drawString(6*inch, y - 0.2*inch, "Total")
+    c.drawString(1.1*inch, y - 0.2*inch, "পণ্য / SKU" if use_unicode_bn else "Item / SKU")
+    c.drawString(3*inch, y - 0.2*inch, "পরিমাণ" if use_unicode_bn else "Qty")
+    c.drawString(4*inch, y - 0.2*inch, "মূল্য" if use_unicode_bn else "Price")
+    c.drawString(5*inch, y - 0.2*inch, "মূসক" if use_unicode_bn else "VAT")
+    c.drawString(6*inch, y - 0.2*inch, "মোট" if use_unicode_bn else "Total")
     c.line(1*inch, y - 0.3*inch, width - 1*inch, y - 0.3*inch)
     
     y -= 0.5*inch
     for line in lines:
-        c.drawString(1.1*inch, y, f"{line['name_en']} ({line['sku']})")
+        item_name = _txt(line.get('name_bn'), line.get('name_en') or line.get('description'))
+        sku = line.get('sku')
+        label = f"{item_name} ({sku})" if sku else item_name
+        vat_val = line.get('vat_amount') or 0
+        c.drawString(1.1*inch, y, label[:32])
         c.drawString(3*inch, y, str(int(line['qty'])))
         c.drawString(4*inch, y, f"{line['unit_price']:.2f}")
-        c.drawString(5*inch, y, f"{line['line_vat']:.2f}")
+        c.drawString(5*inch, y, f"{vat_val:.2f}")
         c.drawString(6*inch, y, f"{line['line_total']:.2f}")
         y -= 0.25*inch
         if y < 1.5*inch:
             c.showPage()
+            c.setFont(regular_font, 10)
             y = height - 1*inch
             
     c.line(1*inch, y, width - 1*inch, y)
     y -= 0.3*inch
-    c.drawString(4.5*inch, y, "Subtotal:")
+    c.drawString(4.5*inch, y, "সাবটোটাল:" if use_unicode_bn else "Subtotal:")
     c.drawRightString(width - 1.1*inch, y, f"{inv['subtotal']:.2f}")
     y -= 0.2*inch
-    c.drawString(4.5*inch, y, "Total VAT:")
+    c.drawString(4.5*inch, y, "মোট মূসক:" if use_unicode_bn else "Total VAT:")
     c.drawRightString(width - 1.1*inch, y, f"{inv['total_vat']:.2f}")
     y -= 0.25*inch
-    c.setFont("Helvetica-Bold", 12)
-    c.drawString(4.5*inch, y, "GRAND TOTAL:")
+    c.setFont(bold_font, 12)
+    c.drawString(4.5*inch, y, "সর্বমোট:" if use_unicode_bn else "GRAND TOTAL:")
     c.drawRightString(width - 1.1*inch, y, f"{inv['total_amount']:.2f}")
     
     c.showPage()

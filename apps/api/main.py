@@ -4,8 +4,9 @@ import logging
 import json
 
 import asyncpg
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from routers.admin import router as admin_router
 from core.config import get_settings
@@ -40,6 +41,7 @@ from routers.accounts import router as accounts_router
 from routers.maintenance import router as maintenance_router
 from routers.marketplace import router as marketplace_router
 from routers.procurement import router as procurement_router
+from routers.branches import router as branches_router
 
 
 REDIS = None
@@ -72,6 +74,7 @@ async def lifespan(app: FastAPI):
         yield
         return
 
+    settings.assert_safe_for_runtime()
     dsn = settings.normalize_dsn(settings.database_url)
     pool = await asyncpg.create_pool(dsn, min_size=1, max_size=10)
     app.state.db_pool = pool
@@ -124,13 +127,17 @@ async def tenant_context(request: Request, call_next):
     sub = host_subdomain(
         request.headers.get("host", ""),
         platform_root_domain=settings.platform_root_domain,
+        allow_dev_hosts=settings.allow_tenant_override,
     )
     if not sub:
         # Allow tenant-less access to global/platform-level endpoints
-        if request.url.path == "/health" or request.url.path.startswith(("/v1/admin", "/v1/marketplace", "/v1/register", "/docs", "/openapi.json")):
+        if request.url.path == "/health" or request.url.path.startswith(("/v1/admin", "/v1/marketplace", "/v1/register", "/v1/tenant/payments/ipn/", "/docs", "/openapi.json")):
             sub = "global"
         else:
-            raise HTTPException(status_code=403, detail="Unknown tenant subdomain")
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Unknown tenant subdomain"},
+            )
     tenant_id_ctx.set(sub)
     request.state.trace_id = trace_id
     request.state.tenant_subdomain = sub
@@ -139,8 +146,55 @@ async def tenant_context(request: Request, call_next):
 
 
 @app.get("/health")
-async def health():
-    return {"status": "ok"}
+async def health(request: Request):
+    settings = getattr(request.app.state, "settings", None) or get_settings()
+    if settings.testing:
+        return {
+            "status": "ok",
+            "mode": "testing",
+            "services": {
+                "api": "up",
+                "database": "testing",
+                "redis": "testing",
+            },
+        }
+
+    services: dict[str, str] = {"api": "up"}
+    degraded = False
+
+    pool = getattr(request.app.state, "db_pool", None)
+    if pool is None:
+        services["database"] = "down"
+        degraded = True
+    else:
+        try:
+            async with pool.acquire() as conn:
+                await conn.fetchval("SELECT 1")
+            services["database"] = "up"
+        except Exception:
+            services["database"] = "down"
+            degraded = True
+
+    redis_cli = getattr(request.app.state, "redis", None)
+    if settings.redis_url:
+        if redis_cli is None:
+            services["redis"] = "down"
+        else:
+            try:
+                await redis_cli.ping()
+                services["redis"] = "up"
+            except Exception:
+                services["redis"] = "down"
+    else:
+        services["redis"] = "not_configured"
+
+    payload = {
+        "status": "degraded" if degraded else "ok",
+        "services": services,
+    }
+    if degraded:
+        return JSONResponse(status_code=503, content=payload)
+    return payload
 
 
 app.include_router(products_router)
@@ -164,3 +218,4 @@ app.include_router(accounts_router)
 app.include_router(maintenance_router)
 app.include_router(marketplace_router)
 app.include_router(procurement_router)
+app.include_router(branches_router)

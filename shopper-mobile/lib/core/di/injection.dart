@@ -32,11 +32,13 @@ import '../../domain/usecases/orders/get_orders_usecase.dart';
 import '../../domain/usecases/orders/sync_orders_usecase.dart';
 import '../../domain/usecases/settings/get_settings_usecase.dart';
 import '../../domain/usecases/settings/update_settings_usecase.dart';
+import '../services/printer_service.dart';
 import '../bloc/auth/auth_bloc.dart';
 import '../bloc/products/products_bloc.dart';
 import '../bloc/cart/cart_bloc.dart';
 import '../bloc/orders/orders_bloc.dart';
 import '../bloc/settings/settings_bloc.dart';
+import '../bloc/printer/printer_bloc.dart';
 
 final getIt = GetIt.instance;
 
@@ -74,6 +76,7 @@ Future<void> setupDependencyInjection() async {
     () => AuthRepositoryImpl(
       apiClient: getIt<ApiClient>(),
       preferences: getIt<AppPreferences>(),
+      database: getIt<AppDatabase>(),
     ),
   );
 
@@ -85,7 +88,7 @@ Future<void> setupDependencyInjection() async {
   );
 
   getIt.registerLazySingleton<CartRepository>(
-    () => CartRepositoryImpl(getIt<AppDatabase>()),
+    () => CartRepositoryImpl(getIt<AppDatabase>(), getIt<AppPreferences>()),
   );
 
   getIt.registerLazySingleton<OrderRepository>(
@@ -93,8 +96,10 @@ Future<void> setupDependencyInjection() async {
   );
 
   getIt.registerLazySingleton<SettingsRepository>(
-    () => SettingsRepositoryImpl(getIt<AppPreferences>()),
+    () => SettingsRepositoryImpl(getIt<AppPreferences>(), getIt<ApiClient>()),
   );
+
+  getIt.registerLazySingleton<PrinterService>(() => PrinterService());
 
   // Use Cases
   // Auth
@@ -153,6 +158,10 @@ Future<void> setupDependencyInjection() async {
     () => GetOrdersUseCase(getIt<OrderRepository>()),
   );
 
+  getIt.registerLazySingleton<SyncOrdersUseCase>(
+    () => SyncOrdersUseCase(getIt<OrderRepository>()),
+  );
+
   // Settings
   getIt.registerLazySingleton<GetSettingsUseCase>(
     () => GetSettingsUseCase(getIt<SettingsRepository>()),
@@ -167,6 +176,7 @@ Future<void> setupDependencyInjection() async {
     () => AuthBloc(
       loginUseCase: getIt<LoginUseCase>(),
       logoutUseCase: getIt<LogoutUseCase>(),
+      authRepository: getIt<AuthRepository>(),
     ),
   );
 
@@ -202,5 +212,9 @@ Future<void> setupDependencyInjection() async {
       getSettingsUseCase: getIt<GetSettingsUseCase>(),
       updateSettingsUseCase: getIt<UpdateSettingsUseCase>(),
     ),
+  );
+
+  getIt.registerFactory<PrinterBloc>(
+    () => PrinterBloc(getIt<PrinterService>()),
   );
 }

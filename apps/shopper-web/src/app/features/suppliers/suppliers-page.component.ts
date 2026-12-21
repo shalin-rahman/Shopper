@@ -1,60 +1,126 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { TranslocoModule } from '@ngneat/transloco';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 @Component({
   selector: 'app-suppliers-page',
   standalone: true,
-  imports: [CommonModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-3xl font-black tracking-tighter text-shopper-text uppercase">
             {{ 'nav.suppliers' | transloco }}
           </h2>
-          <p class="text-slate-400 font-medium">Manage your supply chain and procurement partners.</p>
+          <p class="text-shopper-muted font-medium">{{ 'suppliers.subtitle' | transloco }}</p>
         </div>
-        <div class="flex gap-3">
-          <app-shopper-button variant="outline" (click)="loadSuppliers()">
+        <div class="flex flex-wrap gap-3">
+          <app-shopper-button variant="outline" (btnClick)="loadSuppliers()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary">
+          <app-shopper-button variant="primary" (btnClick)="openCreate()">
             {{ 'suppliers.addTitle' | transloco }}
           </app-shopper-button>
         </div>
       </div>
 
-      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-8 backdrop-blur-sm">
+      @if (notice(); as n) {
+        <div
+          class="rounded-2xl border px-4 py-3 text-sm font-semibold"
+          [ngClass]="n.error ? 'border-shopper-danger/40 text-shopper-danger' : 'border-shopper-success/40 text-shopper-success'"
+        >
+          {{ n.text }}
+        </div>
+      }
+
+      @if (showForm()) {
+        <form (ngSubmit)="saveSupplier()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.code' | transloco }}</label>
+            <input [(ngModel)]="formCode" name="code" [disabled]="!!editingId()" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text disabled:opacity-60" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.nameEn' | transloco }}</label>
+            <input [(ngModel)]="formNameEn" name="nameEn" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.nameBn' | transloco }}</label>
+            <input [(ngModel)]="formNameBn" name="nameBn" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.phone' | transloco }}</label>
+            <input [(ngModel)]="formPhone" name="phone" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.email' | transloco }}</label>
+            <input [(ngModel)]="formEmail" name="email" type="email" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.address' | transloco }}</label>
+            <input [(ngModel)]="formAddress" name="address" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+            <app-shopper-button variant="outline" (btnClick)="cancelForm()">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
+              {{ 'products.save' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
+      }
+
+      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
         @if (loading()) {
           <div class="py-20 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
           </div>
         } @else {
-          <app-shopper-data-grid 
-            [data]="suppliers()"
-            [columns]="columns"
-          />
+          <app-shopper-data-grid [data]="suppliers()" [columns]="columns">
+            <ng-template #actions let-row="row">
+              <div class="flex flex-wrap justify-end gap-2">
+                <app-shopper-button variant="outline" size="sm" (btnClick)="openEdit(row)">
+                  {{ 'staff.edit' | transloco }}
+                </app-shopper-button>
+              </div>
+            </ng-template>
+          </app-shopper-data-grid>
         }
       </div>
     </div>
   `
 })
 export class SuppliersPageComponent implements OnInit {
-  private http = inject(HttpClient);
-  
+  private readonly http = inject(HttpClient);
+  private readonly i18n = inject(TranslocoService);
+  private readonly base = `${environment.apiBaseUrl}/v1/tenant/suppliers`;
+
   suppliers = signal<any[]>([]);
   loading = signal(false);
+  saving = signal(false);
+  showForm = signal(false);
+  editingId = signal<string | null>(null);
+  notice = signal<{ text: string; error: boolean } | null>(null);
+
+  formCode = '';
+  formNameEn = '';
+  formNameBn = '';
+  formPhone = '';
+  formEmail = '';
+  formAddress = '';
 
   columns = [
-    { key: 'code', label: 'Supplier Code', bold: true },
-    { key: 'name_en', label: 'Business Name (EN)' },
-    { key: 'phone', label: 'Phone' },
-    { key: 'email', label: 'Email' },
-    { key: 'address', label: 'Address' }
+    { key: 'code', label: 'suppliers.cols.code', bold: true },
+    { key: 'name_en', label: 'suppliers.cols.nameEn' },
+    { key: 'phone', label: 'suppliers.cols.phone' },
+    { key: 'email', label: 'suppliers.cols.email' },
+    { key: 'address', label: 'suppliers.cols.address' }
   ];
 
   ngOnInit() {
@@ -63,12 +129,86 @@ export class SuppliersPageComponent implements OnInit {
 
   loadSuppliers() {
     this.loading.set(true);
-    this.http.get<any>('/api/v1/tenant/suppliers').subscribe({
+    this.http.get<any>(this.base).subscribe({
       next: (res) => {
-        this.suppliers.set(res.items || []);
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
+        this.suppliers.set(list);
         this.loading.set(false);
       },
       error: () => this.loading.set(false)
     });
   }
+
+  openCreate() {
+    this.editingId.set(null);
+    this.formCode = '';
+    this.formNameEn = '';
+    this.formNameBn = '';
+    this.formPhone = '';
+    this.formEmail = '';
+    this.formAddress = '';
+    this.showForm.set(!this.showForm());
+  }
+
+  openEdit(row: any) {
+    this.editingId.set(row.id);
+    this.formCode = row.code ?? '';
+    this.formNameEn = row.name_en ?? '';
+    this.formNameBn = row.name_bn ?? '';
+    this.formPhone = row.phone ?? '';
+    this.formEmail = row.email ?? '';
+    this.formAddress = row.address ?? '';
+    this.showForm.set(true);
+  }
+
+  cancelForm() {
+    this.editingId.set(null);
+    this.showForm.set(false);
+  }
+
+  saveSupplier() {
+    this.notice.set(null);
+    const nameEn = this.formNameEn.trim();
+    const code = this.formCode.trim();
+    const id = this.editingId();
+    if (!nameEn || (!id && !code)) {
+      this.notice.set({ text: this.i18n.translate('suppliers.formRequired'), error: true });
+      return;
+    }
+    this.saving.set(true);
+    const call = id
+      ? this.http.patch(`${this.base}/${id}`, {
+          name_en: nameEn,
+          name_bn: this.formNameBn.trim() || nameEn,
+          phone: this.formPhone.trim() || null,
+          email: this.formEmail.trim() || null,
+          address: this.formAddress.trim() || null,
+        })
+      : this.http.post(this.base, {
+          code,
+          name_en: nameEn,
+          name_bn: this.formNameBn.trim() || nameEn,
+          phone: this.formPhone.trim() || null,
+          email: this.formEmail.trim() || null,
+          address: this.formAddress.trim() || null,
+        });
+
+    call.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.cancelForm();
+        this.notice.set({ text: this.i18n.translate('suppliers.saved'), error: false });
+        this.loadSuppliers();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.notice.set({ text: supDetail(err) ?? this.i18n.translate('suppliers.saveFailed'), error: true });
+      }
+    });
+  }
+}
+
+function supDetail(err: unknown): string | null {
+  if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
+  return null;
 }

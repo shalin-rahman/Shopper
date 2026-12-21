@@ -1,0 +1,283 @@
+"""Unit tests for backend fixes: health check, customer/supplier/staff updates, receipts, procurement, export list."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+import pytest
+from fastapi import HTTPException
+
+from conftest import _make_token
+from routers.customers import create_collection, create_customer, update_customer
+from routers.expenses import create_expense
+from routers.procurement import record_supplier_payment
+from routers.receipts import get_pdf_receipt
+from routers.staff import update_staff
+from routers.suppliers import create_supplier, update_supplier
+from schemas import (
+    CustomerCollectionCreate,
+    CustomerCreate,
+    CustomerUpdate,
+    ExpenseCreate,
+    StaffUpdate,
+    SupplierCreate,
+    SupplierPaymentCreate,
+    SupplierUpdate,
+)
+from services.migration_service import TENANT_EXPORT_TABLES
+
+ADMIN = {"uid": str(UUID(int=1)), "role": "admin", "tid": str(UUID(int=9))}
+CASHIER = {"uid": str(UUID(int=2)), "role": "cashier", "tid": str(UUID(int=9))}
+
+
+def _headers(role: str = "admin"):
+    return {"X-Shopper-Tenant": "demo", "Authorization": f"Bearer {_make_token(role)}"}
+
+
+class FakeConn:
+    def __init__(self, *, rows=None, po_row=None, exists=True):
+        self.calls = []
+        self.rows = rows or {}
+        self.po_row = po_row
+        self.exists = exists
+
+    async def fetchval(self, sql, *args):
+        self.calls.append(("fetchval", sql, args))
+        return UUID(int=10) if self.exists else None
+
+    async def fetchrow(self, sql, *args):
+        self.calls.append(("fetchrow", sql, args))
+        if "FROM tenant_data.purchase_orders" in sql:
+            return self.po_row
+        if "FROM tenant_data.invoices" in sql:
+            return self.rows.get("invoice")
+        if "FROM platform.tenant_settings" in sql:
+            return self.rows.get("settings")
+        if "FROM tenant_data.staff" in sql and "FOR UPDATE" in sql:
+            return {"id": args[0], "branch_id": None} if self.exists else None
+        if "FROM tenant_data.customers" in sql and "FOR UPDATE" in sql:
+            return {"id": args[0]} if self.exists else None
+        if "FROM tenant_data.suppliers" in sql and "FOR UPDATE" in sql:
+            return {"id": args[0]} if self.exists else None
+        return self.rows.get("default")
+
+    async def fetch(self, sql, *args):
+        self.calls.append(("fetch", sql, args))
+        if "FROM tenant_data.invoice_lines" in sql:
+            return self.rows.get("lines", [])
+        return []
+
+    async def execute(self, sql, *args):
+        self.calls.append(("execute", sql, args))
+
+
+class FakeTx:
+    def __init__(self, conn):
+        self.conn = conn
+
+    async def __aenter__(self):
+        return self.conn
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class FakeCtx:
+    tenant_id = UUID(int=9)
+    subdomain = "demo"
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def transaction(self):
+        return FakeTx(self.conn)
+
+
+def test_health_returns_service_breakdown(client):
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["services"]["api"] == "up"
+    assert "database" in body["services"]
+    assert "redis" in body["services"]
+
+
+@pytest.mark.asyncio
+async def test_create_customer_defaults_blank_name_bn_to_name_en():
+    now = datetime.utcnow()
+    default_row = {
+        "id": UUID(int=5),
+        "tenant_id": UUID(int=9),
+        "code": "C-1",
+        "name_en": "Dhaka Mart",
+        "name_bn": "Dhaka Mart",
+        "phone": "01700000000",
+        "email": None,
+        "billing_address_en": None,
+        "billing_address_bn": None,
+        "created_at": now,
+    }
+    conn = FakeConn(rows={"default": default_row})
+    out = await create_customer(
+        FakeCtx(conn),
+        CustomerCreate(code="C-1", name_en="Dhaka Mart", phone="01700000000"),
+        ADMIN,
+    )
+    assert out.name_bn == "Dhaka Mart"
+    insert_args = conn.calls[0][2]
+    assert insert_args[3] == "Dhaka Mart"
+
+
+@pytest.mark.asyncio
+async def test_update_customer_404_when_missing():
+    conn = FakeConn(exists=False)
+    with pytest.raises(HTTPException) as exc:
+        await update_customer(FakeCtx(conn), UUID(int=5), CustomerUpdate(phone="018"), ADMIN)
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_collection_debits_cash_or_bank_for_double_entry():
+    now = datetime.utcnow()
+    row = {
+        "id": UUID(int=7),
+        "customer_id": UUID(int=5),
+        "amount": Decimal("500.00"),
+        "payment_method": "bkash",
+        "reference_no": "BK-1",
+        "notes": None,
+        "created_at": now,
+    }
+    conn = FakeConn(rows={"default": row})
+    out = await create_collection(
+        FakeCtx(conn),
+        CustomerCollectionCreate(
+            customer_id=UUID(int=5),
+            amount=Decimal("500.00"),
+            payment_method="bkash",
+            reference_no="BK-1",
+        ),
+        ADMIN,
+    )
+    assert out.amount == Decimal("500.00")
+    ledger_execs = [c[2] for c in conn.calls if c[0] == "execute"]
+    assert ledger_execs[0][1] == "1001"
+
+
+@pytest.mark.asyncio
+async def test_create_supplier_defaults_name_bn_and_update_works():
+    now = datetime.utcnow()
+    row = {
+        "id": UUID(int=6),
+        "tenant_id": UUID(int=9),
+        "code": "S-1",
+        "name_en": "Bengal Traders",
+        "name_bn": "Bengal Traders",
+        "contact_person": None,
+        "phone": "019",
+        "email": None,
+        "address": None,
+        "created_at": now,
+        "updated_at": now,
+    }
+    conn = FakeConn(rows={"default": row})
+    created = await create_supplier(
+        FakeCtx(conn),
+        SupplierCreate(code="S-1", name_en="Bengal Traders", phone="019"),
+        ADMIN,
+    )
+    assert created["name_bn"] == "Bengal Traders"
+    updated = await update_supplier(FakeCtx(conn), UUID(int=6), SupplierUpdate(phone="018"), ADMIN)
+    assert updated["id"] == UUID(int=6)
+
+
+@pytest.mark.asyncio
+async def test_supplier_payment_blocks_overpayment():
+    sup_id = UUID(int=11)
+    po_id = UUID(int=12)
+    conn = FakeConn(po_row={"id": po_id, "supplier_id": sup_id, "balance_due": Decimal("100.00")})
+    with pytest.raises(HTTPException) as exc:
+        await record_supplier_payment(
+            FakeCtx(conn),
+            SupplierPaymentCreate(
+                supplier_id=sup_id,
+                po_id=po_id,
+                payment_no="SP-OVER",
+                amount=Decimal("150.00"),
+                payment_method="cash",
+            ),
+            ADMIN,
+        )
+    assert exc.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_update_staff_requires_admin():
+    conn = FakeConn()
+    with pytest.raises(HTTPException) as exc:
+        await update_staff(FakeCtx(conn), UUID(int=3), StaffUpdate(role="manager"), CASHIER)
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_expense_posts_double_entry_5001_and_1000():
+    now = datetime.utcnow()
+    conn = FakeConn(rows={"default": {"id": UUID(int=4), "amount": Decimal("25.00"), "created_at": now}})
+    await create_expense(
+        FakeCtx(conn),
+        ExpenseCreate(category_id=UUID(int=1), amount=Decimal("25.00")),
+        ADMIN,
+    )
+    ledger_sqls = [(c[1], c[2]) for c in conn.calls if c[0] == "execute"]
+    assert "'5001'" in ledger_sqls[0][0]
+    assert "'1000'" in ledger_sqls[1][0]
+
+
+@pytest.mark.asyncio
+async def test_pdf_receipt_reads_vat_amount_and_supports_bn_lang():
+    now = datetime.utcnow()
+    inv = {
+        "id": UUID(int=1),
+        "invoice_no": "INV-100",
+        "created_at": now,
+        "cust_en": "Walk-in",
+        "cust_bn": "নগদ ক্রেতা",
+        "cust_phone": "017",
+        "subtotal": Decimal("100.00"),
+        "total_vat": Decimal("15.00"),
+        "total_amount": Decimal("115.00"),
+    }
+    lines = [
+        {
+            "name_en": "Tea",
+            "name_bn": "চা",
+            "description": "Tea",
+            "sku": "TEA-1",
+            "qty": Decimal("2"),
+            "unit_price": Decimal("50.00"),
+            "vat_amount": Decimal("15.00"),
+            "line_total": Decimal("115.00"),
+        }
+    ]
+    conn = FakeConn(rows={"invoice": inv, "lines": lines, "settings": {"legal_title_en": "Shop", "legal_title_bn": "দোকান", "bin": "123"}})
+    resp = await get_pdf_receipt(FakeCtx(conn), UUID(int=1), ADMIN, lang="bn")
+    assert resp.media_type == "application/pdf"
+    assert resp.body.startswith(b"%PDF")
+
+
+def test_export_tables_include_core_financial_and_procurement_tables():
+    for required in (
+        "branches",
+        "staff",
+        "suppliers",
+        "purchase_orders",
+        "po_lines",
+        "accounts",
+        "expenses",
+        "ledger_entries",
+        "audit_log",
+    ):
+        assert required in TENANT_EXPORT_TABLES

@@ -81,6 +81,7 @@ class _CartScreenState extends State<CartScreen> {
                                 ),
                                 ShopperQuantitySelector(
                                   quantity: item.quantity,
+                                  minQuantity: 0,
                                   onChanged: (val) {
                                     if (val == 0) {
                                       context.read<CartBloc>().add(ItemRemovedFromCart(item.id));
@@ -115,7 +116,7 @@ class _CartScreenState extends State<CartScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(l10n.taxVat, style: kBodyMedium),
-                            const Text('0.00', style: kBodyMedium),
+                            Text(cart.taxAmount.toStringAsFixed(2), style: kBodyMedium),
                           ],
                         ),
                         const Divider(height: kSpacing32),

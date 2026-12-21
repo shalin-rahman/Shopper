@@ -1,0 +1,306 @@
+import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+
+import { environment } from '../../../environments/environment';
+import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
+
+type ReportTab = 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610';
+
+@Component({
+  selector: 'app-reports-page',
+  standalone: true,
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperButtonComponent, ShopperDataGridComponent],
+  template: `
+    <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-3xl font-black tracking-tighter text-shopper-text uppercase">
+            {{ 'nav.reports' | transloco }}
+          </h2>
+          <p class="text-shopper-muted font-medium">{{ 'reports.subtitle' | transloco }}</p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <app-shopper-button variant="outline" (btnClick)="reloadActive()">
+            {{ 'products.refresh' | transloco }}
+          </app-shopper-button>
+          @if (activeTab() === 'vat') {
+            <app-shopper-button variant="primary" (btnClick)="exportVatExcel()">
+              {{ 'reports.exportExcel' | transloco }}
+            </app-shopper-button>
+          }
+        </div>
+      </div>
+
+      <div class="flex gap-1 p-1 bg-shopper-surface rounded-2xl w-fit max-w-full overflow-x-auto border border-shopper-border">
+        @for (t of tabs; track t.id) {
+          <button
+            type="button"
+            (click)="selectTab(t.id)"
+            class="px-4 py-2 whitespace-nowrap rounded-xl text-xs font-black uppercase tracking-widest transition-all"
+            [class.bg-shopper-primary]="activeTab() === t.id"
+            [class.text-white]="activeTab() === t.id"
+            [class.text-shopper-muted]="activeTab() !== t.id"
+          >
+            {{ t.label | transloco }}
+          </button>
+        }
+      </div>
+
+      @if (activeTab() === 'vat' || activeTab() === 'mushak61') {
+        <div class="flex flex-wrap items-end gap-4 rounded-2xl border border-shopper-border bg-shopper-surface p-4">
+          <div class="space-y-1">
+            <label class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.startDate' | transloco }}</label>
+            <input type="date" [(ngModel)]="startDate" class="field__control field__control--figures" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.endDate' | transloco }}</label>
+            <input type="date" [(ngModel)]="endDate" class="field__control field__control--figures" />
+          </div>
+          <app-shopper-button variant="secondary" (btnClick)="reloadActive()">
+            {{ 'reports.apply' | transloco }}
+          </app-shopper-button>
+        </div>
+      } @else if (activeTab() === 'mushak610') {
+        <div class="flex flex-wrap items-end gap-4 rounded-2xl border border-shopper-border bg-shopper-surface p-4">
+          <div class="space-y-1">
+            <label class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.month' | transloco }}</label>
+            <input type="number" min="1" max="12" [(ngModel)]="month" class="field__control field__control--figures w-24" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.year' | transloco }}</label>
+            <input type="number" min="2000" max="2100" [(ngModel)]="year" class="field__control field__control--figures w-28" />
+          </div>
+          <app-shopper-button variant="secondary" (btnClick)="reloadActive()">
+            {{ 'reports.apply' | transloco }}
+          </app-shopper-button>
+        </div>
+      }
+
+      @if (errorMsg()) {
+        <p role="alert" class="notice notice--error">{{ errorMsg() }}</p>
+      }
+
+      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm space-y-6">
+        @if (loading()) {
+          <div class="py-16 flex justify-center">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
+          </div>
+        } @else if (activeTab() === 'valuation') {
+          <div class="p-4 rounded-2xl bg-shopper-bg border border-shopper-border flex items-center justify-between">
+            <span class="text-xs font-black uppercase tracking-widest text-shopper-muted">{{ 'reports.totalStockValue' | transloco }}</span>
+            <span class="text-xl font-black text-shopper-primary">৳ {{ valuationTotal() | number:'1.2-2' }}</span>
+          </div>
+          <app-shopper-data-grid [data]="valuationRows()" [columns]="valuationCols" />
+        } @else if (activeTab() === 'aging') {
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div class="p-4 rounded-2xl bg-shopper-bg border border-shopper-border">
+              <p class="text-xs text-shopper-muted font-bold">0–30d</p>
+              <p class="text-xl font-black text-shopper-success">{{ agingSummary()['0_30'] || 0 }}</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-shopper-bg border border-shopper-border">
+              <p class="text-xs text-shopper-muted font-bold">31–60d</p>
+              <p class="text-xl font-black text-shopper-primary">{{ agingSummary()['31_60'] || 0 }}</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-shopper-bg border border-shopper-border">
+              <p class="text-xs text-shopper-muted font-bold">61–90d</p>
+              <p class="text-xl font-black text-shopper-warning">{{ agingSummary()['61_90'] || 0 }}</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-shopper-bg border border-shopper-border">
+              <p class="text-xs text-shopper-muted font-bold">90+d</p>
+              <p class="text-xl font-black text-shopper-danger">{{ agingSummary()['90_plus'] || 0 }}</p>
+            </div>
+          </div>
+          <app-shopper-data-grid [data]="agingRows()" [columns]="agingCols" />
+        } @else if (activeTab() === 'analytics') {
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-5 rounded-2xl bg-shopper-bg border border-shopper-border">
+              <p class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.itr' | transloco }}</p>
+              <p class="text-2xl font-black text-shopper-primary">{{ analytics().inventory_turnover_ratio | number:'1.2-2' }}</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-shopper-bg border border-shopper-border">
+              <p class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.avgInventory' | transloco }}</p>
+              <p class="text-2xl font-black text-shopper-text">৳ {{ analytics().average_inventory_value | number:'1.2-2' }}</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-shopper-bg border border-shopper-border">
+              <p class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.annualCogs' | transloco }}</p>
+              <p class="text-2xl font-black text-shopper-text">৳ {{ analytics().cogs_annualized | number:'1.2-2' }}</p>
+            </div>
+          </div>
+          <app-shopper-data-grid [data]="analytics().eoq_recommendations || []" [columns]="eoqCols" />
+        } @else {
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="p-4 rounded-2xl bg-shopper-bg border border-shopper-border flex justify-between items-center">
+              <span class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.taxableTotal' | transloco }}</span>
+              <span class="text-lg font-black text-shopper-text">৳ {{ registerTotals().taxable | number:'1.2-2' }}</span>
+            </div>
+            <div class="p-4 rounded-2xl bg-shopper-bg border border-shopper-border flex justify-between items-center">
+              <span class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.vatTotal' | transloco }}</span>
+              <span class="text-lg font-black text-shopper-primary">৳ {{ registerTotals().vat | number:'1.2-2' }}</span>
+            </div>
+          </div>
+          <app-shopper-data-grid [data]="registerRows()" [columns]="registerCols" />
+        }
+      </div>
+    </div>
+  `,
+})
+export class ReportsPageComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly i18n = inject(TranslocoService);
+  private readonly base = `${environment.apiBaseUrl}/v1/tenant/reports`;
+
+  readonly activeTab = signal<ReportTab>('valuation');
+  readonly loading = signal(false);
+  readonly errorMsg = signal<string | null>(null);
+
+  readonly valuationTotal = signal(0);
+  readonly valuationRows = signal<any[]>([]);
+  readonly agingSummary = signal<Record<string, number>>({});
+  readonly agingRows = signal<any[]>([]);
+  readonly registerRows = signal<any[]>([]);
+  readonly registerTotals = signal({ taxable: 0, vat: 0 });
+  readonly analytics = signal<any>({
+    inventory_turnover_ratio: 0,
+    average_inventory_value: 0,
+    cogs_annualized: 0,
+    eoq_recommendations: [],
+  });
+
+  startDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+  endDate = new Date().toISOString().slice(0, 10);
+  month = new Date().getMonth() + 1;
+  year = new Date().getFullYear();
+
+  readonly tabs: { id: ReportTab; label: string }[] = [
+    { id: 'valuation', label: 'reports.tabs.valuation' },
+    { id: 'aging', label: 'reports.tabs.aging' },
+    { id: 'vat', label: 'reports.tabs.vat' },
+    { id: 'analytics', label: 'reports.tabs.analytics' },
+    { id: 'mushak61', label: 'reports.tabs.mushak61' },
+    { id: 'mushak610', label: 'reports.tabs.mushak610' },
+  ];
+
+  readonly valuationCols = [
+    { key: 'sku', label: 'inventory.cols.sku', bold: true },
+    { key: 'name_en', label: 'inventory.cols.product' },
+    { key: 'stock_quantity', label: 'inventory.cols.qty', align: 'right' },
+    { key: 'wac_cost', label: 'reports.cols.wac', type: 'currency', align: 'right' },
+    { key: 'total_value', label: 'reports.cols.value', type: 'currency', align: 'right' },
+  ];
+
+  readonly agingCols = [
+    { key: 'sku', label: 'inventory.cols.sku', bold: true },
+    { key: 'name_en', label: 'inventory.cols.product' },
+    { key: 'days_idle', label: 'reports.cols.daysIdle', align: 'right' },
+    { key: 'bucket', label: 'reports.cols.bucket', pill: true },
+  ];
+
+  readonly eoqCols = [
+    { key: 'sku', label: 'inventory.cols.sku', bold: true },
+    { key: 'eoq', label: 'reports.cols.eoq', align: 'right' },
+  ];
+
+  readonly registerCols = [
+    { key: 'invoice_no', label: 'invoices.cols.invoiceNo', bold: true },
+    { key: 'invoice_date', label: 'invoices.cols.date', type: 'date' },
+    { key: 'buyer_name_en', label: 'invoices.cols.customer' },
+    { key: 'taxable_value', label: 'reports.cols.taxable', type: 'currency', align: 'right' },
+    { key: 'vat_amount', label: 'reports.cols.vat', type: 'currency', align: 'right' },
+    { key: 'total_amount', label: 'invoices.cols.total', type: 'currency', align: 'right' },
+  ];
+
+  ngOnInit(): void {
+    this.reloadActive();
+  }
+
+  selectTab(tab: ReportTab): void {
+    this.activeTab.set(tab);
+    this.reloadActive();
+  }
+
+  reloadActive(): void {
+    this.loading.set(true);
+    this.errorMsg.set(null);
+    const tab = this.activeTab();
+
+    if (tab === 'valuation') {
+      this.http.get<any>(`${this.base}/stock-valuation`).subscribe({
+        next: (res) => {
+          this.valuationTotal.set(Number(res?.total_inventory_value ?? 0) || 0);
+          this.valuationRows.set(Array.isArray(res?.items) ? res.items : []);
+          this.loading.set(false);
+        },
+        error: () => this.onError(),
+      });
+      return;
+    }
+
+    if (tab === 'aging') {
+      this.http.get<any>(`${this.base}/inventory-aging`).subscribe({
+        next: (res) => {
+          this.agingSummary.set(res?.summary && typeof res.summary === 'object' ? res.summary : {});
+          this.agingRows.set(Array.isArray(res?.items) ? res.items : []);
+          this.loading.set(false);
+        },
+        error: () => this.onError(),
+      });
+      return;
+    }
+
+    if (tab === 'analytics') {
+      this.http.get<any>(`${this.base}/business-analytics`).subscribe({
+        next: (res) => {
+          if (res && !Array.isArray(res)) {
+            this.analytics.set(res);
+          }
+          this.loading.set(false);
+        },
+        error: () => this.onError(),
+      });
+      return;
+    }
+
+    const url =
+      tab === 'vat'
+        ? `${this.base}/vat-register?start_date=${this.startDate}&end_date=${this.endDate}`
+        : tab === 'mushak61'
+          ? `${this.base}/mushak-6-1?start_date=${this.startDate}&end_date=${this.endDate}`
+          : `${this.base}/mushak-6-10?month=${this.month}&year=${this.year}`;
+
+    this.http.get<any>(url).subscribe({
+      next: (res) => {
+        this.registerRows.set(Array.isArray(res?.lines) ? res.lines : []);
+        this.registerTotals.set({
+          taxable: Number(res?.total_taxable_value ?? 0) || 0,
+          vat: Number(res?.total_vat_amount ?? 0) || 0,
+        });
+        this.loading.set(false);
+      },
+      error: () => this.onError(),
+    });
+  }
+
+  exportVatExcel(): void {
+    const url = `${this.base}/vat-register/export/excel?start_date=${this.startDate}&end_date=${this.endDate}`;
+    this.http.get(url, { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = `mushak_6_3_${this.startDate}_to_${this.endDate}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(href);
+      },
+      error: () => this.errorMsg.set(this.i18n.translate('reports.loadFailed')),
+    });
+  }
+
+  private onError(): void {
+    this.loading.set(false);
+    this.errorMsg.set(this.i18n.translate('reports.loadFailed'));
+  }
+}

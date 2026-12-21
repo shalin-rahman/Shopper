@@ -130,4 +130,146 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get specialInstructions => 'Special instructions...';
+
+  @override
+  String get signIn => 'Sign in';
+
+  @override
+  String get shopCode => 'Shop code';
+
+  @override
+  String get shopCodeHint => 'e.g. demo';
+
+  @override
+  String get shopCodeRequired => 'Shop code is required';
+
+  @override
+  String get username => 'Username';
+
+  @override
+  String get usernameHint => 'Enter username';
+
+  @override
+  String get usernameRequired => 'Username is required';
+
+  @override
+  String get password => 'Password';
+
+  @override
+  String get passwordHint => 'Enter password';
+
+  @override
+  String get passwordRequired => 'Password is required';
+
+  @override
+  String get sessionExpired => 'Session expired. Please sign in again.';
+
+  @override
+  String get paymentDetails => 'Payment Details';
+  @override
+  String get paymentMethod => 'Payment Method';
+  @override
+  String get payCash => 'Cash';
+  @override
+  String get payBkash => 'bKash';
+  @override
+  String get payNagad => 'Nagad';
+  @override
+  String get payRocket => 'Rocket';
+  @override
+  String get payCard => 'Bank Card';
+  @override
+  String get payCredit => 'On Credit';
+  @override
+  String get amountCollected => 'Amount Collected (৳)';
+  @override
+  String get appearance => 'Appearance';
+  @override
+  String get customizeLook => 'Customize your look';
+  @override
+  String get regional => 'Regional';
+  @override
+  String get languageCurrency => 'Language and currency';
+  @override
+  String get thermalPrinter => 'Thermal Printer';
+  @override
+  String get bluetoothPrinterSubtitle => 'Pair 80mm Bluetooth ESC/POS printer';
+  @override
+  String get scanPrinters => 'Scan Printers';
+  @override
+  String get scanningPrinters => 'Scanning Bluetooth printers...';
+  @override
+  String get disconnectPrinter => 'Disconnect';
+  @override
+  String get testPrint => 'Test Print';
+  @override
+  String get printerConnected => 'Printer Connected';
+  @override
+  String get noPrintersFound => 'No bonded Bluetooth printers found';
+  @override
+  String get versionLabel => 'Version';
+  @override
+  String get engineLabel => 'Engine';
+  @override
+  String get complianceLabel => 'Compliance';
+  @override
+  String get inventoryAudit => 'Inventory Audit';
+  @override
+  String get searchSkuOrName => 'Search SKU or Name...';
+  @override
+  String get noMatchingItems => 'No items matching search';
+  @override
+  String get stockLabel => 'Stock';
+  @override
+  String get adjustLabel => 'Adjust';
+  @override
+  String get adjustStock => 'Adjust Stock';
+  @override
+  String get adjustmentReason => 'Adjustment Reason';
+  @override
+  String get reasonDamaged => 'Damaged';
+  @override
+  String get reasonGiftOut => 'Gift/Promotional';
+  @override
+  String get reasonExpired => 'Expired';
+  @override
+  String get reasonReturnOut => 'Return Out';
+  @override
+  String get reasonAuditOut => 'Audit Deduction';
+  @override
+  String get quantityToDeduct => 'Quantity to Deduct';
+  @override
+  String get notesOptional => 'Notes (Optional)';
+  @override
+  String get confirmAdjustment => 'Confirm Adjustment';
+  @override
+  String get adjustmentRecordedSyncing => 'Adjustment recorded and syncing...';
+  @override
+  String get inventorySummary => 'Inventory Summary';
+  @override
+  String get inventorySummaryDesc => 'Detailed valuation of stock';
+  @override
+  String get salesRegister => 'Sales Register';
+  @override
+  String get salesRegisterDesc => 'Daily and monthly sales logs';
+  @override
+  String get vatReport => 'VAT Report';
+  @override
+  String get vatReportDesc => 'Mushak 6.3 compliance totals';
+  @override
+  String get businessAnalytics => 'Business Analytics';
+  @override
+  String get businessAnalyticsDesc => 'ITR & reorder metrics';
+  @override
+  String get noSalesTitle => 'No Sales';
+  @override
+  String get noSalesMessage => 'No sales recorded yet';
+  @override
+  String get syncedBadge => 'SYNCED';
+  @override
+  String get offlineBadge => 'OFFLINE';
+  @override
+  String get itemsCount => 'items';
+  @override
+  String get printReceipt => 'Print Receipt';
 }

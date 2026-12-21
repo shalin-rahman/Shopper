@@ -5,7 +5,8 @@ import 'package:shopper_mobile/domain/entities/auth_token.dart';
 
 abstract class AuthRepository {
   Future<Either<Failure, AuthToken>> login({
-    required String email,
+    required String tenant,
+    required String username,
     required String password,
   });
 

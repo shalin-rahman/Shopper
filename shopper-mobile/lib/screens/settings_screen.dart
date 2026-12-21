@@ -1,80 +1,200 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
+import '../core/bloc/auth/auth_bloc.dart';
+import '../core/bloc/printer/printer_bloc.dart';
+import '../core/bloc/settings/settings_bloc.dart';
+import '../domain/entities/settings.dart' show AppSettings, Language;
 import '../widgets/index.dart';
 import '../core/design_system.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
+  AppSettings _currentSettings(SettingsState state) {
+    if (state is SettingsLoaded) return state.settings;
+    if (state is SettingsUpdatedSuccess) return state.settings;
+    return const AppSettings();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    
+
     return ShopperScreen(
       title: l10n.settings,
       body: ListView(
         padding: const EdgeInsets.all(kSpacing16),
         children: [
-          _buildThemeSection(context),
+          _buildThemeSection(context, l10n),
           const SizedBox(height: kSpacing16),
           _buildLanguageSettings(context, l10n),
           const SizedBox(height: kSpacing16),
-          _buildInfoSection(context),
+          _buildPrinterSection(context, l10n),
+          const SizedBox(height: kSpacing16),
+          _buildInfoSection(context, l10n),
+          const SizedBox(height: kSpacing16),
+          ShopperSecondaryButton(
+            text: l10n.logout,
+            onPressed: () {
+              context.read<AuthBloc>().add(LogoutRequested());
+            },
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildThemeSection(BuildContext context) {
-    return const ShopperCard(
-      padding: EdgeInsets.all(kSpacing16),
+  Widget _buildThemeSection(BuildContext context, AppLocalizations l10n) {
+    return ShopperCard(
+      padding: const EdgeInsets.all(kSpacing16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ShopperSectionHeader(
-            title: 'Appearance',
-            subtitle: 'Customize your look',
+            title: l10n.appearance,
+            subtitle: l10n.customizeLook,
           ),
-          SizedBox(height: kSpacing16),
-          ShopperThemeSwitcher(),
+          const SizedBox(height: kSpacing16),
+          const ShopperThemeSwitcher(),
         ],
       ),
     );
   }
 
   Widget _buildLanguageSettings(BuildContext context, AppLocalizations l10n) {
-    return ShopperCard(
-      padding: const EdgeInsets.all(kSpacing16),
-      child: ShopperColumn(
-        spacing: kSpacing16,
-        children: [
-          const ShopperSectionHeader(
-            title: 'Regional',
-            subtitle: 'Language and currency',
-          ),
-          ShopperDropdown<String>(
-            value: 'en',
-            items: const [
-              DropdownMenuItem(value: 'en', child: Text('English')),
-              DropdownMenuItem(value: 'bn', child: Text('বাংলা')),
+    return BlocBuilder<SettingsBloc, SettingsState>(
+      builder: (context, state) {
+        final current = _currentSettings(state);
+        final activeCode = (state is SettingsLoaded || state is SettingsUpdatedSuccess)
+            ? current.language.value
+            : Localizations.localeOf(context).languageCode;
+        final value = activeCode == 'bn' ? 'bn' : 'en';
+
+        return ShopperCard(
+          padding: const EdgeInsets.all(kSpacing16),
+          child: ShopperColumn(
+            spacing: kSpacing16,
+            children: [
+              ShopperSectionHeader(
+                title: l10n.regional,
+                subtitle: l10n.languageCurrency,
+              ),
+              ShopperDropdown<String>(
+                value: value,
+                items: const [
+                  DropdownMenuItem(value: 'en', child: Text('English')),
+                  DropdownMenuItem(value: 'bn', child: Text('বাংলা')),
+                ],
+                onChanged: (selected) {
+                  if (selected == null || selected == value) return;
+                  context.read<SettingsBloc>().add(
+                        SettingsUpdated(
+                          current.copyWith(language: Language.fromString(selected)),
+                        ),
+                      );
+                },
+              ),
             ],
-            onChanged: (value) {},
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildInfoSection(BuildContext context) {
+  Widget _buildPrinterSection(BuildContext context, AppLocalizations l10n) {
+    return BlocBuilder<PrinterBloc, PrinterState>(
+      builder: (context, state) {
+        return ShopperCard(
+          padding: const EdgeInsets.all(kSpacing16),
+          child: ShopperColumn(
+            spacing: kSpacing12,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ShopperSectionHeader(
+                title: l10n.thermalPrinter,
+                subtitle: l10n.bluetoothPrinterSubtitle,
+              ),
+              if (state is PrinterConnected) ...[
+                Row(
+                  children: [
+                    const Icon(Icons.bluetooth_connected, color: Colors.green, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${l10n.printerConnected}: ${state.device.name ?? state.device.address ?? ''}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ShopperSecondaryButton(
+                        text: l10n.testPrint,
+                        onPressed: () {
+                          context.read<PrinterBloc>().add(PrinterTestPrintRequested());
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: kSpacing12),
+                    Expanded(
+                      child: ShopperSecondaryButton(
+                        text: l10n.disconnectPrinter,
+                        onPressed: () {
+                          context.read<PrinterBloc>().add(PrinterDisconnectRequested());
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ] else ...[
+                ShopperSecondaryButton(
+                  text: state is PrinterScanning ? l10n.scanningPrinters : l10n.scanPrinters,
+                  onPressed: state is PrinterScanning
+                      ? null
+                      : () {
+                          context.read<PrinterBloc>().add(PrinterScanRequested());
+                        },
+                ),
+                if (state is PrinterScanSuccess)
+                  state.devices.isEmpty
+                      ? Text(l10n.noPrintersFound, style: const TextStyle(color: Colors.grey))
+                      : Column(
+                          children: state.devices.map((device) {
+                            return ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.print_outlined, color: kPrimaryColor),
+                              title: Text(device.name ?? device.address ?? 'Bluetooth Printer'),
+                              subtitle: device.address != null ? Text(device.address!) : null,
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () {
+                                context.read<PrinterBloc>().add(PrinterConnectRequested(device));
+                              },
+                            );
+                          }).toList(),
+                        ),
+              ],
+              if (state is PrinterError) ShopperErrorText(error: state.message),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildInfoSection(BuildContext context, AppLocalizations l10n) {
     return ShopperCard(
       padding: const EdgeInsets.all(kSpacing16),
       child: Column(
         children: [
-          _buildInfoRow('Version', '2.0.0 (Hardened)'),
+          _buildInfoRow(l10n.versionLabel, '2.0.0 (Hardened)'),
           const Divider(),
-          _buildInfoRow('Engine', 'Flutter 3.x'),
+          _buildInfoRow(l10n.engineLabel, 'Flutter 3.x'),
           const Divider(),
-          _buildInfoRow('Compliance', 'Mushak 6.3 Ready'),
+          _buildInfoRow(l10n.complianceLabel, 'Mushak 6.3 Ready'),
         ],
       ),
     );

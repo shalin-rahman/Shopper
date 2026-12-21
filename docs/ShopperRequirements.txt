@@ -1,0 +1,793 @@
+Shopper Platform — Authoritative Business and Functional Specification
+
+Status: repository-aware draft specification
+Last reviewed: 2026-10-20
+
+This document is the primary source of truth for intended business behavior in this repository. It is intentionally aligned to repository evidence and separates intended behavior from current implementation status.
+
+1. Mission and scope
+
+The Shopper platform is a multi-tenant ERP and POS system for Bangladeshi businesses. The product supports product, sales, purchase, inventory, customer and supplier management, financial reconciliation, billing, reporting, and public storefront capabilities. It is designed for a SaaS provider hosting multiple business profiles under one platform while preserving tenant separation and localized compliance.
+
+The platform is intended to support English and Bengali interfaces, Bangladesh-specific VAT and reporting requirements, and integration with local payment methods and marketplaces.
+
+2. Repository evidence and decision log
+
+This specification resolves contradictions between multiple planning documents and the current codebase.
+
+Evidence reviewed:
+- apps/api/main.py: defines global platform-level and tenant-scoped routes, health checks, and request-level tenant context.
+- apps/api/core/tenant_context.py: resolves tenant subdomain and injects TenantCtxDep for per-tenant access.
+- apps/api/routers/pos.py: implements POS sync and offline order punch processing.
+- docs/AI_PROJECT_STATUS.md: states the project is “in progress” and names remaining work.
+- docs/TODO.md: lists high-priority gaps and document contradictions.
+- README.md: previously claimed production-ready status, which is not supported by the current repository evidence.
+
+Business decision taken:
+- The authoritative architecture is hybrid multi-tenancy: a platform layer plus tenant subdomains, optional dedicated database routing, and shared RLS-based protection. This matches the implemented code more closely than the older single-silo wording of some docs.
+- The project remains a work in progress and should not be treated as production-ready based on the current repository evidence.
+
+3. Business context
+
+3.1 Actors
+- Platform service provider / super admin: manages tenant provisioning, platform settings, and billing.
+- Tenant admin / business owner: manages profile configuration, users, settings, and core operations.
+- Staff / cashier: handles sales, stock movements, and daily operations.
+- Accountant / financial user: reconciles payments, VAT, and ledger activity.
+- Customer / supplier: external parties appearing in sales, purchases, and payment events.
+
+3.2 Business model
+- The platform hosts multiple independent business profiles.
+- Business profiles are monetized by subscription, transaction fees, or both.
+- Each tenant can operate under its own subdomain, branding, payment configuration, and reporting settings.
+
+3.3 Key domain concepts
+- Tenant: a business profile or client organization within the SaaS platform.
+- Product: sellable item with SKU, pricing, localization metadata, and stock information.
+- Customer and supplier: financial counterparties for transactions.
+- Invoice: issued document for sale or purchase activity.
+- Stock movement: stock-in and stock-out events affecting valuation and inventory health.
+- Payment: local or gateway payment event attached to an invoice or purchase.
+- Audit record: tamper-evident system event supporting traceability.
+
+4. Functional requirements
+
+REQ-BR-001: Tenant model and routing
+- The platform shall support multiple business profiles, each associated with a tenant identity and a tenant-specific subdomain.
+- Tenant resolution shall be based on the request host or an explicit tenant header when present.
+- Unknown or inactive tenants must be rejected with an explicit error response.
+- Platform-level endpoints shall remain accessible without tenant context when explicitly allowed.
+
+Acceptance criteria:
+- A request with a valid tenant subdomain resolves to a tenant record and scope is applied for the request.
+- A request for an unknown tenant is rejected with 400/403/404 semantics and no silent cross-tenant access.
+- The platform allows non-tenant global endpoints without leaking tenant data.
+
+Repository evidence:
+- apps/api/main.py tenant_context middleware
+- apps/api/core/tenant_context.py resolve_tenant_ctx
+
+Implementation status: IMPLEMENTED_UNVERIFIED
+
+REQ-BR-002: Tenant isolation and access control
+- Tenant data shall be isolated so that one tenant cannot access another tenant’s records.
+- Access control shall enforce tenant-specific scoping through transaction-local settings or equivalent isolation controls.
+- Dedicated database routing and shared-RLS strategies are both acceptable implementation paths as long as the observable behavior enforces isolation.
+
+Acceptance criteria:
+- Records from Tenant A are not returned in queries for Tenant B.
+- Tenant-scoped transaction context is set before data access.
+- Invalidation or routing errors fail closed.
+
+Repository evidence:
+- apps/api/core/tenant_context.py uses transaction-local set_config('app.tenant_id', ...) and dedicated database configuration; missing pool state fails closed.
+- apps/api/core/dependencies.py now checks the JWT tenant claim against the resolved request tenant and restricts the no-token development bypass to testing mode.
+- database/init/01_schema_rls.sql explicitly prevents shopper_app from being superuser or bypassing RLS; tenant-owned tables have tenant policies.
+- apps/api/tests/integration/test_rls_isolation.py covers product isolation and invoice-settlement visibility under shopper_app.
+
+Implementation status: PARTIALLY_IMPLEMENTED (RLS integration tests require a configured PostgreSQL app-role connection and were skipped in this environment)
+
+REQ-BR-003: Product catalog management
+- The system shall allow a tenant to create, read, update, deactivate, and search products.
+- Each product shall have a unique or tenant-scoped product code/SKU, pricing fields, and stock state.
+- Product metadata shall support bilingual names and descriptions where required.
+- Product stock quantity must exist in the deployed schema, remain non-negative, and not be changed by a sale beyond available quantity.
+- Product category references must belong to the same tenant.
+
+Acceptance criteria:
+- A tenant can create a product with a valid SKU and stock quantity.
+- Product search returns only tenant-owned records.
+- Deactivated products are excluded from active sales flows.
+- Checked-in initialization and migrations support every product field used by API routes.
+- Cross-tenant category references are rejected by database constraints.
+
+Repository evidence:
+- apps/api/routers/products.py and product schemas enforce non-negative pricing/stock values and record initial/manual stock movements.
+- apps/api/routers/pos.py returns active products for POS sync.
+
+Implementation status: PARTIALLY_IMPLEMENTED (database-backed lifecycle and tenant-scope integration tests remain pending)
+
+REQ-BR-004: Sales and invoice lifecycle
+- The system shall create invoices, attach line items, compute subtotal, discount, VAT, and total values, and maintain invoice status.
+- Sales workflows shall support customer information, payment tracking, balance due, and settlement.
+- The system shall allow multiple installment or partial payments against a single invoice where applicable.
+- A finalized offline sale may be unpaid, partially paid, or fully paid; only the amount actually collected is a settlement.
+
+Acceptance criteria:
+- Invoice totals reconcile to line-item sums and taxes.
+- A partially paid invoice shows remaining balance due.
+- An unpaid finalized sale is distinguishable from a draft invoice and retains its full balance due.
+- An omitted offline `amount_paid` is treated as zero; an explicit amount is recorded exactly and cannot exceed the invoice total.
+- VAT and payment calculations are auditable.
+
+Repository evidence:
+- apps/api/routers/invoices.py calculates line totals, VAT, discounts, and balance due; invoice lines and inline customer creation are persisted atomically.
+- Draft invoice creation does not change stock; finalized offline POS sales release stock and create VAT register entries.
+- Sales returns use original invoice-line pricing, persist returned quantities, and cap returns at the remaining sold quantity.
+- VAT register reporting and Mushak export include invoice discounts.
+
+Implementation status: PARTIALLY_IMPLEMENTED (database-backed invoice, payment, and return reconciliation tests remain pending)
+
+REQ-BR-005: Inventory control and stock movement
+- The system shall manage stock receipts, stock releases, and inventory adjustments.
+- Stock movements shall update ledger or stock records and support valuation methods such as WAC/FIFO where implemented.
+- Outbound sales should reduce stock and preserve audit evidence.
+
+Acceptance criteria:
+- A stock-in event increases inventory quantity and traces to source records.
+- A stock-out event decreases inventory quantity and updates relevant valuation tables.
+- POS sync rejects a sale when aggregate demand for any product exceeds its available stock at sync time.
+- Rejections or failed transaction steps are rolled back.
+
+Repository evidence:
+- apps/api/routers/pos.py writes invoice lines and stock movements, updates product quantities, and records VAT sales rows in one per-order transaction.
+- apps/api/routers/invoices.py records sales-return stock-in movements and credit-note line details.
+- apps/api/routers/inventory.py records tenant-scoped receipts, adjustments, and transfers while updating on-hand quantities.
+- database/migrations/013_inventory_valuation.sql applies WAC/FIFO valuation when stock movements are inserted.
+
+Implementation status: PARTIALLY_IMPLEMENTED (database-backed stock valuation and rollback tests remain pending)
+
+Known limitation:
+- Product stock is currently tenant-wide. A branch transfer records an outbound movement and reduces that quantity, but destination-location balances are not modeled yet.
+
+REQ-BR-006: Offline POS sync and offline punch
+- The system shall support mobile or offline sales capture and later synchronization to the tenant data store.
+- Offline-punched orders shall be validated before insertion and shall include customer, item, quantity, pricing, and VAT data.
+- Offline tender values must match the server contract: cash, bKash, Nagad, Rocket, card/bank as applicable, or credit.
+- Credit orders must have zero collected amount; no settlement row is created for a zero collection.
+- Failed synchronizations must be reportable with per-order error information rather than silent success.
+
+Acceptance criteria:
+- A valid offline order is saved as a sale and stock movement.
+- The invoice balance and settlement ledger reflect the actual collected amount; omitted amount means unpaid.
+- Each selectable mobile tender value is accepted by the API, or is not offered by the client.
+- Invalid item or pricing payloads are rejected with a clear error.
+- The API returns accurate counts of successful versus failed local ids.
+
+Repository evidence:
+- apps/api/routers/pos.py defines `/v1/tenant/pos/sync` and `/v1/tenant/pos/offline-punch`.
+- Offline order and line payloads are validated with Pydantic models; invalid entries receive per-order errors.
+- Successfully synced local order IDs are persisted as idempotency keys; each order uses a savepoint so a failed order rolls back without blocking later orders.
+
+Implementation status: PARTIALLY_IMPLEMENTED (database-backed replay, rollback, and sync acceptance tests remain pending)
+
+Verification note:
+- Unit tests cover payload validation, replay handling, stock-write rollback, and invoice arithmetic. Run the database-backed integration suite before treating this requirement as complete.
+
+REQ-BR-007: Payments and gateways
+- The platform shall support local payment methods and third-party gateways relevant to Bangladesh, including bKash, Nagad, Rocket, and SSLCommerz.
+- Payment callbacks must be verified and idempotent to prevent duplicate processing.
+- Payment status must reconcile with invoice balance and inventory release.
+- A gateway callback must be verified against provider-authenticated transaction details for the matching order, amount, currency, and terminal status.
+- When approved provider verification details are unavailable, the gateway callback must fail closed and must not settle the invoice.
+
+Acceptance criteria:
+- A valid payment callback is accepted once only.
+- Unverified or mismatched callbacks cannot mark a payment complete.
+- Duplicate callbacks are rejected or ignored without double-charging or double-posting.
+- Invoice state and ledger state remain consistent.
+
+Repository evidence:
+- apps/api/routers/payments.py and apps/api/routers/storefront.py reserve against pending and completed installments before creating gateway sessions.
+- apps/api/services/payment_settlement.py centralizes invoice balance reservation; migration 025 derives invoice status and balances from completed gateway and POS settlement records.
+- apps/api/routers/pos.py writes finalized offline sales to the settlement ledger; legacy payloads without paymentMethod are treated as cash.
+- Successful callbacks validate their amount, lock the payment row, and rely on database status for idempotency and the balance trigger for invoice reconciliation.
+- bKash/Nagad verification must fail closed until approved provider contracts and credentials are configured; callback claims alone are not proof of payment.
+- Rocket is declared in the payment enum but has no gateway implementation and currently returns HTTP 501.
+
+Implementation status: PARTIALLY_IMPLEMENTED (provider verification, migration application, and database-backed reconciliation tests remain pending; Rocket gateway support remains incomplete)
+
+REQ-BR-008: Reporting and compliance
+- The platform shall generate tenant-specific financial and operational reports, including inventory valuation, stock age, sales, and purchase analytics.
+- Bangladesh-specific reporting such as Mushak forms shall be supported for taxable transactions.
+- Reporting output shall support digital export and branding appropriate to the tenant.
+
+Acceptance criteria:
+- Reports reflect tenant-owned records only.
+- Tax and invoice data match underlying transaction records.
+- Inventory turnover COGS is calculated from recorded inventory cost, not invoice selling price.
+- Output formats support PDF and spreadsheet export where implemented.
+
+Repository evidence:
+- database/migrations include VAT and invoice-related schemas.
+- apps/api/routers/reports.py exists.
+
+Implementation status: PARTIALLY_IMPLEMENTED
+
+REQ-BR-009: Public storefront and marketplace
+- The system shall support a public storefront or marketplace showing products from participating businesses.
+- Each tenant may have a public-facing storefront with a tenant-specific path or domain.
+- Public storefront behavior shall preserve tenant branding and theme selection.
+- Marketplace products are public only when a tenant explicitly opts each product into marketplace listing.
+
+Acceptance criteria:
+- Public marketplace search returns only approved public items.
+- Marketplace search executes through an explicitly authorized, constrained public-data path that does not grant general tenant-data access to the application role.
+- Storefronts are scoped to a tenant and cannot mix another tenant’s products.
+
+Repository evidence:
+- apps/api/routers/storefront.py and marketplace.py exist.
+- Requirements docs call for themes and global aggregation.
+
+Implementation status: PARTIALLY_IMPLEMENTED
+
+REQ-BR-010: Admin and platform controls
+- A super admin shall manage tenant lifecycle, platform configuration, billing, and platform-wide settings.
+- Tenant lifecycle states shall include at least active, suspended, and inactive.
+- The platform shall support onboarding, admin review, and rollback or suspension actions.
+
+Acceptance criteria:
+- Only platform-level users can manage global tenant records.
+- Suspended tenants cannot process new live transactions.
+- Audit evidence exists for all admin state changes.
+
+Repository evidence:
+- apps/api/routers/admin.py and registration flow exist.
+- apps/api/main.py allows /v1/admin and platform routes.
+
+Implementation status: PARTIALLY_IMPLEMENTED
+
+5. Security, privacy, and compliance requirements
+
+REQ-NFR-001: Security by default
+- The platform shall fail closed when tenant identification fails.
+- Authorization checks shall be enforced before access to tenant-scoped operations.
+- Secrets and payment credentials shall be protected from exposure in normal API responses.
+
+Repository evidence:
+- docs/TODO.md flags redaction of payment credentials and config hardening as required.
+- README and planning docs mention secret extraction and security hardening.
+
+Implementation status: PARTIALLY_IMPLEMENTED
+
+REQ-NFR-002: Auditability
+- Sensitive business changes shall generate audit evidence and preserve traceability.
+- Audit records shall be immutable or tamper-evident where implemented.
+
+Repository evidence:
+- database/migrations and architecture docs mention SHA-256 chaining for audit logs.
+
+Implementation status: PARTIALLY_IMPLEMENTED
+
+REQ-NFR-003: Localization and data quality
+- The system shall support English and Bengali for user interfaces, data labels, and reports when required.
+- Numeric and date formatting shall be locale-aware.
+
+Implementation status: PARTIALLY_IMPLEMENTED
+
+REQ-NFR-004: Operational quality
+- The platform shall provide structured logging, health endpoints, and clear error semantics.
+- The API shall support safe retries, partial failure handling, and explicit status reporting.
+
+Repository evidence:
+- apps/api/main.py defines /health and structured logging filter.
+
+Implementation status: PARTIALLY_IMPLEMENTED
+
+6. Required cross-cutting architecture
+
+The intended architecture is:
+- API and domain logic: FastAPI application with modular routers and services.
+- Tenant routing: request host plus tenant-context dependency injection.
+- Data persistence: PostgreSQL with tenant-scoped access and optional dedicated database operations.
+- Background and async concerns: Redis-backed idempotency, queue-like patterns, or callback handling.
+- Web and mobile clients: Angular web dashboard and Flutter mobile POS/client apps.
+
+The current repository structure reflects this architecture but not all layers are fully aligned. The architecture is acceptable as a target, but not all requirements are complete or validated.
+
+7. Verification matrix
+
+This section aligns business requirements with verification methods and current evidence.
+
+REQ-BR-001: backend route testing, request-level tenant verification, integration tests.
+REQ-BR-002: tenant isolation tests, DB-level security assertions, negative authorization tests.
+REQ-BR-003: product CRUD tests and access-scope tests.
+REQ-BR-004: invoice math and partial payment tests.
+REQ-BR-005: stock movement and rollback tests.
+REQ-BR-006: offline POS validation tests using valid and invalid payloads.
+REQ-BR-007: payment callback idempotency tests and duplicate IPN checks.
+REQ-BR-008: reporting and VAT tests against generated totals.
+REQ-BR-009: public storefront tenant scoping checks.
+REQ-BR-010: admin authorization and tenant lifecycle tests.
+
+Minimum test set required before release:
+- product tenant isolation tests
+- invoice VAT and payment reconciliation tests
+- offline-punch validation tests
+- payment callback replay protection tests
+- admin authorization tests
+- data retention and audit tests
+
+8. Known conflicts and unresolved items
+
+Priority 1 unresolved items:
+- The README states the project is production-ready, but repository evidence and planning docs classify the work as in progress.
+- Some docs describe a single-tenant silo model, while code and architecture review docs describe hybrid multi-tenancy with RLS and optional dedicated DBs.
+- docs/TODO.md cites pending work in auth guards, POS validation, mobile DI, and web alignment.
+
+Priority 2 unresolved items:
+- Payment callback idempotency is not fully evidenced in the repo.
+- OpenAPI and frontend contract alignment remains incomplete.
+- Mobile and web apps require additional validation before release claim.
+
+9. Implementation status summary
+
+Current repository status by major capability:
+- Tenant routing and request-scoped context: IMPLEMENTED_UNVERIFIED
+- Product and stock management: PARTIALLY_IMPLEMENTED
+- Sales and invoice processing: PARTIALLY_IMPLEMENTED
+- Offline POS sync: PARTIALLY_IMPLEMENTED
+- Payment gateway processing: PARTIALLY_IMPLEMENTED
+- Public storefront and marketplace: PARTIALLY_IMPLEMENTED
+- Admin controls: PARTIALLY_IMPLEMENTED
+- Reporting and compliance: PARTIALLY_IMPLEMENTED
+- Security and audit hardening: PARTIALLY_IMPLEMENTED
+- Web and mobile client alignment: NOT_IMPLEMENTED or PARTIALLY_IMPLEMENTED depending on specific feature area
+
+This document intentionally avoids labeling the platform as production-ready until the required tests and contract alignment are complete.
+
+10. Release decision
+
+The current evidence supports using this repository as a development codebase with defined target business behavior, not as a verified production release. The platform may proceed toward release only after the implementation status gaps are resolved and the required verification matrix is executed.en language.
+
+## 11. Approved implementation decisions (2026-10-20)
+
+- Offline POS settlement: `amount_paid` is the amount actually collected and must not exceed the invoice total. If it is omitted, treat the sale as unpaid. A zero collection creates no settlement ledger row. The selected POS tender is retained on the invoice; credit tender is valid only with a zero collection. A finalized unpaid sale is an issued invoice, not a draft.
+- Mobile MFS tender contract: offer bKash, Nagad, and Rocket as separate choices rather than a generic `mfs` value. Rocket gateway initiation remains unavailable until implemented; selecting a local tender does not imply a verified online gateway transaction.
+- Marketplace visibility: products are excluded by default and are returned globally only after explicit product-level opt-in and while the product and tenant are active.
+- Provider APIs: provider verification documentation was not available during this implementation. bKash and Nagad callbacks must fail closed until their approved server-to-server verification contracts are implemented. This does not count as completing gateway integration.
+- Stock availability: POS sync checks aggregate product demand while holding product row locks, and the database enforces non-negative stock.
+- Tenant category ownership: product-category references are tenant-qualified at the database boundary.
+- ITR: COGS uses the recorded cost basis for sold quantities, not retail selling prices.en language.
+7. Technical Metrics & Logic
+1. Outstanding Balance ($B_o$):
+$$B_o = I_{total} - \sum_{i=1}^{n} P_i$$
+Where $I_{total}$ is the full invoice amount and $P_i$ is each individual partial payment.
+2. Inventory Turnover Ratio ($ITR$):
+$$ITR = \frac{Cost\ of\ Goods\ Sold}{Average\ Inventory\ Value}$$
+3. Economic Order Quantity ($EOQ$):
+$$EOQ = \sqrt{\frac{2 \times D \times S}{H}}$$
+Where $D$ is annual demand, $S$ is ordering cost, and $H$ is holding cost.
+Conclusion
+This bi-lingual, multi-tenant silo platform provides a robust foundation for digital transformation in Bangladesh. By combining high-isolation data security with localized accounting and payment standards, it offers a professional-grade toolset for businesses of all sizes. The use of low-cost VPS infrastructure and automated SSL management ensures the platform remains commercially viable for the Service Provider while scaling to thousands of independent business profiles.
+
+
+Strategic Architecture for Digital Compliance and Automated Financial Operations in Multi-Tenant SaaS Ecosystems
+The global shift toward digitized fiscal monitoring has fundamentally altered the architectural requirements for Enterprise Resource Planning (ERP) and Software-as-a-Service (SaaS) platforms. In emerging markets such as Bangladesh, the transition to the Value Added Tax and Supplementary Duty Act of 2012 has introduced a sophisticated, transaction-based regime that necessitates real-time statutory documentation and rigorous data integrity. Concurrently, the operational demands of the subscription economy require seamless integration with mobile financial services (MFS) and the implementation of robust data isolation strategies to protect sensitive financial records in multi-tenant environments. This report provides an exhaustive analysis of the technical and regulatory frameworks necessary to implement automated compliance workflows, secure payment reconciliation, and scalable multi-tenant architectures, culminating in a strategic directive for system implementation.   
+The Regulatory Framework of Indirect Taxation in Bangladesh
+The Value Added Tax and Supplementary Duty Act of 2012 (Act No. 47 of 2012) represents a transformative effort by the National Board of Revenue (NBR) to modernize the tax collection infrastructure and expand the national revenue base. Central to this legislation is the broad definition of "economic activity," which encompasses any business, profession, or vocation carried on regularly for the making of taxable supplies, regardless of profit motive. For businesses navigating this landscape, compliance is synonymous with the digital management of "Mushak" forms, a comprehensive suite of documents that trace the lifecycle of goods and services from import to final consumption.   
+Statutory Definitions and Identification Protocols
+The 2012 Act clarifies the status of residents and non-residents, a critical distinction for the application of reverse-charge VAT on imported services. A resident is defined by their presence in Bangladesh for more than 182 days in a calendar year or through cumulative residency requirements over four preceding years. Companies are considered residents if they are incorporated under the prevalent laws of Bangladesh or if their center of control and management is situated within the country.   
+A cornerstone of this digital regime is the Business Identification Number (BIN), a 13-digit identifier that serves as the taxpayer's digital fingerprint. Registration is mandatory when the turnover of economic activities exceeds Taka 30 million (BDT 3 Crore) in a 12-month period, while enlistment for Turnover Tax—currently set at 4%—is required for entities with turnovers between Taka 5 million and Taka 30 million.   
+Identification Component	Regulatory Standard	Legal Reference
+Business Identification Number (BIN)	13-digit digital identifier	Section 2(24) 
+Registration Threshold	Annual turnover > BDT 30,000,000	Section 15 
+Enlistment Threshold	Annual turnover BDT 5,000,000 - 30,000,000	Section 63 
+Standard VAT Rate	15% on taxable supplies and imports	Section 15(3) 
+Zero-Rated Supplies	0% on exports and deemed exports	Section 21 
+  
+Internal Inventory Movements and Mushak 6.5
+For centrally registered organizations, the movement of goods between different branches, units, or warehouses does not constitute a "supply" in the taxable sense. Consequently, these internal transfers do not trigger output VAT liability or input tax credit entitlements at the moment of transit. However, to maintain transparency and prevent unauthorized stock diversion, the NBR mandates the issuance of Mushak 6.5, the "Invoice for transfer of Goods for entity with Central Registration".   
+The issuance of Mushak 6.5 is a prerequisite for maintaining centralized accounting. According to Rule 40(1)(e) and (f), this form must accompany all goods in transit between locations of the same legal entity. In an automated ERP system, this workflow should be triggered by the "Stock Transfer" module, ensuring that the Store Ledger and Location-wise Stock Reports are updated simultaneously with the document's generation.   
+Field Category	Mandatory Data Point	Regulatory Context
+Header Information	Registered Person Name and 13-digit BIN	
+Dispatch Details	Sending Unit Name, Address, and Warehouse ID	Rule 40(1)(e) 
+Arrival Details	Receiving Unit Name, Address, and Recipient BIN	Rule 40(1)(f) 
+Temporal Metadata	Date of Issue and Precise Time of Issue	
+Line Item Table	SL No, Brand Name, Specific Goods Description	
+Value Metrics	Quantity and Unit Value Excluding Tax	
+Tax Transparency	Amount of Applicable Tax (Calculated for Record)	
+Authorization	Signature and Official Seal of Authorized Officer	
+  
+The broader implication of Mushak 6.5 is the requirement for "uniform or homogeneous goods" across branches to qualify for central registration. If an entity provides different types of goods from different locations, branch-wise registration may be required, significantly increasing the administrative complexity of VAT filing.   
+Transactional Adjustments and Corrective Documentation
+Financial operations are rarely linear, often requiring retroactive adjustments to reflect returns, pricing errors, or post-sale discounts. In the Bangladesh VAT regime, these adjustments are handled through increasing and decreasing adjustments supported by Credit and Debit Notes.   
+Mushak 6.7: Decreasing Adjustments and Sales Returns
+Mushak 6.7 is the official VAT Credit Note form, used by the supplier to reduce the value of a previously issued invoice. This instrument is primarily utilized in cases of sales returns, post-sale price reductions, or corrections of overcharging errors. By issuing Mushak 6.7, the registered person becomes entitled to a "decreasing adjustment" in their VAT Current Account, effectively reclaiming the output VAT previously paid to the government on the reduced amount.   
+The integrity of Mushak 6.7 depends on its direct linkage to the original Tax Invoice (Mushak 6.3). The system must preserve a strict one-to-many or one-to-one mapping to prevent fraudulent adjustments.   
+Mushak 6.7 Structural Fields	Table Column Specifications	Regulatory Compliance Role
+Original Invoice Reference	Original Invoice Number and Date of Issue	
+Note Identification	Unique Credit Note Number and Timestamp	
+Entity Identification	BIN of both Supplier and Recipient	
+Goods Breakdown	Details of supplies returned and Unit of Supply	
+Quantitative Data	Quantity returned and Unit Price (Inc. VAT/SD)	
+Calculation Logic	Total Value, Deduction for Refund, VAT Amount	
+Justification	Explicit Reason for the Return/Adjustment	
+  
+A second-order effect of issuing a Credit Note is its impact on the final VAT return (Mushak 9.1). These adjustments are summarized in the periodic filing, where the decreasing adjustment reduces the net tax payable for the period.   
+Mushak 6.8: Increasing Adjustments and Purchase Amendments
+Conversely, Mushak 6.8, the Debit Note, is used for increasing adjustments. It is issued when the value of a supply is increased due to undercharging, subsequent price revisions, or the provision of additional goods related to a prior invoice. For the supplier, this note documents an increased output VAT liability that must be deposited into the treasury. For the purchaser, a valid Mushak 6.8 is required to claim additional input tax credit (ITC) on the increased value.   
+Mushak 6.8 Field Name	Description and Instruction	Reference
+Debit Note No	Unique serial number for the note	
+Recipient of Supplies	Information regarding the party receiving the note	
+Unit Price of Production	Value inclusive of VAT/SD before adjustment	
+Subtraction of Deduction	Amount of any reduction if relevant	
+Total Tax	Summation of additional VAT and SD payable	
+  
+In an Oracle ERP Cloud or SAP environment, these notes are integrated into the Procure-to-Pay (P2P) and Order-to-Cash (O2C) cycles. The defaulting rules must be configured to automatically map the appropriate VAT rates based on the original transaction classification, ensuring that the increasing adjustment is correctly accounted for as a payable liability.   
+High-Value Transaction Monitoring: Mushak 6.10
+Transactions exceeding a valuation of Taka 200,000 (2 Lac) are subject to heightened scrutiny by the VAT authorities. Mushak 6.10 is the prescribed form used to record and report these high-value transactions on a monthly basis. This reporting requirement serves as a powerful audit tool, allowing the NBR to cross-verify the sales of one entity against the purchases of another through the Integrated VAT Administration System (iVAS).   
+Online submission of Mushak 6.10 has become mandatory for most registered businesses, requiring digital integration between corporate financial systems and the government's portal. The form is divided into two primary parts: Part A for Purchase Information and Part B for Sales Information.   
+Data Field for 6.10	Part A (Purchases)	Part B (Sales)
+Transaction ID	Challan/Invoice Number	Challan/Invoice Number 
+Counterparty Name	Name of Seller	Name of Buyer 
+Identification	BIN of Seller (or NID if unregistered)	BIN of Buyer (or NID if unregistered) 
+Financial Metric	Total Value (Including Taxes)	Total Value (Including Taxes) 
+Temporal Data	Date of Transaction Issue	Date of Transaction Issue 
+  
+The implication of Mushak 6.10 is that entities must maintain accurate National ID (NID) records for all unregistered buyers or sellers when transaction values reach the threshold. Failure to capture this data results in a compliance gap that can prevent the automated submission of the VAT return.   
+Fintech Integration and Secure Payment Architecture
+The operational success of modern SaaS platforms relies heavily on the automation of payment collection and reconciliation. Integration with mobile financial services such as bKash and Nagad, or aggregators like SSLCommerz, requires a sophisticated architectural approach to handle the nuances of tokenized agreement-based payments and asynchronous status notifications.   
+bKash Tokenized Checkout and Token Management
+The bKash Tokenized Checkout API is designed for recurring billing and secure, PIN-based user interactions. The process is governed by a strict token management lifecycle to prevent account lock issues and ensure secure communication.   
+The lifecycle begins with a "Grant Token" request, where the merchant provides their credentials (app_key, app_secret, username, password) to receive an id_token and a refresh_token. The id_token is valid for 1 hour and must be reused for all subsequent API calls within that window.   
+1.	Initiation: The system calls the createPayment API with parameters including amount, currency (BDT only), intent (sale), and a unique merchantInvoiceNumber.   
+2.	Customer Handshake: The API returns a bkashURL. The application redirects the user to this URL, where bKash handles MSISDN entry, 6-digit OTP verification, and PIN entry.   
+3.	Execution: Upon successful PIN entry, the user is redirected back to the merchant's successCallbackURL. The merchant must then immediately call the executePayment API using the paymentID to finalize the transfer of funds.   
+4.	Reconciliation: If the execution response is lost due to network failure, the merchant must use the queryPayment or searchTransaction APIs to verify the status before fulfilling the order.   
+bKash API Operation	Response State	Internal System Task
+createPayment	Successful	Store paymentID and redirect to bkashURL 
+executePayment	Completed	Update Order Status to "Paid" and log trxID 
+queryPayment	Initiated	Retry executePayment or notify user of failure 
+searchTransaction	Successful	Use for manual reconciliation against bank statements 
+  
+Nagad Integration and Cryptographic Rigor
+Nagad’s merchant API places a high premium on data confidentiality and non-repudiation. Unlike simpler REST integrations, Nagad requires merchants to perform RSA-based encryption and digital signatures for all sensitive data preparation.   
+The Request Data Preparation involves:
+•	RSA Encryption: Plain sensitive data (including merchantId, orderId, and datetime) must be encrypted using the Nagad Gateway Public Key with the PKCS1Padding algorithm.   
+•	Digital Signature: A signature is generated using the plain data and the Merchant’s Private Key with the SHA1withRSA algorithm.   
+•	Encoding: Both the encrypted data and the signature are encoded using Base64 format before being sent to the Nagad External Gateway.   
+Post-transaction verification is mandatory. After the user completes the payment on Nagad's page and is redirected to the merchant site, the backend must call the verifyPayment method using the paymentRefId. This ensures that the transaction details—such as amount, status, and mobile number—match the internal order records.   
+Parameter	Data Type	Required	Description
+amount	Double	Yes	Payment amount to be processed 
+orderId	String	Yes	Unique reference (e.g., millisecond timestamp) 
+merchantID	String	Yes	Unique identifier provided by Nagad 
+paymentRefId	String	Yes	Reference received from success callback 
+clientMobileNo	String	Yes	Customer's Nagad wallet number (Returned in Verify) 
+  
+SSLCommerz IPN and ऑर्डर Validation
+SSLCommerz serves as a comprehensive payment aggregator, facilitating transactions through cards, internet banking, and digital wallets. A mission-critical feature of this integration is the HTTP Instant Payment Notification (IPN) Listener. The IPN enables server-to-server communication, ensuring the order status is updated even if the customer's browser session is terminated or the internet connection fails during the redirect.   
+Upon receiving an IPN message, the merchant site must call the Order Validation API to verify the authenticity of the transaction.   
+SSLCommerz Status	Definition	Merchant Requirement
+VALID	A successful, unverified transaction	Update internal database to "Paid" 
+VALIDATED	A successful transaction already checked	Ignore duplicate IPN; ensure idempotency 
+PENDING	Transaction awaiting completion	Do not fulfill; wait for next IPN or manual query 
+FAILED	Session or invoice has expired	Mark order as "Expired" or "Failed" 
+Risk Level 1	High-risk fraud detection	Hold transaction; conduct manual customer verification 
+  
+Webhook Best Practices and Idempotency in Distributed Systems
+In high-volume SaaS and Fintech environments, relying on simple HTTP requests is insufficient. Systems must account for network failure, server downtime, and the inevitability of duplicate notifications.   
+The "ACK-First" Design Pattern
+A robust webhook receiver should follow a "Verify -> Enqueue -> ACK" architecture.   
+•	Validate Authenticity: Immediately verify the message signature (e.g., HMAC using a shared secret) using a constant-time comparison to prevent timing attacks.   
+•	Enqueue for Processing: Persist the raw event into a durable message queue (e.g., Amazon SQS, RabbitMQ) along with metadata such as the provider ID and timestamp.   
+•	Fast Acknowledgment: Return a 2xx status code to the provider immediately after persistence. Many providers expect acknowledgments within tight windows (e.g., 10-30 seconds) to avoid marking the attempt as a failure.   
+•	Asynchronous Workers: Dedicated workers transform, enrich, and process events from the queue at a controlled rate, protecting the primary application database from sudden traffic bursts.   
+Idempotency and Deduplication
+Idempotency is the property where performing an operation multiple times has the same effect as performing it once. This is essential in payment systems where a timeout during confirmation might lead a client to retry the request, potentially resulting in a double charge.   
+Implementation strategies include:
+•	Idempotency Keys: Clients generate a unique key (typically a UUID v4) for each transaction and include it in the Idempotency-Key header. The server stores this key and the associated response for a defined period (e.g., 24 hours to 7 days).   
+•	Atomic Database Transactions: The server must use atomic transactions to check for the key's existence and store the result in a single step to prevent race conditions from concurrent requests.   
+•	Database Constraints: Utilizing unique indexes on the idempotency_key column in the database provides a hard stop against duplicate insertions at the persistence layer.   
+Reconciliation Metric	Service Level Objective (SLO)	Corrective Action
+Processing Success %	over rolling 28 days	Alert if < 98.5% for 30 minutes 
+End-to-End Latency	(Receipt to Available)	Critical if > 90s for 15 minutes 
+Queue Drain Rate	Time-to-drain < 5 minutes	Scale workers if depth increases steadily 
+Error Class Concentration	No single class > 1% of events	Investigate schema drift or provider downtime 
+  
+Multi-Tenant Data Isolation and Security Models
+SaaS providers must ensure that one tenant can never access another tenant's data, even if application logic fails. While authentication and authorization provide the first layer of defense, database-level isolation is critical for regulatory compliance and enterprise trust.   
+Comparison of Tenancy Models in PostgreSQL
+PostgreSQL offers several ways to organize tenant data, each with distinct trade-offs in terms of performance, isolation, and management complexity.   
+Tenancy Model	Description	Primary Advantage	Primary Drawback
+Pooled (Shared Tables)	All tenants share the same tables; rows differentiated by tenant_id	Lowest infrastructure cost and easiest analytics 	High risk of data leakage if WHERE clause is missed 
+Bridge (Separate Schemas)	Each tenant has its own namespace (schema) within a shared database	Namespace-level isolation; individual backup/restore 	Migration complexity; connection pooling challenges 
+Silo (Separate Databases)	Each tenant has its own physical database instance	Strongest security and performance isolation 	Highest management overhead and hardware cost 
+  
+For most modern SaaS applications, the Pooled Model combined with Row-Level Security (RLS) provides the optimal balance of scale and security.   
+Implementing Row-Level Security (RLS)
+RLS, introduced in PostgreSQL 9.5, allows developers to attach security policies directly to tables. These policies are enforced for every query—whether through an ORM, raw SQL, or a database shell—ensuring that if no tenant context is set, zero rows are returned by default.   
+The implementation involves three core steps:
+1.	Enforcement: ALTER TABLE orders ENABLE ROW LEVEL SECURITY; This instructs the database to apply policies to all queries.   
+2.	Policy Definition:
+SQL
+CREATE POLICY tenant_isolation_policy ON orders
+FOR ALL
+TO crm_tenant
+USING (tenant_id = current_setting('app.current_tenant')::UUID)
+WITH CHECK (tenant_id = current_setting('app.current_tenant')::UUID);
+The USING clause controls which rows are visible for SELECT, while WITH CHECK ensures that users can only INSERT or UPDATE rows belonging to their own tenant.   
+3.	Context Management: At the start of each database transaction, the application middleware must set the local context: SET LOCAL app.current_tenant = '...';. The use of SET LOCAL is critical because it ensures the setting is automatically cleared when the transaction finishes, preventing "context contamination" in connection-pooled environments.   
+Schema Migration and Management in Multi-Tenant Environments
+Managing schema changes across multiple tenants requires robust versioning tools like Flyway or Liquibase. In a separate-schema model, the tool must execute migrations across all namespaces either sequentially or in parallel.   
+A high-availability strategy utilizes "Canary Migrations" :   
+•	Staging: Deploy the new schema version to a "Green" server cluster.   
+•	Subset Migration: Select a small group of tenants (e.g., test accounts) to migrate to the new schema.   
+•	Verification: Monitor performance and error logs for the migrated subset.   
+•	Global Rollout: Migrate the remaining tenants and redirect all traffic to the Green cluster once stability is confirmed.   
+SaaS Subscription Lifecycle and Dunning Management
+Automated renewal and account suspension workflows are essential for maintaining Monthly Recurring Revenue (MRR) and reducing involuntary churn.   
+The Subscription State Machine
+A deterministic state machine must govern the user's access level based on their billing history.   
+•	Trialing: The user has full access for a limited period (typically 7 to 14 days) to reach an "Aha moment" where the product's value becomes concrete.   
+•	Active: Successful payment has been processed. Access is maintained until the next billing date.   
+•	Past Due: A renewal payment failed. The system enters the "Dunning" phase but maintains service access to facilitate recovery.   
+•	Suspended: Access is blocked after the dunning period or grace period (e.g., 30 days) expires. Data is retained, but the customer is locked out.   
+•	Reinstated: The user provides a valid payment method, the past-due balance is cleared, and the account returns to the "Active" state.   
+•	Canceled/Terminated: The user explicitly cancels, or the account remains suspended indefinitely. Data may be scheduled for purge after a legal hold period.   
+Dunning Workflow and Intelligent Retries
+Dunning is the methodical process of communicating with customers about failed payments and attempting to recover funds without manual intervention. Effective dunning can stabilize MRR and reduce hidden revenue leakage by up to 12% per quarter.   
+Day of Failure	Action Item	Context and Communication Strategy
+Day 0	Immediate Retry	Catch temporary bank declines; send in-app notification 
+Day 1	Personalized Email	Explain exactly what happened (e.g., card expired); include direct update link 
+Day 3	Value Summary	Show the user concrete metrics of what they've accomplished during their tenure 
+Day 7	Final Warning	Use SMS and high-urgency email; warn of potential service disruption 
+Day 14	Suspension	Revoke access; move account to "Suspended" state in the database 
+  
+Retry timing should reflect real-world conditions. Spacing retries to coincide with common paydays or varying the time of day for attempts can significantly improve success rates, as many failures are tied to cash flow timing rather than a lack of intent to pay.   
+Secure Offboarding and Data Export
+When a tenant is terminated, whether voluntarily or due to non-payment, the offboarding process must be auditable and secure.   
+1.	Data Portability: Before purging data, the system should allow the tenant to perform a data export (e.g., to CSV or SQL) to ensure portability and compliance with data rights.   
+2.	Asset Reassignment: For organizational accounts, the workflow must automatically reassign business files, repositories, and communications to a manager to ensure business continuity.   
+3.	Credential Revocation: Immediate revocation of OAuth tokens and decommissioning of identity provider (IdP) access.   
+4.	Secure Purge: Large-scale data deletion should be performed in batches to avoid long-running locks and database bloat. Progress should be tracked in a control table to allow for restartability if a crash occurs.   
+Enterprise Governance: Role-Based Access Control (RBAC)
+In a retail warehouse or financial ERP, the principle of least privilege is mandatory. Users must be assigned roles that restrict their visibility and actions to their specific job functions.   
+ERP Role	Functional Permissions	Mandatory Compliance Task
+Billing Operator	Create bills, apply schemes, handle returns	Issue Mushak 6.3 at point of sale; generate Mushak 6.7 for returns 
+Inventory Manager	Physical stock entry, damage disposal, stock transfers	Issue Mushak 6.5 for all inter-branch movements 
+Purchase Manager	Create POs, vendor rate comparison, batch inputs	Verify Mushak 6.3 from vendors; record in Mushak 6.1 
+Accountant	Reconcile ledgers, run P&L, file VAT returns	Summarize periodic data for Mushak 9.1 return 
+Administrator	Manage user accounts, system configuration, audit logs	Monitor for cross-tenant access violations and RLS health 
+  
+Modern ERP softwares support advanced controls, including field-level access (e.g., hiding purchase rates from sales staff) and workflow-based access (e.g., permissions that change as an invoice moves from "Draft" to "Approved").   
+Strategic Directive: A Framework for Implementation
+To operationalize the findings of this report, architects and project managers are encouraged to adopt the following comprehensive implementation directive. This framework is designed to bridge the gap between regulatory theory and technical deployment.
+Phase 1: Compliance Foundation and Data Modeling
+•	BIN Integrity: Implement 13-digit BIN validation as a non-negotiable field for all business counterparties.   
+•	Mushak Mapping: Direct the data access layer to automatically map transaction events to statutory forms. A "Stock Transfer" event must generate a Mushak 6.5 PDF with precise timestamps.   
+•	High-Value Trigger: Configure an automated alert and data capture workflow for any invoice , ensuring Counterparty BIN/NID collection for Mushak 6.10.   
+Phase 2: Fintech Resilience and Webhook Orchestration
+•	Token Lifecycle: Implement a background service to refresh bKash id_tokens every 55 minutes, logging refresh events for auditability.   
+•	RSA/AES Pipeline: Establish a hardened cryptographic service to handle Nagad’s RSA-SHA1 signatures and AES/CBC/PKCS5Padding encryption requirements.   
+•	IPN Redundancy: Deploy an SSLCommerz IPN listener that utilizes a Redis-backed queue for "ACK-now, process-later" handling.   
+•	Idempotency Store: Create a dedicated table or cache for idempotency_keys with a 7-day Time-To-Live (TTL).   
+Phase 3: Tenant Isolation and Sharding
+•	Fail-Closed Security: Enable Row-Level Security on all tables containing PII or financial records. Use FORCE ROW LEVEL SECURITY to ensure table owners are not exempt from policies.   
+•	Transaction Scoping: Update all database connection pool configurations to execute SET LOCAL app.current_tenant at the start of every session.   
+•	Elastic Sharding: If forecasting millions of tenants, plan for a Citus distribution with tenant_id as the shard key for colocated joins.   
+Phase 4: Subscription Automation and Offboarding
+•	Dunning State Machine: Model the transition from "Active" to "Past Due" based on automated retry results, ensuring that user access is only suspended after the final dunning reminder on Day 14.   
+•	Automated Deprovisioning: Link the "Canceled" state to a deprovisioning worker that revokes OAuth tokens and archives document history (e.g., Mushak 6.3 invoices) for the statutory 5-year retention period.   
+Synthesis and Future Outlook
+The convergence of transaction-based taxation and the SaaS subscription model has made architectural decisions inseparable from legal compliance. In the context of Bangladesh, the ability to automate the generation of Mushak 6.5, 6.7, and 6.10 while maintaining absolute data isolation across thousands of tenants is a primary indicator of system maturity.   
+The evidence indicates that the Pooled Database model with Row-Level Security represents the most resilient and cost-effective approach for the majority of SaaS providers, providing a "defense-in-depth" that withstands application-level logic errors. Furthermore, the move toward agreement-based, tokenized payments through MFS providers allows for the implementation of smart dunning logic that can recover a significant portion of revenue previously lost to involuntary churn.   
+Looking toward the 2026 horizon, several emerging trends will likely dominate the space:
+1.	Direct-to-Regulator APIs: The eventual transition from periodic file uploads (Mushak 6.10) to real-time, API-driven transaction reporting directly to the NBR's central servers.   
+2.	Predictive Payment Recovery: Leveraging AI to optimize retry windows based on a user's geographical and behavioral payment history.   
+3.	Privacy-Preserving Multi-Tenancy: The use of Always Encrypted or Trusted Execution Environments (TEEs) to ensure that not even the database administrator can view sensitive tenant data.   
+In conclusion, for professionals tasked with building and maintaining these systems, the priority must be the creation of an integrated stack where compliance, security, and financial operations are treated as a unified engineering challenge. By building platforms that are compliant by design, organizations can navigate the complexities of the modern digital economy with the agility required for sustained global growth.
+
+Strategic Architecture for Digital Compliance and Automated Financial Operations in Multi-Tenant SaaS Ecosystems
+The global shift toward digitized fiscal monitoring has fundamentally altered the architectural requirements for Enterprise Resource Planning (ERP) and Software-as-a-Service (SaaS) platforms. In emerging markets such as Bangladesh, the transition to the Value Added Tax and Supplementary Duty Act of 2012 has introduced a sophisticated, transaction-based regime that necessitates real-time statutory documentation and rigorous data integrity. Concurrently, the operational demands of the subscription economy require seamless integration with mobile financial services (MFS) and the implementation of robust data isolation strategies to protect sensitive financial records in multi-tenant environments. This report provides an exhaustive analysis of the technical and regulatory frameworks necessary to implement automated compliance workflows, secure payment reconciliation, and scalable multi-tenant architectures, culminating in a strategic directive for system implementation.
+The Regulatory Framework of Indirect Taxation in Bangladesh
+The Value Added Tax and Supplementary Duty Act of 2012 (Act No. 47 of 2012) represents a transformative effort by the National Board of Revenue (NBR) to modernize the tax collection infrastructure and expand the national revenue base. Central to this legislation is the broad definition of "economic activity," which encompasses any business, profession, or vocation carried on regularly for the making of taxable supplies, regardless of profit motive. For businesses navigating this landscape, compliance is synonymous with the digital management of "Mushak" forms, a comprehensive suite of documents that trace the lifecycle of goods and services from import to final consumption.
+Statutory Definitions and Identification Protocols
+The 2012 Act clarifies the status of residents and non-residents, a critical distinction for the application of reverse-charge VAT on imported services. A resident is defined by their presence in Bangladesh for more than 182 days in a calendar year or through cumulative residency requirements over four preceding years. Companies are considered residents if they are incorporated under the prevalent laws of Bangladesh or if their center of control and management is situated within the country.
+A cornerstone of this digital regime is the Business Identification Number (BIN), a 13-digit identifier that serves as the taxpayer's digital fingerprint. Registration is mandatory when the turnover of economic activities exceeds Taka 30 million (BDT 3 Crore) in a 12-month period, while enlistment for Turnover Tax—currently set at 4%—is required for entities with turnovers between Taka 5 million and Taka 30 million.
+Identification Component	Regulatory Standard	Legal Reference
+Business Identification Number (BIN)	13-digit digital identifier	Section 2(24) 
+Registration Threshold	Annual turnover > BDT 30,000,000	Section 15 
+Enlistment Threshold	Annual turnover BDT 5,000,000 - 30,000,000	Section 63 
+Standard VAT Rate	15% on taxable supplies and imports	Section 15(3) 
+Zero-Rated Supplies	0% on exports and deemed exports	Section 21 
+Internal Inventory Movements and Mushak 6.5
+For centrally registered organizations, the movement of goods between different branches, units, or warehouses does not constitute a "supply" in the taxable sense. Consequently, these internal transfers do not trigger output VAT liability or input tax credit entitlements at the moment of transit. However, to maintain transparency and prevent unauthorized stock diversion, the NBR mandates the issuance of Mushak 6.5, the "Invoice for transfer of Goods for entity with Central Registration".
+The issuance of Mushak 6.5 is a prerequisite for maintaining centralized accounting. According to Rule 40(1)(e) and (f), this form must accompany all goods in transit between locations of the same legal entity. In an automated ERP system, this workflow should be triggered by the "Stock Transfer" module, ensuring that the Store Ledger and Location-wise Stock Reports are updated simultaneously with the document's generation.
+Field Category	Mandatory Data Point	Regulatory Context
+Header Information	Registered Person Name and 13-digit BIN	
+Dispatch Details	Sending Unit Name, Address, and Warehouse ID	Rule 40(1)(e) 
+Arrival Details	Receiving Unit Name, Address, and Recipient BIN	Rule 40(1)(f) 
+Temporal Metadata	Date of Issue and Precise Time of Issue	
+Line Item Table	SL No, Brand Name, Specific Goods Description	
+Value Metrics	Quantity and Unit Value Excluding Tax	
+Tax Transparency	Amount of Applicable Tax (Calculated for Record)	
+Authorization	Signature and Official Seal of Authorized Officer	
+The broader implication of Mushak 6.5 is the requirement for "uniform or homogeneous goods" across branches to qualify for central registration. If an entity provides different types of goods from different locations, branch-wise registration may be required, significantly increasing the administrative complexity of VAT filing.
+Transactional Adjustments and Corrective Documentation
+Financial operations are rarely linear, often requiring retroactive adjustments to reflect returns, pricing errors, or post-sale discounts. In the Bangladesh VAT regime, these adjustments are handled through increasing and decreasing adjustments supported by Credit and Debit Notes.
+Mushak 6.7: Decreasing Adjustments and Sales Returns
+Mushak 6.7 is the official VAT Credit Note form, used by the supplier to reduce the value of a previously issued invoice. This instrument is primarily utilized in cases of sales returns, post-sale price reductions, or corrections of overcharging errors. By issuing Mushak 6.7, the registered person becomes entitled to a "decreasing adjustment" in their VAT Current Account, effectively reclaiming the output VAT previously paid to the government on the reduced amount.
+The integrity of Mushak 6.7 depends on its direct linkage to the original Tax Invoice (Mushak 6.3). The system must preserve a strict one-to-many or one-to-one mapping to prevent fraudulent adjustments.
+Mushak 6.7 Structural Fields	Table Column Specifications	Regulatory Compliance Role
+Original Invoice Reference	Original Invoice Number and Date of Issue	
+Note Identification	Unique Credit Note Number and Timestamp	
+Entity Identification	BIN of both Supplier and Recipient	
+Goods Breakdown	Details of supplies returned and Unit of Supply	
+Quantitative Data	Quantity returned and Unit Price (Inc. VAT/SD)	
+Calculation Logic	Total Value, Deduction for Refund, VAT Amount	
+Justification	Explicit Reason for the Return/Adjustment	
+A second-order effect of issuing a Credit Note is its impact on the final VAT return (Mushak 9.1). These adjustments are summarized in the periodic filing, where the decreasing adjustment reduces the net tax payable for the period.
+Mushak 6.8: Increasing Adjustments and Purchase Amendments
+Conversely, Mushak 6.8, the Debit Note, is used for increasing adjustments. It is issued when the value of a supply is increased due to undercharging, subsequent price revisions, or the provision of additional goods related to a prior invoice. For the supplier, this note documents an increased output VAT liability that must be deposited into the treasury. For the purchaser, a valid Mushak 6.8 is required to claim additional input tax credit (ITC) on the increased value.
+Mushak 6.8 Field Name	Description and Instruction	Reference
+Debit Note No	Unique serial number for the note	
+Recipient of Supplies	Information regarding the party receiving the note	
+Unit Price of Production	Value inclusive of VAT/SD before adjustment	
+Subtraction of Deduction	Amount of any reduction if relevant	
+Total Tax	Summation of additional VAT and SD payable	
+In an Oracle ERP Cloud or SAP environment, these notes are integrated into the Procure-to-Pay (P2P) and Order-to-Cash (O2C) cycles. The defaulting rules must be configured to automatically map the appropriate VAT rates based on the original transaction classification, ensuring that the increasing adjustment is correctly accounted for as a payable liability.
+High-Value Transaction Monitoring: Mushak 6.10
+Transactions exceeding a valuation of Taka 200,000 (2 Lac) are subject to heightened scrutiny by the VAT authorities. Mushak 6.10 is the prescribed form used to record and report these high-value transactions on a monthly basis. This reporting requirement serves as a powerful audit tool, allowing the NBR to cross-verify the sales of one entity against the purchases of another through the Integrated VAT Administration System (iVAS).
+Online submission of Mushak 6.10 has become mandatory for most registered businesses, requiring digital integration between corporate financial systems and the government's portal. The form is divided into two primary parts: Part A for Purchase Information and Part B for Sales Information.
+Data Field for 6.10	Part A (Purchases)	Part B (Sales)
+Transaction ID	Challan/Invoice Number	Challan/Invoice Number 
+Counterparty Name	Name of Seller	Name of Buyer 
+Identification	BIN of Seller (or NID if unregistered)	BIN of Buyer (or NID if unregistered) 
+Financial Metric	Total Value (Including Taxes)	Total Value (Including Taxes) 
+Temporal Data	Date of Transaction Issue	Date of Transaction Issue 
+The implication of Mushak 6.10 is that entities must maintain accurate National ID (NID) records for all unregistered buyers or sellers when transaction values reach the threshold. Failure to capture this data results in a compliance gap that can prevent the automated submission of the VAT return.
+Fintech Integration and Secure Payment Architecture
+The operational success of modern SaaS platforms relies heavily on the automation of payment collection and reconciliation. Integration with mobile financial services such as bKash and Nagad, or aggregators like SSLCommerz, requires a sophisticated architectural approach to handle the nuances of tokenized agreement-based payments and asynchronous status notifications.
+bKash Tokenized Checkout and Token Management
+The bKash Tokenized Checkout API is designed for recurring billing and secure, PIN-based user interactions. The process is governed by a strict token management lifecycle to prevent account lock issues and ensure secure communication.
+The lifecycle begins with a "Grant Token" request, where the merchant provides their credentials (app_key, app_secret, username, password) to receive an id_token and a refresh_token. The id_token is valid for 1 hour and must be reused for all subsequent API calls within that window.
+1.	Initiation: The system calls the createPayment API with parameters including amount, currency (BDT only), intent (sale), and a unique merchantInvoiceNumber.
+2.	Customer Handshake: The API returns a bkashURL. The application redirects the user to this URL, where bKash handles MSISDN entry, 6-digit OTP verification, and PIN entry.
+3.	Execution: Upon successful PIN entry, the user is redirected back to the merchant's successCallbackURL. The merchant must then immediately call the executePayment API using the paymentID to finalize the transfer of funds.
+4.	Reconciliation: If the execution response is lost due to network failure, the merchant must use the queryPayment or searchTransaction APIs to verify the status before fulfilling the order.
+bKash API Operation	Response State	Internal System Task
+createPayment	Successful	Store paymentID and redirect to bkashURL 
+executePayment	Completed	Update Order Status to "Paid" and log trxID 
+queryPayment	Initiated	Retry executePayment or notify user of failure 
+searchTransaction	Successful	Use for manual reconciliation against bank statements 
+Nagad Integration and Cryptographic Rigor
+Nagad’s merchant API places a high premium on data confidentiality and non-repudiation. Unlike simpler REST integrations, Nagad requires merchants to perform RSA-based encryption and digital signatures for all sensitive data preparation.
+The Request Data Preparation involves:
+•	RSA Encryption: Plain sensitive data (including merchantId, orderId, and datetime) must be encrypted using the Nagad Gateway Public Key with the PKCS1Padding algorithm.
+•	Digital Signature: A signature is generated using the plain data and the Merchant’s Private Key with the SHA1withRSA algorithm.
+•	Encoding: Both the encrypted data and the signature are encoded using Base64 format before being sent to the Nagad External Gateway.
+Post-transaction verification is mandatory. After the user completes the payment on Nagad's page and is redirected to the merchant site, the backend must call the verifyPayment method using the paymentRefId. This ensures that the transaction details—such as amount, status, and mobile number—match the internal order records.
+Parameter	Data Type	Required	Description
+amount	Double	Yes	Payment amount to be processed 
+orderId	String	Yes	Unique reference (e.g., millisecond timestamp) 
+merchantID	String	Yes	Unique identifier provided by Nagad 
+paymentRefId	String	Yes	Reference received from success callback 
+clientMobileNo	String	Yes	Customer's Nagad wallet number (Returned in Verify) 
+SSLCommerz IPN and ऑर्डर Validation
+SSLCommerz serves as a comprehensive payment aggregator, facilitating transactions through cards, internet banking, and digital wallets. A mission-critical feature of this integration is the HTTP Instant Payment Notification (IPN) Listener. The IPN enables server-to-server communication, ensuring the order status is updated even if the customer's browser session is terminated or the internet connection fails during the redirect.
+Upon receiving an IPN message, the merchant site must call the Order Validation API to verify the authenticity of the transaction.
+SSLCommerz Status	Definition	Merchant Requirement
+VALID	A successful, unverified transaction	Update internal database to "Paid" 
+VALIDATED	A successful transaction already checked	Ignore duplicate IPN; ensure idempotency 
+PENDING	Transaction awaiting completion	Do not fulfill; wait for next IPN or manual query 
+FAILED	Session or invoice has expired	Mark order as "Expired" or "Failed" 
+Risk Level 1	High-risk fraud detection	Hold transaction; conduct manual customer verification 
+Webhook Best Practices and Idempotency in Distributed Systems
+In high-volume SaaS and Fintech environments, relying on simple HTTP requests is insufficient. Systems must account for network failure, server downtime, and the inevitability of duplicate notifications.
+The "ACK-First" Design Pattern
+A robust webhook receiver should follow a "Verify -> Enqueue -> ACK" architecture.
+•	Validate Authenticity: Immediately verify the message signature (e.g., HMAC using a shared secret) using a constant-time comparison to prevent timing attacks.
+•	Enqueue for Processing: Persist the raw event into a durable message queue (e.g., Amazon SQS, RabbitMQ) along with metadata such as the provider ID and timestamp.
+•	Fast Acknowledgment: Return a 2xx status code to the provider immediately after persistence. Many providers expect acknowledgments within tight windows (e.g., 10-30 seconds) to avoid marking the attempt as a failure.
+•	Asynchronous Workers: Dedicated workers transform, enrich, and process events from the queue at a controlled rate, protecting the primary application database from sudden traffic bursts.
+Idempotency and Deduplication
+Idempotency is the property where performing an operation multiple times has the same effect as performing it once. This is essential in payment systems where a timeout during confirmation might lead a client to retry the request, potentially resulting in a double charge.
+Implementation strategies include:
+•	Idempotency Keys: Clients generate a unique key (typically a UUID v4) for each transaction and include it in the Idempotency-Key header. The server stores this key and the associated response for a defined period (e.g., 24 hours to 7 days).
+•	Atomic Database Transactions: The server must use atomic transactions to check for the key's existence and store the result in a single step to prevent race conditions from concurrent requests.
+•	Database Constraints: Utilizing unique indexes on the idempotency_key column in the database provides a hard stop against duplicate insertions at the persistence layer.
+Reconciliation Metric	Service Level Objective (SLO)	Corrective Action
+Processing Success %	$\ge 99.0\%$ over rolling 28 days	Alert if < 98.5% for 30 minutes 
+End-to-End Latency	$p95 < 60s$ (Receipt to Available)	Critical if > 90s for 15 minutes 
+Queue Drain Rate	Time-to-drain < 5 minutes	Scale workers if depth increases steadily 
+Error Class Concentration	No single class > 1% of events	Investigate schema drift or provider downtime 
+Multi-Tenant Data Isolation and Security Models
+SaaS providers must ensure that one tenant can never access another tenant's data, even if application logic fails. While authentication and authorization provide the first layer of defense, database-level isolation is critical for regulatory compliance and enterprise trust.
+Comparison of Tenancy Models in PostgreSQL
+PostgreSQL offers several ways to organize tenant data, each with distinct trade-offs in terms of performance, isolation, and management complexity.
+Tenancy Model	Description	Primary Advantage	Primary Drawback
+Pooled (Shared Tables)	All tenants share the same tables; rows differentiated by tenant_id	Lowest infrastructure cost and easiest analytics 	High risk of data leakage if WHERE clause is missed 
+Bridge (Separate Schemas)	Each tenant has its own namespace (schema) within a shared database	Namespace-level isolation; individual backup/restore 	Migration complexity; connection pooling challenges 
+Silo (Separate Databases)	Each tenant has its own physical database instance	Strongest security and performance isolation 	Highest management overhead and hardware cost 
+For most modern SaaS applications, the Pooled Model combined with Row-Level Security (RLS) provides the optimal balance of scale and security.
+Implementing Row-Level Security (RLS)
+RLS, introduced in PostgreSQL 9.5, allows developers to attach security policies directly to tables. These policies are enforced for every query—whether through an ORM, raw SQL, or a database shell—ensuring that if no tenant context is set, zero rows are returned by default.
+The implementation involves three core steps:
+1.	Enforcement: ALTER TABLE orders ENABLE ROW LEVEL SECURITY; This instructs the database to apply policies to all queries.
+2.	Policy Definition:
+SQL
+CREATE POLICY tenant_isolation_policy ON orders
+FOR ALL
+TO crm_tenant
+USING (tenant_id = current_setting('app.current_tenant')::UUID)
+WITH CHECK (tenant_id = current_setting('app.current_tenant')::UUID);
+The USING clause controls which rows are visible for SELECT, while WITH CHECK ensures that users can only INSERT or UPDATE rows belonging to their own tenant.
+3.	Context Management: At the start of each database transaction, the application middleware must set the local context: SET LOCAL app.current_tenant = '...';. The use of SET LOCAL is critical because it ensures the setting is automatically cleared when the transaction finishes, preventing "context contamination" in connection-pooled environments.
+Schema Migration and Management in Multi-Tenant Environments
+Managing schema changes across multiple tenants requires robust versioning tools like Flyway or Liquibase. In a separate-schema model, the tool must execute migrations across all namespaces either sequentially or in parallel.
+A high-availability strategy utilizes "Canary Migrations" :
+•	Staging: Deploy the new schema version to a "Green" server cluster.
+•	Subset Migration: Select a small group of tenants (e.g., test accounts) to migrate to the new schema.
+•	Verification: Monitor performance and error logs for the migrated subset.
+•	Global Rollout: Migrate the remaining tenants and redirect all traffic to the Green cluster once stability is confirmed.
+SaaS Subscription Lifecycle and Dunning Management
+Automated renewal and account suspension workflows are essential for maintaining Monthly Recurring Revenue (MRR) and reducing involuntary churn.
+The Subscription State Machine
+A deterministic state machine must govern the user's access level based on their billing history.
+•	Trialing: The user has full access for a limited period (typically 7 to 14 days) to reach an "Aha moment" where the product's value becomes concrete.
+•	Active: Successful payment has been processed. Access is maintained until the next billing date.
+•	Past Due: A renewal payment failed. The system enters the "Dunning" phase but maintains service access to facilitate recovery.
+•	Suspended: Access is blocked after the dunning period or grace period (e.g., 30 days) expires. Data is retained, but the customer is locked out.
+•	Reinstated: The user provides a valid payment method, the past-due balance is cleared, and the account returns to the "Active" state.
+•	Canceled/Terminated: The user explicitly cancels, or the account remains suspended indefinitely. Data may be scheduled for purge after a legal hold period.
+Dunning Workflow and Intelligent Retries
+Dunning is the methodical process of communicating with customers about failed payments and attempting to recover funds without manual intervention. Effective dunning can stabilize MRR and reduce hidden revenue leakage by up to 12% per quarter.
+Day of Failure	Action Item	Context and Communication Strategy
+Day 0	Immediate Retry	Catch temporary bank declines; send in-app notification 
+Day 1	Personalized Email	Explain exactly what happened (e.g., card expired); include direct update link 
+Day 3	Value Summary	Show the user concrete metrics of what they've accomplished during their tenure 
+Day 7	Final Warning	Use SMS and high-urgency email; warn of potential service disruption 
+Day 14	Suspension	Revoke access; move account to "Suspended" state in the database 
+Retry timing should reflect real-world conditions. Spacing retries to coincide with common paydays or varying the time of day for attempts can significantly improve success rates, as many failures are tied to cash flow timing rather than a lack of intent to pay.
+Secure Offboarding and Data Export
+When a tenant is terminated, whether voluntarily or due to non-payment, the offboarding process must be auditable and secure.
+1.	Data Portability: Before purging data, the system should allow the tenant to perform a data export (e.g., to CSV or SQL) to ensure portability and compliance with data rights.
+2.	Asset Reassignment: For organizational accounts, the workflow must automatically reassign business files, repositories, and communications to a manager to ensure business continuity.
+3.	Credential Revocation: Immediate revocation of OAuth tokens and decommissioning of identity provider (IdP) access.
+4.	Secure Purge: Large-scale data deletion should be performed in batches to avoid long-running locks and database bloat. Progress should be tracked in a control table to allow for restartability if a crash occurs.
+Enterprise Governance: Role-Based Access Control (RBAC)
+In a retail warehouse or financial ERP, the principle of least privilege is mandatory. Users must be assigned roles that restrict their visibility and actions to their specific job functions.
+ERP Role	Functional Permissions	Mandatory Compliance Task
+Billing Operator	Create bills, apply schemes, handle returns	Issue Mushak 6.3 at point of sale; generate Mushak 6.7 for returns 
+Inventory Manager	Physical stock entry, damage disposal, stock transfers	Issue Mushak 6.5 for all inter-branch movements 
+Purchase Manager	Create POs, vendor rate comparison, batch inputs	Verify Mushak 6.3 from vendors; record in Mushak 6.1 
+Accountant	Reconcile ledgers, run P&L, file VAT returns	Summarize periodic data for Mushak 9.1 return 
+Administrator	Manage user accounts, system configuration, audit logs	Monitor for cross-tenant access violations and RLS health 
+Modern ERP softwares support advanced controls, including field-level access (e.g., hiding purchase rates from sales staff) and workflow-based access (e.g., permissions that change as an invoice moves from "Draft" to "Approved").
+Strategic Directive: A Framework for Implementation
+To operationalize the findings of this report, architects and project managers are encouraged to adopt the following comprehensive implementation directive. This framework is designed to bridge the gap between regulatory theory and technical deployment.
+Phase 1: Compliance Foundation and Data Modeling
+•	BIN Integrity: Implement 13-digit BIN validation as a non-negotiable field for all business counterparties.
+•	Mushak Mapping: Direct the data access layer to automatically map transaction events to statutory forms. A "Stock Transfer" event must generate a Mushak 6.5 PDF with precise timestamps.
+•	High-Value Trigger: Configure an automated alert and data capture workflow for any invoice $\ge BDT 200,000$, ensuring Counterparty BIN/NID collection for Mushak 6.10.
+Phase 2: Fintech Resilience and Webhook Orchestration
+•	Token Lifecycle: Implement a background service to refresh bKash id_tokens every 55 minutes, logging refresh events for auditability.
+•	RSA/AES Pipeline: Establish a hardened cryptographic service to handle Nagad’s RSA-SHA1 signatures and AES/CBC/PKCS5Padding encryption requirements.
+•	IPN Redundancy: Deploy an SSLCommerz IPN listener that utilizes a Redis-backed queue for "ACK-now, process-later" handling.
+•	Idempotency Store: Create a dedicated table or cache for idempotency_keys with a 7-day Time-To-Live (TTL).
+Phase 3: Tenant Isolation and Sharding
+•	Fail-Closed Security: Enable Row-Level Security on all tables containing PII or financial records. Use FORCE ROW LEVEL SECURITY to ensure table owners are not exempt from policies.
+•	Transaction Scoping: Update all database connection pool configurations to execute SET LOCAL app.current_tenant at the start of every session.
+•	Elastic Sharding: If forecasting millions of tenants, plan for a Citus distribution with tenant_id as the shard key for colocated joins.
+Phase 4: Subscription Automation and Offboarding
+•	Dunning State Machine: Model the transition from "Active" to "Past Due" based on automated retry results, ensuring that user access is only suspended after the final dunning reminder on Day 14.
+•	Automated Deprovisioning: Link the "Canceled" state to a deprovisioning worker that revokes OAuth tokens and archives document history (e.g., Mushak 6.3 invoices) for the statutory 5-year retention period.
+Synthesis and Future Outlook
+The convergence of transaction-based taxation and the SaaS subscription model has made architectural decisions inseparable from legal compliance. In the context of Bangladesh, the ability to automate the generation of Mushak 6.5, 6.7, and 6.10 while maintaining absolute data isolation across thousands of tenants is a primary indicator of system maturity.
+The evidence indicates that the Pooled Database model with Row-Level Security represents the most resilient and cost-effective approach for the majority of SaaS providers, providing a "defense-in-depth" that withstands application-level logic errors. Furthermore, the move toward agreement-based, tokenized payments through MFS providers allows for the implementation of smart dunning logic that can recover a significant portion of revenue previously lost to involuntary churn.
+Looking toward the 2026 horizon, several emerging trends will likely dominate the space:
+1.	Direct-to-Regulator APIs: The eventual transition from periodic file uploads (Mushak 6.10) to real-time, API-driven transaction reporting directly to the NBR's central servers.
+2.	Predictive Payment Recovery: Leveraging AI to optimize retry windows based on a user's geographical and behavioral payment history.
+3.	Privacy-Preserving Multi-Tenancy: The use of Always Encrypted or Trusted Execution Environments (TEEs) to ensure that not even the database administrator can view sensitive tenant data.
+In conclusion, for professionals tasked with building and maintaining these systems, the priority must be the creation of an integrated stack where compliance, security, and financial operations are treated as a unified engineering challenge. By building platforms that are compliant by design, organizations can navigate the complexities of the modern digital economy with the agility required for sustained global growth.

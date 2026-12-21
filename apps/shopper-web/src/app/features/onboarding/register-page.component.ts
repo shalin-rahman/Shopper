@@ -1,0 +1,143 @@
+import { CommonModule } from '@angular/common';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
+
+import { environment } from '../../../environments/environment';
+import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+
+@Component({
+  selector: 'app-register-page',
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterLink, TranslocoPipe, ShopperButtonComponent],
+  template: `
+    <div class="flex min-h-screen items-center justify-center bg-shopper-bg px-4 py-10">
+      <form
+        class="w-full max-w-md space-y-5 rounded-3xl border border-shopper-border bg-shopper-surface p-8 shadow-2xl"
+        (ngSubmit)="submit()"
+      >
+        <div>
+          <h1 class="text-2xl font-extrabold tracking-tight text-shopper-text">{{ 'register.title' | transloco }}</h1>
+          <p class="mt-1 text-sm text-shopper-muted">{{ 'register.subtitle' | transloco }}</p>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="reg-subdomain" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
+            {{ 'register.subdomain' | transloco }}
+          </label>
+          <input
+            id="reg-subdomain"
+            name="subdomain"
+            required
+            pattern="^[a-z0-9-]+$"
+            [(ngModel)]="subdomain"
+            placeholder="my-shop"
+            class="field__control"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="reg-en" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
+            {{ 'register.companyEn' | transloco }}
+          </label>
+          <input id="reg-en" name="companyEn" required [(ngModel)]="companyNameEn" class="field__control" />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="reg-bn" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
+            {{ 'register.companyBn' | transloco }}
+          </label>
+          <input id="reg-bn" name="companyBn" required [(ngModel)]="companyNameBn" class="field__control" />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="reg-user" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
+            {{ 'register.adminUser' | transloco }}
+          </label>
+          <input id="reg-user" name="adminUser" required [(ngModel)]="adminUsername" class="field__control" />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="reg-pass" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
+            {{ 'register.adminPass' | transloco }}
+          </label>
+          <input
+            id="reg-pass"
+            name="adminPass"
+            type="password"
+            minlength="8"
+            required
+            [(ngModel)]="adminPassword"
+            class="field__control"
+          />
+        </div>
+
+        @if (error()) {
+          <p role="alert" class="text-sm font-semibold text-shopper-danger">{{ error() }}</p>
+        }
+        @if (createdSubdomain()) {
+          <p role="status" class="text-sm font-semibold text-shopper-success">
+            {{ 'register.created' | transloco: { subdomain: createdSubdomain() } }}
+          </p>
+        }
+
+        <app-shopper-button class="w-full" type="submit" [loading]="busy()">
+          {{ 'register.submit' | transloco }}
+        </app-shopper-button>
+
+        <div class="flex items-center justify-between pt-2 text-xs font-bold">
+          <a routerLink="/login" class="text-shopper-primary hover:underline">{{ 'register.backToLogin' | transloco }}</a>
+          <a routerLink="/marketplace" class="text-shopper-muted hover:text-shopper-text">{{ 'marketplace.link' | transloco }}</a>
+        </div>
+      </form>
+    </div>
+  `,
+})
+export class RegisterPageComponent {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly i18n = inject(TranslocoService);
+
+  subdomain = '';
+  companyNameEn = '';
+  companyNameBn = '';
+  adminUsername = 'admin';
+  adminPassword = '';
+
+  readonly busy = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly createdSubdomain = signal<string | null>(null);
+
+  submit(): void {
+    const sub = this.subdomain.trim().toLowerCase();
+    if (!sub || !this.companyNameEn.trim() || !this.companyNameBn.trim() || !this.adminUsername.trim() || this.adminPassword.length < 8) {
+      this.error.set(this.i18n.translate('register.validation'));
+      return;
+    }
+
+    this.busy.set(true);
+    this.error.set(null);
+    this.http
+      .post<{ subdomain: string }>(`${environment.apiBaseUrl}/v1/register`, {
+        subdomain: sub,
+        company_name_en: this.companyNameEn.trim(),
+        company_name_bn: this.companyNameBn.trim(),
+        admin_username: this.adminUsername.trim(),
+        admin_password: this.adminPassword,
+      })
+      .subscribe({
+        next: (res) => {
+          this.busy.set(false);
+          this.createdSubdomain.set(res.subdomain || sub);
+          setTimeout(() => void this.router.navigate(['/login']), 1200);
+        },
+        error: (err: unknown) => {
+          this.busy.set(false);
+          const detail = err instanceof HttpErrorResponse ? err.error?.detail : null;
+          this.error.set(typeof detail === 'string' ? detail : this.i18n.translate('register.failed'));
+        },
+      });
+  }
+}

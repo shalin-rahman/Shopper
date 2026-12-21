@@ -1,61 +1,113 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { TranslocoModule } from '@ngneat/transloco';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 @Component({
   selector: 'app-accounting-page',
   standalone: true,
-  imports: [CommonModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-3xl font-black tracking-tighter text-shopper-text uppercase">
             {{ 'nav.accounting' | transloco }}
           </h2>
-          <p class="text-slate-400 font-medium">Manage your system accounts and double-entry ledger.</p>
+          <p class="text-shopper-muted font-medium">{{ 'accounting.subtitle' | transloco }}</p>
         </div>
-        <div class="flex gap-3">
-          <app-shopper-button variant="outline" (click)="loadAccounts()">
+        <div class="flex flex-wrap gap-3">
+          <app-shopper-button variant="outline" (btnClick)="loadAccounts()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary">
-            New Journal Entry
+          <app-shopper-button variant="outline" [loading]="reconciling()" (btnClick)="reconcile()">
+            {{ 'accounting.reconcile' | transloco }}
+          </app-shopper-button>
+          <app-shopper-button variant="primary" (btnClick)="showJournal.set(!showJournal())">
+            {{ 'accounting.newJournal' | transloco }}
           </app-shopper-button>
         </div>
       </div>
 
+      @if (notice(); as n) {
+        <div
+          class="rounded-2xl border px-4 py-3 text-sm font-semibold"
+          [ngClass]="n.error ? 'border-shopper-danger/40 text-shopper-danger' : 'border-shopper-success/40 text-shopper-success'"
+        >
+          {{ n.text }}
+        </div>
+      }
+
+      @if (showJournal()) {
+        <form (ngSubmit)="submitTransfer()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.fromAccount' | transloco }}</label>
+            <select [(ngModel)]="fromCode" name="fromCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">—</option>
+              @for (a of accounts(); track a.code) {
+                <option [value]="a.code">{{ a.code }} · {{ a.name_en }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.toAccount' | transloco }}</label>
+            <select [(ngModel)]="toCode" name="toCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">—</option>
+              @for (a of accounts(); track a.code) {
+                <option [value]="a.code">{{ a.code }} · {{ a.name_en }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.cols.balance' | transloco }}</label>
+            <input [(ngModel)]="transferAmount" name="transferAmount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
+            <input [(ngModel)]="transferDesc" name="transferDesc" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
+            <app-shopper-button variant="outline" (btnClick)="showJournal.set(false)">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
+              {{ 'products.save' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
+      }
+
       <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <!-- Dashboard Summary Cards -->
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
-          <p class="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Total Assets</p>
+          <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'accounting.totalAssets' | transloco }}</p>
           <h3 class="text-2xl font-black text-shopper-primary">৳ {{ totalAssets() | number:'1.2-2' }}</h3>
         </div>
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
-          <p class="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Total Liabilities</p>
-          <h3 class="text-2xl font-black text-red-500">৳ {{ totalLiabilities() | number:'1.2-2' }}</h3>
+          <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'accounting.totalLiabilities' | transloco }}</p>
+          <h3 class="text-2xl font-black text-shopper-danger">৳ {{ totalLiabilities() | number:'1.2-2' }}</h3>
         </div>
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
-          <p class="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Net Equity</p>
-          <h3 class="text-2xl font-black text-emerald-500">৳ {{ (totalAssets() - totalLiabilities()) | number:'1.2-2' }}</h3>
+          <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'accounting.netEquity' | transloco }}</p>
+          <h3 class="text-2xl font-black text-shopper-success">৳ {{ (totalAssets() - totalLiabilities()) | number:'1.2-2' }}</h3>
         </div>
       </div>
 
-      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-8 backdrop-blur-sm">
+      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
         <h3 class="text-lg font-bold mb-6 flex items-center gap-2">
           <span class="h-2 w-2 rounded-full bg-shopper-primary"></span>
-          Chart of Accounts
+          {{ 'accounting.chartOfAccounts' | transloco }}
         </h3>
-        
+
         @if (loading()) {
           <div class="py-20 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
           </div>
         } @else {
-          <app-shopper-data-grid 
+          <app-shopper-data-grid
             [data]="accounts()"
             [columns]="columns"
           />
@@ -65,20 +117,31 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
   `
 })
 export class AccountingPageComponent implements OnInit {
-  private http = inject(HttpClient);
-  
+  private readonly http = inject(HttpClient);
+  private readonly i18n = inject(TranslocoService);
+  private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
+
   accounts = signal<any[]>([]);
   loading = signal(false);
-  
+  saving = signal(false);
+  reconciling = signal(false);
+  showJournal = signal(false);
+  notice = signal<{ text: string; error: boolean } | null>(null);
+
   totalAssets = signal(0);
   totalLiabilities = signal(0);
 
+  fromCode = '';
+  toCode = '';
+  transferAmount: number | null = null;
+  transferDesc = '';
+
   columns = [
-    { key: 'code', label: 'Code', bold: true },
-    { key: 'name_en', label: 'Name (EN)' },
-    { key: 'name_bn', label: 'Name (BN)' },
-    { key: 'account_type', label: 'Type', pill: true },
-    { key: 'current_balance', label: 'Balance (BDT)', type: 'currency', align: 'right' }
+    { key: 'code', label: 'accounting.cols.code', bold: true },
+    { key: 'name_en', label: 'accounting.cols.nameEn' },
+    { key: 'name_bn', label: 'accounting.cols.nameBn' },
+    { key: 'account_type', label: 'accounting.cols.type', pill: true },
+    { key: 'current_balance', label: 'accounting.cols.balance', type: 'currency', align: 'right' }
   ];
 
   ngOnInit() {
@@ -87,25 +150,75 @@ export class AccountingPageComponent implements OnInit {
 
   loadAccounts() {
     this.loading.set(true);
-    // In a real app, the tenant_id is handled by the URL or a header
-    this.http.get<any>('/api/v1/tenant/accounts').subscribe({
+    this.http.get<any>(`${this.base}/accounts`).subscribe({
       next: (res) => {
-        const items = res.items || [];
+        const items = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
         this.accounts.set(items);
-        
+
         let assets = 0;
         let liabilities = 0;
         items.forEach((a: any) => {
-          const bal = parseFloat(a.current_balance);
+          const bal = parseFloat(a.current_balance) || 0;
           if (a.account_type === 'asset') assets += bal;
           if (a.account_type === 'liability') liabilities += bal;
         });
         this.totalAssets.set(assets);
         this.totalLiabilities.set(liabilities);
-        
+
         this.loading.set(false);
       },
       error: () => this.loading.set(false)
     });
   }
+
+  submitTransfer() {
+    this.notice.set(null);
+    if (!this.fromCode || !this.toCode || this.fromCode === this.toCode || !this.transferAmount || this.transferAmount <= 0) {
+      this.notice.set({ text: this.i18n.translate('accounting.transferValidation'), error: true });
+      return;
+    }
+    this.saving.set(true);
+    this.http.post(`${this.base}/accounts/transfer`, {
+      from_account_code: this.fromCode,
+      to_account_code: this.toCode,
+      amount: this.transferAmount,
+      description: this.transferDesc.trim() || null,
+    }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.showJournal.set(false);
+        this.fromCode = '';
+        this.toCode = '';
+        this.transferAmount = null;
+        this.transferDesc = '';
+        this.notice.set({ text: this.i18n.translate('accounting.transferSaved'), error: false });
+        this.loadAccounts();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.notice.set({ text: detailOf(err) ?? this.i18n.translate('accounting.transferFailed'), error: true });
+      }
+    });
+  }
+
+  reconcile() {
+    this.notice.set(null);
+    this.reconciling.set(true);
+    this.http.post<any>(`${this.base}/maintenance/ledger-reconcile`, {}).subscribe({
+      next: () => {
+        this.reconciling.set(false);
+        this.notice.set({ text: this.i18n.translate('accounting.reconciled'), error: false });
+        this.loadAccounts();
+      },
+      error: (err: unknown) => {
+        this.reconciling.set(false);
+        this.notice.set({ text: detailOf(err) ?? this.i18n.translate('accounting.reconcileFailed'), error: true });
+      }
+    });
+  }
+}
+
+function detailOf(err: unknown): string | null {
+  if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
+  return null;
 }

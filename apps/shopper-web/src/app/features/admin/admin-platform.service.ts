@@ -4,7 +4,14 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 
-export type TenantLifecycleStatus = 'pending' | 'active' | 'suspended' | 'deleted';
+export type TenantLifecycleStatus =
+  | 'pending'
+  | 'active'
+  | 'trialing'
+  | 'past_due'
+  | 'suspended'
+  | 'canceled'
+  | 'deleted';
 
 export interface PlatformTenantRow {
   id: string;
@@ -32,5 +39,23 @@ export class AdminPlatformService {
     return this.http.patch<PlatformTenantRow>(`${this.base}/v1/admin/tenants/${tenantId}/status`, {
       status,
     });
+  }
+
+  provisionDb(tenantId: string, databaseName: string): Observable<{ status: string; database: string }> {
+    return this.http.post<{ status: string; database: string }>(`${this.base}/v1/admin/tenants/provision-db`, {
+      tenant_id: tenantId,
+      database_name: databaseName,
+    });
+  }
+
+  exportTenant(tenantId: string): Observable<unknown> {
+    return this.http.get(`${this.base}/v1/admin/tenants/${tenantId}/export`);
+  }
+
+  runDunning(): Observable<{ status: string; processed_actions: { past_due: string[]; suspended: string[] } }> {
+    return this.http.post<{ status: string; processed_actions: { past_due: string[]; suspended: string[] } }>(
+      `${this.base}/v1/admin/cron/dunning`,
+      {},
+    );
   }
 }

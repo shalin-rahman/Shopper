@@ -262,4 +262,16 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> clearSyncedAdjustments() =>
       (delete(stockAdjustments)..where((tbl) => tbl.isSynced.equals(true))).go();
+
+  Future<void> clearAllAdjustments() => delete(stockAdjustments).go();
+
+  Future<void> clearTenantData() async {
+    await transaction(() async {
+      await clearCart();
+      await delete(orderItems).go();
+      await clearOrders();
+      await clearProducts();
+      await clearAllAdjustments();
+    });
+  }
 }

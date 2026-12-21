@@ -1,76 +1,453 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { TranslocoModule } from '@ngneat/transloco';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { Observable } from 'rxjs';
+import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { InvoiceLineOut, InvoiceRow, InvoiceService, invoiceActions } from './invoice.service';
 
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-3xl font-black tracking-tighter text-shopper-text uppercase">
             {{ 'nav.invoices' | transloco }}
           </h2>
-          <p class="text-slate-400 font-medium">View sales history, print Mushak 6.3 Tax Invoices, and record payments.</p>
+          <p class="text-shopper-muted font-medium">{{ 'invoices.subtitle' | transloco }}</p>
         </div>
-        <div class="flex gap-3">
-          <app-shopper-button variant="outline" (click)="loadInvoices()">
+        <div class="flex flex-wrap gap-3">
+          <app-shopper-button variant="outline" (btnClick)="loadInvoices()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary">
-            Create Manual Invoice
+          <app-shopper-button variant="primary" (btnClick)="showCreate.set(!showCreate()); closeReturn()">
+            {{ 'invoices.createManual' | transloco }}
           </app-shopper-button>
         </div>
       </div>
 
-      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-8 backdrop-blur-sm">
+      @if (notice(); as n) {
+        <div
+          class="rounded-2xl border px-4 py-3 text-sm font-semibold"
+          [ngClass]="n.error ? 'border-shopper-danger/40 text-shopper-danger' : 'border-shopper-success/40 text-shopper-success'"
+        >
+          {{ n.text }}
+        </div>
+      }
+
+      @if (showCreate()) {
+        <form (ngSubmit)="submitInvoice()" class="grid grid-cols-1 md:grid-cols-6 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'invoices.cols.invoiceNo' | transloco }}</label>
+            <input [(ngModel)]="newInvoiceNo" name="invoiceNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'invoices.cols.customer' | transloco }}</label>
+            <select [(ngModel)]="newCustomerId" name="customerId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">Walk-in</option>
+              @for (c of customers(); track c.id) {
+                <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
+            <select [(ngModel)]="newProductId" name="productId" (ngModelChange)="onProductSelect($event)" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">Custom item</option>
+              @for (p of products(); track p.id) {
+                <option [value]="p.id">{{ p.sku }} · {{ p.name_en }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
+            <input [(ngModel)]="newLineDesc" name="lineDesc" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input [(ngModel)]="newQty" name="qty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'products.sellPrice' | transloco }}</label>
+            <input [(ngModel)]="newUnitPrice" name="unitPrice" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div class="md:col-span-6 flex flex-wrap justify-end gap-2">
+            <app-shopper-button variant="outline" (btnClick)="showCreate.set(false)">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
+              {{ 'products.save' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
+      }
+
+      @if (returnTarget(); as target) {
+        <form (ngSubmit)="submitReturn()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <div class="md:col-span-4 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-black uppercase tracking-wider text-shopper-text">
+              {{ 'invoices.returnTitle' | transloco }} · {{ target.invoice_no }}
+            </h3>
+            <app-shopper-button variant="ghost" size="sm" (btnClick)="closeReturn()">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
+            <select [(ngModel)]="returnProductId" name="returnProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">—</option>
+              @for (l of returnLines(); track l.id) {
+                @if (l.product_id) {
+                  <option [value]="l.product_id">{{ l.description }} ({{ l.qty }})</option>
+                }
+              }
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input [(ngModel)]="returnQty" name="returnQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
+            <input [(ngModel)]="returnReason" name="returnReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div class="flex items-end justify-end">
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
+              {{ 'invoices.returnAction' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
+      }
+
+      @if (qrPreview(); as qr) {
+        <div class="flex flex-wrap items-center justify-between gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <div class="flex items-center gap-4">
+            <img [src]="qr.url" [alt]="qr.invoiceNo" class="h-32 w-32 rounded-xl border border-shopper-border bg-white p-2" />
+            <div>
+              <h3 class="text-base font-black text-shopper-text">{{ qr.invoiceNo }}</h3>
+              <p class="text-xs text-shopper-muted">{{ 'invoices.qrHint' | transloco }}</p>
+            </div>
+          </div>
+          <app-shopper-button variant="outline" size="sm" (btnClick)="clearQr()">
+            {{ 'branches.cancel' | transloco }}
+          </app-shopper-button>
+        </div>
+      }
+
+      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
         @if (loading()) {
           <div class="py-20 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
           </div>
         } @else {
-          <app-shopper-data-grid 
-            [data]="invoices()"
-            [columns]="columns"
-          />
+          <app-shopper-data-grid [data]="invoices()" [columns]="columns">
+            <ng-template #actions let-row="row">
+              <div class="flex flex-wrap justify-end gap-2">
+                @if (can(row).issue) {
+                  <app-shopper-button variant="outline" [loading]="busyId() === row.id" [disabled]="!!busyId()" (btnClick)="issue(row)">
+                    {{ 'invoices.issue' | transloco }}
+                  </app-shopper-button>
+                }
+                @if (can(row).cancel) {
+                  <app-shopper-button variant="ghost" [disabled]="!!busyId()" (btnClick)="cancel(row)">
+                    {{ 'invoices.cancel' | transloco }}
+                  </app-shopper-button>
+                }
+                @if (can(row).payLink) {
+                  <app-shopper-button variant="secondary" [disabled]="!!busyId()" (btnClick)="payLink(row)">
+                    {{ 'invoices.payLink' | transloco }}
+                  </app-shopper-button>
+                }
+                @if (can(row).salesReturn) {
+                  <app-shopper-button variant="outline" size="sm" [disabled]="!!busyId()" (btnClick)="openReturn(row)">
+                    {{ 'invoices.returnAction' | transloco }}
+                  </app-shopper-button>
+                }
+                <app-shopper-button variant="outline" size="sm" (btnClick)="downloadMushak(row)">
+                  {{ 'invoices.mushak63' | transloco }}
+                </app-shopper-button>
+                @if (can(row).qr) {
+                  <app-shopper-button variant="outline" size="sm" (btnClick)="previewQr(row)">
+                    {{ 'invoices.qrCode' | transloco }}
+                  </app-shopper-button>
+                }
+              </div>
+              @if (rowMessage()[row.id]; as msg) {
+                <p class="mt-2 max-w-xs break-all text-right text-xs font-semibold" [class.text-shopper-danger]="msg.error" [class.text-shopper-primary]="!msg.error">
+                  {{ msg.text }}
+                </p>
+              }
+            </ng-template>
+          </app-shopper-data-grid>
         }
       </div>
     </div>
   `
 })
-export class InvoicesPageComponent implements OnInit {
-  private http = inject(HttpClient);
-  
-  invoices = signal<any[]>([]);
+export class InvoicesPageComponent implements OnInit, OnDestroy {
+  private readonly api = inject(InvoiceService);
+  private readonly http = inject(HttpClient);
+  private readonly i18n = inject(TranslocoService);
+  private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
+
+  invoices = signal<InvoiceRow[]>([]);
+  customers = signal<any[]>([]);
+  products = signal<any[]>([]);
   loading = signal(false);
+  saving = signal(false);
+  showCreate = signal(false);
+  returnTarget = signal<InvoiceRow | null>(null);
+  returnLines = signal<InvoiceLineOut[]>([]);
+  qrPreview = signal<{ invoiceNo: string; url: string } | null>(null);
+  notice = signal<{ text: string; error: boolean } | null>(null);
+
+  readonly busyId = signal<string | null>(null);
+  readonly rowMessage = signal<Record<string, { text: string; error: boolean }>>({});
+
+  newInvoiceNo = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
+  newCustomerId = '';
+  newProductId = '';
+  newLineDesc = '';
+  newQty = 1;
+  newUnitPrice = 0;
+  newVatPct = 0;
+
+  returnProductId = '';
+  returnQty = 1;
+  returnReason = '';
 
   columns = [
-    { key: 'invoice_no', label: 'Invoice #', bold: true },
-    { key: 'customer_name', label: 'Customer' },
-    { key: 'total_amount', label: 'Total', type: 'currency', align: 'right' },
-    { key: 'amount_paid', label: 'Paid', align: 'right' },
-    { key: 'balance_due', label: 'Due', align: 'right' },
-    { key: 'status', label: 'Status', pill: true },
-    { key: 'created_at', label: 'Date', type: 'date' }
+    { key: 'invoice_no', label: 'invoices.cols.invoiceNo', bold: true },
+    { key: 'customer_name', label: 'invoices.cols.customer' },
+    { key: 'total_amount', label: 'invoices.cols.total', type: 'currency', align: 'right' },
+    { key: 'amount_paid', label: 'invoices.cols.paid', align: 'right' },
+    { key: 'balance_due', label: 'invoices.cols.due', align: 'right' },
+    { key: 'status', label: 'invoices.cols.status', pill: true },
+    { key: 'created_at', label: 'invoices.cols.date', type: 'date' }
   ];
 
   ngOnInit() {
     this.loadInvoices();
   }
 
+  ngOnDestroy() {
+    this.clearQr();
+  }
+
+  can(row: InvoiceRow) {
+    return invoiceActions(row.status);
+  }
+
   loadInvoices() {
     this.loading.set(true);
-    this.http.get<any[]>('/api/v1/tenant/invoices').subscribe({
+    this.http.get<any[]>(`${this.base}/customers`).subscribe({
+      next: (custs) => {
+        const list = Array.isArray(custs) ? custs : [];
+        this.customers.set(list);
+        const byId = new Map(list.map((c) => [c.id, c.name_en || c.code]));
+        this.fetchInvoiceRows(byId);
+      },
+      error: () => this.fetchInvoiceRows(new Map())
+    });
+
+    this.http.get<any[]>(`${this.base}/products`).subscribe({
+      next: (rows) => this.products.set(Array.isArray(rows) ? rows : []),
+      error: () => {}
+    });
+  }
+
+  private fetchInvoiceRows(byCustomerId: Map<string, string>) {
+    this.api.list().subscribe({
       next: (data) => {
-        this.invoices.set(data);
+        const rows = (Array.isArray(data) ? data : []).map((inv) => ({
+          ...inv,
+          customer_name: inv.customer_name || (inv.customer_id ? byCustomerId.get(inv.customer_id) ?? '—' : 'Walk-in'),
+        }));
+        this.invoices.set(rows);
         this.loading.set(false);
       },
       error: () => this.loading.set(false)
     });
   }
+
+  onProductSelect(productId: string) {
+    const prod = this.products().find((p) => p.id === productId);
+    if (prod) {
+      this.newLineDesc = prod.name_en || prod.sku;
+      this.newUnitPrice = parseFloat(prod.sell_price) || 0;
+      this.newVatPct = parseFloat(prod.vat_rate_pct) || 0;
+    }
+  }
+
+  submitInvoice() {
+    this.notice.set(null);
+    if (!this.newInvoiceNo.trim() || !this.newLineDesc.trim() || this.newQty <= 0 || this.newUnitPrice < 0) {
+      this.notice.set({ text: this.i18n.translate('invoices.createValidation'), error: true });
+      return;
+    }
+    this.saving.set(true);
+    this.api.create({
+      invoice_no: this.newInvoiceNo.trim(),
+      customer_id: this.newCustomerId || null,
+      lines: [{
+        product_id: this.newProductId || null,
+        description: this.newLineDesc.trim(),
+        qty: this.newQty,
+        unit_price: this.newUnitPrice,
+        vat_rate_pct: this.newVatPct,
+      }],
+    }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.showCreate.set(false);
+        this.newInvoiceNo = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
+        this.newLineDesc = '';
+        this.notice.set({ text: this.i18n.translate('invoices.createdOk'), error: false });
+        this.loadInvoices();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.notice.set({ text: apiError(err) ?? this.i18n.translate('invoices.requestFailed'), error: true });
+      }
+    });
+  }
+
+  openReturn(row: InvoiceRow) {
+    this.showCreate.set(false);
+    this.notice.set(null);
+    this.returnTarget.set(row);
+    this.returnLines.set(row.lines ?? []);
+    this.api.get(row.id).subscribe({
+      next: (full) => this.returnLines.set(full?.lines ?? []),
+      error: () => {}
+    });
+  }
+
+  closeReturn() {
+    this.returnTarget.set(null);
+    this.returnLines.set([]);
+    this.returnProductId = '';
+    this.returnQty = 1;
+    this.returnReason = '';
+  }
+
+  submitReturn() {
+    const target = this.returnTarget();
+    if (!target || !this.returnProductId || this.returnQty <= 0 || !this.returnReason.trim()) {
+      this.notice.set({ text: this.i18n.translate('invoices.returnValidation'), error: true });
+      return;
+    }
+    this.saving.set(true);
+    this.api.salesReturn({
+      invoice_id: target.id,
+      reason: this.returnReason.trim(),
+      items: [{ product_id: this.returnProductId, qty: this.returnQty }],
+    }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.closeReturn();
+        this.notice.set({ text: this.i18n.translate('invoices.returnSaved'), error: false });
+        this.loadInvoices();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.notice.set({ text: apiError(err) ?? this.i18n.translate('invoices.requestFailed'), error: true });
+      }
+    });
+  }
+
+  downloadMushak(row: InvoiceRow) {
+    this.api.downloadMushakPdf(row.id).subscribe({
+      next: (blob) => {
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = `mushak_6_3_${row.invoice_no}.pdf`;
+        a.click();
+        URL.revokeObjectURL(href);
+      },
+      error: (err: unknown) => {
+        this.setMessage(row.id, apiError(err) ?? this.i18n.translate('invoices.requestFailed'), true);
+      }
+    });
+  }
+
+  previewQr(row: InvoiceRow) {
+    this.api.getQrImage(row.id).subscribe({
+      next: (blob) => {
+        this.clearQr();
+        this.qrPreview.set({ invoiceNo: row.invoice_no, url: URL.createObjectURL(blob) });
+      },
+      error: (err: unknown) => {
+        this.setMessage(row.id, apiError(err) ?? this.i18n.translate('invoices.requestFailed'), true);
+      }
+    });
+  }
+
+  clearQr() {
+    const prev = this.qrPreview();
+    if (prev) URL.revokeObjectURL(prev.url);
+    this.qrPreview.set(null);
+  }
+
+  issue(row: InvoiceRow) {
+    this.runOnRow(row, this.api.issue(row.id));
+  }
+
+  cancel(row: InvoiceRow) {
+    if (!window.confirm(this.i18n.translate('invoices.confirmCancel', { no: row.invoice_no }))) return;
+    this.runOnRow(row, this.api.cancel(row.id));
+  }
+
+  payLink(row: InvoiceRow) {
+    this.busyId.set(row.id);
+    this.api.checkoutLink(row.id).subscribe({
+      next: (link) => {
+        this.busyId.set(null);
+        const url = `${window.location.origin}${link.path}`;
+        navigator.clipboard?.writeText(url).catch(() => undefined);
+        this.setMessage(row.id, url, false);
+      },
+      error: (err: unknown) => {
+        this.busyId.set(null);
+        this.setMessage(row.id, apiError(err) ?? this.i18n.translate('invoices.requestFailed'), true);
+      },
+    });
+  }
+
+  private runOnRow(row: InvoiceRow, call: Observable<InvoiceRow>) {
+    this.busyId.set(row.id);
+    this.setMessage(row.id, null, false);
+    call.subscribe({
+      next: (updated) => {
+        this.busyId.set(null);
+        this.invoices.update((rows) => rows.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
+      },
+      error: (err: unknown) => {
+        this.busyId.set(null);
+        this.setMessage(row.id, apiError(err) ?? this.i18n.translate('invoices.requestFailed'), true);
+      },
+    });
+  }
+
+  private setMessage(id: string, text: string | null, error: boolean) {
+    this.rowMessage.update((all) => {
+      const next = { ...all };
+      if (text === null) delete next[id];
+      else next[id] = { text, error };
+      return next;
+    });
+  }
+}
+
+/** The API's own reason, e.g. "Not enough stock for SKU ...", or null when it sent none. */
+function apiError(err: unknown): string | null {
+  if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
+  return null;
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
+import '../core/bloc/cart/cart_bloc.dart';
 import '../core/bloc/products/products_bloc.dart';
+import '../navigation/app_router.dart';
 import '../widgets/index.dart';
 import '../core/design_system.dart';
 
@@ -30,6 +32,22 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   void _onSearchChanged(String query) {
     context.read<ProductsBloc>().add(ProductsSearched(query));
+  }
+
+  void _addToCart(BuildContext context, AppLocalizations l10n, String productId, String name) {
+    context.read<CartBloc>().add(
+          ItemAddedToCart(productId: productId, quantity: 1),
+        );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$name — ${l10n.cart}'),
+        duration: const Duration(seconds: 2),
+        action: SnackBarAction(
+          label: l10n.cart,
+          onPressed: () => Navigator.pushNamed(context, AppRouter.cart),
+        ),
+      ),
+    );
   }
 
   @override
@@ -82,7 +100,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             name: product.displayName,
                             price: '৳${product.effectivePrice.toStringAsFixed(2)}',
                             imageUrl: product.imageUrl,
-                            onTap: () {},
+                            isOutOfStock: product.isOutOfStock,
+                            onTap: () => _addToCart(context, l10n, product.id, product.displayName),
                           );
                         }).toList(),
                       ),

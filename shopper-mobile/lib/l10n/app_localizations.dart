@@ -343,6 +343,127 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Special instructions...'**
   String get specialInstructions;
+
+  /// No description provided for @signIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get signIn;
+
+  /// No description provided for @shopCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Shop code'**
+  String get shopCode;
+
+  /// No description provided for @shopCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. demo'**
+  String get shopCodeHint;
+
+  /// No description provided for @shopCodeRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Shop code is required'**
+  String get shopCodeRequired;
+
+  /// No description provided for @username.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get username;
+
+  /// No description provided for @usernameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter username'**
+  String get usernameHint;
+
+  /// No description provided for @usernameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Username is required'**
+  String get usernameRequired;
+
+  /// No description provided for @password.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get password;
+
+  /// No description provided for @passwordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter password'**
+  String get passwordHint;
+
+  /// No description provided for @passwordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Password is required'**
+  String get passwordRequired;
+
+  /// No description provided for @sessionExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Session expired. Please sign in again.'**
+  String get sessionExpired;
+
+  String get paymentDetails;
+  String get paymentMethod;
+  String get payCash;
+  String get payBkash;
+  String get payNagad;
+  String get payRocket;
+  String get payCard;
+  String get payCredit;
+  String get amountCollected;
+  String get appearance;
+  String get customizeLook;
+  String get regional;
+  String get languageCurrency;
+  String get thermalPrinter;
+  String get bluetoothPrinterSubtitle;
+  String get scanPrinters;
+  String get scanningPrinters;
+  String get disconnectPrinter;
+  String get testPrint;
+  String get printerConnected;
+  String get noPrintersFound;
+  String get versionLabel;
+  String get engineLabel;
+  String get complianceLabel;
+  String get inventoryAudit;
+  String get searchSkuOrName;
+  String get noMatchingItems;
+  String get stockLabel;
+  String get adjustLabel;
+  String get adjustStock;
+  String get adjustmentReason;
+  String get reasonDamaged;
+  String get reasonGiftOut;
+  String get reasonExpired;
+  String get reasonReturnOut;
+  String get reasonAuditOut;
+  String get quantityToDeduct;
+  String get notesOptional;
+  String get confirmAdjustment;
+  String get adjustmentRecordedSyncing;
+  String get inventorySummary;
+  String get inventorySummaryDesc;
+  String get salesRegister;
+  String get salesRegisterDesc;
+  String get vatReport;
+  String get vatReportDesc;
+  String get businessAnalytics;
+  String get businessAnalyticsDesc;
+  String get noSalesTitle;
+  String get noSalesMessage;
+  String get syncedBadge;
+  String get offlineBadge;
+  String get itemsCount;
+  String get printReceipt;
 }
 
 class _AppLocalizationsDelegate

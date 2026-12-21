@@ -80,5 +80,24 @@ void main() {
         isA<ProductsError>(),
       ],
     );
+
+    blocTest<ProductsBloc, ProductsState>(
+      'reloads products when ProductsSearched receives empty/whitespace query',
+      build: () {
+        when(() => mockGetProducts(any())).thenAnswer(
+          (_) async => Right(DemoData.sampleProducts),
+        );
+        return buildBloc();
+      },
+      act: (bloc) => bloc.add(const ProductsSearched('   ')),
+      expect: () => [
+        isA<ProductsLoading>(),
+        isA<ProductsLoadSuccess>().having(
+          (s) => s.products,
+          'products',
+          DemoData.sampleProducts,
+        ),
+      ],
+    );
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -6,6 +7,11 @@ import '../../../../domain/entities/settings.dart';
 
 class AppPreferences {
   static const String _authTokenKey = 'auth_token';
+  static const String _tenantCodeKey = 'tenant_code';
+  static const String _lastTenantCodeKey = 'last_tenant_code';
+  static const String _branchIdKey = 'branch_id';
+  static const String _defaultVatRateKey = 'default_vat_rate_pct';
+  static const String _usernameKey = 'username';
 
   static const String _themeModeKey = 'theme_mode';
   static const String _languageKey = 'language';
@@ -18,8 +24,68 @@ class AppPreferences {
 
   final SharedPreferences _sharedPreferences;
   final FlutterSecureStorage _secureStorage;
+  final StreamController<void> _sessionInvalidatedController =
+      StreamController<void>.broadcast();
 
   AppPreferences(this._sharedPreferences, this._secureStorage);
+
+  Stream<void> get sessionInvalidated => _sessionInvalidatedController.stream;
+
+  // Tenant & Branch Context
+  Future<String?> getTenantCode() async =>
+      _sharedPreferences.getString(_tenantCodeKey);
+
+  Future<void> setTenantCode(String tenant) async {
+    final trimmed = tenant.trim();
+    if (trimmed.isEmpty) {
+      await _sharedPreferences.remove(_tenantCodeKey);
+    } else {
+      await _sharedPreferences.setString(_tenantCodeKey, trimmed);
+    }
+  }
+
+  Future<String?> getLastTenantCode() async =>
+      _sharedPreferences.getString(_lastTenantCodeKey);
+
+  Future<void> setLastTenantCode(String? tenant) async {
+    final trimmed = tenant?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      await _sharedPreferences.remove(_lastTenantCodeKey);
+    } else {
+      await _sharedPreferences.setString(_lastTenantCodeKey, trimmed);
+    }
+  }
+
+  Future<String?> getBranchId() async =>
+      _sharedPreferences.getString(_branchIdKey);
+
+  Future<void> setBranchId(String? branchId) async {
+    if (branchId == null || branchId.isEmpty) {
+      await _sharedPreferences.remove(_branchIdKey);
+    } else {
+      await _sharedPreferences.setString(_branchIdKey, branchId);
+    }
+  }
+
+  Future<double> getDefaultVatRate() async =>
+      _sharedPreferences.getDouble(_defaultVatRateKey) ?? 0.0;
+
+  Future<void> setDefaultVatRate(double rate) async {
+    await _sharedPreferences.setDouble(_defaultVatRateKey, rate);
+  }
+
+  Future<void> clearTenantContext() async {
+    await _sharedPreferences.remove(_tenantCodeKey);
+    await _sharedPreferences.remove(_branchIdKey);
+    await _sharedPreferences.remove(_defaultVatRateKey);
+  }
+
+  Future<String?> getUsername() async =>
+      _sharedPreferences.getString(_usernameKey);
+
+  Future<void> setUsername(String username) async {
+    await _sharedPreferences.setString(_usernameKey, username);
+  }
 
   // Auth Token Management
   Future<void> saveAuthToken(AuthToken token) async {
@@ -42,7 +108,9 @@ class AppPreferences {
       return AuthToken(
         accessToken: tokenData['access_token'],
         refreshToken: tokenData['refresh_token'],
-        expiresAt: DateTime.parse(tokenData['expires_at']),
+        expiresAt: tokenData['expires_at'] != null
+            ? DateTime.parse(tokenData['expires_at'])
+            : null,
         tokenType: tokenData['token_type'] ?? 'Bearer',
       );
     } catch (e) {
@@ -50,13 +118,22 @@ class AppPreferences {
     }
   }
 
-  Future<void> clearAuthToken() async {
+  Future<void> clearAuthToken({bool notify = true}) async {
     await _secureStorage.delete(key: _authTokenKey);
+    await _sharedPreferences.remove(_usernameKey);
+    if (notify && !_sessionInvalidatedController.isClosed) {
+      _sessionInvalidatedController.add(null);
+    }
   }
 
   Future<bool> isLoggedIn() async {
     final token = await getAuthToken();
-    return token != null && !token.isExpired;
+    if (token == null) return false;
+    if (token.isExpired) {
+      await clearAuthToken(notify: false);
+      return false;
+    }
+    return true;
   }
 
   // Settings Management

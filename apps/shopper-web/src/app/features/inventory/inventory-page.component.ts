@@ -1,114 +1,331 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { TranslocoModule } from '@ngneat/transloco';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+
+type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-3xl font-black tracking-tighter text-shopper-text uppercase">
             {{ 'nav.inventory' | transloco }}
           </h2>
-          <p class="text-slate-400 font-medium">Manage non-monetary stock movements: Damaged, Lost, and Gifts.</p>
+          <p class="text-shopper-muted font-medium">{{ 'inventory.subtitle' | transloco }}</p>
         </div>
-        <div class="flex gap-3">
-          <app-shopper-button variant="outline" (click)="loadHistory()">
+        <div class="flex flex-wrap gap-3">
+          <app-shopper-button variant="outline" (btnClick)="loadAll()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary">
-            Record Adjustment
+          <app-shopper-button variant="secondary" (btnClick)="toggleMode('receive')">
+            {{ 'inventory.receiveStock' | transloco }}
+          </app-shopper-button>
+          <app-shopper-button variant="outline" (btnClick)="toggleMode('transfer')">
+            {{ 'inventory.transferStock' | transloco }}
+          </app-shopper-button>
+          <app-shopper-button variant="primary" (btnClick)="toggleMode('adjust')">
+            {{ 'inventory.recordAdjustment' | transloco }}
           </app-shopper-button>
         </div>
       </div>
+
+      @if (notice(); as n) {
+        <div
+          class="rounded-2xl border px-4 py-3 text-sm font-semibold"
+          [ngClass]="n.error ? 'border-shopper-danger/40 text-shopper-danger' : 'border-shopper-success/40 text-shopper-success'"
+        >
+          {{ n.text }}
+        </div>
+      }
+
+      @if (formMode() !== 'none') {
+        <form (ngSubmit)="submitStockForm()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.sku' | transloco }}</label>
+            <input [(ngModel)]="sku" name="sku" list="inv-skus" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <datalist id="inv-skus">
+              @for (p of products(); track p.id) {
+                <option [value]="p.sku">{{ p.name_en }}</option>
+              }
+            </datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input [(ngModel)]="qty" name="qty" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+
+          @if (formMode() === 'adjust') {
+            <div>
+              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.type' | transloco }}</label>
+              <select [(ngModel)]="adjustType" name="adjustType" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+                <option value="damage">damage</option>
+                <option value="expired">expired</option>
+                <option value="gift_out">gift_out</option>
+                <option value="return_out">return_out</option>
+                <option value="out">out</option>
+              </select>
+            </div>
+          }
+
+          @if (formMode() === 'receive') {
+            <div>
+              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.type' | transloco }}</label>
+              <select [(ngModel)]="receiveType" name="receiveType" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+                <option value="receive">receive</option>
+                <option value="gift_in">gift_in</option>
+                <option value="return_in">return_in</option>
+                <option value="in">in</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.unitCost' | transloco }}</label>
+              <input [(ngModel)]="unitCost" name="unitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            </div>
+          }
+
+          @if (formMode() === 'transfer') {
+            <div>
+              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.fromBranch' | transloco }}</label>
+              <select [(ngModel)]="fromBranchId" name="fromBranchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+                <option value="">Main</option>
+                @for (b of branches(); track b.id) {
+                  <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.toBranch' | transloco }}</label>
+              <select [(ngModel)]="toBranchId" name="toBranchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+                <option value="">—</option>
+                @for (b of branches(); track b.id) {
+                  <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>
+                }
+              </select>
+            </div>
+          }
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.notes' | transloco }}</label>
+            <input [(ngModel)]="notes" name="notes" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+
+          <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
+            <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
+              {{ 'products.save' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
+      }
 
       <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
-          <p class="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Damaged/Lost</p>
-          <h3 class="text-2xl font-black text-red-500">{{ stats().damaged }} pcs</h3>
+          <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'inventory.stats.damaged' | transloco }}</p>
+          <h3 class="text-2xl font-black text-shopper-danger">{{ 'inventory.pcs' | transloco: { n: stats().damaged } }}</h3>
         </div>
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
-          <p class="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Gifts Given</p>
-          <h3 class="text-2xl font-black text-shopper-primary">{{ stats().gifts_out }} pcs</h3>
+          <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'inventory.stats.giftsOut' | transloco }}</p>
+          <h3 class="text-2xl font-black text-shopper-primary">{{ 'inventory.pcs' | transloco: { n: stats().gifts_out } }}</h3>
         </div>
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
-          <p class="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Stock Expired</p>
-          <h3 class="text-2xl font-black text-amber-500">{{ stats().expired }} pcs</h3>
+          <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'inventory.stats.expired' | transloco }}</p>
+          <h3 class="text-2xl font-black text-shopper-warning">{{ 'inventory.pcs' | transloco: { n: stats().expired } }}</h3>
         </div>
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
-          <p class="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Bonus Received</p>
-          <h3 class="text-2xl font-black text-emerald-500">{{ stats().gifts_in }} pcs</h3>
+          <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'inventory.stats.giftsIn' | transloco }}</p>
+          <h3 class="text-2xl font-black text-shopper-success">{{ 'inventory.pcs' | transloco: { n: stats().gifts_in } }}</h3>
         </div>
       </div>
 
-      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-8 backdrop-blur-sm">
+      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
         <h3 class="text-lg font-bold mb-6 flex items-center gap-2">
           <span class="h-2 w-2 rounded-full bg-shopper-primary"></span>
-          Stock Transaction Audit Log
+          {{ 'inventory.auditLog' | transloco }}
         </h3>
-        
+
         @if (loading()) {
           <div class="py-20 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
           </div>
         } @else {
-          <app-shopper-data-grid 
+          <app-shopper-data-grid
             [data]="history()"
             [columns]="columns"
-          />
+          >
+            <ng-template #actions let-row="row">
+              @if (row.reference_type === 'transfer' && (row.transaction_type === 'transfer_out' || row.transaction_type === 'out')) {
+                <app-shopper-button variant="outline" size="sm" (btnClick)="downloadMushak65(row)">
+                  {{ 'inventory.mushak65' | transloco }}
+                </app-shopper-button>
+              }
+            </ng-template>
+          </app-shopper-data-grid>
         }
       </div>
     </div>
   `
 })
 export class InventoryPageComponent implements OnInit {
-  private http = inject(HttpClient);
-  
+  private readonly http = inject(HttpClient);
+  private readonly i18n = inject(TranslocoService);
+  private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
+
   history = signal<any[]>([]);
+  products = signal<any[]>([]);
+  branches = signal<any[]>([]);
   loading = signal(false);
+  saving = signal(false);
+  formMode = signal<InventoryFormMode>('none');
+  notice = signal<{ text: string; error: boolean } | null>(null);
   stats = signal({ damaged: 0, gifts_out: 0, expired: 0, gifts_in: 0 });
 
+  sku = '';
+  qty: number | null = null;
+  adjustType: 'damage' | 'expired' | 'gift_out' | 'return_out' | 'out' = 'damage';
+  receiveType: 'receive' | 'gift_in' | 'return_in' | 'in' = 'receive';
+  unitCost: number | null = null;
+  fromBranchId = '';
+  toBranchId = '';
+  notes = '';
+
   columns = [
-    { key: 'sku', label: 'SKU', bold: true },
-    { key: 'name_en', label: 'Product' },
-    { key: 'transaction_type', label: 'Type', pill: true },
-    { key: 'quantity', label: 'Qty', align: 'right' },
-    { key: 'reason_code', label: 'Reason' },
-    { key: 'created_at', label: 'Date', type: 'date' }
+    { key: 'sku', label: 'inventory.cols.sku', bold: true },
+    { key: 'name_en', label: 'inventory.cols.product' },
+    { key: 'transaction_type', label: 'inventory.cols.type', pill: true },
+    { key: 'quantity', label: 'inventory.cols.qty', align: 'right' },
+    { key: 'reason_code', label: 'inventory.cols.reason' },
+    { key: 'created_at', label: 'inventory.cols.date', type: 'date' }
   ];
 
   ngOnInit() {
-    this.loadHistory();
+    this.loadAll();
   }
 
-  loadHistory() {
+  loadAll() {
     this.loading.set(true);
-    // Fetch from inventory router
-    this.http.get<any[]>('/api/v1/tenant/inventory/history').subscribe({
+    this.http.get<any[]>(`${this.base}/inventory/history`).subscribe({
       next: (data) => {
-        this.history.set(data);
-        this.calculateStats(data);
+        const rows = Array.isArray(data) ? data : [];
+        this.history.set(rows);
+        this.calculateStats(rows);
         this.loading.set(false);
       },
       error: () => this.loading.set(false)
+    });
+    this.http.get<any[]>(`${this.base}/products`).subscribe({
+      next: (rows) => this.products.set(Array.isArray(rows) ? rows : []),
+      error: () => {}
+    });
+    this.http.get<any[]>(`${this.base}/branches`).subscribe({
+      next: (rows) => this.branches.set(Array.isArray(rows) ? rows : []),
+      error: () => {}
+    });
+  }
+
+  toggleMode(mode: InventoryFormMode) {
+    this.notice.set(null);
+    this.formMode.set(this.formMode() === mode ? 'none' : mode);
+  }
+
+  submitStockForm() {
+    this.notice.set(null);
+    const mode = this.formMode();
+    if (!this.sku.trim() || !this.qty || this.qty <= 0) {
+      this.notice.set({ text: this.i18n.translate('inventory.validation'), error: true });
+      return;
+    }
+
+    let req$;
+    if (mode === 'adjust') {
+      req$ = this.http.post(`${this.base}/inventory/adjust`, {
+        sku: this.sku.trim(),
+        qty: this.qty,
+        type: this.adjustType,
+        notes: this.notes.trim() || null,
+      });
+    } else if (mode === 'receive') {
+      req$ = this.http.post(`${this.base}/inventory/receive`, {
+        sku: this.sku.trim(),
+        qty: this.qty,
+        type: this.receiveType,
+        unit_cost: this.unitCost,
+        notes: this.notes.trim() || null,
+      });
+    } else {
+      if (!this.toBranchId) {
+        this.notice.set({ text: this.i18n.translate('inventory.validation'), error: true });
+        return;
+      }
+      req$ = this.http.post(`${this.base}/inventory/transfer`, {
+        sku: this.sku.trim(),
+        qty: this.qty,
+        from_branch_id: this.fromBranchId || null,
+        to_branch_id: this.toBranchId,
+        notes: this.notes.trim() || null,
+      });
+    }
+
+    this.saving.set(true);
+    req$.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.formMode.set('none');
+        this.sku = '';
+        this.qty = null;
+        this.unitCost = null;
+        this.notes = '';
+        this.notice.set({ text: this.i18n.translate('inventory.saved'), error: false });
+        this.loadAll();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.notice.set({ text: invDetail(err) ?? this.i18n.translate('inventory.saveFailed'), error: true });
+      }
+    });
+  }
+
+  downloadMushak65(row: any) {
+    this.http.get(`${this.base}/inventory/transfer/${row.id}/mushak-6-5`, { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = `mushak_6_5_${row.sku || row.id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(href);
+      },
+      error: (err: unknown) => {
+        this.notice.set({ text: invDetail(err) ?? this.i18n.translate('inventory.saveFailed'), error: true });
+      }
     });
   }
 
   private calculateStats(data: any[]) {
     const s = { damaged: 0, gifts_out: 0, expired: 0, gifts_in: 0 };
     data.forEach(tx => {
-      const q = Math.abs(parseFloat(tx.quantity));
-      if (tx.transaction_type === 'damage') s.damaged += q;
-      if (tx.transaction_type === 'gift_out') s.gifts_out += q;
-      if (tx.transaction_type === 'expired') s.expired += q;
-      if (tx.transaction_type === 'gift_in') s.gifts_in += q;
+      const q = Math.abs(parseFloat(tx.quantity)) || 0;
+      const reason = tx.reason_code || tx.transaction_type;
+      if (reason === 'damage') s.damaged += q;
+      if (reason === 'gift_out') s.gifts_out += q;
+      if (reason === 'expired') s.expired += q;
+      if (reason === 'gift_in') s.gifts_in += q;
     });
     this.stats.set(s);
   }
+}
+
+function invDetail(err: unknown): string | null {
+  if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
+  return null;
 }

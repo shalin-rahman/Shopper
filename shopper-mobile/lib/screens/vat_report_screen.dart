@@ -1,0 +1,163 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shopper_mobile/l10n/app_localizations.dart';
+
+import '../core/bloc/orders/orders_bloc.dart';
+import '../core/design_system.dart';
+import '../domain/entities/order.dart';
+import '../widgets/index.dart';
+
+class VatReportScreen extends StatefulWidget {
+  const VatReportScreen({super.key});
+
+  @override
+  State<VatReportScreen> createState() => _VatReportScreenState();
+}
+
+class _VatReportScreenState extends State<VatReportScreen> {
+  @override
+  void initState() {
+    super.initState();
+    final bloc = context.read<OrdersBloc>();
+    if (bloc.state is OrdersInitial) {
+      bloc.add(const OrdersLoaded());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return ShopperScreen(
+      title: 'VAT Report (Mushak 6.3)',
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.sync),
+          tooltip: l10n.syncing,
+          onPressed: () => context.read<OrdersBloc>().add(OrdersSyncRequested()),
+        ),
+      ],
+      body: BlocConsumer<OrdersBloc, OrdersState>(
+        listener: (context, state) {
+          if (state is OrdersSyncSuccess) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.syncComplete)),
+            );
+          } else if (state is OrdersError) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(state.message)),
+            );
+          }
+        },
+        builder: (context, state) {
+          if (state is OrdersLoading) {
+            return const Center(child: ShopperLoadingIndicator());
+          }
+          if (state is OrdersError) {
+            return Center(child: ShopperErrorText(error: state.message));
+          }
+          if (state is OrdersLoadSuccess) {
+            final activeOrders = state.orders
+                .where((o) => o.status != OrderStatus.cancelled && o.status != OrderStatus.refunded)
+                .toList();
+            if (activeOrders.isEmpty) {
+              return ShopperEmptyState(
+                title: l10n.noData,
+                icon: Icons.account_balance_outlined,
+                message: 'No taxable sales recorded yet',
+              );
+            }
+
+            final taxableTotal = activeOrders.fold<double>(
+              0.0,
+              (sum, o) => sum + (o.subtotal - (o.discount ?? 0.0)),
+            );
+            final vatTotal = activeOrders.fold<double>(
+              0.0,
+              (sum, o) => sum + (o.taxAmount ?? 0.0),
+            );
+            final grossTotal = activeOrders.fold<double>(0.0, (sum, o) => sum + o.total);
+
+            return ListView(
+              padding: const EdgeInsets.all(kSpacing16),
+              children: [
+                ShopperCard(
+                  padding: const EdgeInsets.all(kSpacing16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'MUSHAK 6.3 SUMMARY',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1),
+                      ),
+                      const SizedBox(height: kSpacing12),
+                      _vatRow(l10n.subtotal, taxableTotal),
+                      const SizedBox(height: 6),
+                      _vatRow(l10n.taxVat, vatTotal, highlight: true),
+                      const Divider(height: 20),
+                      _vatRow(l10n.totalAmount, grossTotal, bold: true),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: kSpacing16),
+                ...activeOrders.map((order) {
+                  final taxable = order.subtotal - (order.discount ?? 0.0);
+                  final vat = order.taxAmount ?? 0.0;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: kSpacing12),
+                    child: ShopperCard(
+                      padding: const EdgeInsets.all(kSpacing16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                order.orderNumber,
+                                style: kHeadline6.copyWith(fontSize: 15, fontWeight: FontWeight.w900),
+                              ),
+                              Text(
+                                order.isSynced ? 'SYNCED' : 'OFFLINE',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: order.isSynced ? Colors.green : Colors.orange,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _vatRow('Taxable Value', taxable),
+                          const SizedBox(height: 4),
+                          _vatRow(l10n.taxVat, vat, highlight: true),
+                          const SizedBox(height: 4),
+                          _vatRow(l10n.total, order.total, bold: true),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            );
+          }
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+  }
+
+  Widget _vatRow(String label, double amount, {bool highlight = false, bool bold = false}) {
+    final style = kBodyMedium.copyWith(
+      fontWeight: bold || highlight ? FontWeight.w900 : FontWeight.normal,
+      color: highlight ? kPrimaryColor : null,
+    );
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: style),
+        Text('৳${amount.toStringAsFixed(2)}', style: style),
+      ],
+    );
+  }
+}

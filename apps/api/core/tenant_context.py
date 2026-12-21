@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 from uuid import UUID
 
 import asyncpg
@@ -9,17 +9,29 @@ from fastapi import HTTPException, Request
 
 
 def subdomain_from_request(request: Request) -> str | None:
-    raw = (request.headers.get("X-Shopper-Tenant") or "").strip().lower()
-    if raw:
-        return raw
+    from core.config import get_settings
+
+    settings = getattr(request.app.state, "settings", None) or get_settings()
+    # The header lets any caller pick a tenant, so it only works in dev setups.
+    if settings.allow_tenant_override:
+        raw = (request.headers.get("X-Shopper-Tenant") or "").strip().lower()
+        if raw:
+            return raw
     return getattr(request.state, "tenant_subdomain", None)
+
+
+# Tenants in these states may sign in and transact. Trial and past-due tenants
+# keep access; suspended, canceled, deleted and pending ones do not.
+TRANSACTING_TENANT_STATUSES: tuple[str, ...] = ("active", "trialing", "past_due")
 
 
 async def resolve_tenant_id(pool: asyncpg.Pool, subdomain: str) -> dict[str, Any]:
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT id, dedicated_database_name FROM platform.tenants WHERE subdomain = $1 AND status = 'active'",
+            "SELECT id, dedicated_database_name FROM platform.tenants "
+            "WHERE subdomain = $1 AND status = ANY($2::text[])",
             subdomain,
+            list(TRANSACTING_TENANT_STATUSES),
         )
     if not row:
         raise HTTPException(status_code=404, detail="Unknown or inactive tenant")
@@ -69,20 +81,33 @@ class TenantCtx:
             yield conn
 
 async def resolve_tenant_ctx(request: Request, settings: SettingsDep) -> TenantCtx:
+    cached = getattr(request.state, "tenant_context", None)
+    if cached is not None:
+        return cached
+
     sub = subdomain_from_request(request)
     if not sub:
         raise HTTPException(status_code=400, detail="Tenant subdomain required")
-    pool = request.app.state.db_pool
+    pool = getattr(request.app.state, "db_pool", None)
     if pool is None:
         if settings.testing:
-            return TenantCtx(tenant_id=UUID(int=0), subdomain=sub, dedicated_db=None, request=request)
+            context = TenantCtx(
+                tenant_id=UUID(int=0),
+                subdomain=sub,
+                dedicated_db=None,
+                request=request,
+            )
+            request.state.tenant_context = context
+            return context
         raise HTTPException(status_code=503, detail="Database unavailable")
     tenant = await resolve_tenant_id(pool, sub)
-    return TenantCtx(
+    context = TenantCtx(
         tenant_id=tenant["id"],
         subdomain=sub,
         dedicated_db=tenant.get("dedicated_database_name"),
         request=request,
     )
+    request.state.tenant_context = context
+    return context
 
 TenantCtxDep = Annotated[TenantCtx, Depends(resolve_tenant_ctx)]

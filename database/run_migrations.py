@@ -13,7 +13,9 @@ Or mount ./database/migrations and re-run 002 manually if idempotent.
 
 from __future__ import annotations
 
+import asyncio
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -77,8 +79,52 @@ def _applied(dsn: str, version: str) -> bool:
     return r.stdout.strip() == "1"
 
 
+async def _run_with_asyncpg(dsn: str, files: list[Path]) -> None:
+    import asyncpg
+
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS platform.schema_migrations (
+                version TEXT PRIMARY KEY,
+                applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            """
+        )
+        for path in files:
+            version = path.name
+            if not _SAFE_VER.match(version):
+                raise ValueError(f"unsafe migration filename: {version!r}")
+            already = await conn.fetchval(
+                "SELECT 1 FROM platform.schema_migrations WHERE version = $1",
+                version,
+            )
+            if already:
+                print(f"skip {version} (already applied)")
+                continue
+            print(f"apply {version}")
+            await conn.execute(path.read_text(encoding="utf-8"))
+            await conn.execute(
+                "INSERT INTO platform.schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING",
+                version,
+            )
+    finally:
+        await conn.close()
+    print("migrations: done")
+
+
 def main() -> None:
     dsn = _dsn()
+    files = sorted(MIGRATIONS.glob("*.sql"))
+    if not files:
+        print("No migrations in database/migrations/")
+        return
+
+    if shutil.which("psql") is None:
+        asyncio.run(_run_with_asyncpg(dsn, files))
+        return
+
     _psql(
         [
             dsn,
@@ -93,10 +139,6 @@ def main() -> None:
             """,
         ]
     )
-    files = sorted(MIGRATIONS.glob("*.sql"))
-    if not files:
-        print("No migrations in database/migrations/")
-        return
     for path in files:
         version = path.name
         if _applied(dsn, version):

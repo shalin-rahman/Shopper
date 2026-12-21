@@ -5,22 +5,6 @@ from uuid import UUID
 from datetime import datetime
 from pydantic import BaseModel, Field
 
-class InventoryTransferCreate(BaseModel):
-    transfer_no: str
-    from_location: str
-    to_location: str
-    items: list[dict] # {product_id: UUID, qty: Decimal, value: Decimal}
-
-class InventoryTransferOut(BaseModel):
-    id: UUID
-    transfer_no: str
-    from_location: str
-    to_location: str
-    total_value_taxable: Decimal
-    created_at: datetime
-
-    model_config = {"from_attributes": True}
-
 class DebitNoteOut(BaseModel):
     id: UUID
     note_no: str
@@ -39,7 +23,7 @@ class PurchaseReturnCreate(BaseModel):
 class SupplierBase(BaseModel):
     code: str = Field(..., min_length=1, max_length=32)
     name_en: str = Field(..., min_length=1)
-    name_bn: str = Field(..., min_length=1)
+    name_bn: str | None = None
     contact_person: str | None = None
     phone: str | None = None
     email: str | None = None
@@ -47,6 +31,14 @@ class SupplierBase(BaseModel):
 
 class SupplierCreate(SupplierBase):
     pass
+
+class SupplierUpdate(BaseModel):
+    name_en: str | None = Field(default=None, min_length=1)
+    name_bn: str | None = Field(default=None, min_length=1)
+    contact_person: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    address: str | None = None
 
 class SupplierOut(SupplierBase):
     id: UUID
@@ -58,8 +50,8 @@ class SupplierOut(SupplierBase):
 
 class POLineBase(BaseModel):
     product_id: UUID
-    qty: Decimal
-    unit_cost: Decimal
+    qty: Decimal = Field(..., gt=0)
+    unit_cost: Decimal = Field(..., ge=0)
 
 class POLineCreate(POLineBase):
     pass
@@ -72,8 +64,8 @@ class POLineOut(POLineBase):
 
 class POCreate(BaseModel):
     supplier_id: UUID
-    po_no: str
-    lines: list[POLineCreate]
+    po_no: str = Field(..., min_length=1, max_length=64)
+    lines: list[POLineCreate] = Field(..., min_length=1)
 
 class POOut(BaseModel):
     id: UUID
@@ -93,8 +85,8 @@ class POOut(BaseModel):
 class SupplierPaymentCreate(BaseModel):
     supplier_id: UUID
     po_id: UUID | None = None
-    payment_no: str
-    amount: Decimal
+    payment_no: str = Field(..., min_length=1, max_length=64)
+    amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
     payment_method: Literal["cash", "bank", "check"]
     ref_no: str | None = None
 

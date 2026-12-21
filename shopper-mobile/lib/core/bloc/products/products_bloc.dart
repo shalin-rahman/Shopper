@@ -150,8 +150,8 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
     ProductsSearched event,
     Emitter<ProductsState> emit,
   ) async {
-    if (event.query.isEmpty) {
-      emit(ProductsInitial());
+    if (event.query.trim().isEmpty) {
+      add(const ProductsLoaded());
       return;
     }
 

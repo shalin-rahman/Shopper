@@ -1,35 +1,31 @@
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:equatable/equatable.dart';
+import 'package:shopper_mobile/domain/entities/auth_token.dart';
 import '../../../core/error/failures.dart';
 import '../../../core/usecase/usecase.dart';
 import '../../../core/validation/validation.dart';
-import 'package:shopper_mobile/domain/entities/auth_token.dart';
 import '../../repositories/auth_repository.dart';
 
 class LoginParams extends Equatable {
-  final String email;
+  final String tenant;
+  final String username;
   final String password;
 
   const LoginParams({
-    required this.email,
+    required this.tenant,
+    required this.username,
     required this.password,
   });
 
   /// Validates the login parameters
   ValidationResult validate() {
-    final List<ValidationResult> validations = [];
+    final List<ValidationResult> validations = [
+      ValidationUtils.validateRequired(tenant, 'Shop code'),
+      ValidationUtils.validateRequired(username, 'Username'),
+      ValidationUtils.validateRequired(password, 'Password'),
+      ValidationUtils.validateMaxLength(password, 128, 'Password'),
+    ];
 
-    // Required field validations
-    validations.add(ValidationUtils.validateRequired(email, 'Email'));
-    validations.add(ValidationUtils.validateRequired(password, 'Password'));
-
-    // Email validation
-    validations.add(ValidationUtils.validateEmail(email, 'Email'));
-
-    // Password validation
-    validations.add(ValidationUtils.validateLengthRange(password, 6, 128, 'Password'));
-
-    // Combine all validations
     ValidationResult result = ValidationResult.valid();
     for (final validation in validations) {
       result = result.merge(validation);
@@ -39,7 +35,7 @@ class LoginParams extends Equatable {
   }
 
   @override
-  List<Object?> get props => [email, password];
+  List<Object?> get props => [tenant, username, password];
 }
 
 class LoginUseCase implements UseCase<AuthToken, LoginParams> {
@@ -49,17 +45,15 @@ class LoginUseCase implements UseCase<AuthToken, LoginParams> {
 
   @override
   Future<Either<Failure, AuthToken>> call(LoginParams params) async {
-    // Validate parameters
     final validation = params.validate();
     if (!validation.isValid) {
       return Left(ValidationFailure(validation.errors));
     }
 
     return await repository.login(
-      email: params.email,
+      tenant: params.tenant.trim(),
+      username: params.username.trim(),
       password: params.password,
     );
   }
 }
-
-

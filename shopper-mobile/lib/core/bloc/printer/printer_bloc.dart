@@ -23,6 +23,13 @@ class PrinterDisconnectRequested extends PrinterEvent {}
 
 class PrinterTestPrintRequested extends PrinterEvent {}
 
+class PrinterReceiptRequested extends PrinterEvent {
+  final String receiptText;
+  const PrinterReceiptRequested(this.receiptText);
+  @override
+  List<Object?> get props => [receiptText];
+}
+
 // States
 abstract class PrinterState extends Equatable {
   const PrinterState();
@@ -68,6 +75,7 @@ class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
     on<PrinterConnectRequested>(_onConnectRequested);
     on<PrinterDisconnectRequested>(_onDisconnectRequested);
     on<PrinterTestPrintRequested>(_onTestPrintRequested);
+    on<PrinterReceiptRequested>(_onReceiptRequested);
   }
 
   Future<void> _onScanRequested(PrinterScanRequested event, Emitter<PrinterState> emit) async {
@@ -92,7 +100,16 @@ class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
   }
 
   Future<void> _onTestPrintRequested(PrinterTestPrintRequested event, Emitter<PrinterState> emit) async {
-    final success = await printerService.printReceipt('SHOOPER POS\n--- TEST PRINT ---\n\n\n');
+    final success = await printerService.printReceipt('SHOPPER POS\n--- TEST PRINT ---\n\n\n');
+    if (!success) {
+      emit(const PrinterError('Failed to print receipt'));
+    }
+  }
+
+  Future<void> _onReceiptRequested(PrinterReceiptRequested event, Emitter<PrinterState> emit) async {
+    final connected = await printerService.isConnected;
+    if (!connected) return;
+    final success = await printerService.printReceipt(event.receiptText);
     if (!success) {
       emit(const PrinterError('Failed to print receipt'));
     }

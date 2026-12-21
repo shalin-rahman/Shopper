@@ -28,12 +28,13 @@ class User extends Equatable {
 
     // Required field validations
     validations.add(ValidationUtils.validateRequired(id, 'User ID'));
-    validations.add(ValidationUtils.validateRequired(email, 'Email'));
     validations.add(ValidationUtils.validateRequired(name, 'Name'));
     validations.add(ValidationUtils.validateRequired(role, 'Role'));
 
-    // Email validation
-    validations.add(ValidationUtils.validateEmail(email, 'Email'));
+    // Email validation (optional when derived from staff JWT claims)
+    if (email.isNotEmpty) {
+      validations.add(ValidationUtils.validateEmail(email, 'Email'));
+    }
 
     // Length validations
     validations.add(ValidationUtils.validateLengthRange(name, 1, 100, 'Name'));
@@ -50,7 +51,7 @@ class User extends Equatable {
     validations.add(ValidationUtils.validateDateNotTooOld(updatedAt, 10, 'Updated date'));
 
     // Business logic validations
-    final allowedRoles = ['admin', 'manager', 'cashier', 'staff'];
+    const allowedRoles = ['admin', 'manager', 'accountant', 'cashier', 'staff'];
     if (!allowedRoles.contains(role.toLowerCase())) {
       validations.add(ValidationResult.invalid(['Role must be one of: ${allowedRoles.join(', ')}']));
     }
