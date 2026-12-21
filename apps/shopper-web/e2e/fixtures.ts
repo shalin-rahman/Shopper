@@ -47,6 +47,11 @@ export const test = base.extend<Fixtures>({
       localStorage.setItem('shopper.lang', 'bn');
     }, token);
 
+    // The header's API status badge polls /health; answer it so no test needs a backend.
+    await page.route('**/health', (route) =>
+      route.fulfill({ json: { status: 'ok', services: { api: 'up', database: 'up', redis: 'up' } } }),
+    );
+
     await page.route('**/api/v1/tenant/**', async (route) => {
       const req = route.request();
       const pathname = new URL(req.url()).pathname;

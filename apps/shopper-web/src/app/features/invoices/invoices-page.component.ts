@@ -245,15 +245,22 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   loadInvoices() {
+    // Invoices load at once; customer names fill in when the customer list arrives.
     this.loading.set(true);
+    this.api.list().subscribe({
+      next: (data) => {
+        this.invoices.set((Array.isArray(data) ? data : []).map((inv) => this.withCustomerName(inv)));
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false)
+    });
+
     this.http.get<any[]>(`${this.base}/customers`).subscribe({
       next: (custs) => {
-        const list = Array.isArray(custs) ? custs : [];
-        this.customers.set(list);
-        const byId = new Map(list.map((c) => [c.id, c.name_en || c.code]));
-        this.fetchInvoiceRows(byId);
+        this.customers.set(Array.isArray(custs) ? custs : []);
+        this.invoices.update((rows) => rows.map((inv) => this.withCustomerName(inv)));
       },
-      error: () => this.fetchInvoiceRows(new Map())
+      error: () => {}
     });
 
     this.http.get<any[]>(`${this.base}/products`).subscribe({
@@ -262,18 +269,11 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  private fetchInvoiceRows(byCustomerId: Map<string, string>) {
-    this.api.list().subscribe({
-      next: (data) => {
-        const rows = (Array.isArray(data) ? data : []).map((inv) => ({
-          ...inv,
-          customer_name: inv.customer_name || (inv.customer_id ? byCustomerId.get(inv.customer_id) ?? '—' : 'Walk-in'),
-        }));
-        this.invoices.set(rows);
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false)
-    });
+  private withCustomerName(inv: InvoiceRow): InvoiceRow {
+    if (!inv.customer_id) return { ...inv, customer_name: inv.customer_name || 'Walk-in' };
+    const customer = this.customers().find((c) => c.id === inv.customer_id);
+    const name = customer ? customer.name_en || customer.code : null;
+    return { ...inv, customer_name: name || inv.customer_name || '—' };
   }
 
   onProductSelect(productId: string) {

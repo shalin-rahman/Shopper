@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { of, throwError } from 'rxjs';
 
 import { InvoiceRow, InvoiceService } from './invoice.service';
 import { InvoicesPageComponent } from './invoices-page.component';
+import { environment } from '../../../environments/environment';
 
 const draft: InvoiceRow = {
   id: 'a1', invoice_no: 'INV-1', total_amount: 100, amount_paid: 0, balance_due: 100,
@@ -23,7 +25,7 @@ describe('InvoicesPageComponent', () => {
         preloadLangs: true,
         translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
       })],
-      providers: [{ provide: InvoiceService, useValue: api }],
+      providers: [{ provide: InvoiceService, useValue: api }, provideHttpClient(), provideHttpClientTesting()],
     });
     const page = TestBed.createComponent(InvoicesPageComponent).componentInstance;
     page.ngOnInit();
@@ -67,5 +69,17 @@ describe('InvoicesPageComponent', () => {
     api.checkoutLink.and.returnValue(of({ invoice_id: 'a1', token: 't', expires: 9, path: '/checkout/a1?t=t&e=9' }));
     page.payLink({ ...draft, status: 'issued' });
     expect(page.rowMessage()['a1'].text).toBe(`${window.location.origin}/checkout/a1?t=t&e=9`);
+  });
+
+  it('lists invoices before customers load, then fills in customer names', () => {
+    const page = make();
+    const http = TestBed.inject(HttpTestingController);
+    api.list.and.returnValue(of([{ ...draft, customer_id: 'c1' }]));
+    page.loadInvoices();
+
+    expect(page.invoices()[0].customer_name).toBe('—');
+    const base = `${environment.apiBaseUrl}/v1/tenant`;
+    http.match(`${base}/customers`).forEach((req) => req.flush([{ id: 'c1', code: 'C-1', name_en: 'Rahim Store' }]));
+    expect(page.invoices()[0].customer_name).toBe('Rahim Store');
   });
 });

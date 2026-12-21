@@ -1,7 +1,7 @@
 import { TestBed, fakeAsync, flushMicrotasks } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -15,7 +15,10 @@ describe('LoginPageComponent', () => {
 
   function make(next: string | null) {
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['login', 'platformLogin']);
-    router = jasmine.createSpyObj<Router>('Router', ['navigateByUrl']);
+    // The register and marketplace links are RouterLinks: they read router.events and build URL trees.
+    router = jasmine.createSpyObj<Router>('Router', ['navigateByUrl', 'createUrlTree', 'serializeUrl'], {
+      events: NEVER,
+    });
     router.navigateByUrl.and.resolveTo(true);
     store = jasmine.createSpyObj<TenantSettingsStore>('TenantSettingsStore', ['load']);
     store.load.and.resolveTo();

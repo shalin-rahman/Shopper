@@ -34,21 +34,32 @@ describe('InvoiceService', () => {
 });
 
 describe('invoiceActions', () => {
-  it('offers issue and cancel on a draft, no pay link', () => {
-    expect(invoiceActions('draft')).toEqual({ issue: true, cancel: true, payLink: false });
+  it('offers issue and cancel on a draft, no pay link, return or QR', () => {
+    expect(invoiceActions('draft')).toEqual({ issue: true, cancel: true, payLink: false, salesReturn: false, qr: false });
   });
 
-  it('offers cancel and pay link on an issued invoice', () => {
-    expect(invoiceActions('issued')).toEqual({ issue: false, cancel: true, payLink: true });
+  it('offers cancel, pay link, return and QR on an issued invoice', () => {
+    expect(invoiceActions('issued')).toEqual({ issue: false, cancel: true, payLink: true, salesReturn: true, qr: true });
   });
 
-  it('offers only a pay link when partly paid', () => {
-    expect(invoiceActions('partially_paid')).toEqual({ issue: false, cancel: false, payLink: true });
+  it('offers pay link, return and QR when partly paid', () => {
+    expect(invoiceActions('partially_paid')).toEqual({
+      issue: false,
+      cancel: false,
+      payLink: true,
+      salesReturn: true,
+      qr: true,
+    });
   });
 
-  it('offers nothing on paid or cancelled', () => {
-    const none = { issue: false, cancel: false, payLink: false };
-    expect(invoiceActions('paid')).toEqual(none);
-    expect(invoiceActions('cancelled')).toEqual(none);
+  it('offers return and QR on a paid invoice, nothing on a cancelled one', () => {
+    expect(invoiceActions('paid')).toEqual({ issue: false, cancel: false, payLink: false, salesReturn: true, qr: true });
+    expect(invoiceActions('cancelled')).toEqual({
+      issue: false,
+      cancel: false,
+      payLink: false,
+      salesReturn: false,
+      qr: false,
+    });
   });
 });
