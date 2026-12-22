@@ -69,19 +69,19 @@ jobs:
           registry: ${{ secrets.DOCKER_REGISTRY }}
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: apps/api
           file: apps/api/Dockerfile
           push: true
           tags: ${{ secrets.DOCKER_REGISTRY }}/shopper-api:${{ github.sha }},${{ secrets.DOCKER_REGISTRY }}/shopper-api:latest
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: apps/shopper-web
           file: apps/shopper-web/Dockerfile
           push: true
           tags: ${{ secrets.DOCKER_REGISTRY }}/shopper-web:${{ github.sha }},${{ secrets.DOCKER_REGISTRY }}/shopper-web:latest
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: infra/openresty
           file: infra/openresty/Dockerfile
