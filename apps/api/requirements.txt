@@ -11,7 +11,7 @@ qrcode[pil]>=7.4.2
 reportlab>=4.1.0
 yarl>=1.9.0
 PyJWT>=2.8.0
-passlib[bcrypt]>=1.7.4
+passlib[bcrypt]>=1.9.6
 # passlib 1.7.4 breaks on bcrypt 5 (it raises on its 72+ byte self-check)
 bcrypt>=4.0.1,<5
 openpyxl>=3.1.0
