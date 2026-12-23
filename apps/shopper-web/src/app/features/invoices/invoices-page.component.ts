@@ -1,18 +1,21 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
-import { InvoiceLineOut, InvoiceRow, InvoiceService, invoiceActions } from './invoice.service';
+import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
+import {
+  InvoiceLineOut, InvoiceRow, InvoiceService, PAY_METHODS, PayMethod, apiError, invoiceActions, invoiceMoney, newRequestId,
+} from './invoice.service';
 
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceMoneyComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -26,7 +29,7 @@ import { InvoiceLineOut, InvoiceRow, InvoiceService, invoiceActions } from './in
           <app-shopper-button variant="outline" (btnClick)="loadInvoices()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary" (btnClick)="showCreate.set(!showCreate()); closeReturn()">
+          <app-shopper-button variant="primary" [disabled]="!!busyId()" (btnClick)="showCreate.set(!showCreate()); closeReturn(); money.set(null)">
             {{ 'invoices.createManual' | transloco }}
           </app-shopper-button>
         </div>
@@ -88,6 +91,16 @@ import { InvoiceLineOut, InvoiceRow, InvoiceService, invoiceActions } from './in
         </form>
       }
 
+      @if (money(); as m) {
+        <app-invoice-money
+          [mode]="m.mode"
+          [invoice]="m.invoice"
+          (busy)="busyId.set($event ? m.invoice.id : null)"
+          (saved)="moneySaved($event)"
+          (closed)="money.set(null)"
+        />
+      }
+
       @if (returnTarget(); as target) {
         <form (ngSubmit)="submitReturn()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div class="md:col-span-4 flex flex-wrap items-center justify-between gap-2">
@@ -117,6 +130,22 @@ import { InvoiceLineOut, InvoiceRow, InvoiceService, invoiceActions } from './in
             <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
             <input [(ngModel)]="returnReason" name="returnReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
+          @if (target.status === 'paid') {
+            <label class="field">
+              <span class="field__label">{{ 'invoices.returnRefund' | transloco }}</span>
+              <select [(ngModel)]="returnRefund" name="returnRefund" class="field__control">
+                <option value="">—</option>
+                @for (m of methods; track m) {
+                  <option [value]="m">{{ 'invoices.methods.' + m | transloco }}</option>
+                }
+                <option value="later">{{ 'invoices.refundLater' | transloco }}</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">{{ 'invoices.reference' | transloco }}</span>
+              <input [(ngModel)]="returnReference" name="returnReference" type="text" maxlength="128" class="field__control" />
+            </label>
+          }
           <div class="flex items-end justify-end">
             <app-shopper-button type="submit" variant="primary" [loading]="saving()">
               {{ 'invoices.returnAction' | transloco }}
@@ -157,6 +186,16 @@ import { InvoiceLineOut, InvoiceRow, InvoiceService, invoiceActions } from './in
                 @if (can(row).cancel) {
                   <app-shopper-button variant="ghost" [disabled]="!!busyId()" (btnClick)="cancel(row)">
                     {{ 'invoices.cancel' | transloco }}
+                  </app-shopper-button>
+                }
+                @if (can(row).pay) {
+                  <app-shopper-button variant="primary" size="sm" [disabled]="!!busyId()" (btnClick)="openMoney('pay', row)">
+                    {{ 'invoices.takePayment' | transloco }}
+                  </app-shopper-button>
+                }
+                @if (can(row).refund) {
+                  <app-shopper-button variant="outline" size="sm" [disabled]="!!busyId()" (btnClick)="openMoney('refund', row)">
+                    {{ 'invoices.refund' | transloco }}
                   </app-shopper-button>
                 }
                 @if (can(row).payLink) {
@@ -206,6 +245,8 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   returnLines = signal<InvoiceLineOut[]>([]);
   qrPreview = signal<{ invoiceNo: string; url: string } | null>(null);
   notice = signal<{ text: string; error: boolean } | null>(null);
+  money = signal<{ mode: MoneyMode; invoice: InvoiceRow } | null>(null);
+  readonly methods = PAY_METHODS;
 
   readonly busyId = signal<string | null>(null);
   readonly rowMessage = signal<Record<string, { text: string; error: boolean }>>({});
@@ -221,6 +262,10 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   returnProductId = '';
   returnQty = 1;
   returnReason = '';
+  /** How the money of a paid invoice goes back, or 'later'. */
+  returnRefund: PayMethod | 'later' | '' = '';
+  returnReference = '';
+  private returnRequestId = '';
 
   columns = [
     { key: 'invoice_no', label: 'invoices.cols.invoiceNo', bold: true },
@@ -241,7 +286,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   can(row: InvoiceRow) {
-    return invoiceActions(row.status);
+    return { ...invoiceActions(row.status), ...invoiceMoney(row) };
   }
 
   loadInvoices() {
@@ -318,13 +363,35 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  openMoney(mode: MoneyMode, invoice: InvoiceRow) {
+    this.showCreate.set(false);
+    this.closeReturn();
+    this.notice.set(null);
+    this.money.set({ mode, invoice });
+  }
+
+  moneySaved(updated: InvoiceRow) {
+    const done = this.money()?.mode === 'refund' ? 'invoices.refundSaved' : 'invoices.paymentSaved';
+    this.money.set(null);
+    this.notice.set({ text: this.i18n.translate(done), error: false });
+    this.replaceRow(updated);
+  }
+
   openReturn(row: InvoiceRow) {
     this.showCreate.set(false);
+    this.money.set(null);
+    this.closeReturn();
     this.notice.set(null);
+    this.returnRequestId = newRequestId();
     this.returnTarget.set(row);
     this.returnLines.set(row.lines ?? []);
     this.api.get(row.id).subscribe({
-      next: (full) => this.returnLines.set(full?.lines ?? []),
+      next: (full) => {
+        if (this.returnTarget()?.id !== row.id) return;
+        // The list may be older than a payment, and a paid invoice asks for the refund.
+        this.returnTarget.set({ ...row, ...full });
+        this.returnLines.set(full?.lines ?? []);
+      },
       error: () => {}
     });
   }
@@ -335,6 +402,8 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     this.returnProductId = '';
     this.returnQty = 1;
     this.returnReason = '';
+    this.returnRefund = '';
+    this.returnReference = '';
   }
 
   submitReturn() {
@@ -343,11 +412,25 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
       this.notice.set({ text: this.i18n.translate('invoices.returnValidation'), error: true });
       return;
     }
+    if (target.status === 'paid' && !this.returnRefund) {
+      this.notice.set({ text: this.i18n.translate('invoices.returnRefundRequired'), error: true });
+      return;
+    }
+    const method = target.status === 'paid' ? this.returnRefund : '';
     this.saving.set(true);
     this.api.salesReturn({
       invoice_id: target.id,
       reason: this.returnReason.trim(),
       items: [{ product_id: this.returnProductId, qty: this.returnQty }],
+      ...(method && method !== 'later'
+        ? {
+            refund: {
+              payment_method: method,
+              reference_no: this.returnReference.trim() || null,
+              request_id: this.returnRequestId,
+            },
+          }
+        : {}),
     }).subscribe({
       next: () => {
         this.saving.set(false);
@@ -427,13 +510,17 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     call.subscribe({
       next: (updated) => {
         this.busyId.set(null);
-        this.invoices.update((rows) => rows.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
+        this.replaceRow(updated);
       },
       error: (err: unknown) => {
         this.busyId.set(null);
         this.setMessage(row.id, apiError(err) ?? this.i18n.translate('invoices.requestFailed'), true);
       },
     });
+  }
+
+  private replaceRow(updated: InvoiceRow) {
+    this.invoices.update((rows) => rows.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
   }
 
   private setMessage(id: string, text: string | null, error: boolean) {
@@ -444,10 +531,4 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
       return next;
     });
   }
-}
-
-/** The API's own reason, e.g. "Not enough stock for SKU ...", or null when it sent none. */
-function apiError(err: unknown): string | null {
-  if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
-  return null;
 }

@@ -81,7 +81,10 @@ def _require_checkout_token(ctx, invoice_id: UUID, settings: Settings, t: str | 
         raise HTTPException(status_code=403, detail="Checkout link is invalid or expired")
 
 
-@router.get("/checkout/{invoice_id}", response_model=InvoiceOut)
+# The buyer's name and phone are for staff: anyone holding the link can open this.
+@router.get(
+    "/checkout/{invoice_id}", response_model=InvoiceOut, response_model_exclude={"buyer_name_en", "phone"}
+)
 async def storefront_invoice_details(
     ctx: TenantCtxDep,
     invoice_id: UUID,

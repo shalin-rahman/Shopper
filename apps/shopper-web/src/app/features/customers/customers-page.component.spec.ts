@@ -1,0 +1,135 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslocoTestingModule } from '@ngneat/transloco';
+
+import { AuthService } from '../../core/auth/auth.service';
+import { CustomersPageComponent } from './customers-page.component';
+
+const OWN = { id: 'i1', invoice_no: 'INV-1', customer_id: 'c1', balance_due: '60.0000', status: 'issued', created_at: '2026-12-23T00:00:00Z' };
+const TILL = { ...OWN, id: 'i2', invoice_no: 'POS-2', customer_id: null, balance_due: '96.64', buyer_name_en: 'Rahim', phone: '01711000000' };
+const OLD = { id: 'k1', customer_id: 'c1', amount: '50.00', unapplied_amount: '50.00', payment_method: 'cash', reference_no: null, created_at: '2026-10-01T00:00:00Z' };
+const BASE = '/api/v1/tenant/customers';
+
+describe('CustomersPageComponent collections', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<CustomersPageComponent>;
+  let page: CustomersPageComponent;
+
+  function make(role = 'accountant') {
+    TestBed.configureTestingModule({
+      imports: [CustomersPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {} },
+        translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+      })],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { role: () => role } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(CustomersPageComponent);
+    page = fixture.componentInstance;
+    fixture.detectChanges();
+    http.expectOne(BASE).flush([{ id: 'c1', code: 'C1', name_en: 'Rahim' }, { id: 'c2', code: 'C2', name_en: 'Karim' }]);
+    http.expectOne(`${BASE}/collections`).flush([OLD, { ...OLD, id: 'k2', unapplied_amount: '0.00' }]);
+    fixture.detectChanges();
+  }
+
+  const invoices = (query: string) => http.expectOne(`/api/v1/tenant/invoices?${query}&unpaid=true&limit=100`);
+
+  function openFor(customer: string) {
+    page.openCollection();
+    invoices('no_customer=true').flush([TILL]);
+    page.colCustomerId = customer;
+    page.onCustomer();
+    invoices(`customer_id=${customer}`).flush(customer === 'c1' ? [OWN] : []);
+    fixture.detectChanges();
+  }
+
+  function pick(id: string) {
+    page.colInvoiceId = id;
+    page.onInvoice();
+  }
+
+  it('sends the chosen invoice with its balance, and one request id on a retry', () => {
+    make();
+    openFor('c1');
+    pick('i1');
+    page.submitCollection();
+    page.submitCollection();
+    const first = http.expectOne(`${BASE}/collections`);
+    expect(first.request.body).toEqual({
+      customer_id: 'c1', invoice_id: 'i1', amount: '60.00', payment_method: 'cash', reference_no: null,
+      request_id: jasmine.any(String),
+    });
+    first.flush(null, { status: 503, statusText: 'Down' });
+
+    page.submitCollection();
+    const second = http.expectOne(`${BASE}/collections`);
+    expect(second.request.body.request_id).toBe(first.request.body.request_id);
+    second.flush({});
+    http.expectOne(`${BASE}/collections`).flush([]);
+    expect(page.collectionForm()).toBeNull();
+  });
+
+  it('does not submit without an invoice', () => {
+    make();
+    openFor('c1');
+    page.colAmount = 10;
+    page.submitCollection();
+    http.expectNone(`${BASE}/collections`);
+    expect(page.notice()?.error).toBeTrue();
+    const button = fixture.nativeElement.querySelector('form button[type="submit"]') as HTMLButtonElement;
+    expect(button.disabled).toBeTrue();
+  });
+
+  it('offers till sales with the buyer in a second group', () => {
+    make();
+    openFor('c2');
+    const groups = [...fixture.nativeElement.querySelectorAll('optgroup')] as HTMLElement[];
+    expect(groups.length).toBe(1);
+    expect(groups[0].textContent).toContain('POS-2');
+    expect(groups[0].textContent).toContain('Rahim');
+    expect(groups[0].textContent).toContain('01711000000');
+  });
+
+  it('forgets the invoice when the customer changes, and ignores a late answer for the first one', () => {
+    make();
+    openFor('c1');
+    pick('i1');
+    page.onCustomer();
+    const late = invoices('customer_id=c1');
+    page.colCustomerId = 'c2';
+    page.onCustomer();
+    expect(page.colInvoiceId).toBe('');
+    expect(page.colAmount).toBeNull();
+    invoices('customer_id=c2').flush([]);
+    if (!late.cancelled) late.flush([OWN]);
+    expect(page.ownInvoices()).toEqual([]);
+  });
+
+  it('applies an old collection, at most what is left of it', () => {
+    make();
+    page.openCollection(OLD);
+    invoices('no_customer=true').flush([TILL]);
+    invoices('customer_id=c1').flush([OWN]);
+    pick('i1');
+    expect(page.colAmount).toBe(50);
+    page.submitCollection();
+    const req = http.expectOne(`${BASE}/collections/k1/apply`);
+    expect(req.request.body).toEqual({ invoice_id: 'i1', amount: '50.00', request_id: jasmine.any(String) });
+    req.flush({});
+    http.expectOne(`${BASE}/collections`).flush([]);
+  });
+
+  it('shows "Apply to invoice" on unapplied collections only, and not to a cashier', () => {
+    make();
+    expect(fixture.nativeElement.textContent.split('customers.applyToInvoice').length - 1).toBe(1);
+    TestBed.resetTestingModule();
+    make('cashier');
+    expect(fixture.nativeElement.textContent).toContain('customers.notApplied');
+    expect(fixture.nativeElement.textContent).not.toContain('customers.applyToInvoice');
+  });
+});

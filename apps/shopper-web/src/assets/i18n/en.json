@@ -266,6 +266,16 @@
     "lowStock": "Low stock"
   },
   "customers": {
+    "collectionInvoice": "Invoice",
+    "ownInvoices": "This customer's unpaid invoices",
+    "tillSales": "Till sales without a customer",
+    "noUnpaid": "No unpaid invoices found.",
+    "newestOnly": "Only the newest {{count}} of each kind are listed.",
+    "invoicesFailed": "Could not load the unpaid invoices. Choose the customer again.",
+    "tillLinkHint": "This till sale will be linked to the chosen customer.",
+    "notApplied": "Not applied: {{amount}}",
+    "applyToInvoice": "Apply to invoice",
+    "applied": "Collection applied to the invoice.",
     "title": "Customers",
     "addTitle": "Add customer",
     "code": "Code",
@@ -281,7 +291,7 @@
     "formRequired": "Customer code and English name are required.",
     "saved": "Customer saved.",
     "saveFailed": "Could not save customer.",
-    "collectionValidation": "Select a customer and enter an amount above zero.",
+    "collectionValidation": "Select a customer, an invoice and an amount above zero.",
     "collectionSaved": "Collection recorded.",
     "cols": {
       "code": "Code",
@@ -379,6 +389,26 @@
     "empty": "No matching marketplace products found."
   },
   "invoices": {
+    "takePayment": "Take payment",
+    "refund": "Refund",
+    "moneyAmount": "Amount",
+    "method": "Method",
+    "reference": "Reference (optional)",
+    "amountRequired": "Enter an amount above zero.",
+    "amountTooHigh": "The most you can enter is {{max}}.",
+    "paymentSaved": "Payment recorded.",
+    "refundSaved": "Refund recorded.",
+    "returnRefund": "Give the money back by",
+    "refundLater": "Not now, refund later",
+    "returnRefundRequired": "Choose how the money is given back.",
+    "methods": {
+      "cash": "Cash",
+      "bkash": "bKash",
+      "nagad": "Nagad",
+      "rocket": "Rocket",
+      "bank": "Bank",
+      "card": "Card"
+    },
     "subtitle": "View sales, print Mushak 6.3 tax invoices and record payments.",
     "createManual": "New invoice",
     "confirmCancel": "Cancel invoice {{no}}?",

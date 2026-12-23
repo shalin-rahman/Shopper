@@ -1253,6 +1253,17 @@
             ],
             "title": "Branch Id"
           },
+          "buyer_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Name En"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1302,6 +1313,17 @@
               }
             ],
             "title": "Notes"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "refund_due": {
             "description": "Money the shop holds above the invoice total, after a return or an overpayment.",

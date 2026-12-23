@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
-import { InvoiceService, invoiceActions } from './invoice.service';
+import { InvoiceRow, InvoiceService, invoiceActions, invoiceMoney, moneyText } from './invoice.service';
 
 describe('InvoiceService', () => {
   let svc: InvoiceService;
@@ -61,5 +61,25 @@ describe('invoiceActions', () => {
       salesReturn: false,
       qr: false,
     });
+  });
+});
+
+describe('invoice money helpers', () => {
+  const row = (status: string, balance_due: string, refund_due = '0.00') =>
+    ({ status, balance_due, refund_due }) as InvoiceRow;
+
+  it('offers payment on an open balance and refund on money due back', () => {
+    expect(invoiceMoney(row('issued', '100.0000'))).toEqual({ pay: true, refund: false });
+    expect(invoiceMoney(row('partially_paid', '1'))).toEqual({ pay: true, refund: false });
+    expect(invoiceMoney(row('issued', '0'))).toEqual({ pay: false, refund: false });
+    expect(invoiceMoney(row('paid', '0', '5.00'))).toEqual({ pay: false, refund: true });
+    expect(invoiceMoney(row('draft', '100'))).toEqual({ pay: false, refund: false });
+    expect(invoiceMoney(row('cancelled', '100'))).toEqual({ pay: false, refund: false });
+  });
+
+  it('writes amounts with 2 decimals and refuses what is not above zero', () => {
+    expect(moneyText('60.0000')).toBe('60.00');
+    expect(moneyText(12.3)).toBe('12.30');
+    for (const bad of [null, 0, -1, 0.004, 'x']) expect(moneyText(bad)).toBeNull();
   });
 });

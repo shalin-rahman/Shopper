@@ -32,6 +32,37 @@ export const PRODUCTS = [
   }),
 ];
 
+const invoice = (id: string, invoice_no: string, extra: object) => ({
+  id, invoice_no, tenant_id: 't1', branch_id: 'b1', customer_id: null, buyer_name_en: null, phone: null,
+  subtotal: '1450.00', discount: '0.00', total_vat: '108.75', total_amount: '1558.75', amount_paid: '0.00',
+  balance_due: '1558.75', refund_due: '0.00', status: 'issued', notes: null, lines: [],
+  created_at: '2026-12-23T06:00:00Z', updated_at: '2026-12-23T06:00:00Z', ...extra,
+});
+
+/** A customer's part-paid invoice, an unpaid till sale without a customer, and a paid one with money due back. */
+export const INVOICES = [
+  invoice('i1', 'INV-20261223-101', { customer_id: 'c1', status: 'partially_paid', amount_paid: '558.75', balance_due: '1000.00' }),
+  invoice('i2', 'POS-20261223-0A1B2C3D', { buyer_name_en: 'মোহাম্মদ আব্দুর রহিম চৌধুরী', phone: '01711000000' }),
+  invoice('i3', 'INV-20261223-103', {
+    customer_id: 'c1', status: 'paid', total_amount: '1000.00', amount_paid: '1558.75', balance_due: '0.00', refund_due: '558.75',
+  }),
+];
+
+const CUSTOMERS = [
+  {
+    id: 'c1', code: 'CUST-0001', name_en: 'Rahim General Store and Wholesale Traders', name_bn: 'রহিম স্টোর',
+    phone: '01711000000', email: null, billing_address_en: null, created_at: '2026-11-01T00:00:00Z',
+  },
+];
+
+/** Made before collections named an invoice. */
+const COLLECTIONS = [
+  {
+    id: 'k1', customer_id: 'c1', amount: '500.00', unapplied_amount: '500.00', payment_method: 'cash',
+    reference_no: null, notes: null, created_at: '2026-11-05T00:00:00Z',
+  },
+];
+
 function fakeJwt(role: string): string {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -99,6 +130,22 @@ export const test = base.extend<Fixtures>({
       }
       if (pathname.endsWith('/v1/tenant/products') && req.method() === 'GET') {
         return route.fulfill({ json: PRODUCTS });
+      }
+      if (pathname.endsWith('/v1/tenant/invoices') && req.method() === 'GET') {
+        const query = new URL(req.url()).searchParams;
+        const customer = query.get('customer_id');
+        return route.fulfill({
+          json: INVOICES.filter((i) =>
+            (!query.has('unpaid') || Number(i.balance_due) > 0) &&
+            (!query.has('no_customer') || !i.customer_id) &&
+            (!customer || i.customer_id === customer)),
+        });
+      }
+      if (pathname.endsWith('/v1/tenant/customers') && req.method() === 'GET') {
+        return route.fulfill({ json: CUSTOMERS });
+      }
+      if (pathname.endsWith('/v1/tenant/customers/collections') && req.method() === 'GET') {
+        return route.fulfill({ json: COLLECTIONS });
       }
       if (pathname.endsWith('/v1/tenant/products/labels')) {
         return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4' });

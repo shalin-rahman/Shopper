@@ -39,10 +39,10 @@ The API unit tests, run on 2026-12-23 from `apps/api`:
 ```text
 $ python -m pytest -q
 ...
-479 passed, 67 skipped
+479 passed, 68 skipped
 ```
 
-The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 60 passed, 0 skipped.
+The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 61 passed, 0 skipped.
 
 ## What works today
 
@@ -51,11 +51,11 @@ The skipped tests include the integration tests. They need a scratch PostgreSQL 
 | Tenant routing from the host, RLS | `apps/api/core/tenant_context.py`, `database/migrations` | Done |
 | Catalog, inventory, procurement, suppliers, customers | `apps/api/routers` | Done |
 | Invoices, returns, receipts, expenses, VAT reports | `apps/api/routers` | Done |
-| Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoices.py`, `customers.py` | API done; web screens planned (master plan S4). Until then the web collection form does not work |
+| Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoices.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
 | Accounts | `apps/api/routers` | Partly: expenses, transfers and collections are posted; sales and purchases are not yet (master plan T1 to T6) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
-| Web back office (English and Bangla) | `apps/shopper-web` | Done, 131 unit tests and 48 Playwright checks passed |
+| Web back office (English and Bangla) | `apps/shopper-web` | Done, 147 unit tests and 50 Playwright checks passed |
 | Flutter POS with offline sync | `shopper-mobile` | Done, 99 tests passed; not yet tried on a real phone |
 | GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
 | Tagged release, published packages | none | Planned |

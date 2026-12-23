@@ -36,6 +36,9 @@ class InvoiceOut(BaseModel):
     branch_id: UUID | None = None
     customer_id: UUID | None
     invoice_no: str
+    # What the till took down about the buyer; the sale may have no customer record.
+    buyer_name_en: str | None = None
+    phone: str | None = None
     subtotal: Decimal
     discount: Decimal = Decimal("0")
     total_vat: Decimal

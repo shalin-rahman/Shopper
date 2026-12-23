@@ -16,7 +16,7 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 - Shop logo, address, tax numbers and bank or wallet details on invoices and receipts.
 - Price tag printing, and product scanning in the mobile app.
 - Size and colour variants, custom product fields, batch and expiry tracking.
-- API for counter payments on an invoice, collecting a due and refunds after a return. The web screens come next (master plan S4); until then the web collection form does not work.
+- Counter payments on an invoice, collecting a due on a chosen invoice, and refunds after a return, in the API and on the web.
 
 ## Current repo status
 
@@ -76,7 +76,7 @@ Database-backed API tests need the environment described in the [deployment guid
 
 ## Verification status
 
-Latest recorded checks (2026-12-23): API unit tests had 479 passes and 67 skips (the skips include the integration tests); API integration tests had 60 passes and no skips on a scratch database. Web: 131 unit tests passed, the build passed, and 48 Playwright checks passed. Mobile: 99 Flutter tests passed and `flutter analyze` found no issues. CI (with the database and browser jobs) and CodeQL passed on commit 8b3e9e2.
+Latest recorded checks (2026-12-23): API unit tests had 479 passes and 68 skips (the skips include the integration tests); API integration tests had 61 passes and no skips on a scratch database. Web: 147 unit tests passed, the build passed, and 50 Playwright checks passed. Mobile: 99 Flutter tests passed and `flutter analyze` found no issues. CI (with the database and browser jobs) and CodeQL passed on commit 8b3e9e2, before the web money screens (S4).
 
 Remaining work, in order, with tests and acceptance criteria: [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). Agents start with [AGENTS.md](AGENTS.md).
 

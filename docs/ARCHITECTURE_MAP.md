@@ -120,7 +120,7 @@ graph TB
 | `TenantSettingsOut` | `BaseModel` | `tenant_id`, `theme_id`, `default_language`, `logo_url`, `legal_title_en/bn`, `bin`, `default_vat_rate_pct`, `module_access`, timestamps | Response |
 | `PaymentCreate` | `BaseModel` | `gateway` (enum), `amount`, `currency`, `description`, `order_id` | `POST /payments` |
 | `PaymentOut` | `BaseModel` | `id`, `gateway`, `amount`, `currency`, `status`, `gateway_transaction_id`, timestamps | Response |
-| `InvoiceOut` | `BaseModel` | `id`, `tenant_id`, `branch_id`, `invoice_no`, `buyer_tin`, `grand_total`, `balance_due`, `refund_due`, `status` | Response |
+| `InvoiceOut` | `BaseModel` | `id`, `tenant_id`, `branch_id`, `invoice_no`, `buyer_name_en`, `phone`, `buyer_tin`, `grand_total`, `balance_due`, `refund_due`, `status` | Response; the public checkout route leaves out `buyer_name_en` and `phone` |
 | `InvoiceLineOut` | `BaseModel` | `id`, `description`, `qty`, `unit_price`, `vat_rate_pct`, `line_vat` | Response |
 | `BranchCreate` / `BranchUpdate` / `BranchOut` | `BaseModel` | `id`, `name`, `code`, `is_main`, `is_active`, `created_at` | `/v1/tenant/branches` |
 | `StockValuationOut` | `BaseModel` | `sku`, `name_en`, `qty`, `wac_cost`, `total_valuation` | Report |
@@ -477,7 +477,8 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 #### Invoices Feature (`features/invoices/`)
 | File | Component | Purpose |
 |------|-----------|---------|
-| `invoices-page.component.ts` | `InvoicesPageComponent` | Sales ledger and Mushak 6.3 preview |
+| `invoices-page.component.ts` | `InvoicesPageComponent` | Sales ledger, returns with refund and Mushak 6.3 preview |
+| `invoice-money.component.ts` | `InvoiceMoneyComponent` | Take a payment or give a refund on one invoice |
 
 #### Procurement Feature (`features/procurement/`)
 | File | Component | Purpose |

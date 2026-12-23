@@ -1,7 +1,7 @@
 import { NAV_ITEMS } from '../src/app/core/nav/nav-items';
 import bn from '../src/assets/i18n/bn.json';
 import en from '../src/assets/i18n/en.json';
-import { expect, test } from './fixtures';
+import { INVOICES, expect, test } from './fixtures';
 
 const WIDTHS = [360, 390, 1440];
 const ROUTES = [...new Set([...NAV_ITEMS.map((n) => n.path), '/settings', '/products/catalog'])];
@@ -154,6 +154,77 @@ test.describe('staff form at 360 px, Bangla', () => {
     if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-staff-edit.png', fullPage: true });
     const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(extra).toBeLessThanOrEqual(0);
+    expect(pageErrors).toEqual([]);
+  });
+});
+
+test.describe('money forms at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 }, authRole: 'accountant' });
+
+  const fits = async (page: import('@playwright/test').Page, step: string) => {
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: `test-results/shots/360-money-${step}.png`, fullPage: true });
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(extra, `${step}: page is too wide`).toBeLessThanOrEqual(0);
+  };
+
+  test('take payment and refund', async ({ page, pageErrors }) => {
+    const sent: Record<string, unknown>[] = [];
+    await page.route('**/v1/tenant/invoices/i1/payments', (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { ...INVOICES[0], status: 'paid', amount_paid: '1558.75', balance_due: '0.00' } });
+    });
+    await page.goto('/invoices');
+    const pay = page.getByRole('button', { name: bn.invoices.takePayment });
+    await expect(pay).toHaveCount(2);
+    await pay.first().click();
+    const form = page.locator('app-invoice-money');
+    await expect(form.getByLabel(bn.invoices.moneyAmount)).toHaveValue('1000');
+    await expect(form.getByLabel(bn.invoices.moneyAmount)).toBeInViewport();
+    await form.getByLabel(bn.invoices.method).selectOption({ label: bn.invoices.methods.bkash });
+    await fits(page, 'pay');
+    await form.getByRole('button', { name: bn.invoices.takePayment }).click();
+    await expect(form).toHaveCount(0);
+    await expect(page.locator('main')).toContainText(bn.invoices.paymentSaved);
+    expect(sent).toEqual([
+      { amount: '1000.00', payment_method: 'bkash', reference_no: null, request_id: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+    ]);
+    await expect(pay).toHaveCount(1);
+
+    await page.getByRole('button', { name: bn.invoices.refund, exact: true }).click();
+    await expect(form.getByLabel(bn.invoices.moneyAmount)).toHaveValue('558.75');
+    await fits(page, 'refund');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('collect a due on a till sale, and apply an old collection', async ({ page, pageErrors }) => {
+    const sent: Record<string, unknown>[] = [];
+    await page.route('**/v1/tenant/customers/collections', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: {} });
+    });
+    await page.goto('/customers');
+    await page.getByRole('button', { name: bn.customers.recordCollection }).click();
+    const form = page.locator('form');
+    const invoices = form.getByLabel(bn.customers.collectionInvoice);
+    const save = form.getByRole('button', { name: bn.customers.save });
+    await expect(invoices).toBeDisabled();
+    await form.getByLabel(bn.invoices.cols.customer).selectOption('c1');
+    await expect(invoices.locator('optgroup')).toHaveCount(2);
+    await expect(save).toBeDisabled();
+    await expect(invoices.locator('option[value="i2"]')).toContainText('01711000000');
+    await invoices.selectOption('i2');
+    await expect(form.getByLabel(bn.invoices.moneyAmount)).toHaveValue('1558.75');
+    await fits(page, 'collect');
+    await save.click();
+    await expect(form).toHaveCount(0);
+    expect(sent).toEqual([expect.objectContaining({ customer_id: 'c1', invoice_id: 'i2', amount: '1558.75' })]);
+
+    await expect(page.locator('main')).toContainText('সমন্বয় হয়নি');
+    await page.getByRole('button', { name: bn.customers.applyToInvoice }).click();
+    await invoices.selectOption('i1');
+    await expect(form.getByLabel(bn.invoices.moneyAmount)).toHaveValue('500');
+    await fits(page, 'apply');
     expect(pageErrors).toEqual([]);
   });
 });

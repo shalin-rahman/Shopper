@@ -257,6 +257,24 @@ async def test_list_filters_for_the_pickers(shop):  # noqa: F811
     assert len(await ids()) == 4
 
 
+async def test_a_till_sale_lists_its_buyer(shop):  # noqa: F811
+    """Staff pick a till sale without a customer by the name and phone the till took down."""
+    client, db, _ = shop
+    order = _order(await _product(client)) | {"customerName": "Rahim", "customerPhone": "01711000000"}
+    till = await _sell(client, db, order)
+
+    [row] = (await client.get(INVOICES, params={"no_customer": "true", "unpaid": "true"})).json()
+    assert (row["id"], row["buyer_name_en"], row["phone"]) == (str(till["id"]), "Rahim", "01711000000")
+
+    # The public pay link shows the invoice, but not who bought.
+    link = (await client.post(f"{INVOICES}/{till['id']}/checkout-link")).json()
+    public = await client.get(
+        f"/v1/storefront/checkout/{till['id']}", params={"t": link["token"], "e": link["expires"]})
+    assert public.status_code == 200, public.text
+    assert public.json()["invoice_no"] == row["invoice_no"]
+    assert not {"buyer_name_en", "phone"} & public.json().keys()
+
+
 async def test_other_shops_and_other_branches_are_refused(shop):  # noqa: F811
     client, db, tenant_id = shop
     product = await _product(client)

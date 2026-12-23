@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
@@ -20,9 +20,14 @@ export interface InvoiceRow {
   invoice_no: string;
   customer_id?: string | null;
   customer_name?: string | null;
+  /** What the till took down; a till sale may have no customer record. */
+  buyer_name_en?: string | null;
+  phone?: string | null;
   total_amount: string | number;
   amount_paid: string | number;
   balance_due: string | number;
+  /** Money the shop holds above the total, after a return. */
+  refund_due?: string | number;
   status: string;
   created_at: string;
   lines?: InvoiceLineOut[];
@@ -49,11 +54,30 @@ export interface InvoiceCreatePayload {
   }[];
 }
 
+/** How money is taken or given back at the counter, as the API names it. */
+export const PAY_METHODS = ['cash', 'bkash', 'nagad', 'rocket', 'bank', 'card'] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+
+export interface RefundDetails {
+  payment_method: PayMethod;
+  reference_no: string | null;
+  /** The same id on a retry, so the API records the money once. */
+  request_id: string;
+}
+
+export interface MoneyPayload extends RefundDetails {
+  amount: string;
+}
+
 export interface SalesReturnPayload {
   invoice_id: string;
   reason: string;
   items: { product_id: string; qty: number }[];
+  refund?: RefundDetails;
 }
+
+/** The most invoices the API sends at once. */
+export const INVOICE_PAGE_MAX = 100;
 
 @Injectable({ providedIn: 'root' })
 export class InvoiceService {
@@ -62,6 +86,19 @@ export class InvoiceService {
 
   list(): Observable<InvoiceRow[]> {
     return this.http.get<InvoiceRow[]>(this.base);
+  }
+
+  /** Invoices with a balance: one customer's, or those without a customer (till sales). Newest first. */
+  unpaid(of: { customer_id: string } | { no_customer: true }): Observable<InvoiceRow[]> {
+    return this.http.get<InvoiceRow[]>(this.base, { params: { ...of, unpaid: true, limit: INVOICE_PAGE_MAX } });
+  }
+
+  takePayment(id: string, body: MoneyPayload): Observable<InvoiceRow> {
+    return this.http.post<InvoiceRow>(`${this.base}/${id}/payments`, body);
+  }
+
+  refund(id: string, body: MoneyPayload): Observable<InvoiceRow> {
+    return this.http.post<InvoiceRow>(`${this.base}/${id}/refunds`, body);
   }
 
   get(id: string): Observable<InvoiceRow> {
@@ -112,4 +149,33 @@ export function invoiceActions(status: string): {
     salesReturn: status === 'issued' || status === 'partially_paid' || status === 'paid',
     qr: status !== 'draft' && status !== 'cancelled',
   };
+}
+
+/** Which money forms a row offers. A fully returned, unpaid invoice stays issued with nothing to pay. */
+export function invoiceMoney(row: InvoiceRow): { pay: boolean; refund: boolean } {
+  return {
+    pay: (row.status === 'issued' || row.status === 'partially_paid') && Number(row.balance_due) > 0,
+    refund: Number(row.refund_due ?? 0) > 0,
+  };
+}
+
+/** An amount as the API takes it, e.g. "40.50", or null when it is not above zero. */
+export function moneyText(amount: string | number | null): string | null {
+  const value = Number(amount);
+  return Number.isFinite(value) && Math.round(value * 100) > 0 ? value.toFixed(2) : null;
+}
+
+/** A random UUID (v4). Not crypto.randomUUID, which is missing on a shop's plain http address. */
+export function newRequestId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
+/** The API's own reason, e.g. "Not enough stock for SKU ...", or null when it sent none. */
+export function apiError(err: unknown): string | null {
+  if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
+  return null;
 }

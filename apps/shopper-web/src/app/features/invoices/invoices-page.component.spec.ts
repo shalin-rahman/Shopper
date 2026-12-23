@@ -17,7 +17,7 @@ describe('InvoicesPageComponent', () => {
   let api: jasmine.SpyObj<InvoiceService>;
 
   function make() {
-    api = jasmine.createSpyObj<InvoiceService>('InvoiceService', ['list', 'issue', 'cancel', 'checkoutLink']);
+    api = jasmine.createSpyObj<InvoiceService>('InvoiceService', ['list', 'get', 'issue', 'cancel', 'checkoutLink', 'salesReturn']);
     api.list.and.returnValue(of([draft]));
     TestBed.configureTestingModule({
       imports: [InvoicesPageComponent, TranslocoTestingModule.forRoot({
@@ -81,5 +81,51 @@ describe('InvoicesPageComponent', () => {
     const base = `${environment.apiBaseUrl}/v1/tenant`;
     http.match(`${base}/customers`).forEach((req) => req.flush([{ id: 'c1', code: 'C-1', name_en: 'Rahim Store' }]));
     expect(page.invoices()[0].customer_name).toBe('Rahim Store');
+  });
+
+  it('puts a paid invoice into its row and closes the form', () => {
+    const page = make();
+    page.openMoney('pay', { ...draft, status: 'issued' });
+    expect(page.money()?.mode).toBe('pay');
+    page.moneySaved({ ...draft, status: 'paid', amount_paid: 100, balance_due: 0 });
+    expect(page.money()).toBeNull();
+    expect(page.invoices()[0].status).toBe('paid');
+    expect(page.notice()?.error).toBeFalse();
+  });
+
+  function openReturnOf(status: string) {
+    const page = make();
+    const row = { ...draft, status };
+    api.get.and.returnValue(of(row));
+    page.openReturn(row);
+    page.returnProductId = 'p1';
+    page.returnReason = 'x';
+    return page;
+  }
+
+  it('asks how a paid invoice is refunded, and keeps the request id on a retry', () => {
+    const page = openReturnOf('paid');
+    page.submitReturn();
+    expect(api.salesReturn).not.toHaveBeenCalled();
+    expect(page.notice()?.error).toBeTrue();
+
+    api.salesReturn.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    page.returnRefund = 'nagad';
+    page.submitReturn();
+    page.submitReturn();
+    const [first, second] = api.salesReturn.calls.allArgs().map(([body]) => body.refund);
+    expect(first).toEqual({ payment_method: 'nagad', reference_no: null, request_id: jasmine.any(String) });
+    expect(second?.request_id).toBe(first?.request_id);
+  });
+
+  it('sends no refund when the invoice is not paid, or the refund comes later', () => {
+    for (const [status, choice] of [['issued', ''], ['paid', 'later']] as const) {
+      const page = openReturnOf(status);
+      api.salesReturn.and.returnValue(of({}));
+      page.returnRefund = choice;
+      page.submitReturn();
+      expect('refund' in api.salesReturn.calls.mostRecent().args[0]).withContext(status).toBeFalse();
+      TestBed.resetTestingModule();
+    }
   });
 });

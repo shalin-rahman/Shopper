@@ -1,11 +1,17 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
+import { AuthService } from '../../core/auth/auth.service';
+import { LocaleService } from '../../core/i18n/locale.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import {
+  INVOICE_PAGE_MAX, InvoiceRow, InvoiceService, PAY_METHODS, PayMethod, apiError, moneyText, newRequestId,
+} from '../invoices/invoice.service';
 
 @Component({
   selector: 'app-customers-page',
@@ -24,7 +30,7 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           <app-shopper-button variant="outline" (btnClick)="loadAll()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="secondary" (btnClick)="showCollectionForm.set(!showCollectionForm()); showAddForm.set(false)">
+          <app-shopper-button variant="secondary" [disabled]="saving()" (btnClick)="collectionForm() ? closeCollection() : openCollection()">
             {{ 'customers.recordCollection' | transloco }}
           </app-shopper-button>
           <app-shopper-button variant="primary" (btnClick)="openCreate()">
@@ -79,40 +85,70 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
         </form>
       }
 
-      @if (showCollectionForm()) {
-        <form (ngSubmit)="submitCollection()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
-          <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'invoices.cols.customer' | transloco }}</label>
-            <select [(ngModel)]="colCustomerId" name="colCustomerId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+      @if (collectionForm(); as form) {
+        <form #collectionBox (ngSubmit)="submitCollection()" class="grid grid-cols-1 md:grid-cols-2 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <label class="field">
+            <span class="field__label">{{ 'invoices.cols.customer' | transloco }}</span>
+            <select [(ngModel)]="colCustomerId" (ngModelChange)="onCustomer()" [disabled]="!!form.applying" name="colCustomerId" class="field__control">
               <option value="">—</option>
               @for (c of customers(); track c.id) {
                 <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
               }
             </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'payments.amount' | transloco }}</label>
-            <input [(ngModel)]="colAmount" name="colAmount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.method' | transloco }}</label>
-            <select [(ngModel)]="colMethod" name="colMethod" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="cash">Cash</option>
-              <option value="bkash">bKash</option>
-              <option value="nagad">Nagad</option>
-              <option value="bank">Bank</option>
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'customers.collectionInvoice' | transloco }}</span>
+            <select [(ngModel)]="colInvoiceId" (ngModelChange)="onInvoice()" [disabled]="!colCustomerId" name="colInvoiceId" class="field__control">
+              <option value="">—</option>
+              @if (ownInvoices().length) {
+                <optgroup [label]="'customers.ownInvoices' | transloco">
+                  @for (i of ownInvoices(); track i.id) {
+                    <option [value]="i.id">{{ describe(i) }}</option>
+                  }
+                </optgroup>
+              }
+              @if (tillSales().length) {
+                <optgroup [label]="'customers.tillSales' | transloco">
+                  @for (i of tillSales(); track i.id) {
+                    <option [value]="i.id">{{ describe(i) }}</option>
+                  }
+                </optgroup>
+              }
             </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reference' | transloco }}</label>
-            <input [(ngModel)]="colRef" name="colRef" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
-          </div>
-          <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
-            <app-shopper-button variant="outline" (btnClick)="showCollectionForm.set(false)">
+            @if (chosenTillSale()) {
+              <span class="text-xs text-shopper-muted">{{ 'customers.tillLinkHint' | transloco }}</span>
+            }
+            @if (colCustomerId && invoicesLoaded() && !ownInvoices().length && !tillSales().length) {
+              <span class="text-xs text-shopper-muted">{{ 'customers.noUnpaid' | transloco }}</span>
+            }
+            @if (ownInvoices().length >= pageMax || tillSales().length >= pageMax) {
+              <span class="text-xs text-shopper-muted">{{ 'customers.newestOnly' | transloco: { count: pageMax } }}</span>
+            }
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'invoices.moneyAmount' | transloco }}</span>
+            <input [(ngModel)]="colAmount" name="colAmount" type="number" min="0.01" step="0.01" class="field__control field__control--figures" />
+          </label>
+          @if (!form.applying) {
+            <label class="field">
+              <span class="field__label">{{ 'invoices.method' | transloco }}</span>
+              <select [(ngModel)]="colMethod" name="colMethod" class="field__control">
+                @for (m of methods; track m) {
+                  <option [value]="m">{{ 'invoices.methods.' + m | transloco }}</option>
+                }
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">{{ 'invoices.reference' | transloco }}</span>
+              <input [(ngModel)]="colRef" name="colRef" type="text" class="field__control" />
+            </label>
+          }
+          <div class="md:col-span-2 flex flex-wrap justify-end gap-2">
+            <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="closeCollection()">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>
-            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
-              {{ 'customers.save' | transloco }}
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()" [disabled]="!colInvoiceId">
+              {{ (form.applying ? 'customers.applyToInvoice' : 'customers.save') | transloco }}
             </app-shopper-button>
           </div>
         </form>
@@ -144,7 +180,22 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           <span class="h-2 w-2 rounded-full bg-shopper-primary"></span>
           {{ 'customers.collectionsHistory' | transloco }}
         </h3>
-        <app-shopper-data-grid [data]="collections()" [columns]="collectionColumns" />
+        <app-shopper-data-grid [data]="collections()" [columns]="collectionColumns">
+          <ng-template #actions let-row="row">
+            @if (hasRest(row)) {
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <span class="text-xs font-semibold text-shopper-danger">
+                  {{ 'customers.notApplied' | transloco: { amount: taka(row.unapplied_amount) } }}
+                </span>
+                @if (canApply()) {
+                  <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="openCollection(row)">
+                    {{ 'customers.applyToInvoice' | transloco }}
+                  </app-shopper-button>
+                }
+              </div>
+            }
+          </ng-template>
+        </app-shopper-data-grid>
       </div>
     </div>
   `
@@ -152,6 +203,9 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
 export class CustomersPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
+  private readonly auth = inject(AuthService);
+  private readonly locale = inject(LocaleService);
+  private readonly invoiceApi = inject(InvoiceService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/customers`;
 
   customers = signal<any[]>([]);
@@ -159,7 +213,11 @@ export class CustomersPageComponent implements OnInit {
   loading = signal(false);
   saving = signal(false);
   showAddForm = signal(false);
-  showCollectionForm = signal(false);
+  /** Open when set; `applying` is the old collection being tied to an invoice, if any. */
+  collectionForm = signal<{ applying: any | null } | null>(null);
+  ownInvoices = signal<InvoiceRow[]>([]);
+  tillSales = signal<InvoiceRow[]>([]);
+  invoicesLoaded = signal(false);
   editingId = signal<string | null>(null);
   notice = signal<{ text: string; error: boolean } | null>(null);
 
@@ -171,9 +229,19 @@ export class CustomersPageComponent implements OnInit {
   formAddress = '';
 
   colCustomerId = '';
+  colInvoiceId = '';
   colAmount: number | null = null;
-  colMethod: 'cash' | 'bkash' | 'nagad' | 'bank' = 'cash';
+  colMethod: PayMethod = 'cash';
   colRef = '';
+  private colRequestId = '';
+  private ownLoad?: Subscription;
+  private tillLoad?: Subscription;
+  private readonly collectionBox = viewChild<ElementRef<HTMLElement>>('collectionBox');
+
+  readonly methods = PAY_METHODS;
+  readonly pageMax = INVOICE_PAGE_MAX;
+  /** The API lets these roles apply an old collection. */
+  readonly canApply = computed(() => ['accountant', 'manager', 'admin'].includes(this.auth.role() ?? ''));
 
   columns = [
     { key: 'code', label: 'customers.cols.code', bold: true },
@@ -227,7 +295,7 @@ export class CustomersPageComponent implements OnInit {
     this.formPhone = '';
     this.formEmail = '';
     this.formAddress = '';
-    this.showCollectionForm.set(false);
+    this.closeCollection();
     this.showAddForm.set(!this.showAddForm());
   }
 
@@ -239,7 +307,7 @@ export class CustomersPageComponent implements OnInit {
     this.formPhone = row.phone ?? '';
     this.formEmail = row.email ?? '';
     this.formAddress = row.billing_address_en ?? '';
-    this.showCollectionForm.set(false);
+    this.closeCollection();
     this.showAddForm.set(true);
   }
 
@@ -284,41 +352,129 @@ export class CustomersPageComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.saving.set(false);
-        this.notice.set({ text: custDetail(err) ?? this.i18n.translate('customers.saveFailed'), error: true });
+        this.notice.set({ text: apiError(err) ?? this.i18n.translate('customers.saveFailed'), error: true });
       }
     });
   }
 
-  submitCollection() {
+  /** Opens the form for a new collection, or to tie an old one to an invoice. */
+  openCollection(applying: any | null = null) {
+    if (this.saving()) return;
     this.notice.set(null);
-    if (!this.colCustomerId || !this.colAmount || this.colAmount <= 0) {
+    this.showAddForm.set(false);
+    this.colRequestId = newRequestId();
+    this.colCustomerId = applying?.customer_id ?? '';
+    this.colMethod = 'cash';
+    this.colRef = '';
+    this.collectionForm.set({ applying });
+    this.tillSales.set([]);
+    this.tillLoad?.unsubscribe();
+    this.tillLoad = this.invoiceApi.unpaid({ no_customer: true }).subscribe({
+      next: (rows) => this.tillSales.set(Array.isArray(rows) ? rows : []),
+      error: () => this.invoicesFailed(),
+    });
+    this.onCustomer();
+    // The form opens above the lists, out of sight of a button further down.
+    setTimeout(() => this.collectionBox()?.nativeElement.scrollIntoView({ block: 'center' }));
+  }
+
+  closeCollection() {
+    this.collectionForm.set(null);
+  }
+
+  /** Another customer has other invoices, so the choice and its amount start over. */
+  onCustomer() {
+    this.colInvoiceId = '';
+    this.colAmount = null;
+    this.ownInvoices.set([]);
+    this.invoicesLoaded.set(false);
+    this.ownLoad?.unsubscribe();
+    if (!this.colCustomerId) return;
+    this.ownLoad = this.invoiceApi.unpaid({ customer_id: this.colCustomerId }).subscribe({
+      next: (rows) => {
+        this.ownInvoices.set(Array.isArray(rows) ? rows : []);
+        this.invoicesLoaded.set(true);
+      },
+      error: () => this.invoicesFailed(),
+    });
+  }
+
+  onInvoice() {
+    const limit = moneyText(this.collectionLimit());
+    this.colAmount = limit ? Number(limit) : null;
+  }
+
+  chosenTillSale(): boolean {
+    return this.tillSales().some((i) => i.id === this.colInvoiceId);
+  }
+
+  /** Number, date and balance; for a till sale also who bought, as far as the till took it down. */
+  describe(invoice: InvoiceRow): string {
+    return [
+      invoice.invoice_no,
+      this.locale.formatDate(new Date(invoice.created_at)),
+      this.locale.formatCurrency(Number(invoice.balance_due)),
+      ...(invoice.customer_id ? [] : [invoice.buyer_name_en, invoice.phone]),
+    ].filter(Boolean).join(' · ');
+  }
+
+  taka(amount: string | number): string {
+    return this.locale.formatCurrency(Number(amount));
+  }
+
+  hasRest(collection: any): boolean {
+    return Number(collection.unapplied_amount) > 0;
+  }
+
+  /** The balance of the chosen invoice, or what is left of an old collection if that is less. */
+  private collectionLimit(): number {
+    const invoice = [...this.ownInvoices(), ...this.tillSales()].find((i) => i.id === this.colInvoiceId);
+    const applying = this.collectionForm()?.applying;
+    return Math.min(Number(invoice?.balance_due ?? 0), applying ? Number(applying.unapplied_amount) : Infinity);
+  }
+
+  private invoicesFailed() {
+    this.notice.set({ text: this.i18n.translate('customers.invoicesFailed'), error: true });
+  }
+
+  submitCollection() {
+    if (this.saving()) return;
+    this.notice.set(null);
+    const amount = moneyText(this.colAmount);
+    if (!this.colCustomerId || !this.colInvoiceId || !amount) {
       this.notice.set({ text: this.i18n.translate('customers.collectionValidation'), error: true });
       return;
     }
+    const max = Number(moneyText(this.collectionLimit()));
+    if (Number(amount) > max) {
+      this.notice.set({ text: this.i18n.translate('invoices.amountTooHigh', { max: this.taka(max) }), error: true });
+      return;
+    }
+    const applying = this.collectionForm()?.applying;
+    const body = { invoice_id: this.colInvoiceId, amount, request_id: this.colRequestId };
+    const call = applying
+      ? this.http.post(`${this.base}/collections/${applying.id}/apply`, body)
+      : this.http.post(`${this.base}/collections`, {
+          ...body,
+          customer_id: this.colCustomerId,
+          payment_method: this.colMethod,
+          reference_no: this.colRef.trim() || null,
+        });
     this.saving.set(true);
-    this.http.post(`${this.base}/collections`, {
-      customer_id: this.colCustomerId,
-      amount: this.colAmount,
-      payment_method: this.colMethod,
-      reference_no: this.colRef.trim() || null,
-    }).subscribe({
+    call.subscribe({
       next: () => {
         this.saving.set(false);
-        this.showCollectionForm.set(false);
-        this.colAmount = null;
-        this.colRef = '';
-        this.notice.set({ text: this.i18n.translate('customers.collectionSaved'), error: false });
+        this.closeCollection();
+        this.notice.set({
+          text: this.i18n.translate(applying ? 'customers.applied' : 'customers.collectionSaved'),
+          error: false,
+        });
         this.loadCollections(this.customers());
       },
       error: (err: unknown) => {
         this.saving.set(false);
-        this.notice.set({ text: custDetail(err) ?? this.i18n.translate('customers.saveFailed'), error: true });
+        this.notice.set({ text: apiError(err) ?? this.i18n.translate('customers.saveFailed'), error: true });
       }
     });
   }
-}
-
-function custDetail(err: unknown): string | null {
-  if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
-  return null;
 }
