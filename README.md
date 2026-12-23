@@ -1,6 +1,6 @@
 # Shopper Repository
 
-This repository is a multi-tenant ERP/POS platform in active implementation. It is not a single completed production release. The authoritative business specification is maintained in [docs/ShopperRequirements.txt](docs/ShopperRequirements.txt).
+This repository is a multi-tenant ERP/POS platform in active implementation. It is not a single completed production release. The authoritative business specification is maintained in [docs/ShopperRequirements.md](docs/ShopperRequirements.md).
 
 ## What the repository currently contains
 
@@ -16,6 +16,7 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 - Shop logo, address, tax numbers and bank or wallet details on invoices and receipts.
 - Price tag printing, and product scanning in the mobile app.
 - Size and colour variants, custom product fields, batch and expiry tracking.
+- API for counter payments on an invoice, collecting a due and refunds after a return. The web screens come next (master plan S4); until then the web collection form does not work.
 
 ## Current repo status
 
@@ -63,7 +64,7 @@ Database-backed API tests need the environment described in the [deployment guid
 
 ## Primary sources of truth
 
-- Business and functional requirements: [docs/ShopperRequirements.txt](docs/ShopperRequirements.txt)
+- Business and functional requirements: [docs/ShopperRequirements.md](docs/ShopperRequirements.md)
 - Current specification, plan, and remediation tasks: [.specify/specs/shopper-platform](.specify/specs/shopper-platform)
 - Historical status/review documents may contain superseded claims; use the current requirements and verification evidence.
 
@@ -75,10 +76,10 @@ Database-backed API tests need the environment described in the [deployment guid
 
 ## Verification status
 
-Latest recorded checks (2026-12-23): API unit tests had 473 passes and 56 skips (the skips include the integration tests); API integration tests had 49 passes and no skips on a scratch database. Web: 131 unit tests passed, the build passed, and 48 Playwright checks passed. Mobile: 96 Flutter tests passed and `flutter analyze` found no issues. CI and CodeQL passed on commit e0c5f71; later changes have not run there.
+Latest recorded checks (2026-12-23): API unit tests had 479 passes and 67 skips (the skips include the integration tests); API integration tests had 60 passes and no skips on a scratch database. Web: 131 unit tests passed, the build passed, and 48 Playwright checks passed. Mobile: 99 Flutter tests passed and `flutter analyze` found no issues. CI (with the database and browser jobs) and CodeQL passed on commit 8b3e9e2.
 
 Remaining work, in order, with tests and acceptance criteria: [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). Agents start with [AGENTS.md](AGENTS.md).
 
 ## Recommended interpretation
 
-Treat the program as a refactor-and-hardening project in progress, with the specification in [docs/ShopperRequirements.txt](docs/ShopperRequirements.txt) describing the intended business behavior while implementation status remains partially complete.
+Treat the program as a refactor-and-hardening project in progress, with the specification in [docs/ShopperRequirements.md](docs/ShopperRequirements.md) describing the intended business behavior while implementation status remains partially complete.

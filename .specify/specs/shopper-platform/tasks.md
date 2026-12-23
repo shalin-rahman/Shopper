@@ -3,7 +3,7 @@
 > **Pick work from the [master plan](../../../docs/superpowers/plans/2026-11-13-master-plan.md)** (2026-11-13). Every open item below is mapped to a session ID there. This file keeps history and evidence; it is refreshed in session G3, not after each session.
 
 ## Priority A: requirement alignment
-- [x] Confirm requirement source of truth in [docs/ShopperRequirements.txt](../../../docs/ShopperRequirements.txt)
+- [x] Confirm requirement source of truth in [docs/ShopperRequirements.md](../../../docs/ShopperRequirements.md)
 - [x] Record repository evidence and unresolved issues in the spec
 - [x] Keep implementation status separate from intended behavior
 
@@ -137,31 +137,35 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] S1 and catalog work committed (d9a7439).
 - [x] K2 committed (4bb203e).
 - [x] Mobile: rejected sales are shown with the reason, and sync starts by itself (S2). Not yet tried on a phone.
-- [ ] Invoice payments, dues and refunds (S3, S4). Backup and restore (V5).
+- [x] API for invoice payments, dues and refunds (S3, migration 043, 8b3e9e2).
+- [ ] Web screens for them (S4). Until then the web collection form gets 422, so S3 is not released alone.
+- [ ] Backup and restore (V5).
 - [x] Fixed in S10 (migration 041): full return of a till sale is refused when its VAT was rounded down; 4-decimal web totals cannot be paid off; two tills syncing at once can deadlock; the seller is not stored on a sale.
-- [x] Staff checked on every request, password reset, 12-hour sign-in, staff member recorded in the change log (S5, migration 042; not committed).
+- [x] Staff checked on every request, password reset, 12-hour sign-in, staff member recorded in the change log (S5, migration 042, 8b3e9e2).
 - [ ] The owner has no screen for the change log (U12).
-- [ ] A second integration run on the same database fails: `test_commerce_flows.py` replays migration 033 over 040's stock function (S3). CI uses a fresh database.
+- [x] A second integration run on the same database failed: `test_commerce_flows.py` replayed migration 033 over 040's stock function. It now runs 040 again (S3).
 - [ ] Goods sent back to a paid supplier do not show as owed by them; goods received without a purchase order must ask how they were paid (T2).
-- [x] CI runs integration and e2e (V4). Not yet run on GitHub.
+- [x] CI runs integration and e2e (V4). Green on GitHub on 8b3e9e2.
 - [ ] Android app is signed with a test key; the user must make and keep the real key (V7).
 - [ ] Excel import of products, customers and suppliers (U11).
 - [ ] Receipts cut 1.5 to 1 (U1).
 - [ ] Home shows a made-up sample amount (S8).
 - [ ] Marketplace page is always empty: it reads `items`, the API sends `products` (S8).
 - [x] Product page English text ("Manage your catalog...", "Quick Actions", "Active", "Deactivate") translated (04345cb).
-- [x] Fixed English on the mobile VAT report, Business Analytics and Inventory Summary screens (not committed).
+- [x] Fixed English on the mobile VAT report, Business Analytics and Inventory Summary screens (8b3e9e2).
+- [x] Mobile: common error messages and product names show in Bangla; unused `Order.validate()` removed (8b3e9e2).
 - [ ] Scan with a real phone camera, and the other device checks (X7).
 - [x] Product edit, variant and tag controls checked with products in the list at 360 px in Bangla (K2).
 - [x] Fixed in K2 (not yet tried on a phone): "Theme" options and "Out of Stock" untranslated; first tab label and "Stock adj..." cut off; sync tooltip says "Syncing..." when idle; `database/seed_from_json.py` inserts a missing `suppliers.name` column.
 
 ### Open, waiting on outside input (2026-12-23)
-- N6 done: CI and CodeQL green on e0c5f71. The link check has not run on GitHub. Three later commits (d9a7439, 4bb203e, 04345cb) are not pushed, so CI has not seen them, nor its own new database and browser jobs.
+- CI (with the database and browser jobs) and CodeQL are green on 8b3e9e2. The link check has not run on GitHub.
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 Docker registry secrets. Details in the master plan, "Blocked and deferred".
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
-- 2026-12-23 (S5, not committed): API unit 473 passed, 56 skipped; integration 49 passed, 0 skipped (migrations 002 to 042); web 131 unit, 48 e2e, build ok; mobile 96 passed, analyze clean. The next free migration number is 043. Next session: S3.
+- 2026-12-23 (S3 and mobile texts, committed in 8b3e9e2): API unit 479 passed, 67 skipped; integration 60 passed, 0 skipped (migrations 002 to 043); mobile 99 passed, analyze clean; web not rerun (no web change). The next free migration number is 044. Next session: S4.
+- 2026-12-23 (S5, committed in 8b3e9e2): API unit 473 passed, 56 skipped; integration 49 passed, 0 skipped (migrations 002 to 042); web 131 unit, 48 e2e, build ok; mobile 96 passed, analyze clean. The next free migration number is 043. Next session: S3.
 - 2026-12-23 (S2, V4, S10, committed in 04345cb): API unit 468 passed, 48 skipped; integration 41 passed, 0 skipped (migrations 002 to 041); web e2e 47 passed; mobile 90 passed, analyze clean.
 - 2026-12-23 (catalog work and S1): counts above.
 - 2026-12-23 (M1 to N5): API unit 436 passed, 39 skipped; integration 32 passed, 0 skipped. Web 122 unit tests, 43 e2e. Mobile 66 tests, analyze clean. CI and CodeQL green on 551b331. The next free migration number is 038.

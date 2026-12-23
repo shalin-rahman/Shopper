@@ -10,7 +10,7 @@
 ![Web: Angular 17](https://img.shields.io/badge/web-Angular%2017-dd0031)
 ![Mobile: Flutter](https://img.shields.io/badge/mobile-Flutter-02569b)
 
-Shopper is in active development and has no tagged release. The business requirements are in [docs/ShopperRequirements.txt](ShopperRequirements.txt).
+Shopper is in active development and has no tagged release. The business requirements are in [docs/ShopperRequirements.md](ShopperRequirements.md).
 
 ## Why
 
@@ -39,10 +39,10 @@ The API unit tests, run on 2026-12-23 from `apps/api`:
 ```text
 $ python -m pytest -q
 ...
-473 passed, 56 skipped
+479 passed, 67 skipped
 ```
 
-The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 49 passed, 0 skipped.
+The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 60 passed, 0 skipped.
 
 ## What works today
 
@@ -51,16 +51,16 @@ The skipped tests include the integration tests. They need a scratch PostgreSQL 
 | Tenant routing from the host, RLS | `apps/api/core/tenant_context.py`, `database/migrations` | Done |
 | Catalog, inventory, procurement, suppliers, customers | `apps/api/routers` | Done |
 | Invoices, returns, receipts, expenses, VAT reports | `apps/api/routers` | Done |
-| Cash payment on an invoice, clearing dues, refunds | master plan S3, S4 | Planned |
+| Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoices.py`, `customers.py` | API done; web screens planned (master plan S4). Until then the web collection form does not work |
 | Accounts | `apps/api/routers` | Partly: expenses, transfers and collections are posted; sales and purchases are not yet (master plan T1 to T6) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
 | Web back office (English and Bangla) | `apps/shopper-web` | Done, 131 unit tests and 48 Playwright checks passed |
-| Flutter POS with offline sync | `shopper-mobile` | Done, 96 tests passed; not yet tried on a real phone |
-| GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push; the database and browser jobs were added on 2026-12-23 and have not run on GitHub yet |
+| Flutter POS with offline sync | `shopper-mobile` | Done, 99 tests passed; not yet tried on a real phone |
+| GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
 | Tagged release, published packages | none | Planned |
 
-The API publishes 65 paths, listed in [openapi.json](openapi.json). Remaining work and its order: the [master plan](superpowers/plans/2026-11-13-master-plan.md).
+The API publishes 79 paths, listed in [openapi.json](openapi.json). Remaining work and its order: the [master plan](superpowers/plans/2026-11-13-master-plan.md).
 
 ## Limits
 

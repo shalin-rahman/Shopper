@@ -3,7 +3,7 @@
 Read this first. It is short on purpose. Claude, Cursor, Codex, Copilot and Gemini all use it.
 
 ## What this is
-Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL RLS (`apps/api`), Angular 17 web (`apps/shopper-web`), Flutter POS (`shopper-mobile`), SQL migrations (`database/migrations`), OpenResty (`infra/openresty`). Requirements: `docs/ShopperRequirements.txt` (authoritative), traced in `.specify/specs/shopper-platform/spec.md`.
+Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL RLS (`apps/api`), Angular 17 web (`apps/shopper-web`), Flutter POS (`shopper-mobile`), SQL migrations (`database/migrations`), OpenResty (`infra/openresty`). Requirements: `docs/ShopperRequirements.md` (authoritative), traced in `.specify/specs/shopper-platform/spec.md`.
 
 ## Where the work is
 - **Plan for all remaining work:** `docs/superpowers/plans/2026-11-13-master-plan.md`. Take the first `todo` row in its Tracker whose Needs are done. Sessions are written step by step: follow them exactly, and set the row to `blocked` if the tree does not match a step. Sessions S1 to V7 (complete business operations) use the plan's contract form: read its "Stages S to V" rules first. Emulator checks for I2–I4 have not run.
@@ -25,7 +25,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - Storefront and gateway links go through `apps/api/core/storefront_url.py`.
 - Web: strings in both `en.json` and `bn.json`; use `--shopper-*` tokens and shared classes in `src/styles.scss`; component styles under 4 kB (build fails) and ideally 2 kB; check pages at 360 px in Bangla.
 - Text files are stored LF (`.gitattributes`). Do not rewrite whole files for line endings.
-- Do not edit `README.md`, `docs/DEPLOY.md`, `spec.md`, or `tasks.md` outside session `G3` (except adding env vars to `DEPLOY.md` and `.env.example` when a session adds one).
+- Update the docs a change makes out of date, in the same session: `README.md`, `docs/README.landing.md`, `docs/DEPLOY.md`, `docs/ARCHITECTURE_MAP.md`, `docs/ShopperRequirements.md` section 11, `spec.md`, `tasks.md`. Edit only the lines that changed.
 - Commit only when the user asks.
 - The project is MIT licensed (`LICENSE`). `docs/README.landing.md` is the draft landing page for `README.md`; it is merged only in a `README.md` session.
 

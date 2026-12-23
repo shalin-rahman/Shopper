@@ -120,7 +120,7 @@ graph TB
 | `TenantSettingsOut` | `BaseModel` | `tenant_id`, `theme_id`, `default_language`, `logo_url`, `legal_title_en/bn`, `bin`, `default_vat_rate_pct`, `module_access`, timestamps | Response |
 | `PaymentCreate` | `BaseModel` | `gateway` (enum), `amount`, `currency`, `description`, `order_id` | `POST /payments` |
 | `PaymentOut` | `BaseModel` | `id`, `gateway`, `amount`, `currency`, `status`, `gateway_transaction_id`, timestamps | Response |
-| `InvoiceOut` | `BaseModel` | `id`, `tenant_id`, `branch_id`, `invoice_no`, `buyer_tin`, `grand_total`, `balance_due`, `status` | Response |
+| `InvoiceOut` | `BaseModel` | `id`, `tenant_id`, `branch_id`, `invoice_no`, `buyer_tin`, `grand_total`, `balance_due`, `refund_due`, `status` | Response |
 | `InvoiceLineOut` | `BaseModel` | `id`, `description`, `qty`, `unit_price`, `vat_rate_pct`, `line_vat` | Response |
 | `BranchCreate` / `BranchUpdate` / `BranchOut` | `BaseModel` | `id`, `name`, `code`, `is_main`, `is_active`, `created_at` | `/v1/tenant/branches` |
 | `StockValuationOut` | `BaseModel` | `sku`, `name_en`, `qty`, `wac_cost`, `total_valuation` | Report |
@@ -165,8 +165,9 @@ graph TB
 | `GET` | `` | `list_customers` |
 | `POST` | `` | `create_customer` |
 | `PATCH` | `/{customer_id}` | `update_customer` |
-| `GET` | `/collections` | `list_collections` |
-| `POST` | `/collections` | `create_collection` (debits Cash `1000` or Bank `1001`; the trigger credits AR `1100`) |
+| `GET` | `/collections` | `list_collections` (with `unapplied_amount`) |
+| `POST` | `/collections` | `create_collection` on one chosen invoice (`invoice_id`, `request_id` required); lowers its due and links a till sale without a customer. Debits Cash `1000` or Bank `1001`; the trigger credits AR `1100` |
+| `POST` | `/collections/{collection_id}/apply` | `apply_collection`: tie an old collection to an invoice (`AccountantDep`) |
 
 #### `payments_router.py` — prefix `/v1/tenant/payments`
 | Method | Path | Function | Notes |
@@ -312,6 +313,10 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `POST` | `/{id}/checkout-link` | `create_checkout_link` | Signed pay link |
 | `GET` | `/{id}/qr` | `get_invoice_qr` | Signed storefront QR PNG |
 | `GET` | `/{id}/mushak` | `get_invoice_mushak_pdf` | Mushak 6.3 PDF |
+| `POST` | `/{id}/payments` | `take_payment` | counter payment, never above the balance |
+| `POST` | `/{id}/refunds` | `refund_invoice` | at most `refund_due` |
+
+`list_invoices` filters: `customer_id`, `no_customer`, `unpaid`. `POST /returns` takes an optional `refund` that gives back the whole `refund_due` in the same transaction. Money requests carry a `request_id`; a repeat returns the first result.
 
 #### `receipt_router.py` — prefix `/v1/tenant/receipts`
 | Method | Path | Function | Notes |
@@ -365,7 +370,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `core/dependencies.py` | `StaffDep`, `AccountantDep`, `ManagerDep`, `AdminDep`, `BranchDep` | Role & branch enforcement (`X-Shopper-Branch`) |
 | `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
-| `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, reservation helpers | Payment reservations & balance sync |
+| `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `settle_invoice`, `refund_due` | Payment reservations, counter settlements, refund limit |
 | `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
 
 #### `core/storefront_url.py` & `scripts/export_openapi.py`
@@ -722,8 +727,7 @@ Methods: `copyWith(...)`, `validate()`
 | `discount`, `taxAmount` | `double?` |
 | `notes` | `String?` |
 
-Getters: `subtotal`, `totalDiscount`, `total`  
-Methods: `validate()`
+Getters: `subtotal`, `totalDiscount`, `total`
 
 **class `Order` extends `Equatable`**
 | Property | Type |
@@ -737,8 +741,7 @@ Methods: `validate()`
 | `customerName`, `customerPhone`, `notes` | `String?` |
 | `createdAt`, `updatedAt` | `DateTime` |
 
-Getters: `totalItems`, `isCompleted`, `isPaid`  
-Methods: `validate()`
+Getters: `totalItems`, `isCompleted`, `isPaid`
 
 **class `OrderSummary` extends `Equatable`**
 | Property | Type |
@@ -836,6 +839,10 @@ Methods: `copyWith(...)`, `validate()`
 | `ValidationFailure` | `errors: List<String>`, `code?` |
 | `BusinessLogicFailure` | `message`, `code?` |
 | `UnknownFailure` | `message`, `code?` |
+
+#### `core/localized_text.dart`
+- `productName(l10n, product)`: the Bangla name in Bangla, else the English one
+- `errorText(l10n, message)`: what a screen shows for a failure message
 
 #### `core/usecase/usecase.dart`
 - `UseCase<Type, Params>` (abstract) — `call(Params) -> Future<Either<Failure, Type>>`
@@ -1129,6 +1136,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `040_batch_expiry.sql` | `cost_layers.batch_no` and `expiry_date`; valuation takes earliest expiry first |
 | `041_invoice_rounding.sql` | `invoices.created_by` (seller); `refresh_invoice_balance` compares and stores the due with 2 decimals |
 | `042_staff_sessions.sql` | `staff.sessions_valid_from`: older staff tokens are refused after a password reset or disable |
+| `043_invoice_money.sql` | Settlement sources `counter` and `collection`; `customer_collections.request_id`; new `invoice_refunds`, taken off the paid amount |
 
 ### 5.4 RLS Policies
 
@@ -1161,6 +1169,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_migration_031`..`037` | Static SQL migration safety & RLS assertions | Unit |
 | `test_invoice_issue.py` | Invoice issue/cancel stock deduction on `invoice.branch_id` | Unit |
 | `test_commerce_flows.py` | Product, invoice branch, return, refund, cost layer flows | Integration (needs PostgreSQL) |
+| `test_invoice_money.py` | Counter payments, collections, refunds, retries, simultaneous payments, branch and shop limits | Integration (needs PostgreSQL) |
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
 | `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
 | `test_api_fixes.py` | Health breakdown, customer/supplier/staff updates, collection and expense double entry, Bangla PDF receipt, export tables | Unit |
@@ -1172,6 +1181,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | File | Test Groups | Description |
 |------|-------------|-------------|
 | `api_paths_test.dart` | OpenAPI contract | Asserts every `_base()` path in `ApiClient` exists in `docs/openapi.json` |
+| `core/localized_text_test.dart` | Product names and failure messages | No English in Bangla for common failures |
 | `core/config/api_config_test.dart` | URL template & headers | Verifies `ApiConfig.baseFor` and tenant/branch headers |
 | `data/sources/remote/api_client_auth_test.dart` | Login payload & endpoint | Verifies `MockClient` POST `/v1/tenant/auth/login` with `{username, password}` |
 | `data/repositories/product_repository_test.dart` | Catalog sync mapping | Verifies `/pos/sync` numeric/string prices & `branch_id` storage |
@@ -1434,6 +1444,7 @@ Routers access via:
 | `shopper-mobile/lib/core/` | | |
 | ├── `config/api_config.dart` | Dart | Multi-tenant API URL template (`SHOPPER_API_URL`) |
 | ├── `design_system.dart` | Dart | Color & Typography Tokens |
+| ├── `localized_text.dart` | Dart | Product names and error messages in the app language |
 | ├── `theme_provider.dart` | Dart | Theme Management Logic |
 | `shopper-mobile/lib/screens/login_screen.dart` | Dart | Shop code + username + password login |
 | `shopper-mobile/lib/l10n/` | | |

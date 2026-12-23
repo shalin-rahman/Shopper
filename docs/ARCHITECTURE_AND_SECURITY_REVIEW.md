@@ -1,6 +1,6 @@
 # Shopper — Architecture, Security & QA Review (Historical; Superseded)
 
-**Review note (2026-10-20):** This document's previous "hardened and verified" statements were unsupported and are withdrawn. Current requirements and evidence are in [ShopperRequirements.txt](ShopperRequirements.txt) and [the platform tasks](../.specify/specs/shopper-platform/tasks.md).
+**Review note (2026-10-20):** This document's previous "hardened and verified" statements were unsupported and are withdrawn. Current requirements and evidence are in [ShopperRequirements.md](ShopperRequirements.md) and [the platform tasks](../.specify/specs/shopper-platform/tasks.md).
 
 > **2026-11-13:** the tables below are from 2026-10-20 and kept as history. Current status is in [tasks.md](../.specify/specs/shopper-platform/tasks.md) and open work in the [master plan](superpowers/plans/2026-11-13-master-plan.md). Security findings from the 2026-11-13 review, all fixed by 2026-11-27 (not yet committed):
 > - Foreign key checks bypassed RLS on 35 links, and `po_lines` had no `tenant_id`. Fixed: migration 032 makes every tenant foreign key include `tenant_id` (C1, C2). Integration tests show that one shop cannot point at another shop's rows.
