@@ -21,6 +21,7 @@ jobs:
             --no-progress
             --exclude-path node_modules --exclude-path dist --exclude-path build
             --exclude-path .dart_tool --exclude-path .angular
+            --exclude-path docs/AI_
             --exclude '^https?://(localhost|127\.0\.0\.1)'
             './**/*.md'
           fail: true

@@ -124,7 +124,7 @@ Acceptance criteria:
 - Only authorized global users can manage platform state.
 - Suspended or inactive tenants cannot process new transactions.
 
-Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspended, canceled, pending and deleted shops cannot log in or appear in listings, while trialing and past_due shops can. The role checks on transfers, supplier payments and staff create have unit tests only. Platform admin access has no DB-backed test yet.
+Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspended, canceled, pending and deleted shops cannot log in or appear in listings, while trialing and past_due shops can. Tested (2026-12-23): `test_reports_and_admin.py` covers, on PostgreSQL, platform admin key checks, suspend and reactivate with their audit row, and the role checks on transfers, supplier payments and staff create.
 
 ## Risks and assumptions
 - The repo contains both completed and incomplete areas; the spec must not claim production readiness without verification.

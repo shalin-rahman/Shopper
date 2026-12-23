@@ -35,7 +35,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-18):** API unit `414 passed, 36 skipped`. API integration on shopper_verify `29 passed, 0 skipped` (run before the last 034 change; F3 reruns it). Web: `ng test` 110 passed, Playwright e2e 40 passed, `ng build` passes. Mobile: `flutter test` 52 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-23):** API unit `436 passed, 39 skipped`. API integration on shopper_verify `32 passed, 0 skipped`. Web: `ng test` 122 passed, Playwright e2e 43 passed, `ng build` passes. Mobile: `flutter test` 66 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -107,10 +107,16 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | M1 | Repo: merge dev_gStudio (incl. dev2) into dev, keep dev's own features | none | done | 2026-12-22: base is dev_gStudio; dev's commit cdb5d13 was an older, unverified copy of E1–G2 plus new work. Kept from dev: ledger fixes (migration renumbered 036 → `037_ledger_and_account_fixes.sql`), customer/supplier/staff PATCH, collection and expense double entry, Bangla PDF receipt, dunning audit rows, /health service breakdown, web reports/register/marketplace pages and health badge, mobile VAT in cart, printer settings, analytics/VAT/inventory-summary screens. Re-removed the AI Studio files and duplicate docs (G2, H4); restored docker-compose env vars that dev's old copy dropped. Review fixes: `/pos/sync` sends `default_vat_rate_pct` (mobile no longer calls /settings on every sync), invoices list no longer waits for customers, feature routes lazy-loaded (initial bundle 415 kB, was 579 kB), specs fixed for invoices/login. API 436/39, web 122, e2e 43, ng build no warnings. |
 | M2 | DB: apply 037 on shopper_verify, run integration incl. `test_reports_and_admin.py` | M1 | done | 2026-12-23: fresh `shopper_verify` in a temporary PostgreSQL 16 container (local Postgres is no longer installed), 002–037 applied by `database/init`, 037 rerun twice more; integration 32 passed, 0 skipped; unit 436/39. |
 | H2 | CI: commit the work and watch the first CI run | G3, H1, H4, M2, user commit | done | 2026-12-23: the workflow has run on GitHub and always failed in `mobile` (unpinned Flutter; behind it a const compile error and two missing asset folders). Fixed in the tree and checked on Flutter 3.41.5 (analyze clean, 66 tests); needs commit and push. Added 2026-12-20, also unrun: `.github/workflows/codeql.yml`, `.github/workflows/link-check.yml`, `.github/dependabot.yml`. Check them in the first run too. The link check may list dead links in older docs. Pushed as 551b331: CI and CodeQL green; docker-build-push skipped (runs only on main/master, which do not exist). Link check not yet run (weekly, pull request or manual). |
+| N1 | CI: publish images from `dev`, after the tests pass | H2 | done | 2026-12-23: `docker-build-push` runs on push to dev/main/master, needs the four test jobs, and only warns while `DOCKER_REGISTRY` is unset (X8). The three images build locally. Not yet run on GitHub. |
+| N2 | Repo: group Dependabot minor and patch updates | H2 | done | 2026-12-23: pip, pub and github-actions grouped like npm; YAML parses. Major updates still arrive one by one. |
+| N3 | CI: first run of the link check | H2 | done | 2026-12-23: run locally with lychee: 16 dead `file:///` links, all in `docs/AI_*`; those files are now excluded; 0 errors. Not yet run on GitHub. |
+| N4 | Runtime check of the I2 login rate limit | I2 | done | 2026-12-23: on the built OpenResty image, HTTP and HTTPS: 6 sign-in requests pass, then 429; other API routes not limited. Stand-in upstreams, so passed requests gave 502. |
+| N5 | Docs: bring `spec.md` and `tasks.md` up to date | N1, N2, N3, N4 | done | 2026-12-23: the admin and role DB tests that `spec.md` called missing are in `test_reports_and_admin.py`; requirement checkboxes ticked where evidence exists. |
+| N6 | CI: commit and push N1 to N5, watch the run | N5, user commit | todo | |
 
-Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, F3, H3, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2. H1 and H4 wait for the user's answer and may run any time after it.
+Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, F3, H3, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6. H1 and H4 wait for the user's answer and may run any time after it.
 
-Blocked on outside input (not in the tracker; see "Blocked and deferred"): X1 gateway contracts, X4 live deploy checks.
+Blocked on outside input (not in the tracker; see "Blocked and deferred"): X1 gateway contracts, X4 live deploy checks, X7 emulator checks, X8 registry secrets.
 
 ---
 
@@ -2250,6 +2256,26 @@ Done outside the plan, in the session of 2026-12-18. Recorded here so G3 documen
 
 ---
 
+## N6. CI: commit and push N1 to N5, watch the run
+
+**Needs:** N5 done, and the user asking for the commit and push.
+
+**Files:** none beyond those N1 to N5 changed, plus this plan.
+
+**Steps**
+1. Run `git status --short`. It must list only `.github/dependabot.yml`, `.github/workflows/ci.yml`, `.github/workflows/link-check.yml`, `.specify/specs/shopper-platform/spec.md`, `.specify/specs/shopper-platform/tasks.md` and this plan.
+2. `git add -u`, then commit with the subject `ci: N1 to N5 publish from dev, group updates, link check`.
+3. `git push origin dev`.
+4. Read the runs at `https://api.github.com/repos/<OWNER>/<REPO>/actions/runs?branch=dev&per_page=4` (`<OWNER>/<REPO>`: from `git remote get-url origin`) until CI and CodeQL are `completed`.
+
+**Verify:** both runs for the new commit have conclusion `success`. While X8 is open, `docker-build-push` succeeds with the warning `DOCKER_REGISTRY is not set`.
+
+**Done when:** the N6 row reads `done` and `<DATE>: CI and CodeQL green on <SHA>.` (`<SHA>`: the pushed commit).
+
+**Out of scope:** deleting the `dev2` and `dev_gStudio` branches; adding registry secrets (X8). The link check runs on Mondays, on pull requests or by hand.
+
+---
+
 ## Blocked and deferred
 
 | ID | Item | Why not now | What unblocks it, then what to do |
@@ -2260,6 +2286,8 @@ Done outside the plan, in the session of 2026-12-18. Recorded here so G3 documen
 | X4 | Live deploy checks | Needs the real host | Wildcard DNS and TLS for `*.<root>`; one SSLCommerz sandbox payment end to end (initiate → gateway → return page → IPN marks it completed); printed QR opens the right tenant. |
 | X5 | Storefront orders taking stock | There is no storefront ordering; the storefront lists products and pays existing invoices | A storefront ordering feature is specified. Not a defect. |
 | X6 | QR link expiry per tenant | D5: stays an app setting | Closed. Reopen only if a tenant asks. |
+| X7 | Emulator checks of I2 to I4 | No Android SDK or emulator on the dev machine | A phone or emulator. Then: owner login and offline messages in EN and BN, picker Close, home numbers, no action overflow. |
+| X8 | Docker images are not published | Registry secrets are a repository setting | Add `DOCKER_REGISTRY`, `DOCKER_USERNAME`, `DOCKER_PASSWORD` in GitHub → Settings → Secrets → Actions, then push to `dev`. |
 
 ## Plan review (2026-11-13)
 

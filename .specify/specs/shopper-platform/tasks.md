@@ -9,16 +9,16 @@
 
 ## Priority B: tenant and security
 - [ ] REQ-BR-001 — Tenant model and routing (evidence: unit tests; live wildcard DNS check X4)
-- [ ] REQ-BR-002 — Tenant isolation and access control
-- [ ] REQ-NFR-001 — Security by default
-- [ ] REQ-NFR-002 — Auditability
+- [x] REQ-BR-002 — Tenant isolation and access control (RLS and tenant-key integration tests)
+- [ ] REQ-NFR-001 — Security by default (stays open until the live deploy checks, X4)
+- [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
 ## Priority C: commerce operations
-- [ ] REQ-BR-003 — Product catalog management
-- [ ] REQ-BR-004 — Sales and invoice lifecycle
-- [ ] REQ-BR-005 — Inventory control and stock movement
-- [ ] REQ-BR-006 — Offline POS sync and offline punch
-- [ ] REQ-BR-007 — Payments and gateways
+- [x] REQ-BR-003 — Product catalog management
+- [x] REQ-BR-004 — Sales and invoice lifecycle
+- [x] REQ-BR-005 — Inventory control and stock movement
+- [x] REQ-BR-006 — Offline POS sync and offline punch (device check of the app: X7)
+- [ ] REQ-BR-007 — Payments and gateways (X1 provider contracts, X4 live gateway payment)
 
 ### Current commerce implementation evidence
 - [x] Validate non-negative product prices and stock, and lock products during stock adjustments.
@@ -42,11 +42,11 @@
 
 ## User-prioritized execution queue
 - [x] REQ-BR-007 — Implement callback verification boundaries and reconcile completed payments against invoice balances; live PostgreSQL verification remains pending.
-- [ ] REQ-BR-008/009/010 — Verify reports, storefront, marketplace, and admin business flows.
+- [x] REQ-BR-008/009/010 — Verify reports, storefront, marketplace, and admin business flows.
   - [x] Fix marketplace search failing on undefined database-pool access, observed in smoke tests.
   - [x] Return the expected unavailable-database response when tenant pool state is absent.
-  - [ ] Verify non-empty global marketplace results through an explicitly public, RLS-safe data path; current smoke tests run without PostgreSQL. → master plan D2.
-- [ ] REQ-BR-002 / REQ-NFR-001/002 — Complete tenant-isolation, security, and audit validation.
+  - [x] Verify non-empty global marketplace results through an explicitly public, RLS-safe data path (D2, `test_public_and_lifecycle.py`).
+- [x] REQ-BR-002 / REQ-NFR-001/002 — Complete tenant-isolation, security, and audit validation.
   - [x] Bind staff JWT tenant claims to the resolved request tenant and limit the no-token development bypass to testing mode.
   - [x] Explicitly prevent the shopper_app database role from being superuser or bypassing RLS.
   - [x] Add tenant-qualified foreign keys and PostgreSQL assertions for settlement visibility and cross-tenant invoice references.
@@ -121,7 +121,13 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
 - [x] CI runs on dev, dev2 and dev_gStudio, with web unit tests and a Flutter job (G1, 2026-12-11). Its first GitHub run is master plan H2.
 - [x] One-off scripts removed from apps/api and scratch/ (G2, 2026-12-11).
 
+### Open, waiting on outside input (2026-12-23)
+- N6: commit and push the N1 to N5 changes and watch CI. The publish job and link check changes have not run on GitHub.
+- X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 Docker registry secrets. Details in the master plan, "Blocked and deferred".
+- Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
+
 ### Handoff notes
+- 2026-12-23 (M1 to N5): API unit 436 passed, 39 skipped; integration 32 passed, 0 skipped. Web 122 unit tests, 43 e2e. Mobile 66 tests, analyze clean. CI and CodeQL green on 551b331. The next free migration number is 038.
 - 2026-12-19 (sessions E1 to G2, F3, H3, I0 to I4): API unit 422 passed, 36 skipped; integration 29 passed on shopper_verify, with migration 034 applied there twice. Web 118 unit tests passed, e2e 40 passed, ng build passes. Mobile: flutter test 57 passed, flutter analyze clean.
 - 2026-11-27 (sessions A1 to D3, not yet committed): API unit 369 passed, 35 skipped; integration 28 passed, 0 skipped on shopper_verify; migrations 032, 033 and 035 applied there. Web on 2026-11-22: 97 unit tests passed, e2e 37 passed, ng build passes. Mobile not rerun.
 - 2026-11-13: API 318 passed, 19 skipped (rerun); ng build passes. The 2026-11-06 work is committed (1fff976).
@@ -134,9 +140,9 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
 - Lock order for stock: lock product rows (services.stock.lock_products) before lock_levels. A tenant-row lock taken before an audit insert must use FOR NO KEY UPDATE, or it deadlocks with the audit trigger's advisory lock.
 
 ## Priority D: reporting and platform
-- [ ] REQ-BR-008 — Reporting and compliance
-- [ ] REQ-BR-009 — Public storefront and marketplace
-- [ ] REQ-BR-010 — Admin and platform controls
+- [x] REQ-BR-008 — Reporting and compliance (`test_reports_and_admin.py`)
+- [x] REQ-BR-009 — Public storefront and marketplace (`test_public_and_lifecycle.py`)
+- [x] REQ-BR-010 — Admin and platform controls (`test_reports_and_admin.py`)
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.
