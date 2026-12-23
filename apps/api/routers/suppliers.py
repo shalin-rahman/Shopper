@@ -5,13 +5,13 @@ from fastapi import APIRouter, HTTPException
 from schemas import PurchaseReturnCreate, DebitNoteOut, SupplierCreate, SupplierUpdate
 from core.clock import shop_now
 from core.tenant_context import TenantCtxDep
-from core.dependencies import BranchDep, StaffDep
+from core.dependencies import AccountantDep, BranchDep
 from services.stock import lock_products, record_movement, return_items
 
 router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"])
 
 @router.get("")
-async def list_suppliers(ctx: TenantCtxDep, _auth: StaffDep):
+async def list_suppliers(ctx: TenantCtxDep, _auth: AccountantDep):
     from core.config import get_settings
     settings = get_settings()
 
@@ -24,7 +24,7 @@ async def list_suppliers(ctx: TenantCtxDep, _auth: StaffDep):
     return {"items": [dict(r) for r in rows]}
 
 @router.post("", status_code=201)
-async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: StaffDep):
+async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: AccountantDep):
     name_en = body.name_en.strip()
     name_bn = (body.name_bn or "").strip() or name_en
     async with ctx.transaction() as conn:
@@ -51,7 +51,7 @@ async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: StaffD
 
 
 @router.patch("/{supplier_id}")
-async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUpdate, _auth: StaffDep):
+async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUpdate, _auth: AccountantDep):
     async with ctx.transaction() as conn:
         existing = await conn.fetchrow(
             "SELECT id FROM tenant_data.suppliers WHERE id = $1 FOR UPDATE",
@@ -85,7 +85,7 @@ async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUp
 
 
 @router.post("/returns", response_model=DebitNoteOut, status_code=201)
-async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, _auth: StaffDep, branch: BranchDep):
+async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, _auth: AccountantDep, branch: BranchDep):
     """
     Creates a Purchase Return (Mushak 6.8) and generates a Debit Note.
     Decreases the stock and potentially adjusts the general ledger.

@@ -77,6 +77,21 @@ export interface SalesReturnPayload {
   refund?: RefundDetails;
 }
 
+export const INVOICE_STATUSES = ['draft', 'issued', 'partially_paid', 'paid', 'cancelled'] as const;
+
+/** What the list is narrowed to. Empty means no limit. */
+export interface InvoiceFilter {
+  q: string;
+  status: (typeof INVOICE_STATUSES)[number] | '';
+  date_from: string;
+  date_to: string;
+}
+
+export const NO_FILTER: InvoiceFilter = { q: '', status: '', date_from: '', date_to: '' };
+
+/** Rows on one page of the list. */
+export const INVOICE_PAGE = 25;
+
 /** The most invoices the API sends at once. */
 export const INVOICE_PAGE_MAX = 100;
 
@@ -85,8 +100,12 @@ export class InvoiceService {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/invoices`;
 
-  list(): Observable<InvoiceRow[]> {
-    return this.http.get<InvoiceRow[]>(this.base);
+  /** One page, newest first, plus one more row when there is a next page. */
+  list(filter: InvoiceFilter = NO_FILTER, page = 0): Observable<InvoiceRow[]> {
+    const set = Object.fromEntries(Object.entries(filter).filter(([, value]) => value));
+    return this.http.get<InvoiceRow[]>(this.base, {
+      params: { ...set, limit: INVOICE_PAGE + 1, offset: page * INVOICE_PAGE },
+    });
   }
 
   /** Invoices with a balance: one customer's, or those without a customer (till sales). Newest first. */

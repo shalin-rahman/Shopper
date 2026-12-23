@@ -139,27 +139,27 @@
     "deleteFailed": "Could not delete the shop."
   },
   "home": {
-    "sampleCurrency": "Sample currency",
-    "sampleGrouping": "Lakh/crore-style grouping (en-IN) when UI is English:",
     "heroTitle": "Welcome to your business hub.",
     "heroText": "Manage sales, stock, accounts and VAT in one place.",
     "viewCatalog": "View catalog",
     "adminPanel": "Admin panel",
     "stats": {
       "sales": "Sales this month",
-      "activeInvoices": "Active invoices",
+      "salesCount": "Invoices this month",
+      "returns": "Returns this month",
+      "collected": "Money received this month",
+      "dueCreated": "Still due on this month's sales",
       "inventoryValue": "Inventory value",
       "vatDue": "VAT to pay"
     },
     "trendStable": "Stable",
-    "trendLive": "Live",
-    "bilingual": "Bangla and English, with Bangla digits.",
-    "standard": "Standard",
-    "currencyBdt": "Currency (BDT)"
+    "trendLive": "Live"
   },
   "common": {
     "actions": "Actions",
-    "noResults": "Nothing to show yet."
+    "noResults": "Nothing to show yet.",
+    "previous": "Previous",
+    "next": "Next"
   },
   "accounting": {
     "subtitle": "Manage your accounts and double-entry ledger.",
@@ -389,6 +389,17 @@
     "empty": "No matching marketplace products found."
   },
   "invoices": {
+    "search": "Search",
+    "searchLabel": "Number, name or phone",
+    "clearFilters": "Clear",
+    "statuses": {
+      "all": "All",
+      "draft": "Draft",
+      "issued": "Issued",
+      "partially_paid": "Partly paid",
+      "paid": "Paid",
+      "cancelled": "Cancelled"
+    },
     "takePayment": "Take payment",
     "refund": "Refund",
     "moneyAmount": "Amount",

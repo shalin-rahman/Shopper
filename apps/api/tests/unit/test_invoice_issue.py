@@ -16,6 +16,7 @@ P1 = UUID("00000000-0000-0000-0000-000000000001")
 P2 = UUID("00000000-0000-0000-0000-000000000002")
 OTHER = UUID("00000000-0000-0000-0000-0000000000b2")
 CASHIER = UUID("00000000-0000-0000-0000-0000000000c1")
+MANAGER = {"role": "manager"}
 
 
 def _invoice(status="draft", amount_paid="0", discount="0", branch_id=MAIN_BRANCH):
@@ -206,7 +207,7 @@ async def test_issue_unknown_invoice_404():
 async def test_cancel_draft_only_changes_status():
     conn = Conn(_invoice())
 
-    out = await cancel_invoice(Ctx(conn), INVOICE, {}, BranchChoice(None))
+    out = await cancel_invoice(Ctx(conn), INVOICE, MANAGER, BranchChoice(None))
 
     assert out.status == "cancelled"
     assert conn.executed == []
@@ -216,7 +217,7 @@ async def test_cancel_draft_only_changes_status():
 async def test_cancel_issued_restores_stock_and_reverses_vat():
     conn = Conn(_invoice(status="issued", discount="15"))
 
-    out = await cancel_invoice(Ctx(conn), INVOICE, {}, BranchChoice(None))
+    out = await cancel_invoice(Ctx(conn), INVOICE, MANAGER, BranchChoice(None))
 
     assert out.status == "cancelled"
     assert conn.locked == [[P1, P2]]
@@ -237,7 +238,7 @@ async def test_cancel_legacy_invoice_without_branch_skips_access_and_restocks_at
     # A cashier at OTHER would be refused if the check ran against a branch-less invoice.
     conn = Conn(_invoice(status="issued", branch_id=None), staff_branch=MAIN_BRANCH, sale_branch=OTHER)
 
-    out = await cancel_invoice(Ctx(conn), INVOICE, {}, BranchChoice(None, CASHIER))
+    out = await cancel_invoice(Ctx(conn), INVOICE, MANAGER, BranchChoice(None, CASHIER))
 
     assert out.status == "cancelled"
     restock = conn.calls("INSERT INTO tenant_data.stock_transactions")
@@ -259,7 +260,7 @@ async def test_cancel_rejects_paid_returned_or_cancelled(invoice, credit_notes):
     conn = Conn(invoice, credit_notes=credit_notes)
 
     with pytest.raises(HTTPException) as exc:
-        await cancel_invoice(Ctx(conn), INVOICE, {}, BranchChoice(None))
+        await cancel_invoice(Ctx(conn), INVOICE, MANAGER, BranchChoice(None))
 
     assert exc.value.status_code == 409
     assert conn.executed == []
@@ -271,7 +272,7 @@ async def test_cancel_rejects_invoice_with_pending_gateway_payment():
     conn = Conn(_invoice(status="issued"), pending_payments=1)
 
     with pytest.raises(HTTPException) as exc:
-        await cancel_invoice(Ctx(conn), INVOICE, {}, BranchChoice(None))
+        await cancel_invoice(Ctx(conn), INVOICE, MANAGER, BranchChoice(None))
 
     assert exc.value.status_code == 409
     assert conn.executed == []
@@ -354,7 +355,7 @@ async def test_cancel_refuses_cashier_from_another_branch_without_writes():
     conn = Conn(_invoice(status="issued", branch_id=OTHER), staff_branch=MAIN_BRANCH)
 
     with pytest.raises(HTTPException) as exc:
-        await cancel_invoice(Ctx(conn), INVOICE, {}, BranchChoice(None, CASHIER))
+        await cancel_invoice(Ctx(conn), INVOICE, MANAGER, BranchChoice(None, CASHIER))
 
     assert exc.value.status_code == 403
     assert conn.executed == []
@@ -367,7 +368,7 @@ async def test_cancel_restores_stock_to_the_invoice_branch():
     conn.stock.levels[(other, P1)] = Decimal("2")
     conn.stock.levels[(other, P2)] = Decimal("3")
 
-    await cancel_invoice(Ctx(conn), INVOICE, {}, BranchChoice(None))
+    await cancel_invoice(Ctx(conn), INVOICE, MANAGER, BranchChoice(None))
 
     restock = conn.calls("INSERT INTO tenant_data.stock_transactions")
     assert {a[1] for a in restock} == {other}

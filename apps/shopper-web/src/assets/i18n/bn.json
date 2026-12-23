@@ -139,27 +139,27 @@
     "deleteFailed": "দোকানটি মোছা যায়নি।"
   },
   "home": {
-    "sampleCurrency": "নমুনা মুদ্রা",
-    "sampleGrouping": "ইংরেজি UI-এ লাখ/কোটি গ্রুপিং (en-IN):",
     "heroTitle": "আপনার ব্যবসার কেন্দ্রে স্বাগতম।",
     "heroText": "বিক্রি, স্টক, হিসাব আর ভ্যাট এক জায়গায় সামলান।",
     "viewCatalog": "পণ্য তালিকা দেখুন",
     "adminPanel": "অ্যাডমিন প্যানেল",
     "stats": {
       "sales": "এই মাসের বিক্রি",
-      "activeInvoices": "চালু ইনভয়েস",
+      "salesCount": "এই মাসের চালান",
+      "returns": "এই মাসের ফেরত",
+      "collected": "এই মাসে হাতে আসা টাকা",
+      "dueCreated": "এই মাসের বিক্রিতে বাকি",
       "inventoryValue": "ইনভেন্টরির মূল্য",
       "vatDue": "পরিশোধযোগ্য ভ্যাট"
     },
     "trendStable": "স্থির",
-    "trendLive": "লাইভ",
-    "bilingual": "বাংলা ও ইংরেজি, বাংলা অঙ্কসহ।",
-    "standard": "সাধারণ",
-    "currencyBdt": "মুদ্রা (টাকা)"
+    "trendLive": "লাইভ"
   },
   "common": {
     "actions": "কাজ",
-    "noResults": "এখনো দেখানোর কিছু নেই।"
+    "noResults": "এখনো দেখানোর কিছু নেই।",
+    "previous": "আগের",
+    "next": "পরের"
   },
   "accounting": {
     "subtitle": "আপনার হিসাব ও ডাবল-এন্ট্রি খতিয়ান সামলান।",
@@ -389,6 +389,17 @@
     "empty": "মার্কেটপ্লেসে কোনো পণ্য মেলেনি।"
   },
   "invoices": {
+    "search": "খুঁজুন",
+    "searchLabel": "নম্বর, নাম বা ফোন",
+    "clearFilters": "ফিল্টার সরান",
+    "statuses": {
+      "all": "সব",
+      "draft": "খসড়া",
+      "issued": "ইস্যু করা",
+      "partially_paid": "আংশিক পরিশোধিত",
+      "paid": "পরিশোধিত",
+      "cancelled": "বাতিল"
+    },
     "takePayment": "পেমেন্ট নিন",
     "refund": "টাকা ফেরত",
     "moneyAmount": "টাকার পরিমাণ",

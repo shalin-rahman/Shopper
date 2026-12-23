@@ -1559,6 +1559,29 @@
         "title": "LoginBody",
         "type": "object"
       },
+      "MethodMoneyOut": {
+        "properties": {
+          "payment_method": {
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "string"
+          },
+          "refunded": {
+            "title": "Refunded",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_method",
+          "received",
+          "refunded"
+        ],
+        "title": "MethodMoneyOut",
+        "type": "object"
+      },
       "MigrateTenantBody": {
         "properties": {
           "source_db": {
@@ -3185,6 +3208,62 @@
           "qty"
         ],
         "title": "SalesReturnLineCreate",
+        "type": "object"
+      },
+      "SalesSummaryOut": {
+        "properties": {
+          "collected": {
+            "items": {
+              "$ref": "#/components/schemas/MethodMoneyOut"
+            },
+            "title": "Collected",
+            "type": "array"
+          },
+          "date_from": {
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "title": "Date To",
+            "type": "string"
+          },
+          "due_created": {
+            "title": "Due Created",
+            "type": "string"
+          },
+          "returns_count": {
+            "title": "Returns Count",
+            "type": "integer"
+          },
+          "returns_total": {
+            "title": "Returns Total",
+            "type": "string"
+          },
+          "sales_count": {
+            "title": "Sales Count",
+            "type": "integer"
+          },
+          "sales_total": {
+            "title": "Sales Total",
+            "type": "string"
+          },
+          "stock_value": {
+            "title": "Stock Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "sales_count",
+          "sales_total",
+          "returns_count",
+          "returns_total",
+          "due_created",
+          "collected",
+          "stock_value"
+        ],
+        "title": "SalesSummaryOut",
         "type": "object"
       },
       "StaffCreate": {
@@ -6890,6 +6969,82 @@
               "title": "Unpaid",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Part of the number, buyer or customer name, or phone",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the number, buyer or customer name, or phone",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "draft",
+                    "issued",
+                    "partially_paid",
+                    "paid",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
           }
         ],
         "responses": {
@@ -7106,7 +7261,7 @@
     },
     "/v1/tenant/invoices/{id}/cancel": {
       "post": {
-        "description": "Cancel a draft, or an issued invoice that has no payments and no returns.\n\nCancelling an issued invoice puts the stock back and writes negative 6.3 lines.\nPaid or returned invoices need a refund or a credit note instead.",
+        "description": "Cancel a draft, or an issued invoice that has no payments and no returns.\n\nAn issued invoice needs a manager. Cancelling it puts the stock back and writes negative 6.3 lines.\nPaid or returned invoices need a refund or a credit note instead.",
         "operationId": "cancel_invoice_v1_tenant_invoices__id__cancel_post",
         "parameters": [
           {
@@ -9037,6 +9192,65 @@
           }
         ],
         "summary": "Stock Valuation Report",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/reports/summary": {
+      "get": {
+        "description": "Sales, returns and money of a range of days, and the stock held now.",
+        "operationId": "sales_summary_v1_tenant_reports_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sales Summary",
         "tags": [
           "reports"
         ]

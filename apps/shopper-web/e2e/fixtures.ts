@@ -48,6 +48,13 @@ export const INVOICES = [
   }),
 ];
 
+/** Large sums, to test the width of the home cards. */
+const SUMMARY = {
+  date_from: '01-12-2026', date_to: '23-12-2026', sales_count: 1204, sales_total: '12345678.90', returns_count: 3,
+  returns_total: '23456.00', due_created: '1234567.50', stock_value: '98765432.10',
+  collected: [{ payment_method: 'cash', received: '11111111.40', refunded: '23456.00' }],
+};
+
 const CUSTOMERS = [
   {
     id: 'c1', code: 'CUST-0001', name_en: 'Rahim General Store and Wholesale Traders', name_bn: 'রহিম স্টোর',
@@ -134,12 +141,24 @@ export const test = base.extend<Fixtures>({
       if (pathname.endsWith('/v1/tenant/invoices') && req.method() === 'GET') {
         const query = new URL(req.url()).searchParams;
         const customer = query.get('customer_id');
+        // Two pages of 25, each row with its own number.
+        if (query.get('q') === 'many') {
+          const all = Array.from({ length: 30 }, (_, i) => ({ ...INVOICES[1], id: `m${i}`, invoice_no: `POS-MANY-${i + 1}` }));
+          const from = Number(query.get('offset'));
+          return route.fulfill({ json: all.slice(from, from + Number(query.get('limit'))) });
+        }
         return route.fulfill({
           json: INVOICES.filter((i) =>
             (!query.has('unpaid') || Number(i.balance_due) > 0) &&
             (!query.has('no_customer') || !i.customer_id) &&
             (!customer || i.customer_id === customer)),
         });
+      }
+      if (pathname.endsWith('/v1/tenant/reports/summary')) {
+        return route.fulfill({ json: SUMMARY });
+      }
+      if (pathname.endsWith('/v1/tenant/reports/vat-register')) {
+        return route.fulfill({ json: { total_taxable_value: '1000000.00', total_vat_amount: '150000.00', lines: [] } });
       }
       if (pathname.endsWith('/v1/tenant/customers') && req.method() === 'GET') {
         return route.fulfill({ json: CUSTOMERS });

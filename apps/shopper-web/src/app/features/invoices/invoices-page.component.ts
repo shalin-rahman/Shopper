@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
@@ -10,7 +10,8 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
 import {
-  InvoiceLineOut, InvoiceRow, InvoiceService, PAY_METHODS, PayMethod, apiError, invoiceActions, invoiceMoney, newRequestId,
+  INVOICE_PAGE, INVOICE_STATUSES, InvoiceFilter, InvoiceLineOut, InvoiceRow, InvoiceService, NO_FILTER, PAY_METHODS,
+  PayMethod, apiError, invoiceActions, invoiceMoney, newRequestId,
 } from './invoice.service';
 
 @Component({
@@ -170,6 +171,34 @@ import {
         </div>
       }
 
+      <form (ngSubmit)="search()" class="flex flex-wrap items-end gap-4">
+        <label class="field flex-1 min-w-[180px]">
+          <span class="field__label">{{ 'invoices.searchLabel' | transloco }}</span>
+          <input [(ngModel)]="filter.q" name="q" type="search" maxlength="128" class="field__control" />
+        </label>
+        <label class="field flex-1 min-w-[180px]">
+          <span class="field__label">{{ 'invoices.cols.status' | transloco }}</span>
+          <select [(ngModel)]="filter.status" name="status" class="field__control">
+            <option value="">{{ 'invoices.statuses.all' | transloco }}</option>
+            @for (s of statuses; track s) {
+              <option [value]="s">{{ 'invoices.statuses.' + s | transloco }}</option>
+            }
+          </select>
+        </label>
+        <label class="field flex-1 min-w-[180px]">
+          <span class="field__label">{{ 'reports.startDate' | transloco }}</span>
+          <input [(ngModel)]="filter.date_from" name="dateFrom" type="date" class="field__control" />
+        </label>
+        <label class="field flex-1 min-w-[180px]">
+          <span class="field__label">{{ 'reports.endDate' | transloco }}</span>
+          <input [(ngModel)]="filter.date_to" name="dateTo" type="date" class="field__control" />
+        </label>
+        <div class="flex gap-2">
+          <app-shopper-button type="submit" variant="primary">{{ 'invoices.search' | transloco }}</app-shopper-button>
+          <app-shopper-button variant="ghost" (btnClick)="clearSearch()">{{ 'invoices.clearFilters' | transloco }}</app-shopper-button>
+        </div>
+      </form>
+
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
         @if (loading()) {
           <div class="py-20 flex justify-center">
@@ -225,6 +254,16 @@ import {
               }
             </ng-template>
           </app-shopper-data-grid>
+          @if (page() > 0 || hasNext()) {
+            <div class="mt-4 flex justify-end gap-2">
+              <app-shopper-button variant="outline" [disabled]="page() === 0" (btnClick)="loadPage(page() - 1)">
+                {{ 'common.previous' | transloco }}
+              </app-shopper-button>
+              <app-shopper-button variant="outline" [disabled]="!hasNext()" (btnClick)="loadPage(page() + 1)">
+                {{ 'common.next' | transloco }}
+              </app-shopper-button>
+            </div>
+          }
         }
       </div>
     </div>
@@ -249,6 +288,14 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   notice = signal<{ text: string; error: boolean } | null>(null);
   money = signal<{ mode: MoneyMode; invoice: InvoiceRow } | null>(null);
   readonly methods = PAY_METHODS;
+  readonly statuses = INVOICE_STATUSES;
+
+  readonly page = signal(0);
+  readonly hasNext = signal(false);
+  /** What the form shows. It counts only once the user searches. */
+  filter: InvoiceFilter = { ...NO_FILTER };
+  private applied: InvoiceFilter = NO_FILTER;
+  private listing?: Subscription;
 
   readonly busyId = signal<string | null>(null);
   readonly rowMessage = signal<Record<string, { text: string; error: boolean }>>({});
@@ -284,6 +331,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.listing?.unsubscribe();
     this.clearQr();
   }
 
@@ -291,16 +339,38 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     return { ...invoiceActions(row.status, this.auth.role()), ...invoiceMoney(row) };
   }
 
-  loadInvoices() {
-    // Invoices load at once; customer names fill in when the customer list arrives.
+  search() {
+    this.applied = { ...this.filter, q: this.filter.q.trim() };
+    this.loadPage(0);
+  }
+
+  clearSearch() {
+    this.filter = { ...NO_FILTER };
+    this.search();
+  }
+
+  loadPage(page: number) {
+    // A slow answer to an earlier search must not replace this one.
+    this.listing?.unsubscribe();
     this.loading.set(true);
-    this.api.list().subscribe({
+    this.listing = this.api.list(this.applied, page).subscribe({
       next: (data) => {
-        this.invoices.set((Array.isArray(data) ? data : []).map((inv) => this.withCustomerName(inv)));
+        const rows = Array.isArray(data) ? data : [];
+        this.invoices.set(rows.slice(0, INVOICE_PAGE).map((inv) => this.withCustomerName(inv)));
+        this.hasNext.set(rows.length > INVOICE_PAGE);
+        this.page.set(page);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: unknown) => {
+        this.loading.set(false);
+        this.notice.set({ text: apiError(err) ?? this.i18n.translate('invoices.requestFailed'), error: true });
+      }
     });
+  }
+
+  loadInvoices(page = this.page()) {
+    // Invoices load at once; customer names fill in when the customer list arrives.
+    this.loadPage(page);
 
     this.http.get<any[]>(`${this.base}/customers`).subscribe({
       next: (custs) => {
@@ -317,7 +387,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   private withCustomerName(inv: InvoiceRow): InvoiceRow {
-    if (!inv.customer_id) return { ...inv, customer_name: inv.customer_name || 'Walk-in' };
+    if (!inv.customer_id) return { ...inv, customer_name: inv.buyer_name_en || inv.customer_name || 'Walk-in' };
     const customer = this.customers().find((c) => c.id === inv.customer_id);
     const name = customer ? customer.name_en || customer.code : null;
     return { ...inv, customer_name: name || inv.customer_name || '—' };
@@ -356,7 +426,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
         this.newInvoiceNo = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
         this.newLineDesc = '';
         this.notice.set({ text: this.i18n.translate('invoices.createdOk'), error: false });
-        this.loadInvoices();
+        this.loadInvoices(0);
       },
       error: (err: unknown) => {
         this.saving.set(false);

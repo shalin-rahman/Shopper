@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslocoTestingModule } from '@ngneat/transloco';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { InvoiceRow, InvoiceService } from './invoice.service';
 import { InvoicesPageComponent } from './invoices-page.component';
@@ -81,6 +81,58 @@ describe('InvoicesPageComponent', () => {
     const base = `${environment.apiBaseUrl}/v1/tenant`;
     http.match(`${base}/customers`).forEach((req) => req.flush([{ id: 'c1', code: 'C-1', name_en: 'Rahim Store' }]));
     expect(page.invoices()[0].customer_name).toBe('Rahim Store');
+  });
+
+  const rows = (count: number) => Array.from({ length: count }, (_, i) => ({ ...draft, id: `n${i}` }));
+
+  it('shows 25 of 26 rows and turns Next on, then off on the last page', () => {
+    const page = make();
+    api.list.and.returnValue(of(rows(26)));
+    page.loadInvoices();
+    expect(page.invoices().length).toBe(25);
+    expect(page.hasNext()).toBeTrue();
+
+    api.list.and.returnValue(of(rows(25)));
+    page.loadPage(1);
+    expect([page.page(), page.invoices().length, page.hasNext()]).toEqual([1, 25, false]);
+  });
+
+  it('searches from the first page, and pages with the search that was sent', () => {
+    const page = make();
+    page.loadPage(3);
+    page.filter = { q: ' 01711 ', status: 'issued', date_from: '', date_to: '' };
+    page.search();
+    const sent = { q: '01711', status: 'issued' as const, date_from: '', date_to: '' };
+    expect(api.list.calls.mostRecent().args).toEqual([sent, 0]);
+    page.filter.q = 'half typed';
+    page.loadPage(1);
+    expect(api.list.calls.mostRecent().args).toEqual([sent, 1]);
+  });
+
+  it('ignores a slow answer to an earlier search', () => {
+    const page = make();
+    const slow = new Subject<InvoiceRow[]>();
+    api.list.and.returnValue(slow);
+    page.search();
+    api.list.and.returnValue(of([{ ...draft, id: 'new' }]));
+    page.search();
+    slow.next([{ ...draft, id: 'old' }]);
+    expect(page.invoices().map((r) => r.id)).toEqual(['new']);
+  });
+
+  it('keeps the page and says so when the next one does not load', () => {
+    const page = make();
+    api.list.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    page.loadPage(1);
+    expect([page.page(), page.invoices().length, page.loading()]).toEqual([0, 1, false]);
+    expect(page.notice()).toEqual({ text: 'Try again', error: true });
+  });
+
+  it('names the buyer the till took down', () => {
+    const page = make();
+    api.list.and.returnValue(of([{ ...draft, buyer_name_en: 'Rahim' }, draft]));
+    page.loadPage(0);
+    expect(page.invoices().map((r) => r.customer_name)).toEqual(['Rahim', 'Walk-in']);
   });
 
   it('puts a paid invoice into its row and closes the form', () => {

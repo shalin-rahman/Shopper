@@ -100,10 +100,9 @@ export class MarketplacePageComponent implements OnInit {
       ? `${this.base}/v1/marketplace/search?q=${encodeURIComponent(q)}`
       : `${this.base}/v1/marketplace/search`;
 
-    this.http.get<{ items: MarketplaceItem[] } | MarketplaceItem[]>(url).subscribe({
+    this.http.get<{ products: MarketplaceItem[] }>(url).subscribe({
       next: (res) => {
-        const list = Array.isArray(res) ? res : res?.items ?? [];
-        this.items.set(list);
+        this.items.set(res?.products ?? []);
         this.loading.set(false);
       },
       error: () => {

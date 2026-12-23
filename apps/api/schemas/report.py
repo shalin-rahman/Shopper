@@ -51,6 +51,25 @@ class VatRegisterReportOut(BaseModel):
     total_discount_amount: Decimal = Decimal("0")
     lines: list[VatRegisterLineOut]
 
+class MethodMoneyOut(BaseModel):
+    payment_method: str
+    received: Decimal
+    refunded: Decimal
+
+class SalesSummaryOut(BaseModel):
+    date_from: FormattedDate
+    date_to: FormattedDate
+    sales_count: int
+    # What was sold, before returns.
+    sales_total: Decimal
+    returns_count: int
+    returns_total: Decimal
+    # What is still owed today on the sales of these dates.
+    due_created: Decimal
+    collected: list[MethodMoneyOut]
+    # The stock held now, at what it cost.
+    stock_value: Decimal
+
 class BusinessAnalyticsOut(BaseModel):
     inventory_turnover_ratio: Decimal
     average_inventory_value: Decimal

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from typing import Literal
 
 import io
 
@@ -29,7 +30,7 @@ from schemas import (
 from core.clock import shop_now, shop_today
 from core.storefront_url import tenant_storefront_url
 from core.tenant_context import TenantCtxDep
-from core.dependencies import BranchDep, SettingsDep, StaffDep
+from core.dependencies import MANAGER_ROLES, BranchDep, SettingsDep, StaffDep
 from services.checkout_link import new_checkout_link
 from services.payment_settlement import (
     PENDING_PAYMENT_HOLD,
@@ -482,6 +483,10 @@ async def list_invoices(
     customer_id: UUID | None = None,
     no_customer: bool = Query(False, description="Only invoices without a customer, such as till sales"),
     unpaid: bool = Query(False, description="Only issued invoices with a balance due"),
+    q: str | None = Query(None, max_length=128, description="Part of the number, buyer or customer name, or phone"),
+    status: Literal["draft", "issued", "partially_paid", "paid", "cancelled"] | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
 ):
     from core.config import get_settings
     from datetime import datetime
@@ -548,19 +553,39 @@ async def list_invoices(
 
     where = []
     args: list[object] = [limit, offset]
+
+    def arg(value) -> str:
+        args.append(value)
+        return f"${len(args)}"
+
     if customer_id:
-        args.append(customer_id)
-        where.append("customer_id = $3")
+        where.append(f"customer_id = {arg(customer_id)}")
     if no_customer:
         where.append("customer_id IS NULL")
     if unpaid:
         where.append("balance_due > 0 AND status NOT IN ('draft', 'cancelled')")
+    if q and q.strip():
+        # strpos, not LIKE: a % or _ in the search is an ordinary character.
+        text = arg(q.strip())
+        where.append(
+            f"""(strpos(lower(concat_ws(E'\n', invoice_no, buyer_name_en, phone)), lower({text})) > 0
+                 OR customer_id IN (
+                    SELECT id FROM tenant_data.customers
+                    WHERE strpos(lower(concat_ws(E'\n', name_en, name_bn, phone)), lower({text})) > 0))"""
+        )
+    if status:
+        where.append(f"status = {arg(status)}")
+    # The transaction runs in shop time, so these are Bangladesh days.
+    if date_from:
+        where.append(f"created_at >= {arg(date_from)}::date")
+    if date_to:
+        where.append(f"created_at < {arg(date_to)}::date + 1")
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
             f"""
             SELECT * FROM tenant_data.invoices
             {"WHERE " + " AND ".join(where) if where else ""}
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT $1 OFFSET $2
             """,
             *args,
@@ -815,7 +840,7 @@ async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: Br
 async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep):
     """Cancel a draft, or an issued invoice that has no payments and no returns.
 
-    Cancelling an issued invoice puts the stock back and writes negative 6.3 lines.
+    An issued invoice needs a manager. Cancelling it puts the stock back and writes negative 6.3 lines.
     Paid or returned invoices need a refund or a credit note instead.
     """
     async with ctx.transaction() as conn:
@@ -826,6 +851,9 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
         if status == "cancelled":
             raise HTTPException(status_code=409, detail="Invoice is already cancelled")
         if status != "draft":
+            # Checked here, not on the route: every role may cancel a draft.
+            if _auth.get("role") not in MANAGER_ROLES:
+                raise HTTPException(status_code=403, detail="Only a manager can cancel an issued invoice")
             if status != "issued" or Decimal(str(invoice["amount_paid"] or 0)) > 0:
                 raise HTTPException(status_code=409, detail="Paid invoices need a refund or credit note, not a cancel")
             has_returns = await conn.fetchval(

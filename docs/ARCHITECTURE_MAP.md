@@ -222,6 +222,7 @@ graph TB
 | `GET` | `/vat-register` | `vat_register_report` |
 | `GET` | `/vat-register/export/excel` | `vat_register_excel_export` |
 | `GET` | `/business-analytics` | `business_analytics_report` |
+| `GET` | `/summary` | `sales_summary` (`date_from`, `date_to`: sales, returns, due, money by method, stock value) |
 | `GET` | `/mushak-6-10` | `mushak_6_10_report` |
 | `GET` | `/mushak-6-1` | `mushak_6_1_report` |
 
@@ -308,7 +309,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `GET` | `/{id}` | `get_invoice` | Includes `branch_id` and lines |
 | `POST` | `` | `create_invoice` | `BranchDep` stored in `branch_id` |
 | `POST` | `/{id}/issue` | `issue_invoice` | Deducts stock from `invoice.branch_id` |
-| `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id` |
+| `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id`; an issued invoice needs a manager |
 | `POST` | `/returns` | `create_sales_return` | Mushak 6.7 + restock to `invoice.branch_id` |
 | `POST` | `/{id}/checkout-link` | `create_checkout_link` | Signed pay link |
 | `GET` | `/{id}/qr` | `get_invoice_qr` | Signed storefront QR PNG |
@@ -316,7 +317,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `POST` | `/{id}/payments` | `take_payment` | counter payment, never above the balance |
 | `POST` | `/{id}/refunds` | `refund_invoice` | at most `refund_due` |
 
-`list_invoices` filters: `customer_id`, `no_customer`, `unpaid`. `POST /returns` takes an optional `refund` that gives back the whole `refund_due` in the same transaction. Money requests carry a `request_id`; a repeat returns the first result.
+`list_invoices` filters: `customer_id`, `no_customer`, `unpaid`, `q` (number, buyer or customer name, phone), `status`, `date_from`, `date_to` (Bangladesh days); newest first, then by id. `POST /returns` takes an optional `refund` that gives back the whole `refund_due` in the same transaction. Money requests carry a `request_id`; a repeat returns the first result.
 
 #### `receipt_router.py` — prefix `/v1/tenant/receipts`
 | Method | Path | Function | Notes |
@@ -471,7 +472,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 #### Home Feature (`features/home/`)
 | File | Component | Purpose |
 |------|---|---|
-| `home.component.ts` | `HomeComponent` | Static landing page shell |
+| `home.component.ts` | `HomeComponent` | Welcome panel, and this month's totals for the office roles |
 | `home.component.html` | Template | Public landing content |
 
 #### Invoices Feature (`features/invoices/`)
@@ -1168,6 +1169,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_integration_rls.py` | `test_tenant_a_cannot_see_tenant_b_products`, `test_tenant_product_fetch_isolation` | Integration (needs real DB) |
 | `test_openapi_current.py` | OpenAPI JSON freshness vs FastAPI app | Unit |
 | `test_migration_031`..`037` | Static SQL migration safety & RLS assertions | Unit |
+| `test_role_matrix.py` | Every role on every row of the role table; fails when a new write route has no rule | Integration |
 | `test_invoice_issue.py` | Invoice issue/cancel stock deduction on `invoice.branch_id` | Unit |
 | `test_commerce_flows.py` | Product, invoice branch, return, refund, cost layer flows | Integration (needs PostgreSQL) |
 | `test_invoice_money.py` | Counter payments, collections, refunds, retries, simultaneous payments, branch and shop limits | Integration (needs PostgreSQL) |
@@ -1324,6 +1326,7 @@ Routers access via:
 | `POST /v1/tenant/payments` | *(not wired yet)* | *(not wired yet)* |
 | `POST /v1/tenant/payments/ipn/{gw}` | *(server-to-server webhook)* | *(N/A)* |
 | `GET /v1/storefront/products` | *(not wired yet)* | *(not wired yet)* |
+| `GET /v1/tenant/reports/summary` | `HomeComponent` | *(home uses the phone's own data)* |
 | `GET /v1/tenant/reports/inventory-aging` | `ReportsPageComponent` (also stock-valuation, business-analytics, vat-register, mushak-6-1, mushak-6-10) | *(mobile reports read local data)* |
 | `GET /v1/tenant/suppliers` | `SuppliersPageComponent`, `ProcurementPageComponent` | *(not wired yet)* |
 | `POST /v1/tenant/expenses` | *(not wired yet)* | *(not wired yet)* |

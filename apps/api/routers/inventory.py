@@ -12,7 +12,7 @@ from reportlab.lib.units import inch
 
 from core.clock import SHOP_TZ
 from core.tenant_context import TenantCtxDep
-from core.dependencies import BranchChoice, BranchDep, StaffDep, limited_staff_uid
+from core.dependencies import AccountantDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
 from services.stock import lock_levels, record_movement
 
 router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"])
@@ -62,7 +62,7 @@ class StockTransferRequest(BaseModel):
 
 
 @router.post("/receive", status_code=201)
-async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, _auth: StaffDep, branch: BranchDep):
+async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, _auth: ManagerDep, branch: BranchDep):
     """
     Increases stock. Reasons: purchase, gift_in, return_in.
     """
@@ -98,7 +98,7 @@ _BATCH_SELECT = """
 
 
 @router.get("/batches")
-async def list_batches(ctx: TenantCtxDep, _auth: StaffDep, sku: str = Query(..., min_length=1)):
+async def list_batches(ctx: TenantCtxDep, _auth: AccountantDep, sku: str = Query(..., min_length=1)):
     """Deliveries of one product that still have stock, in the order they will be sold."""
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
@@ -109,7 +109,7 @@ async def list_batches(ctx: TenantCtxDep, _auth: StaffDep, sku: str = Query(...,
 
 
 @router.get("/expiring")
-async def list_expiring(ctx: TenantCtxDep, _auth: StaffDep, days: int = Query(90, ge=0, le=3650)):
+async def list_expiring(ctx: TenantCtxDep, _auth: AccountantDep, days: int = Query(90, ge=0, le=3650)):
     """Stock that has expired or expires within `days`, across all branches."""
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
@@ -120,7 +120,7 @@ async def list_expiring(ctx: TenantCtxDep, _auth: StaffDep, days: int = Query(90
 
 
 @router.patch("/batches/{batch_id}", status_code=204)
-async def update_batch(ctx: TenantCtxDep, batch_id: UUID, body: BatchUpdate, _auth: StaffDep):
+async def update_batch(ctx: TenantCtxDep, batch_id: UUID, body: BatchUpdate, _auth: ManagerDep):
     """Add or correct the batch and expiry of a delivery, however the stock came in."""
     async with ctx.transaction() as conn:
         result = await conn.execute(
@@ -131,7 +131,7 @@ async def update_batch(ctx: TenantCtxDep, batch_id: UUID, body: BatchUpdate, _au
         raise HTTPException(status_code=404, detail="Delivery not found")
 
 @router.post("/adjust", status_code=201)
-async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, _auth: StaffDep, branch: BranchDep):
+async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, _auth: ManagerDep, branch: BranchDep):
     """
     Decreases stock. Reasons: damage, return_out, gift_out, expired.
     """
@@ -152,7 +152,7 @@ async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, _auth: Staff
         return {"id": tx["id"], "type": body.type, "status": "recorded"}
 
 @router.post("/transfer", status_code=201)
-async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, auth: StaffDep):
+async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, auth: ManagerDep):
     """
     Moves stock from one branch to another and returns Mushak 6.5 info.
     The returned id is the transfer_out row, which the 6.5 PDF prints.
@@ -171,7 +171,7 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
         if not product:
             raise HTTPException(status_code=404, detail="Product not found")
 
-        # Cashiers and accountants may only send from their own branch.
+        # A role held to its own branch may only send from there.
         from_id = await BranchChoice(body.from_branch_id, limited_staff_uid(auth)).resolve(conn)
         to_id = await BranchChoice(body.to_branch_id).resolve(conn)
         if from_id == to_id:
@@ -196,7 +196,7 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
         return {"id": sent["id"], "mushak_form": "6.5", "status": "recorded"}
 
 @router.get("/transfer/{tx_id}/mushak-6-5", responses={200: {"content": {"application/pdf": {}}}})
-async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: StaffDep):
+async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: AccountantDep):
     async with ctx.transaction() as conn:
         tx = await conn.fetchrow(
             """
@@ -254,7 +254,7 @@ async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: StaffDep):
     return Response(content=buf.getvalue(), media_type="application/pdf")
 
 @router.get("/history", status_code=200)
-async def get_inventory_history(ctx: TenantCtxDep, _auth: StaffDep):
+async def get_inventory_history(ctx: TenantCtxDep, _auth: AccountantDep):
     """
     Returns full history of stock transactions for auditing.
     """

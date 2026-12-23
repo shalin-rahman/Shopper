@@ -101,9 +101,11 @@ def has_role(allowed_roles: list[str]):
             raise HTTPException(status_code=401, detail="Invalid token")
     return dependency
 
+MANAGER_ROLES = ["admin", "manager"]
+
 StaffDep = Annotated[dict[str, Any], Depends(has_role(["admin", "manager", "accountant", "cashier"]))]
 AccountantDep = Annotated[dict[str, Any], Depends(has_role(["admin", "manager", "accountant"]))]
-ManagerDep = Annotated[dict[str, Any], Depends(has_role(["admin", "manager"]))]
+ManagerDep = Annotated[dict[str, Any], Depends(has_role(MANAGER_ROLES))]
 AdminDep = Annotated[dict[str, Any], Depends(has_role(["admin"]))]
 
 

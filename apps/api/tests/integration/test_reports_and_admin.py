@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -12,8 +12,11 @@ import asyncpg
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from core.clock import shop_now, shop_today
 from core.config import clear_settings_cache
 from tests.integration.seed import drop_tenant, seed_demo
+from tests.integration.test_invoice_money import _customer, _pay
+from tests.integration.test_sale_integrity import _order
 
 pytestmark = pytest.mark.skipif(
     not (
@@ -181,6 +184,7 @@ async def test_reports_vat_register_and_business_analytics_use_fifo_cogs_and_iso
                 f"/v1/tenant/reports/vat-register?start_date={today}&end_date={today}",
                 "/v1/tenant/reports/stock-valuation",
                 "/v1/tenant/reports/business-analytics",
+                f"/v1/tenant/reports/summary?date_from={today}&date_to={today}",
             ):
                 forbidden = await client_a.get(path, headers=cashier_auth)
                 assert forbidden.status_code == 403, (path, forbidden.text)
@@ -344,3 +348,152 @@ async def test_role_enforcement_on_accounts_procurement_and_staff_with_real_db(l
             assert payment_ok.status_code == 201, payment_ok.text
 
             assert (await client.post("/v1/tenant/staff", json=staff_body, headers=accountant_auth)).status_code == 403
+
+
+INVOICES = "/v1/tenant/invoices"
+
+
+async def _sale(client, product_id, qty="1", discount="0", issue=True, **extra) -> dict:
+    """An invoice at 100 a piece, without VAT."""
+    made = await client.post(INVOICES, json={
+        "invoice_no": f"S-{uuid4().hex[:8]}", "discount": discount,
+        "lines": [{"product_id": product_id, "description": "A", "qty": qty, "unit_price": "100"}], **extra})
+    assert made.status_code == 201, made.text
+    if issue:
+        issued = await client.post(f"{INVOICES}/{made.json()['id']}/issue")
+        assert issued.status_code == 200, issued.text
+    return made.json()
+
+
+async def _give_back(client, invoice, product_id, refund=None):
+    back = await client.post(f"{INVOICES}/returns", json={
+        "invoice_id": invoice["id"], "reason": "x", "items": [{"product_id": product_id, "qty": "1"}],
+        **({"refund": {"payment_method": refund, "request_id": str(uuid4())}} if refund else {})})
+    assert back.status_code == 201, back.text
+
+
+@pytest.mark.asyncio
+async def test_summary_equals_a_hand_worked_example(live_settings):
+    async with _seeded_app() as (app, shops, _dsn), _client(app, shops[0]["subdomain"]) as client:
+        client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+        product = await _create_product(client, {}, stock=10)
+        today, before = shop_today(), shop_today() - timedelta(days=2)
+
+        # 4 x 100 less 40 = 360. Paid 200 in cash. One comes back at 90, so 70 is still due.
+        first = await _sale(client, product, qty="4", discount="40")
+        assert (await _pay(client, first["id"], "200")).status_code == 201
+        await _give_back(client, first, product)
+        # 100 paid by bKash, brought back, and the money returned by Nagad.
+        second = await _sale(client, product)
+        assert (await _pay(client, second["id"], "100", payment_method="bkash")).status_code == 201
+        await _give_back(client, second, product, refund="nagad")
+        # Neither of these is a sale.
+        cancelled = await _sale(client, product)
+        assert (await client.post(f"{INVOICES}/{cancelled['id']}/cancel")).status_code == 200
+        await _sale(client, product, issue=False)
+        # Sold and paid two days ago, but the phone sent it only now.
+        late = {**_order(product, paid="96.64"), "createdAt": (shop_now() - timedelta(days=2)).isoformat()}
+        punch = await client.post("/v1/tenant/pos/offline-punch", json=[late])
+        assert punch.json()["rejected"] == [], punch.text
+
+        async def summary(start, end):
+            got = await client.get(
+                "/v1/tenant/reports/summary", params={"date_from": str(start), "date_to": str(end)})
+            assert got.status_code == 200, got.text
+            body = got.json()
+            money = {m["payment_method"]: (Decimal(m["received"]), Decimal(m["refunded"])) for m in body["collected"]}
+            return body, money
+
+        body, money = await summary(today, today)
+        assert (body["sales_count"], Decimal(body["sales_total"])) == (2, 460)
+        assert (body["returns_count"], Decimal(body["returns_total"])) == (2, 190)
+        assert Decimal(body["due_created"]) == 70
+        assert money == {"cash": (200, 0), "bkash": (100, 0), "nagad": (0, 100)}
+        # 10 bought, 3 + 0 sold for good today and 1 on the till: 6 left at 60.
+        assert Decimal(body["stock_value"]) == 360
+
+        body, money = await summary(before, before)
+        assert (body["sales_count"], Decimal(body["sales_total"])) == (1, Decimal("96.64"))
+        assert money == {"cash": (Decimal("96.64"), 0)}
+
+        body, money = await summary(before, today)
+        assert Decimal(body["sales_total"]) == Decimal("556.64")
+        assert money["cash"] == (Decimal("296.64"), 0)
+
+        backwards = await client.get(
+            "/v1/tenant/reports/summary", params={"date_from": str(today), "date_to": str(before)})
+        assert backwards.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_summary_counts_an_old_collection_once_when_it_was_taken(live_settings):
+    """An old collection has its own date. Tying it to an invoice later brings in no new money."""
+    async with _seeded_app() as (app, shops, dsn), _client(app, shops[0]["subdomain"]) as client:
+        client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+        invoice = await _sale(client, await _create_product(client, {}))
+        customer = await _customer(client, "C1")
+        today, before = shop_today(), shop_today() - timedelta(days=5)
+        db = await asyncpg.connect(dsn)
+        try:
+            old = await db.fetchval(
+                "INSERT INTO tenant_data.customer_collections"
+                " (tenant_id, customer_id, amount, payment_method, collection_date)"
+                " VALUES ($1, $2::uuid, 30, 'cash', $3) RETURNING id",
+                shops[0]["tenant_id"], customer, before)
+        finally:
+            await db.close()
+        tied = await client.post(f"/v1/tenant/customers/collections/{old}/apply", json={
+            "invoice_id": invoice["id"], "amount": "30", "request_id": str(uuid4())})
+        assert tied.status_code == 200, tied.text
+
+        for day, received in ((before, ["30.0000"]), (today, [])):
+            got = await client.get(
+                "/v1/tenant/reports/summary", params={"date_from": str(day), "date_to": str(day)})
+            assert [m["received"] for m in got.json()["collected"]] == received
+
+
+@pytest.mark.asyncio
+async def test_invoices_page_through_and_can_be_found(live_settings):
+    async with _seeded_app() as (app, shops, dsn), _client(app, shops[0]["subdomain"]) as client:
+        client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+        product = await _create_product(client, {}, stock=50)
+        made = [await _sale(client, product, issue=False) for _ in range(30)]
+        db = await asyncpg.connect(dsn)
+        try:
+            # The same moment for all: only the id decides the order.
+            await db.execute(
+                "UPDATE tenant_data.invoices SET created_at = '2026-10-05 20:30+00' WHERE tenant_id = $1",
+                shops[0]["tenant_id"])
+        finally:
+            await db.close()
+
+        async def find(**params):
+            got = await client.get(INVOICES, params=params)
+            assert got.status_code == 200, got.text
+            return [row["id"] for row in got.json()]
+
+        # As the page does it: ask for 26, show 25.
+        first, second = await find(limit=26), await find(limit=26, offset=25)
+        assert (len(first), len(second)) == (26, 5)
+        assert sorted(first[:25] + second) == sorted(i["id"] for i in made)
+
+        # 20:30 UTC on the 5th is the 6th in Bangladesh.
+        assert len(await find(date_from="2026-10-06", date_to="2026-10-06", limit=100)) == 30
+        assert await find(date_to="2026-10-05") == []
+
+        customer = await client.post(
+            "/v1/tenant/customers", json={"code": "C9", "name_en": "Karim Traders", "phone": "01899123456"})
+        assert customer.status_code == 201, customer.text
+        web = (await _sale(client, product, customer_id=customer.json()["id"]))["id"]
+        order = {**_order(product), "customerName": "Rahim Uddin", "customerPhone": "01711000222"}
+        punch = await client.post("/v1/tenant/pos/offline-punch", json=[order])
+        assert punch.json()["rejected"] == [], punch.text
+        (till,) = await find(q=order["orderNumber"])
+
+        assert await find(q="01711000222") == await find(q="rahim") == [till]
+        assert await find(q="1899123") == await find(q=" karim ") == [web]
+        assert await find(q="%") == await find(q="_") == []
+        assert sorted(await find(status="issued")) == sorted([web, till])
+        assert await find(status="issued", q="karim", date_from=str(shop_today())) == [web]
+        assert await find(status="cancelled") == []
+        assert (await client.get(INVOICES, params={"status": "nonsense"})).status_code == 422

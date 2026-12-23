@@ -3,7 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query
-from core.dependencies import AccountantDep, BranchDep, StaffDep
+from core.dependencies import AccountantDep, BranchDep
 from schemas import (
     POCreate, POOut, POLineOut, 
     SupplierPaymentCreate, SupplierPaymentOut,
@@ -15,7 +15,7 @@ from services.stock import lock_products, record_movement
 router = APIRouter(prefix="/v1/tenant/procurement", tags=["procurement"])
 
 @router.post("/po", response_model=POOut, status_code=201)
-async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: StaffDep):
+async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: AccountantDep):
     total_amount = sum(line.qty * line.unit_cost for line in body.lines)
 
     try:
@@ -58,7 +58,7 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: StaffD
     return _po_row_to_out(po_row, line_rows)
 
 @router.post("/po/{po_id}/receive", status_code=200)
-async def receive_po(ctx: TenantCtxDep, po_id: UUID, _auth: StaffDep, branch: BranchDep):
+async def receive_po(ctx: TenantCtxDep, po_id: UUID, _auth: AccountantDep, branch: BranchDep):
     """
     Finalizes a PO and increases stock for all items.
     """
@@ -139,7 +139,7 @@ async def record_supplier_payment(ctx: TenantCtxDep, body: SupplierPaymentCreate
     return SupplierPaymentOut(**dict(row))
 
 @router.get("/po", response_model=list[POOut])
-async def list_purchase_orders(ctx: TenantCtxDep, _auth: StaffDep):
+async def list_purchase_orders(ctx: TenantCtxDep, _auth: AccountantDep):
     async with ctx.transaction() as conn:
         rows = await conn.fetch("SELECT * FROM tenant_data.purchase_orders ORDER BY created_at DESC")
         results = []
@@ -149,13 +149,13 @@ async def list_purchase_orders(ctx: TenantCtxDep, _auth: StaffDep):
         return results
 
 @router.get("/payments", response_model=list[SupplierPaymentOut])
-async def list_supplier_payments(ctx: TenantCtxDep, _auth: StaffDep):
+async def list_supplier_payments(ctx: TenantCtxDep, _auth: AccountantDep):
     async with ctx.transaction() as conn:
         rows = await conn.fetch("SELECT * FROM tenant_data.supplier_payments ORDER BY created_at DESC")
         return [SupplierPaymentOut(**dict(r)) for r in rows]
 
 @router.get("/returns", response_model=list[DebitNoteOut])
-async def list_purchase_returns(ctx: TenantCtxDep, _auth: StaffDep):
+async def list_purchase_returns(ctx: TenantCtxDep, _auth: AccountantDep):
     async with ctx.transaction() as conn:
         rows = await conn.fetch("SELECT * FROM tenant_data.debit_notes ORDER BY created_at DESC")
         return [

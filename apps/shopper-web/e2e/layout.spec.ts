@@ -167,6 +167,20 @@ test.describe('money forms at 360 px, Bangla', () => {
     expect(extra, `${step}: page is too wide`).toBeLessThanOrEqual(0);
   };
 
+  test('find an invoice and turn the page', async ({ page, pageErrors }) => {
+    await page.goto('/invoices');
+    await page.getByLabel(bn.invoices.searchLabel).fill('many');
+    await page.getByRole('button', { name: bn.invoices.search, exact: true }).click();
+    const numbers = page.getByText(/^\s*POS-MANY-\d+\s*$/);
+    await expect(numbers).toHaveCount(25);
+    await fits(page, 'search');
+    await page.getByRole('button', { name: bn.common.next }).click();
+    await expect(numbers).toHaveCount(5);
+    await expect(numbers.first()).toHaveText('POS-MANY-26');
+    await expect(page.getByRole('button', { name: bn.common.next })).toBeDisabled();
+    expect(pageErrors).toEqual([]);
+  });
+
   test('take payment and refund', async ({ page, pageErrors }) => {
     const sent: Record<string, unknown>[] = [];
     await page.route('**/v1/tenant/invoices/i1/payments', (route) => {

@@ -29,7 +29,12 @@ describe('InvoiceService', () => {
 
   it('lists invoices', () => {
     svc.list().subscribe((rows) => expect(rows.length).toBe(1));
-    http.expectOne('/api/v1/tenant/invoices').flush([{ id: 'a1' }]);
+    http.expectOne('/api/v1/tenant/invoices?limit=26&offset=0').flush([{ id: 'a1' }]);
+  });
+
+  it('sends only the filters in use, and the place of the page', () => {
+    svc.list({ q: '01711', status: 'paid', date_from: '', date_to: '2026-12-23' }, 2).subscribe();
+    http.expectOne('/api/v1/tenant/invoices?q=01711&status=paid&date_to=2026-12-23&limit=26&offset=50').flush([]);
   });
 });
 

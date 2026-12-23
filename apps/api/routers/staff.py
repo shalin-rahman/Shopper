@@ -8,14 +8,14 @@ from starlette.concurrency import run_in_threadpool
 from core.config import get_settings
 from core.superuser import reject_reserved_username
 from core.tenant_context import TenantCtxDep
-from core.dependencies import BranchChoice, StaffDep
+from core.dependencies import BranchChoice, ManagerDep, StaffDep
 from schemas import StaffCreate, StaffUpdate
 
 router = APIRouter(prefix="/v1/tenant/staff", tags=["management"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 @router.get("")
-async def list_staff(ctx: TenantCtxDep, _auth: StaffDep):
+async def list_staff(ctx: TenantCtxDep, _auth: ManagerDep):
     from core.config import get_settings
     settings = get_settings()
 

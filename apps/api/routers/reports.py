@@ -12,13 +12,86 @@ from schemas import (
     InventoryAgingItem, InventoryAgingReportOut, 
     StockValuationItem, StockValuationReportOut,
     VatRegisterLineOut, VatRegisterReportOut,
-    BusinessAnalyticsOut
+    BusinessAnalyticsOut, MethodMoneyOut, SalesSummaryOut
 )
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep
 
 router = APIRouter(prefix="/v1/tenant/reports", tags=["reports"])
+
+# Drafts and cancelled invoices are not sales. A return lowers its invoice's total, so what was
+# sold is the total plus the credit notes.
+_SALES_SQL = """
+    SELECT s.*, r.*,
+           (SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0) FROM tenant_data.cost_layers) AS stock_value
+    FROM (
+        SELECT COUNT(*) AS sales_count,
+               COALESCE(SUM(i.total_amount + COALESCE(c.returned, 0)), 0) AS sales_total,
+               COALESCE(SUM(i.balance_due), 0) AS due_created
+        FROM tenant_data.invoices i
+        LEFT JOIN (
+            SELECT invoice_id, SUM(total_adjustment) AS returned
+            FROM tenant_data.credit_notes GROUP BY invoice_id
+        ) c ON c.invoice_id = i.id
+        WHERE i.status NOT IN ('draft', 'cancelled')
+          AND i.created_at >= $1::date AND i.created_at < $2::date + 1
+    ) s,
+    (
+        SELECT COUNT(*) AS returns_count, COALESCE(SUM(total_adjustment), 0) AS returns_total
+        FROM tenant_data.credit_notes
+        WHERE created_at >= $1::date AND created_at < $2::date + 1
+    ) r
+"""
+
+# Money on the day it changed hands. A till sale may arrive days later, so its payment takes the
+# sale's date. A collection counts by its own date and not again when it is tied to an invoice.
+_MONEY_SQL = """
+    WITH money AS (
+        SELECT s.payment_method, s.amount AS received, 0 AS refunded,
+               CASE WHEN s.source = 'counter' THEN s.created_at ELSE i.created_at END AS at
+        FROM tenant_data.invoice_settlements s
+        JOIN tenant_data.invoices i ON i.id = s.invoice_id
+        WHERE s.source <> 'collection' AND s.status = 'completed' AND i.status <> 'cancelled'
+        UNION ALL
+        SELECT payment_method, amount, 0, collection_date::timestamptz
+        FROM tenant_data.customer_collections
+        UNION ALL
+        SELECT p.gateway, p.amount, 0, p.created_at
+        FROM tenant_data.payments p
+        LEFT JOIN tenant_data.invoices i ON i.id = p.invoice_id
+        WHERE p.status = 'completed' AND i.status IS DISTINCT FROM 'cancelled'
+        UNION ALL
+        SELECT payment_method, 0, amount, created_at
+        FROM tenant_data.invoice_refunds
+        UNION ALL
+        SELECT p.gateway, 0, r.amount, r.created_at
+        FROM tenant_data.payment_refunds r
+        JOIN tenant_data.payments p ON p.id = r.payment_id
+        LEFT JOIN tenant_data.invoices i ON i.id = p.invoice_id
+        WHERE p.status = 'completed' AND i.status IS DISTINCT FROM 'cancelled'
+    )
+    SELECT payment_method, SUM(received) AS received, SUM(refunded) AS refunded
+    FROM money
+    WHERE at >= $1::date AND at < $2::date + 1
+    GROUP BY payment_method
+    ORDER BY payment_method
+"""
+
+
+@router.get("/summary", response_model=SalesSummaryOut)
+async def sales_summary(ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date):
+    """Sales, returns and money of a range of days, and the stock held now."""
+    if date_to < date_from:
+        raise HTTPException(status_code=422, detail="date_to is before date_from")
+    async with ctx.transaction() as conn:
+        totals = await conn.fetchrow(_SALES_SQL, date_from, date_to)
+        money = await conn.fetch(_MONEY_SQL, date_from, date_to)
+    return SalesSummaryOut(
+        date_from=date_from, date_to=date_to, **dict(totals),
+        collected=[MethodMoneyOut(**dict(row)) for row in money],
+    )
+
 
 @router.get("/inventory-aging", response_model=InventoryAgingReportOut)
 async def inventory_aging_report(ctx: TenantCtxDep, _auth: AccountantDep, as_of: date | None = None):

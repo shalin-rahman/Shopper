@@ -39,6 +39,13 @@ _DETAIL_FIELDS = (
 )
 
 
+def _for_role(product: ProductOut, auth: dict) -> ProductOut:
+    """A cashier may not see what the shop paid (D7)."""
+    if auth.get("role") == "cashier":
+        product.buy_price = None
+    return product
+
+
 async def _check_links(conn, fields: dict, product_id: UUID | None) -> None:
     """The supplier must be this shop's, and no other product may already use the barcode."""
     if fields.get("supplier_id") is not None and not await conn.fetchval(
@@ -104,7 +111,7 @@ async def list_products(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDe
     if ctx.dedicated_db is None and settings.testing:
         from utils.seed_loader import products as seed_products
         return [
-            ProductOut(**{k: Decimal(v) if k in ("buy_price", "sell_price", "mrp", "vat_rate_pct", "stock_quantity") and v else v for k, v in p.items()})
+            _for_role(ProductOut(**{k: Decimal(v) if k in ("buy_price", "sell_price", "mrp", "vat_rate_pct", "stock_quantity") and v else v for k, v in p.items()}), _auth)
             for p in seed_products(ctx.subdomain or "demo")
         ]
 
@@ -116,7 +123,7 @@ async def list_products(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDe
             ORDER BY sku
             """
         )
-    return [_row_to_out(r) for r in rows]
+    return [_for_role(_row_to_out(r), _auth) for r in rows]
 
 @router.get("/{product_id}", response_model=ProductOut)
 async def get_product(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
@@ -131,10 +138,10 @@ async def get_product(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
         )
     if not row:
         raise HTTPException(status_code=404, detail="Product not found")
-    return _row_to_out(row)
+    return _for_role(_row_to_out(row), _auth)
 
 @router.post("", response_model=ProductOut, status_code=201)
-async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: SettingsDep, _auth: StaffDep, branch: BranchDep):
+async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: SettingsDep, _auth: ManagerDep, branch: BranchDep):
     bc = body.barcode or barcode_for_sku(body.sku)
     qr = qr_payload_for_product(settings.storefront_public_base_url or "", ctx.subdomain, body.sku)
 
@@ -200,7 +207,7 @@ async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: Setti
     return _row_to_out(row)
 
 @router.patch("/{product_id}", response_model=ProductOut)
-async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdate, _auth: StaffDep, branch: BranchDep):
+async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdate, _auth: ManagerDep, branch: BranchDep):
     fields = body.model_dump(exclude_unset=True)
     if not fields:
         return await get_product(ctx, product_id, _auth)
@@ -316,7 +323,7 @@ async def create_variants(
 
 
 @router.delete("/{product_id}", status_code=204)
-async def delete_product(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
+async def delete_product(ctx: TenantCtxDep, product_id: UUID, _auth: ManagerDep):
     async with ctx.transaction() as conn:
         res = await conn.execute("UPDATE tenant_data.products SET is_active = false, updated_at = now() WHERE id = $1", product_id)
     if res == "UPDATE 0": raise HTTPException(status_code=404, detail="Product not found")

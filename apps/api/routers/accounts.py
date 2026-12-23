@@ -1,13 +1,13 @@
 from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from core.tenant_context import TenantCtxDep
-from core.dependencies import AccountantDep, StaffDep
+from core.dependencies import AccountantDep
 from schemas import AccountTransferCreate
 
 router = APIRouter(prefix="/v1/tenant/accounts", tags=["accounting"])
 
 @router.get("")
-async def list_accounts(ctx: TenantCtxDep, _auth: StaffDep):
+async def list_accounts(ctx: TenantCtxDep, _auth: AccountantDep):
     from core.config import get_settings
     settings = get_settings()
 
