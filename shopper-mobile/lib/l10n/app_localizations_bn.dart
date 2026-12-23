@@ -463,4 +463,137 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get syncSignIn => 'সিঙ্ক করতে সাইন ইন করুন। বিক্রি এই ফোনে জমা আছে।';
+
+  @override
+  String get analyticsEmpty =>
+      'এখানে হিসাব দেখতে বিক্রি করুন বা পণ্য লোড করুন।';
+
+  @override
+  String get avgSale => 'গড় বিক্রি';
+
+  @override
+  String get stockValueCost => 'ক্রয়মূল্যে স্টক';
+
+  @override
+  String get stockValueRetail => 'বিক্রয়মূল্যে স্টক';
+
+  @override
+  String get costOfSales => 'বিক্রীত পণ্যের খরচ (আনুমানিক)';
+
+  @override
+  String get stockTurnover => 'স্টক ঘোরার হার';
+
+  @override
+  String get topProducts => 'বেশি বিক্রি হওয়া পণ্য';
+
+  @override
+  String soldCount(int count) {
+    return '$countটি বিক্রি';
+  }
+
+  @override
+  String get reorderSoon => 'শিগগির কিনতে হবে';
+
+  @override
+  String get reorderNone => 'কোনো পণ্যের স্টক কম নেই।';
+
+  @override
+  String leftCount(int count) {
+    return '$countটি আছে';
+  }
+
+  @override
+  String get unitsInStock => 'স্টকে মোট একক';
+
+  @override
+  String unitsOfProducts(int units, int products) {
+    return '$units ($productsটি পণ্য)';
+  }
+
+  @override
+  String get lowOrOut => 'স্টক কম বা শেষ';
+
+  @override
+  String get badgeOut => 'শেষ';
+
+  @override
+  String get badgeLow => 'কম';
+
+  @override
+  String get badgeOk => 'ঠিক আছে';
+
+  @override
+  String get unitPiece => 'পিস';
+
+  @override
+  String get unitCost => 'একক ক্রয়মূল্য';
+
+  @override
+  String get unitPrice => 'একক বিক্রয়মূল্য';
+
+  @override
+  String get vatSummary => 'মূসক ৬.৩ সারসংক্ষেপ';
+
+  @override
+  String get taxableValue => 'করযোগ্য মূল্য';
+
+  @override
+  String get complianceValue => 'মূসক ৬.৩ উপযোগী';
+
+  @override
+  String get shopActive => 'সক্রিয়';
+
+  @override
+  String get shopTrialing => 'পরীক্ষামূলক';
+
+  @override
+  String get shopPastDue => 'ফি বাকি';
+
+  @override
+  String get errorGeneric => 'কাজটি হয়নি। আবার চেষ্টা করুন।';
+
+  @override
+  String get errorServer =>
+      'সার্ভারে পৌঁছানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।';
+
+  @override
+  String get errorLogin => 'দোকানের কোড, ইউজারনেম বা পাসওয়ার্ড ভুল।';
+
+  @override
+  String get errorShopCode =>
+      'দোকানের কোড লিখুন। শুধু ইংরেজি অক্ষর, সংখ্যা ও হাইফেন চলবে।';
+
+  @override
+  String get errorShopUnknown => 'এই দোকান পাওয়া যায়নি বা চালু নেই।';
+
+  @override
+  String errorShopUnsynced(String shop) {
+    return 'এই ফোনে $shop দোকানের বিক্রি বা স্টকের পরিবর্তন সিঙ্ক হয়নি। আগে সেই দোকানে লগইন করে সিঙ্ক করুন।';
+  }
+
+  @override
+  String get errorQuantity => 'পরিমাণ ০-এর বেশি হতে হবে।';
+
+  @override
+  String get errorCartEmpty => 'কার্ট খালি।';
+
+  @override
+  String get errorPhone => 'ক্রেতার সঠিক ফোন নম্বর লিখুন।';
+
+  @override
+  String get errorProductMissing =>
+      'পণ্যটি এই ফোনে নেই। পণ্যের তালিকা রিফ্রেশ করুন।';
+
+  @override
+  String get errorSync =>
+      'সার্ভার বিক্রিগুলো নেয়নি। এগুলো ফোনে জমা আছে। পরে আবার চেষ্টা করুন।';
+
+  @override
+  String get errorAdjustment => 'সার্ভার স্টকের পরিবর্তন নেয়নি।';
+
+  @override
+  String get errorPrinterConnect => 'প্রিন্টারে সংযোগ করা যায়নি।';
+
+  @override
+  String get errorPrint => 'রসিদ প্রিন্ট করা যায়নি।';
 }

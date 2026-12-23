@@ -4,6 +4,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/bloc/products/products_bloc.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 import '../widgets/index.dart';
 
 class InventoryScreen extends StatefulWidget {
@@ -77,7 +78,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ],
                 ),
                 Text(
-                  product.displayName,
+                  productName(l10n, product),
                   style: kBodyMedium.copyWith(color: kPrimaryColor, fontWeight: FontWeight.bold),
                 ),
                 const ShopperDivider(),
@@ -235,7 +236,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(product.displayName, style: kBodyLarge.copyWith(fontWeight: FontWeight.bold)),
+                                  Text(productName(l10n, product), style: kBodyLarge.copyWith(fontWeight: FontWeight.bold)),
                                   Text('SKU: ${product.sku}', style: kBodySmall.copyWith(color: Colors.grey)),
                                   const SizedBox(height: 4),
                                   Text(
@@ -261,7 +262,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     },
                   );
                 } else if (state is ProductsError) {
-                  return Center(child: ShopperErrorText(error: state.message));
+                  return Center(child: ShopperErrorText(error: errorText(l10n, state.message)));
                 }
                 return const SizedBox.shrink();
               },

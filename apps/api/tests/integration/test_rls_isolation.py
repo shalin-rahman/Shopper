@@ -73,6 +73,16 @@ async def _seed_tenant_data(
                 "Integration Tenant B",
                 "ইন্টিগ্রেশন টেন্যান্ট বি",
             )
+            # Requests check the token's staff row, so each tenant's test token names one:
+            # its id is the tenant's.
+            for tenant in (tenant_a, tenant_b):
+                await conn.execute(
+                    """
+                    INSERT INTO tenant_data.staff (id, tenant_id, username, password_hash, full_name, role)
+                    VALUES ($1, $1, 'admin', 'x', 'Integration Admin', 'admin')
+                    """,
+                    tenant,
+                )
             category_a = await conn.fetchval(
                 """
                 INSERT INTO tenant_data.product_categories (tenant_id, name_en, name_bn, slug)
@@ -174,6 +184,7 @@ async def _cleanup_tenant_data(dsn: str, tenant_ids: list[uuid.UUID]) -> None:
                 "tenant_data.invoices",
                 "tenant_data.products",
                 "tenant_data.product_categories",
+                "tenant_data.staff",
                 "tenant_data.audit_log",
             ):
                 await conn.execute(
@@ -233,7 +244,7 @@ def _tenant_auth_headers(subdomain: str, tenant_id: uuid.UUID) -> dict[str, str]
     settings = get_settings()
     token = jwt.encode(
         {
-            "uid": str(uuid.uuid4()),
+            "uid": str(tenant_id),
             "tid": str(tenant_id),
             "role": "admin",
             "exp": datetime.now(timezone.utc) + timedelta(minutes=5),

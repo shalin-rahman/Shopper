@@ -10,14 +10,14 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - `tasks.md` holds history and evidence. Older plans in `docs/superpowers/plans/2026-10-23-*` are finished. `docs/TODO.md`, `docs/AI_*`, `docs/Shopper-Refactor-Plan.md` are historical.
 
 ## Commands
-- API: `cd apps/api && python -m pytest -q` (recorded 2026-12-23: 468 passed, 48 skipped).
-- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-23: 41 passed, 0 skipped).
-- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-23: 127 unit tests, 47 e2e passed).
-- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-23: 73 passed, analyze clean).
+- API: `cd apps/api && python -m pytest -q` (recorded 2026-12-23: 479 passed, 67 skipped).
+- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-23: 60 passed, 0 skipped).
+- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-23: 131 unit tests, 48 e2e passed).
+- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-23: 99 passed, analyze clean).
 
 ## Rules that broke things before
 - Never use the `shopper`, `ShoppersDB` or any Neon database. Only the scratch DB `shopper_verify`.
-- Migrations: `002`–`035` are all present (including `034_invoice_branch.sql`); `036` is `tenant_deletions`, `037` is `ledger_and_account_fixes`, `038` is `shop_profile`, `039` is `product_variants`, `040` is `batch_expiry`; `041` is `invoice_rounding`; the next free number is `042`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
+- Migrations: `002`–`035` are all present (including `034_invoice_branch.sql`); `036` is `tenant_deletions`, `037` is `ledger_and_account_fixes`, `038` is `shop_profile`, `039` is `product_variants`, `040` is `batch_expiry`; `041` is `invoice_rounding`, `042` is `staff_sessions`, `043` is `invoice_money`; the next free number is `044`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
 - Lock all product rows a request will touch (`services.stock.lock_products`) once, before `lock_levels` and before the first audited insert. A tenant-row lock before an audit insert must be `FOR NO KEY UPDATE` (the audit trigger takes an advisory lock).
 - asyncpg has no JSONB codec: parse JSONB text with `json.loads`, write with `json.dumps(...)` and `::jsonb`.
 - The API refuses to start without a real `JWT_SECRET_KEY` (32+ chars) unless `TESTING`. bcrypt stays `<5` (passlib 1.7.4).

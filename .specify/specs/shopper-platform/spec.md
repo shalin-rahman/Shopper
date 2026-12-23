@@ -72,9 +72,11 @@ Acceptance criteria:
 - A partially paid invoice retains correct balance due.
 - Unpaid finalized offline sales retain the full balance due and are not represented as drafts.
 - Offline POS settlement equals the collected amount; omitted `amount_paid` means unpaid and overpayment is rejected.
+- Amounts on new invoices are in whole paisa, line by line. Returns, in one or several parts, give back exactly what was sold.
+- Each new sale records the staff member who made it (for a till sale, the one who synced it, until master plan U3).
 - Printed invoices and receipts show the shop's own details: address, contacts, tax numbers, payment details and, on A4 papers, the logo.
 
-Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid, an invoice keeps the branch it was created in when issued from another) and `test_pos_e2e.py`.
+Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid, an invoice keeps the branch it was created in when issued from another) and `test_pos_e2e.py`. Tested on PostgreSQL (2026-12-23): `test_sale_integrity.py` (full and part returns, paying off an old total with 4 decimals, the seller, two tills syncing at once).
 
 ### REQ-BR-005: Inventory control and stock movement
 - Stock-in and stock-out events shall update inventory and preserve audit evidence.
@@ -153,6 +155,10 @@ Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspend
 - Variants are linked products, each with its own SKU, barcode, price and stock.
 - A product without a selling price is not sent to the till.
 - Stock with an expiry date is used first-expiry-first, shop-wide.
+- Every staff request checks the staff row: a disabled account or a changed role applies at once, and a password reset ends open sessions. Staff tokens last 12 hours. Built and tested on PostgreSQL (`test_staff_access.py`).
+- A cashier sells, collects dues and takes returns; prices, stock, deletes and cancelling an issued invoice need a manager (D7, not built yet).
+- Staff always picks the invoice when collecting a due (D8). Old records enter the accounts as one opening entry (D9). Weighed goods sell in decimals, and boxes can be sold by the piece (D10). None is built yet.
+- Excel import before the pilot (D11), an APK signed with the owner's own key (D12), an owner's screen for the change log (D13), and asking how goods without a purchase order were paid (D14). None is built yet; the staff member's name is already recorded in the log (S5).
 
 ## Traceability
 - Source requirement file: [docs/ShopperRequirements.txt](../../../docs/ShopperRequirements.txt)

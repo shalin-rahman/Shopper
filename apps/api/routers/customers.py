@@ -5,9 +5,17 @@ from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException
 
-from schemas import CustomerCreate, CustomerOut, CustomerUpdate, CustomerCollectionCreate, CustomerCollectionOut
+from schemas import (
+    CollectionApply,
+    CustomerCollectionCreate,
+    CustomerCollectionOut,
+    CustomerCreate,
+    CustomerOut,
+    CustomerUpdate,
+)
 from core.tenant_context import TenantCtxDep
-from core.dependencies import StaffDep
+from core.dependencies import AccountantDep, BranchDep, StaffDep
+from services.payment_settlement import lock_invoice, request_id_used, settle_invoice
 
 router = APIRouter(prefix="/v1/tenant/customers", tags=["customers"])
 
@@ -111,45 +119,128 @@ async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUp
     return _row_to_out(row)
 
 
-@router.post("/collections", response_model=CustomerCollectionOut, status_code=201)
-async def create_collection(ctx: TenantCtxDep, body: CustomerCollectionCreate, auth: StaffDep):
-    """
-    Records a payment from a customer to pay down their credit balance.
-    """
-    async with ctx.transaction() as conn:
-        exists = await conn.fetchval(
-            "SELECT id FROM tenant_data.customers WHERE id = $1",
-            body.customer_id,
-        )
-        if not exists:
-            raise HTTPException(status_code=404, detail="Customer not found")
+_COLLECTION_SQL = """
+    SELECT c.id, c.customer_id, c.amount, c.payment_method, c.reference_no, c.notes, c.created_at,
+           c.amount - COALESCE((
+               SELECT SUM(s.amount) FROM tenant_data.invoice_settlements s
+               WHERE s.collection_id = c.id AND s.status = 'completed'
+           ), 0) AS unapplied_amount
+    FROM tenant_data.customer_collections c
+"""
 
-        row = await conn.fetchrow(
-            """
-            INSERT INTO tenant_data.customer_collections (
-                tenant_id, customer_id, amount, payment_method, reference_no, notes, collected_by
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-            RETURNING id, customer_id, amount, payment_method, reference_no, notes, created_at
-            """,
-            ctx.tenant_id, body.customer_id, body.amount, body.payment_method,
-            body.reference_no, body.notes, auth["uid"]
-        )
 
-        # Debit Cash (1000) or Bank (1001) to balance the AR credit posted by trg_customer_collection_ledger
-        asset_account = "1000" if body.payment_method == "cash" else "1001"
-        await conn.execute(
-            """
-            INSERT INTO tenant_data.ledger_entries (
-                tenant_id, account_code, debit, description, reference_type, reference_id
-            ) VALUES ($1, $2, $3, $4, 'collection', $5)
-            """,
-            ctx.tenant_id,
-            asset_account,
-            body.amount,
-            f"Collection ({body.payment_method})",
-            row["id"],
-        )
+async def _read_collection(conn, collection_id: UUID) -> CustomerCollectionOut:
+    row = await conn.fetchrow(_COLLECTION_SQL + " WHERE c.id = $1", collection_id)
     return CustomerCollectionOut(**dict(row))
+
+
+async def _claim_invoice(conn, invoice, customer_id: UUID) -> None:
+    """The invoice must be this customer's. One without a customer (a till sale) becomes theirs."""
+    if invoice["customer_id"] is None:
+        await conn.execute(
+            "UPDATE tenant_data.invoices SET customer_id = $2, updated_at = now() WHERE id = $1",
+            invoice["id"],
+            customer_id,
+        )
+    elif invoice["customer_id"] != customer_id:
+        raise HTTPException(status_code=400, detail="This invoice belongs to another customer")
+
+
+@router.post("/collections", response_model=CustomerCollectionOut, status_code=201)
+async def create_collection(
+    ctx: TenantCtxDep, body: CustomerCollectionCreate, auth: StaffDep, branch: BranchDep
+):
+    """Record money a customer pays on one of their invoices. The invoice's balance goes down by it."""
+    uid = UUID(str(auth["uid"]))
+    try:
+        async with ctx.transaction() as conn:
+            if not await conn.fetchval("SELECT id FROM tenant_data.customers WHERE id = $1", body.customer_id):
+                raise HTTPException(status_code=404, detail="Customer not found")
+            invoice = await lock_invoice(conn, branch, body.invoice_id)
+
+            earlier = await conn.fetchrow(
+                """
+                SELECT c.id, c.customer_id, s.invoice_id
+                FROM tenant_data.customer_collections c
+                LEFT JOIN tenant_data.invoice_settlements s
+                  ON s.source = 'collection' AND s.source_reference = c.request_id::text
+                WHERE c.request_id = $1
+                """,
+                body.request_id,
+            )
+            if earlier:
+                if (earlier["customer_id"], earlier["invoice_id"]) != (body.customer_id, body.invoice_id):
+                    raise request_id_used()
+                return await _read_collection(conn, earlier["id"])
+
+            await _claim_invoice(conn, invoice, body.customer_id)
+            collection_id = await conn.fetchval(
+                """
+                INSERT INTO tenant_data.customer_collections (
+                    tenant_id, customer_id, amount, payment_method, reference_no, notes, collected_by, request_id
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                RETURNING id
+                """,
+                ctx.tenant_id, body.customer_id, body.amount, body.payment_method,
+                body.reference_no, body.notes, uid, body.request_id,
+            )
+            # Refuses more than the balance, a draft and a cancelled invoice.
+            if not await settle_invoice(
+                conn, body.invoice_id, body.amount, body.payment_method, "collection",
+                body.request_id, uid, body.reference_no, collection_id,
+            ):
+                raise request_id_used()
+
+            # Debit Cash (1000) or Bank (1001) to balance the AR credit posted by trg_customer_collection_ledger
+            asset_account = "1000" if body.payment_method == "cash" else "1001"
+            await conn.execute(
+                """
+                INSERT INTO tenant_data.ledger_entries (
+                    tenant_id, account_code, debit, description, reference_type, reference_id
+                ) VALUES ($1, $2, $3, $4, 'collection', $5)
+                """,
+                ctx.tenant_id,
+                asset_account,
+                body.amount,
+                f"Collection ({body.payment_method})",
+                collection_id,
+            )
+            return await _read_collection(conn, collection_id)
+    except asyncpg.exceptions.UniqueViolationError:
+        # Two invoices sent the same request id at the same moment.
+        raise request_id_used()
+
+
+@router.post("/collections/{collection_id}/apply", response_model=CustomerCollectionOut)
+async def apply_collection(
+    ctx: TenantCtxDep, collection_id: UUID, body: CollectionApply, auth: AccountantDep, branch: BranchDep
+):
+    """Tie an old collection, made without an invoice, to one. Its cash was already recorded."""
+    try:
+        async with ctx.transaction() as conn:
+            invoice = await lock_invoice(conn, branch, body.invoice_id)
+            # The lock makes two applies of one collection take turns.
+            collection = await conn.fetchrow(
+                """
+                SELECT id, customer_id, payment_method, reference_no
+                FROM tenant_data.customer_collections WHERE id = $1 FOR UPDATE
+                """,
+                collection_id,
+            )
+            if not collection:
+                raise HTTPException(status_code=404, detail="Collection not found")
+            rest = (await _read_collection(conn, collection_id)).unapplied_amount
+            await _claim_invoice(conn, invoice, collection["customer_id"])
+            applied = await settle_invoice(
+                conn, body.invoice_id, body.amount, collection["payment_method"], "collection",
+                body.request_id, UUID(str(auth["uid"])), collection["reference_no"], collection_id,
+            )
+            # Checked after, so a repeated request returns the first result. This rolls it all back.
+            if applied and body.amount > rest:
+                raise HTTPException(status_code=400, detail="Amount exceeds what is left of this collection")
+            return await _read_collection(conn, collection_id)
+    except asyncpg.exceptions.UniqueViolationError:
+        raise request_id_used()
 
 
 @router.get("/collections", response_model=list[CustomerCollectionOut])
@@ -157,17 +248,14 @@ async def list_collections(ctx: TenantCtxDep, _auth: StaffDep, customer_id: UUID
     """
     Lists customer collections history.
     """
-    query = (
-        "SELECT id, customer_id, amount, payment_method, reference_no, notes, created_at "
-        "FROM tenant_data.customer_collections WHERE tenant_id = $1"
-    )
+    query = _COLLECTION_SQL + " WHERE c.tenant_id = $1"
     args: list[object] = [ctx.tenant_id]
 
     if customer_id:
-        query += " AND customer_id = $2"
+        query += " AND c.customer_id = $2"
         args.append(customer_id)
 
-    query += " ORDER BY collection_date DESC, created_at DESC"
+    query += " ORDER BY c.collection_date DESC, c.created_at DESC"
 
     async with ctx.transaction() as conn:
         rows = await conn.fetch(query, *args)

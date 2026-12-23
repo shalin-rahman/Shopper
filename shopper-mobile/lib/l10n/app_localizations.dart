@@ -973,6 +973,246 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sign in to sync. Your sales are saved on this phone.'**
   String get syncSignIn;
+
+  /// No description provided for @analyticsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a sale or load products to see numbers here.'**
+  String get analyticsEmpty;
+
+  /// No description provided for @avgSale.
+  ///
+  /// In en, this message translates to:
+  /// **'Average sale'**
+  String get avgSale;
+
+  /// No description provided for @stockValueCost.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock value at cost'**
+  String get stockValueCost;
+
+  /// No description provided for @stockValueRetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock value at sale price'**
+  String get stockValueRetail;
+
+  /// No description provided for @costOfSales.
+  ///
+  /// In en, this message translates to:
+  /// **'Cost of goods sold (estimate)'**
+  String get costOfSales;
+
+  /// No description provided for @stockTurnover.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock turnover'**
+  String get stockTurnover;
+
+  /// No description provided for @topProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'Top selling products'**
+  String get topProducts;
+
+  /// No description provided for @soldCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sold'**
+  String soldCount(int count);
+
+  /// No description provided for @reorderSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Reorder soon'**
+  String get reorderSoon;
+
+  /// No description provided for @reorderNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No product is running low.'**
+  String get reorderNone;
+
+  /// No description provided for @leftCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} left'**
+  String leftCount(int count);
+
+  /// No description provided for @unitsInStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Units in stock'**
+  String get unitsInStock;
+
+  /// No description provided for @unitsOfProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'{units} ({products} products)'**
+  String unitsOfProducts(int units, int products);
+
+  /// No description provided for @lowOrOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Low or out of stock'**
+  String get lowOrOut;
+
+  /// No description provided for @badgeOut.
+  ///
+  /// In en, this message translates to:
+  /// **'OUT'**
+  String get badgeOut;
+
+  /// No description provided for @badgeLow.
+  ///
+  /// In en, this message translates to:
+  /// **'LOW'**
+  String get badgeLow;
+
+  /// No description provided for @badgeOk.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get badgeOk;
+
+  /// No description provided for @unitPiece.
+  ///
+  /// In en, this message translates to:
+  /// **'pcs'**
+  String get unitPiece;
+
+  /// No description provided for @unitCost.
+  ///
+  /// In en, this message translates to:
+  /// **'Unit cost'**
+  String get unitCost;
+
+  /// No description provided for @unitPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Unit price'**
+  String get unitPrice;
+
+  /// No description provided for @vatSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Mushak 6.3 summary'**
+  String get vatSummary;
+
+  /// No description provided for @taxableValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Taxable value'**
+  String get taxableValue;
+
+  /// No description provided for @complianceValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Mushak 6.3 ready'**
+  String get complianceValue;
+
+  /// No description provided for @shopActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get shopActive;
+
+  /// No description provided for @shopTrialing.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial'**
+  String get shopTrialing;
+
+  /// No description provided for @shopPastDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment due'**
+  String get shopPastDue;
+
+  /// No description provided for @errorGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Try again.'**
+  String get errorGeneric;
+
+  /// No description provided for @errorServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server. Check the connection and try again.'**
+  String get errorServer;
+
+  /// No description provided for @errorLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong shop code, username or password.'**
+  String get errorLogin;
+
+  /// No description provided for @errorShopCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the shop code with letters, digits and hyphens only.'**
+  String get errorShopCode;
+
+  /// No description provided for @errorShopUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This shop was not found or is not active.'**
+  String get errorShopUnknown;
+
+  /// No description provided for @errorShopUnsynced.
+  ///
+  /// In en, this message translates to:
+  /// **'The last shop on this phone has sales or stock changes that are not synced. Log in to {shop} and sync first.'**
+  String errorShopUnsynced(String shop);
+
+  /// No description provided for @errorQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'The quantity must be more than 0.'**
+  String get errorQuantity;
+
+  /// No description provided for @errorCartEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'The cart is empty.'**
+  String get errorCartEmpty;
+
+  /// No description provided for @errorPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid phone number for the customer.'**
+  String get errorPhone;
+
+  /// No description provided for @errorProductMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This product is not on the phone. Refresh the products.'**
+  String get errorProductMissing;
+
+  /// No description provided for @errorSync.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept the sales. They are saved on this phone. Try again later.'**
+  String get errorSync;
+
+  /// No description provided for @errorAdjustment.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept the stock change.'**
+  String get errorAdjustment;
+
+  /// No description provided for @errorPrinterConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to the printer.'**
+  String get errorPrinterConnect;
+
+  /// No description provided for @errorPrint.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not print the receipt.'**
+  String get errorPrint;
 }
 
 class _AppLocalizationsDelegate

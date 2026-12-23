@@ -1,9 +1,9 @@
 from __future__ import annotations
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 from datetime import datetime
-from pydantic import BaseModel, Field
-from schemas.customer import CustomerCreate
+from pydantic import BaseModel, Field, computed_field
+from schemas.customer import CounterMethod, CustomerCreate
 
 class InvoiceLineBase(BaseModel):
     product_id: UUID | None = None
@@ -50,10 +50,34 @@ class InvoiceOut(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @computed_field
+    @property
+    def refund_due(self) -> Decimal:
+        """Money the shop holds above the invoice total, after a return or an overpayment."""
+        over = (self.amount_paid - self.total_amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return max(Decimal("0.00"), over)
+
+class InvoicePaymentCreate(BaseModel):
+    amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
+    payment_method: CounterMethod
+    reference_no: str | None = Field(default=None, max_length=128)
+    request_id: UUID
+
+class ReturnRefund(BaseModel):
+    payment_method: CounterMethod
+    reference_no: str | None = Field(default=None, max_length=128)
+    request_id: UUID
+
+class InvoiceRefundCreate(ReturnRefund):
+    amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
+    note: str | None = Field(default=None, max_length=500)
+
 class SalesReturnCreate(BaseModel):
     invoice_id: UUID
     reason: str
     items: list["SalesReturnLineCreate"] = Field(..., min_length=1)
+    # Give back everything the invoice then holds above its total.
+    refund: ReturnRefund | None = None
 
 class SalesReturnLineCreate(BaseModel):
     product_id: UUID

@@ -304,9 +304,8 @@ async def test_refund_raises_invoice_balance_and_caps_at_payment(live_settings):
 
 
 async def test_stock_without_cost_layers_is_sold_at_backfilled_cost(live_settings):
-    migration = (
-        Path(__file__).resolve().parents[4] / "database" / "migrations" / "033_cost_layer_after_insert.sql"
-    ).read_text(encoding="utf-8")
+    migrations = Path(__file__).resolve().parents[4] / "database" / "migrations"
+    migration = (migrations / "033_cost_layer_after_insert.sql").read_text(encoding="utf-8")
     async with _tenant_client() as (client, auth, seeded, dsn):
         conn = await asyncpg.connect(dsn)
         try:
@@ -341,6 +340,8 @@ async def test_stock_without_cost_layers_is_sold_at_backfilled_cost(live_setting
                 "SELECT count(*) FROM tenant_data.cost_layers WHERE product_id = $1", product_id
             ) == 1
         finally:
+            # 033 put its own stock function back in place of the one from 040.
+            await conn.execute((migrations / "040_batch_expiry.sql").read_text(encoding="utf-8"))
             await conn.close()
 
         invoice = await _create_invoice(client, auth, str(product_id), 2)

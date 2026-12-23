@@ -795,7 +795,7 @@ Methods: `copyWith(...)`, `validate()`
 | `AuthRepository` | `login({tenant, username, password})`, `logout()`, `getCurrentUser()`, `refreshToken(token)`, `isLoggedIn()`, `authStateChanges` (Stream) |
 | `ProductRepository` | `getProducts(...)`, `getProductById(id)`, `searchProducts(query)`, `getCategories()`, `syncProducts()`, `getLocalProducts()`, `cacheProducts(list)`, `watchLocalProducts()` (Stream) |
 | `CartRepository` | `getCart()`, `addToCart(...)`, `updateCartItem(...)`, `removeFromCart(id)`, `clearCart()`, `watchCart()` (Stream), `getCartItemCount()` |
-| `OrderRepository` | `createOrder(cart, ...)`, `getOrders(...)`, `getOrderById(id)`, `updateOrderStatus(id, status)`, `getOrderSummary(date)`, `syncOrders()`, `getLocalOrders()`, `cacheOrders(list)`, `watchLocalOrders()` (Stream) |
+| `OrderRepository` | `createOrder(cart, ...)`, `getOrders(...)`, `getOrderById(id)`, `updateOrderStatus(id, status)`, `getOrderSummary(date)`, `syncOrders()` (returns `SyncResult`: synced and rejected sales), `getLocalOrders()`, `cacheOrders(list)`, `watchLocalOrders()` (Stream) |
 | `SettingsRepository` | `getSettings()`, `updateSettings(settings)`, `resetSettings()`, `watchSettings()` (Stream) |
 
 ---
@@ -1127,6 +1127,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `038_shop_profile.sql` | Shop address, contacts, tax numbers, footer, bank and wallet fields; longer `logo_url` |
 | `039_product_variants.sql` | 12 product columns (brand, size, colour, ..., `attributes`), variant group index, supplier FK |
 | `040_batch_expiry.sql` | `cost_layers.batch_no` and `expiry_date`; valuation takes earliest expiry first |
+| `041_invoice_rounding.sql` | `invoices.created_by` (seller); `refresh_invoice_balance` compares and stores the due with 2 decimals |
+| `042_staff_sessions.sql` | `staff.sessions_valid_from`: older staff tokens are refused after a password reset or disable |
 
 ### 5.4 RLS Policies
 

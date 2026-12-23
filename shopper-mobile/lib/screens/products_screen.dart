@@ -6,6 +6,7 @@ import '../core/bloc/products/products_bloc.dart';
 import '../navigation/app_router.dart';
 import '../widgets/index.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 
 class ProductsScreen extends StatefulWidget {
   const ProductsScreen({super.key});
@@ -99,11 +100,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       child: ShopperResponsiveGrid(
                         children: state.products.map((product) {
                           return ShopperProductCard(
-                            name: product.displayName,
+                            name: productName(l10n, product),
                             price: '৳${product.effectivePrice.toStringAsFixed(2)}',
                             imageUrl: product.imageUrl,
                             isOutOfStock: product.isOutOfStock,
-                            onTap: () => _addToCart(context, l10n, product.id, product.displayName),
+                            onTap: () => _addToCart(context, l10n, product.id, productName(l10n, product)),
                           );
                         }).toList(),
                       ),
@@ -114,7 +115,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     child: ShopperColumn(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        ShopperErrorText(error: state.message),
+                        ShopperErrorText(error: errorText(l10n, state.message)),
                         const SizedBox(height: kSpacing16),
                         ShopperPrimaryButton(
                           text: l10n.retry,

@@ -27,7 +27,7 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 040):
+2. **Apply Migrations** (01 to 042). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), and without 042 every signed-in staff request fails (`staff.sessions_valid_from`).
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
    - 033 fixes stock-in. Since 013, every stock-in failed on a real database. 033 also gives each product that has stock but no cost layer one layer at its average or buy price, so its sales are no longer costed at 0.
@@ -37,6 +37,8 @@
    - 038 adds the shop details, bank and wallet fields printed on invoices.
    - 039 adds product fields (brand, size, colour, barcode and others) and variant groups.
    - 040 adds batch number and expiry date to stock, and uses dated stock first-expiry-first.
+   - 041 compares and stores what is due on an invoice with 2 decimals, closes invoices left open by less than 0.01, and adds `invoices.created_by` (who made the sale). Totals already issued do not change.
+   - 042 adds `staff.sessions_valid_from`: a password reset or a disabled account ends the sessions opened before it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
    docker compose exec api python database/run_migrations.py
@@ -45,8 +47,8 @@
 
 ## Post-Deployment Verification
 - **Health Check**: `GET /health` returns `status` and a `services` map (`api`, `database`, `redis`). It answers 503 with `status: degraded` when the database is down; Redis being down or not configured does not fail it. The web header shows the same status as a badge.
-- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-12-18 on a local scratch DB: 29 passed, 0 skipped. `test_reports_and_admin.py` (added with the dev merge) has not run on a database yet.
-- **E2E and flow tests**: the same command also runs the POS end-to-end test, product, invoice, return and refund flows, cross-tenant foreign key checks, marketplace search, and tenant status checks. Each test seeds its own random tenant and deletes it afterwards.
+- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-12-23 on a scratch DB with migrations 01 to 042: 49 passed, 0 skipped. CI runs the same suite on every push (job `api-integration`) and fails if a test is skipped.
+- **E2E and flow tests**: the same command also runs the POS end-to-end test, product, invoice, return and refund flows, two tills syncing at once, cross-tenant foreign key checks, marketplace search, and tenant status checks. Each test seeds its own random tenant and deletes it afterwards.
 
 - **Bangla receipts**: the Mushak 6.3 PDF (`?lang=bn`) uses Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels.
 

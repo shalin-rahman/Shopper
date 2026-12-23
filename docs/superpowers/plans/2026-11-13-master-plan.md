@@ -37,7 +37,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-23):** API unit `468 passed, 48 skipped` (the skips include the integration tests). API integration on shopper_verify `41 passed, 0 skipped`. Web: `ng test` 127 passed, Playwright e2e 47 passed, `ng build` passes. Mobile: `flutter test` 90 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-23):** API unit `479 passed, 67 skipped` (the skips include the integration tests). API integration on shopper_verify `60 passed, 0 skipped`. Web: `ng test` 131 passed, Playwright e2e 48 passed, `ng build` passes. Mobile: `flutter test` 99 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -125,11 +125,11 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | N6 | CI: commit and push N1 to N5, watch the run | N5, user commit | done | 2026-12-23: CI and CodeQL green on e0c5f71. |
 | K1 | Product catalog import, shop profile and logo on papers, price tags, mobile scanning, linked variants, more product fields, batch and expiry (migrations 038 to 040) | none | done | 2026-12-23, committed in d9a7439: API 457 unit and 33 integration passed; web 127 unit, 46 e2e, build ok; Flutter 71, analyze clean (S1's later API run: 458 and 34). Not tried: scanning with a real phone camera; edit and variant forms not looked at with products in the list. |
 | S1 | API: sale date, order number clash, Bangladesh dates | none | done | 2026-12-23: API unit 458 passed; integration 34 passed, 0 skipped (fresh `shopper_verify`, 002 to 040). Beyond the first list of files: each shop transaction sets the `Asia/Dhaka` time zone, so SQL dates and printed times are right too. |
-| V4 | CI runs everything | none | done | 2026-12-23: new job `api-integration` (all migrations, 024 and later twice, fails on any skip), `npm run e2e` in the web job, publishing needs both. Checked here with the same commands: 41 passed, 0 skipped; YAML parses. Not yet run on GitHub (needs a push). |
-| S10 | API: full returns, money to 2 decimals, sync deadlock, who sold | S1 | done | 2026-12-23: migration 041 applied twice on `shopper_verify`; API unit 468 passed; integration 41 passed, 0 skipped. Six of the seven new integration tests fail on the old routers. |
-| S2 | Mobile: honest sync, automatic sync, change due | S1 | done | 2026-12-23: mobile 90 passed, analyze clean; not committed. A sale made while a sync runs is sent right after it. Order numbers are redrawn when a suffix repeats within one second (4 characters alone repeat in about 1 of 4 runs of 1000). The VAT report now always loads its list; it was blank after a sale. Not tried on a phone. Left: fixed English on the VAT report and Business Analytics screens; `Order.validate()` in `order.dart` still expects `ORD-` plus 6 digits, but nothing calls it. |
-| S5 | API: check staff on every request, reset passwords | none | todo |  |
-| S3 | DB+API: pay, collect and refund on an invoice | S10 | todo |  |
+| V4 | CI runs everything | none | done | 2026-12-23: new job `api-integration` (all migrations, 024 and later twice, fails on any skip), `npm run e2e` in the web job, publishing needs both. Checked here with the same commands: 41 passed, 0 skipped; YAML parses. Committed in 04345cb. Not yet run on GitHub (needs a push). |
+| S10 | API: full returns, money to 2 decimals, sync deadlock, who sold | S1 | done | 2026-12-23: migration 041 applied twice on `shopper_verify`; API unit 468 passed; integration 41 passed, 0 skipped. Six of the seven new integration tests fail on the old routers. Committed in 04345cb. |
+| S2 | Mobile: honest sync, automatic sync, change due | S1 | done | 2026-12-23, committed in 04345cb: mobile 90 passed, analyze clean. A sale made while a sync runs is sent right after it. Order numbers are redrawn when a suffix repeats within one second (4 characters alone repeat in about 1 of 4 runs of 1000). The VAT report now always loads its list; it was blank after a sale. Not tried on a phone. The fixed English on the VAT report, Business Analytics and Inventory Summary screens was translated later the same day. The unused `Order.validate()` was removed later, with raw English error messages and English product names in Bangla (`lib/core/localized_text.dart`). |
+| S5 | API: check staff on every request, reset passwords | none | done | 2026-12-23: migration 042 applied twice on `shopper_verify`; API unit 473 passed; integration 49 passed, 0 skipped; web 131 unit, 48 e2e, build ok; not committed. Sign-in locks the staff row, so a session opened during a reset is ended too. Also fixed: adding staff without a full name gave a server error (it now takes the username). Beyond the first list of files: `test_rls_isolation.py` (its tokens named staff that did not exist), a staff page spec and an e2e case. Roles on the staff page are translated. Found, not fixed: `test_commerce_flows.py` replays 033 and leaves its stock function in place of 040's, so a second integration run on the same database fails in `test_catalog_import`; use a fresh one. |
+| S3 | DB+API: pay, collect and refund on an invoice | S10 | done | 2026-12-23: migration 043 applied twice on `shopper_verify`; API unit 479 passed; integration 60 passed, 0 skipped. **Do not release before S4**: the present web collection form gets 422. `apply` also takes a `request_id` (Shared rules). A return with `refund` on an invoice where nothing is due back makes no refund row and is not an error. |
 | S4 | Web: take payment, collect a due, refund | S3 | todo |  |
 | S6 | Web and mobile: show each role only what it may do | S5 | todo |  |
 | S7 | API: enforce the roles | S6 | todo |  |
@@ -2471,7 +2471,7 @@ The plan was checked again against the code, and the main doubts were run on a s
 
 Release with S4: the present web collection form sends no invoice and gets 422 from rule 2.
 
-**Needs:** S10. **Files:** new `database/migrations/<MIG>_invoice_money.sql` (expected 043); `apps/api/routers/invoices.py`; `apps/api/routers/customers.py`; `apps/api/services/payment_settlement.py`; `apps/api/services/migration_service.py`; `apps/api/schemas/invoice.py`, `customer.py`, `__init__.py`; new `test_migration_<MIG>.py`; new `apps/api/tests/integration/test_invoice_money.py`; `docs/openapi.json`.
+**Needs:** S10. **Files:** new `database/migrations/<MIG>_invoice_money.sql` (expected 043); `apps/api/routers/invoices.py`; `apps/api/routers/customers.py`; `apps/api/services/payment_settlement.py`; `apps/api/services/migration_service.py`; `apps/api/schemas/invoice.py`, `customer.py`, `__init__.py`; new `test_migration_<MIG>.py`; new `apps/api/tests/integration/test_invoice_money.py`; `apps/api/tests/integration/test_commerce_flows.py`; `docs/openapi.json`.
 
 **Facts:** `refresh_invoice_balance` (031) sums `payments` + `invoice_settlements` - `payment_refunds`; `reserve_invoice_payment` repeats that sum and must change with it. Triggers on `invoice_settlements` refresh the balance. `trg_customer_collection_ledger` (037) posts the credit to 1100; leave it until T1.
 
@@ -2484,11 +2484,12 @@ Release with S4: the present web collection form sends no invoice and gets 422 f
 **Routes**
 1. `POST /v1/tenant/invoices/{id}/payments` (StaffDep) `{amount, payment_method: cash|bkash|nagad|rocket|bank|card, reference_no?, request_id}`: lock the invoice, `branch.check_access`, `reserve_invoice_payment`, then a `counter` settlement with `source_reference = request_id`. Returns the invoice.
 2. `POST /v1/tenant/customers/collections`: `invoice_id` is now required (D8: staff always picks the invoice). It must be this customer's, or an invoice with no customer (every till sale until U5), which is then linked to this customer. Writes the collection and a `collection` settlement of the same amount in one transaction. More than the balance: 400.
-3. `POST /v1/tenant/customers/collections/{id}/apply` `{invoice_id, amount}` (AccountantDep): ties an old, unlinked collection to an invoice. The sum of settlements of a collection never exceeds its amount.
+3. `POST /v1/tenant/customers/collections/{id}/apply` `{invoice_id, amount, request_id}` (AccountantDep): ties an old, unlinked collection to an invoice. The sum of settlements of a collection never exceeds its amount.
 4. `GET /v1/tenant/customers/collections` adds `unapplied_amount`.
 5. `POST /v1/tenant/invoices/{id}/refunds` (StaffDep, D7 lets cashiers take returns) `{amount, payment_method, reference_no?, note?, request_id}`: at most `refund_due`.
 6. `InvoiceOut.refund_due = max(0, amount_paid - total_amount)`. `POST /returns` takes an optional `refund {payment_method, reference_no?, request_id}` that refunds the whole `refund_due` in the same transaction.
 7. `list_invoices` gains `customer_id`, `no_customer=true` and `unpaid=true` filters for the pickers. `unpaid` leaves out draft and cancelled invoices.
+8. `test_commerce_flows.py` replays migration 033, which leaves 033's stock function in place of 040's. After the replay it runs 040 again, so the integration suite passes twice on one database.
 
 **Tests:** pay in two parts to `paid`; same `request_id` twice makes one row; overpay 400; draft and cancelled 400; two payments at once on one balance: one wins; collection clears the due; collecting on a till sale without a customer links it, and on another customer's invoice is 400; applying an old collection above its rest 400; return of a paid sale shows `refund_due`, refund brings it to 0, a second refund 400; another shop's ids 404; gateway payment tests unchanged; cashier of branch A on branch B's invoice 403.
 
@@ -2683,7 +2684,7 @@ The same migration adds the invoice number counter that U4 uses: `invoice_counte
 
 ## U3. Mobile: decimals and packs
 
-**Needs:** U1, U2, S2. **Files:** drift tables (schema 6) and `app_database.g.dart`; cart, order, product entities, repositories, use cases and blocs; cart, products, scan, inventory and checkout screens; `.arb`; tests.
+**Needs:** U1, U2, S2. **Files:** drift tables (schema 6) and `app_database.g.dart`; cart, order, product entities, repositories, use cases and blocs; cart, products, scan, inventory, checkout, VAT report and Business Analytics screens; `.arb`; `apps/api/routers/pos.py`; tests.
 
 **Rules:** `orderItems.quantity`, `cartItems.quantity` and `products.stockQuantity` become real, with a tested upgrade from 5 to 6 that keeps unsynced sales. `orders` gains `soldBy` (staff id), sent as `soldBy`; the server stores it in `created_by` when it is a staff member of this shop, else the token's user, because another cashier may do the sync (`routers/pos.py` and its test). `toDouble(stock).round()` goes. Weighed goods open a number pad for quantity or amount ("৳50 worth" gives the quantity at 3 decimals); the plus and minus steps stay for pieces. Pack choice on the scan card and in the cart; a pack barcode selects the pack. Money uses the U1 rounding and value table. **Tests:** upgrade with one unsynced sale; value table; scan of a pack.
 
@@ -2799,7 +2800,7 @@ The same migration adds the invoice number counter that U4 uses: `invoice_counte
 
 ## V6. Gate: pilot shop
 
-**Needs:** U10, V2, V3, V4, V5, V7, X4, X7. Fix the docs (`README.landing.md` says accounts are done: correct it), restore one backup, then two weeks in one real shop beside its paper book. Each evening compare cash, dues and stock of ten items. Go live for other shops after seven days in a row with no unexplained difference.
+**Needs:** U10, V2, V3, V4, V5, V7, X4, X7. Bring the status table in `README.landing.md` up to date, restore one backup, then two weeks in one real shop beside its paper book. Each evening compare cash, dues and stock of ten items. Go live for other shops after seven days in a row with no unexplained difference.
 
 ---
 

@@ -5,6 +5,9 @@ from uuid import UUID
 from datetime import datetime
 from pydantic import BaseModel, Field
 
+# How money is taken or given back at the counter.
+CounterMethod = Literal["cash", "bkash", "nagad", "rocket", "bank", "card"]
+
 class CustomerBase(BaseModel):
     code: str = Field(..., min_length=1, max_length=32)
     name_en: str = Field(..., min_length=1)
@@ -41,15 +44,23 @@ class CustomerOut(BaseModel):
 
 class CustomerCollectionCreate(BaseModel):
     customer_id: UUID
+    invoice_id: UUID
     amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
-    payment_method: Literal["cash", "bkash", "nagad", "bank"]
+    payment_method: CounterMethod
     reference_no: str | None = None
     notes: str | None = None
+    request_id: UUID
+
+class CollectionApply(BaseModel):
+    invoice_id: UUID
+    amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
+    request_id: UUID
 
 class CustomerCollectionOut(BaseModel):
     id: UUID
     customer_id: UUID
     amount: Decimal
+    unapplied_amount: Decimal
     payment_method: str
     reference_no: str | None
     notes: str | None

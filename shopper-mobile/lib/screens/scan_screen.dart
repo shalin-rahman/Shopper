@@ -5,6 +5,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/bloc/cart/cart_bloc.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 import '../core/di/injection.dart';
 import '../domain/entities/product.dart';
 import '../domain/repositories/product_repository.dart';
@@ -73,7 +74,7 @@ class _ScanScreenState extends State<ScanScreen> {
     _code.clear();
     setState(() => _product = null);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.scanAdded(product.displayName)), duration: const Duration(seconds: 2)),
+      SnackBar(content: Text(l10n.scanAdded(productName(l10n, product))), duration: const Duration(seconds: 2)),
     );
   }
 
@@ -81,6 +82,7 @@ class _ScanScreenState extends State<ScanScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final product = _product;
+    final otherName = (l10n.localeName == 'bn' ? product?.nameEn : product?.nameBn) ?? '';
     return ShopperScreen(
       title: l10n.scanProduct,
       body: ListView(
@@ -107,8 +109,8 @@ class _ScanScreenState extends State<ScanScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(product.displayName, style: kHeadline6),
-                  if (product.nameBn != null && product.nameBn != product.displayName) Text(product.nameBn!),
+                  Text(productName(l10n, product), style: kHeadline6),
+                  if (otherName.isNotEmpty && otherName != productName(l10n, product)) Text(otherName),
                   Text('${product.sku ?? ''}  ${product.category ?? ''}', style: kBodySmall),
                   const SizedBox(height: kSpacing8),
                   Text('৳${product.effectivePrice.toStringAsFixed(2)}', style: kHeadline3),

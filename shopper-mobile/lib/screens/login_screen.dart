@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/auth/auth_bloc.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 import '../domain/entities/owner_shop.dart';
 import '../widgets/index.dart';
 
@@ -43,7 +44,8 @@ class _LoginScreenState extends State<LoginScreen> {
   String _errorText(AppLocalizations l10n, AuthError error) => switch (error.reason) {
         AuthErrorReason.ownerLoginFailed => l10n.ownerLoginFailed,
         AuthErrorReason.noInternet => l10n.noInternet,
-        null => error.message,
+        null when error.message == 'Authentication failed' => l10n.errorLogin,
+        null => errorText(l10n, error.message),
       };
 
   Future<void> _pickShop(List<OwnerShop> shops) async {
@@ -63,7 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: () => Navigator.of(dialogContext).pop(shop.code),
               child: ListTile(
                 title: Text(shop.name),
-                subtitle: Text('${shop.code} · ${shop.status}'),
+                subtitle: Text('${shop.code} · ${_statusText(l10n, shop.status)}'),
               ),
             ),
           SimpleDialogOption(
@@ -77,6 +79,14 @@ class _LoginScreenState extends State<LoginScreen> {
     _shopCodeController.text = code;
     _submit();
   }
+
+  // AuthBloc lists only shops with these statuses.
+  static String _statusText(AppLocalizations l10n, String status) => switch (status) {
+        'active' => l10n.shopActive,
+        'trialing' => l10n.shopTrialing,
+        'past_due' => l10n.shopPastDue,
+        _ => status,
+      };
 
   @override
   Widget build(BuildContext context) {

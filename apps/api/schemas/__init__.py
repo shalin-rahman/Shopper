@@ -3,11 +3,12 @@ from schemas.common import parse_date, FormattedDate
 from schemas.product import ProductBase, ProductCreate, ProductUpdate, ProductOut, LabelItem, LabelRequest, VariantRequest, VariantResult, CategoryCreate, CategoryOut
 from schemas.customer import (
     CustomerBase, CustomerCreate, CustomerUpdate, CustomerOut,
-    CustomerCollectionCreate, CustomerCollectionOut,
+    CustomerCollectionCreate, CustomerCollectionOut, CollectionApply,
 )
 from schemas.invoice import (
     InvoiceLineBase, InvoiceLineCreate, InvoiceLineOut,
     InvoiceCreate, InvoiceOut, SalesReturnCreate, SalesReturnLineCreate, CreditNoteOut,
+    InvoicePaymentCreate, InvoiceRefundCreate, ReturnRefund,
     CheckoutLinkOut,
 )
 from schemas.payment import PaymentGateway, PaymentCreate, PaymentOut, PaymentRefundCreate, PaymentReviewOut, PaymentReviewResolve
@@ -30,9 +31,10 @@ __all__ = [
     "parse_date", "FormattedDate",
     "ProductBase", "ProductCreate", "ProductUpdate", "ProductOut", "LabelItem", "LabelRequest", "VariantRequest", "VariantResult", "CategoryCreate", "CategoryOut",
     "CustomerBase", "CustomerCreate", "CustomerUpdate", "CustomerOut",
-    "CustomerCollectionCreate", "CustomerCollectionOut",
+    "CustomerCollectionCreate", "CustomerCollectionOut", "CollectionApply",
     "InvoiceLineBase", "InvoiceLineCreate", "InvoiceLineOut",
     "InvoiceCreate", "InvoiceOut", "SalesReturnCreate", "SalesReturnLineCreate", "CreditNoteOut",
+    "InvoicePaymentCreate", "InvoiceRefundCreate", "ReturnRefund",
     "CheckoutLinkOut",
     "PaymentGateway", "PaymentCreate", "PaymentOut", "PaymentRefundCreate", "PaymentReviewOut", "PaymentReviewResolve",
     "InventoryAgingBucket", "InventoryAgingItem", "InventoryAgingReportOut",

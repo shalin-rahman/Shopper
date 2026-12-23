@@ -61,25 +61,30 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           <div>
             <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.role' | transloco }}</label>
             <select [(ngModel)]="formRole" name="role" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="cashier">cashier</option>
-              <option value="accountant">accountant</option>
-              <option value="manager">manager</option>
-              <option value="admin">admin</option>
+              <option value="cashier">{{ 'staff.roles.cashier' | transloco }}</option>
+              <option value="accountant">{{ 'staff.roles.accountant' | transloco }}</option>
+              <option value="manager">{{ 'staff.roles.manager' | transloco }}</option>
+              <option value="admin">{{ 'staff.roles.admin' | transloco }}</option>
             </select>
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.branch' | transloco }}</label>
             <select [(ngModel)]="formBranchId" name="branchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="">Main</option>
+              <option value="">{{ 'staff.mainBranch' | transloco }}</option>
               @for (b of branches(); track b.id) {
                 <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>
               }
             </select>
           </div>
           @if (editingId()) {
+            <div>
+              <label for="staff-new-password" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.newPassword' | transloco }}</label>
+              <input id="staff-new-password" [(ngModel)]="formPassword" name="newPassword" type="password" autocomplete="new-password" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+              <p class="mt-1 text-xs text-shopper-muted">{{ 'staff.newPasswordHint' | transloco }}</p>
+            </div>
             <div class="flex items-center gap-2 pt-5">
               <input id="staff-active" type="checkbox" [(ngModel)]="formActive" name="isActive" class="h-4 w-4 accent-shopper-primary" />
-              <label for="staff-active" class="text-sm font-semibold text-shopper-text">{{ 'staff.status' | transloco }}</label>
+              <label for="staff-active" class="text-sm font-semibold text-shopper-text">{{ 'products.active' | transloco }}</label>
             </div>
           }
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
@@ -100,6 +105,15 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           </div>
         } @else {
           <app-shopper-data-grid [data]="staff()" [columns]="columns">
+            <ng-template #cell let-row="row" let-col="col">
+              @if (col.key === 'role') {
+                {{ 'staff.roles.' + row.role | transloco }}
+              } @else if (col.key === 'is_active') {
+                {{ (row.is_active ? 'products.active' : 'products.inactive') | transloco }}
+              } @else {
+                <span [class.font-black]="col.bold" [class.text-shopper-primary]="col.bold">{{ row[col.key] }}</span>
+              }
+            </ng-template>
             <ng-template #actions let-row="row">
               @if (isAdmin()) {
                 <div class="flex gap-2 justify-end">
@@ -140,8 +154,8 @@ export class StaffPageComponent implements OnInit {
   columns = [
     { key: 'username', label: 'staff.cols.username', bold: true },
     { key: 'full_name', label: 'staff.cols.fullName' },
-    { key: 'role', label: 'staff.cols.role', pill: true },
-    { key: 'is_active', label: 'staff.cols.status', pill: true }
+    { key: 'role', label: 'staff.cols.role' },
+    { key: 'is_active', label: 'staff.cols.status' }
   ];
 
   ngOnInit() {
@@ -177,6 +191,7 @@ export class StaffPageComponent implements OnInit {
   openEdit(row: any) {
     this.editingId.set(row.id);
     this.formUsername = row.username ?? '';
+    this.formPassword = '';
     this.formFullName = row.full_name ?? '';
     this.formRole = row.role ?? 'cashier';
     this.formBranchId = row.branch_id ?? '';
@@ -197,6 +212,11 @@ export class StaffPageComponent implements OnInit {
       return;
     }
 
+    if (id && this.formPassword && this.formPassword.length < 8) {
+      this.notice.set({ text: this.i18n.translate('staff.passwordShort'), error: true });
+      return;
+    }
+
     this.saving.set(true);
     const call = id
       ? this.http.patch(`${this.base}/staff/${id}`, {
@@ -204,6 +224,7 @@ export class StaffPageComponent implements OnInit {
           role: this.formRole,
           is_active: this.formActive,
           branch_id: this.formBranchId || null,
+          ...(this.formPassword ? { password: this.formPassword } : {}),
         })
       : this.http.post(`${this.base}/staff`, {
           username: this.formUsername.trim(),
@@ -222,9 +243,16 @@ export class StaffPageComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.saving.set(false);
-        this.notice.set({ text: staffDetail(err) ?? this.i18n.translate('staff.saveFailed'), error: true });
+        this.notice.set({ text: this.errorText(err, id), error: true });
       }
     });
+  }
+
+  private errorText(err: unknown, id: string | null): string {
+    if (err instanceof HttpErrorResponse && err.status === 409) {
+      return this.i18n.translate(id ? 'staff.lastAdmin' : 'staff.usernameTaken');
+    }
+    return staffDetail(err) ?? this.i18n.translate('staff.saveFailed');
   }
 }
 

@@ -10,6 +10,7 @@ import pytest
 from fastapi import HTTPException
 
 from conftest import _make_token
+from core.dependencies import BranchChoice
 from routers.customers import create_collection, create_customer, update_customer
 from routers.expenses import create_expense
 from routers.procurement import record_supplier_payment
@@ -141,29 +142,48 @@ async def test_update_customer_404_when_missing():
 
 @pytest.mark.asyncio
 async def test_collection_debits_cash_or_bank_for_double_entry():
+    class CollectionConn(FakeConn):
+        async def fetchrow(self, sql, *args):
+            if "request_id = $1" in sql or "WHERE source = $1" in sql:
+                return None  # not recorded before
+            return await super().fetchrow(sql, *args)
+
+        async def fetchval(self, sql, *args):
+            if "FROM tenant_data.invoice_settlements" in sql:
+                return Decimal("0")  # nothing paid yet
+            return await super().fetchval(sql, *args)
+
     now = datetime.utcnow()
     row = {
         "id": UUID(int=7),
         "customer_id": UUID(int=5),
         "amount": Decimal("500.00"),
+        "unapplied_amount": Decimal("0.00"),
         "payment_method": "bkash",
         "reference_no": "BK-1",
         "notes": None,
         "created_at": now,
     }
-    conn = FakeConn(rows={"default": row})
+    invoice = {
+        "id": UUID(int=8), "customer_id": UUID(int=5), "branch_id": None,
+        "status": "issued", "total_amount": Decimal("500.00"),
+    }
+    conn = CollectionConn(rows={"default": row, "invoice": invoice})
     out = await create_collection(
         FakeCtx(conn),
         CustomerCollectionCreate(
             customer_id=UUID(int=5),
+            invoice_id=UUID(int=8),
             amount=Decimal("500.00"),
             payment_method="bkash",
             reference_no="BK-1",
+            request_id=UUID(int=11),
         ),
         ADMIN,
+        BranchChoice(None),
     )
     assert out.amount == Decimal("500.00")
-    ledger_execs = [c[2] for c in conn.calls if c[0] == "execute"]
+    ledger_execs = [c[2] for c in conn.calls if c[0] == "execute" and "ledger_entries" in c[1]]
     assert ledger_execs[0][1] == "1001"
 
 

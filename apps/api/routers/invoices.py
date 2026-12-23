@@ -20,6 +20,9 @@ from schemas import (
     InvoiceLineCreate,
     InvoiceLineOut,
     InvoiceOut,
+    InvoicePaymentCreate,
+    InvoiceRefundCreate,
+    ReturnRefund,
     SalesReturnCreate,
     SalesReturnLineCreate,
 )
@@ -28,7 +31,13 @@ from core.storefront_url import tenant_storefront_url
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchDep, SettingsDep, StaffDep
 from services.checkout_link import new_checkout_link
-from services.payment_settlement import PENDING_PAYMENT_HOLD
+from services.payment_settlement import (
+    PENDING_PAYMENT_HOLD,
+    lock_invoice,
+    refund_due,
+    request_id_used,
+    settle_invoice,
+)
 from services.shop_print import draw_logo, footer_text, header_lines, payment_lines
 from services.stock import lock_levels, lock_products, main_branch_id, record_movement
 
@@ -282,7 +291,8 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
 async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth: StaffDep, branch: BranchDep):
     """
     Creates a Sales Return (Mushak 6.7) and generates a Credit Note.
-    Decreases the invoice's balance_due and records stock reversal.
+    Decreases the invoice's balance_due and records stock reversal. With `refund`, what the
+    customer has then paid too much is given back in the same transaction.
     """
     async with ctx.transaction() as conn:
         invoice = await conn.fetchrow(
@@ -296,6 +306,15 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             raise HTTPException(status_code=404, detail="Invoice not found")
         if invoice.get("branch_id"):
             await branch.check_access(conn, invoice["branch_id"])
+        if body.refund:
+            earlier = await _earlier_refund(conn, body.refund.request_id, body.invoice_id)
+            if earlier:
+                if not earlier["credit_note_id"]:
+                    raise request_id_used()
+                note = await conn.fetchrow(
+                    "SELECT * FROM tenant_data.credit_notes WHERE id = $1", earlier["credit_note_id"]
+                )
+                return CreditNoteOut(**dict(note))
         if invoice["status"] in ("draft", "cancelled"):
             raise HTTPException(status_code=400, detail="Only finalized invoices can be returned")
 
@@ -441,6 +460,16 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             body.invoice_id,
         )
 
+        if body.refund:
+            after = await conn.fetchrow(
+                "SELECT total_amount, amount_paid FROM tenant_data.invoices WHERE id = $1", body.invoice_id
+            )
+            # Goods on an unpaid invoice only lower what is due: there is nothing to give back.
+            if refund_due(after) > 0:
+                await _insert_refund(
+                    conn, ctx, body.invoice_id, refund_due(after), body.refund, _auth, credit_note_id=cn_row["id"]
+                )
+
     return CreditNoteOut(**dict(cn_row))
 
 
@@ -449,7 +478,10 @@ async def list_invoices(
     ctx: TenantCtxDep,
     _auth: StaffDep,
     limit: int = Query(10, ge=1, le=100),
-    offset: int = Query(0, ge=0)
+    offset: int = Query(0, ge=0),
+    customer_id: UUID | None = None,
+    no_customer: bool = Query(False, description="Only invoices without a customer, such as till sales"),
+    unpaid: bool = Query(False, description="Only issued invoices with a balance due"),
 ):
     from core.config import get_settings
     from datetime import datetime
@@ -514,15 +546,24 @@ async def list_invoices(
             )
         ]
 
+    where = []
+    args: list[object] = [limit, offset]
+    if customer_id:
+        args.append(customer_id)
+        where.append("customer_id = $3")
+    if no_customer:
+        where.append("customer_id IS NULL")
+    if unpaid:
+        where.append("balance_due > 0 AND status NOT IN ('draft', 'cancelled')")
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
-            """
+            f"""
             SELECT * FROM tenant_data.invoices
+            {"WHERE " + " AND ".join(where) if where else ""}
             ORDER BY created_at DESC
             LIMIT $1 OFFSET $2
             """,
-            limit,
-            offset
+            *args,
         )
     
     return [_row_to_out(r) for r in rows]
@@ -821,6 +862,81 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
         updated = await _set_invoice_status(conn, id, "cancelled")
 
     return _row_to_out(updated, lines)
+
+
+@router.post("/{id}/payments", response_model=InvoiceOut, status_code=201)
+async def take_payment(
+    ctx: TenantCtxDep, id: UUID, body: InvoicePaymentCreate, auth: StaffDep, branch: BranchDep
+):
+    """Record money taken at the counter for an invoice."""
+    try:
+        async with ctx.transaction() as conn:
+            await lock_invoice(conn, branch, id)
+            await settle_invoice(
+                conn, id, body.amount, body.payment_method, "counter", body.request_id,
+                UUID(str(auth["uid"])), body.reference_no,
+            )
+            return await _read_invoice(conn, id)
+    except asyncpg.exceptions.UniqueViolationError:
+        # Two invoices sent the same request id at the same moment.
+        raise request_id_used()
+
+
+@router.post("/{id}/refunds", response_model=InvoiceOut, status_code=201)
+async def refund_invoice(
+    ctx: TenantCtxDep, id: UUID, body: InvoiceRefundCreate, auth: StaffDep, branch: BranchDep
+):
+    """Record money given back at the counter, at most what the shop holds above the invoice total."""
+    try:
+        async with ctx.transaction() as conn:
+            invoice = await lock_invoice(conn, branch, id)
+            if not await _earlier_refund(conn, body.request_id, id):
+                if body.amount > refund_due(invoice):
+                    raise HTTPException(status_code=400, detail="Refund exceeds what is due back to the customer")
+                await _insert_refund(conn, ctx, id, body.amount, body, auth, note=body.note)
+            return await _read_invoice(conn, id)
+    except asyncpg.exceptions.UniqueViolationError:
+        raise request_id_used()
+
+
+async def _earlier_refund(conn, request_id: UUID, invoice_id: UUID):
+    """The refund this request already made, if any. The caller holds the invoice lock."""
+    row = await conn.fetchrow(
+        "SELECT invoice_id, credit_note_id FROM tenant_data.invoice_refunds WHERE request_id = $1", request_id
+    )
+    if row and row["invoice_id"] != invoice_id:
+        raise request_id_used()
+    return row
+
+
+async def _insert_refund(
+    conn, ctx, invoice_id: UUID, amount: Decimal, refund: ReturnRefund, auth,
+    credit_note_id: UUID | None = None, note: str | None = None,
+) -> None:
+    # The invoice's paid amount follows by trigger.
+    await conn.execute(
+        """
+        INSERT INTO tenant_data.invoice_refunds (
+            tenant_id, invoice_id, credit_note_id, amount, payment_method, reference_no,
+            note, request_id, created_by
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        """,
+        ctx.tenant_id,
+        invoice_id,
+        credit_note_id,
+        amount,
+        refund.payment_method,
+        refund.reference_no,
+        note,
+        refund.request_id,
+        UUID(str(auth["uid"])),
+    )
+
+
+async def _read_invoice(conn, id: UUID) -> InvoiceOut:
+    row = await conn.fetchrow("SELECT * FROM tenant_data.invoices WHERE id = $1", id)
+    lines = await conn.fetch("SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1", id)
+    return _row_to_out(row, lines)
 
 
 async def _check_payable(conn, id: UUID) -> None:

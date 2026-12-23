@@ -352,7 +352,7 @@ The current evidence supports using this repository as a development codebase wi
 
 ## 11. Approved implementation decisions (2026-10-20)
 
-- Offline POS settlement: `amount_paid` is the amount actually collected and must not exceed the invoice total. If it is omitted, treat the sale as unpaid. A zero collection creates no settlement ledger row. The selected POS tender is retained on the invoice; credit tender is valid only with a zero collection. A finalized unpaid sale is an issued invoice, not a draft.
+- Offline POS settlement: `amount_paid` is the amount actually collected and must not exceed the invoice total. The till takes the money received, shows the change, and sends only the part that pays the sale. If it is omitted, treat the sale as unpaid. A zero collection creates no settlement ledger row. The selected POS tender is retained on the invoice; credit tender is valid only with a zero collection. A finalized unpaid sale is an issued invoice, not a draft.
 - Mobile MFS tender contract: offer bKash, Nagad, and Rocket as separate choices rather than a generic `mfs` value. Rocket gateway initiation remains unavailable until implemented; selecting a local tender does not imply a verified online gateway transaction.
 - Marketplace visibility: products are excluded by default and are returned globally only after explicit product-level opt-in and while the product and tenant are active.
 - Provider APIs: provider verification documentation was not available during this implementation. bKash and Nagad callbacks must fail closed until their approved server-to-server verification contracts are implemented. This does not count as completing gateway integration.

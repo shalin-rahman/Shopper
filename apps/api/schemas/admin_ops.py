@@ -36,4 +36,5 @@ class StaffUpdate(BaseModel):
     full_name: str | None = Field(default=None, max_length=120)
     role: Literal["cashier", "accountant", "manager", "admin"] | None = None
     is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=8, max_length=128)
     branch_id: UUID | None = None

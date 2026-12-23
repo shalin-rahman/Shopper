@@ -160,6 +160,17 @@ def test_bad_staff_body_is_422(client, body):
     assert r.status_code == 422
 
 
+@pytest.mark.parametrize("password", ["short", "x" * 129])
+def test_bad_new_password_is_422(client, password):
+    r = client.patch(f"/v1/tenant/staff/{UUID(int=1)}", json={"password": password}, headers=_headers("admin"))
+    assert r.status_code == 422
+
+
+def test_manager_cannot_reset_a_password(client):
+    r = client.patch(f"/v1/tenant/staff/{UUID(int=1)}", json={"password": "pw-123456"}, headers=_headers("manager"))
+    assert r.status_code == 403
+
+
 def test_manager_cannot_create_staff(client):
     body = {"username": "rina", "password": "pw-123456"}
     r = client.post("/v1/tenant/staff", json=body, headers=_headers("manager"))

@@ -75,7 +75,7 @@ Database-backed API tests need the environment described in the [deployment guid
 
 ## Verification status
 
-Latest recorded checks (2026-12-23): API unit tests had 458 passes and 46 skips; API integration tests had 34 passes on a scratch database. Web: 127 unit tests passed, the build passed, and 46 Playwright checks passed. Mobile: 71 Flutter tests passed and `flutter analyze` found no issues. CI and CodeQL passed on commit e0c5f71; later changes have not run there.
+Latest recorded checks (2026-12-23): API unit tests had 473 passes and 56 skips (the skips include the integration tests); API integration tests had 49 passes and no skips on a scratch database. Web: 131 unit tests passed, the build passed, and 48 Playwright checks passed. Mobile: 96 Flutter tests passed and `flutter analyze` found no issues. CI and CodeQL passed on commit e0c5f71; later changes have not run there.
 
 Remaining work, in order, with tests and acceptance criteria: [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). Agents start with [AGENTS.md](AGENTS.md).
 

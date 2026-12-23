@@ -60,6 +60,11 @@ async def tenant_transaction(
                     "SELECT set_config('app.tenant_id', $1, true)",
                     str(tenant_id),
                 )
+            # The audit trigger reads this. Local to the transaction, so the next request on
+            # this connection does not inherit it; without a staff member it logs "system".
+            staff_id = getattr(request.state, "staff_id", None)
+            if staff_id:
+                await conn.execute("SELECT set_config('app.changed_by', $1, true)", staff_id)
             # Dates taken in SQL (::date, CURRENT_DATE) are the shop's dates, not the server's.
             await conn.execute("SET LOCAL TIME ZONE 'Asia/Dhaka'")
             yield conn

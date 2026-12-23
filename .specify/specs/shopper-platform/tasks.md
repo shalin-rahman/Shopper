@@ -137,9 +137,11 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] S1 and catalog work committed (d9a7439).
 - [x] K2 committed (4bb203e).
 - [x] Mobile: rejected sales are shown with the reason, and sync starts by itself (S2). Not yet tried on a phone.
-- [ ] Invoice payments, dues and refunds (S3, S4). Staff checks on every request (S5). Backup and restore (V5).
+- [ ] Invoice payments, dues and refunds (S3, S4). Backup and restore (V5).
 - [x] Fixed in S10 (migration 041): full return of a till sale is refused when its VAT was rounded down; 4-decimal web totals cannot be paid off; two tills syncing at once can deadlock; the seller is not stored on a sale.
-- [ ] Till signs the cashier out after 60 minutes (S5). Change log says "system" instead of the staff member (S5), and the owner has no screen for it (U12).
+- [x] Staff checked on every request, password reset, 12-hour sign-in, staff member recorded in the change log (S5, migration 042; not committed).
+- [ ] The owner has no screen for the change log (U12).
+- [ ] A second integration run on the same database fails: `test_commerce_flows.py` replays migration 033 over 040's stock function (S3). CI uses a fresh database.
 - [ ] Goods sent back to a paid supplier do not show as owed by them; goods received without a purchase order must ask how they were paid (T2).
 - [x] CI runs integration and e2e (V4). Not yet run on GitHub.
 - [ ] Android app is signed with a test key; the user must make and keep the real key (V7).
@@ -147,18 +149,21 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [ ] Receipts cut 1.5 to 1 (U1).
 - [ ] Home shows a made-up sample amount (S8).
 - [ ] Marketplace page is always empty: it reads `items`, the API sends `products` (S8).
-- [ ] Product page still has English text ("Manage your catalog...", "Quick Actions", "Active", "Deactivate"), seen in the K2 screenshots (no session).
+- [x] Product page English text ("Manage your catalog...", "Quick Actions", "Active", "Deactivate") translated (04345cb).
+- [x] Fixed English on the mobile VAT report, Business Analytics and Inventory Summary screens (not committed).
 - [ ] Scan with a real phone camera, and the other device checks (X7).
 - [x] Product edit, variant and tag controls checked with products in the list at 360 px in Bangla (K2).
 - [x] Fixed in K2 (not yet tried on a phone): "Theme" options and "Out of Stock" untranslated; first tab label and "Stock adj..." cut off; sync tooltip says "Syncing..." when idle; `database/seed_from_json.py` inserts a missing `suppliers.name` column.
 
 ### Open, waiting on outside input (2026-12-23)
-- N6 done: CI and CodeQL green on e0c5f71. The link check has not run on GitHub. The work above is committed (d9a7439) but not pushed, so CI has not seen it.
+- N6 done: CI and CodeQL green on e0c5f71. The link check has not run on GitHub. Three later commits (d9a7439, 4bb203e, 04345cb) are not pushed, so CI has not seen them, nor its own new database and browser jobs.
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 Docker registry secrets. Details in the master plan, "Blocked and deferred".
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
-- 2026-12-23 (catalog work and S1): counts above. The next free migration number is 041.
+- 2026-12-23 (S5, not committed): API unit 473 passed, 56 skipped; integration 49 passed, 0 skipped (migrations 002 to 042); web 131 unit, 48 e2e, build ok; mobile 96 passed, analyze clean. The next free migration number is 043. Next session: S3.
+- 2026-12-23 (S2, V4, S10, committed in 04345cb): API unit 468 passed, 48 skipped; integration 41 passed, 0 skipped (migrations 002 to 041); web e2e 47 passed; mobile 90 passed, analyze clean.
+- 2026-12-23 (catalog work and S1): counts above.
 - 2026-12-23 (M1 to N5): API unit 436 passed, 39 skipped; integration 32 passed, 0 skipped. Web 122 unit tests, 43 e2e. Mobile 66 tests, analyze clean. CI and CodeQL green on 551b331. The next free migration number is 038.
 - 2026-12-19 (sessions E1 to G2, F3, H3, I0 to I4): API unit 422 passed, 36 skipped; integration 29 passed on shopper_verify, with migration 034 applied there twice. Web 118 unit tests passed, e2e 40 passed, ng build passes. Mobile: flutter test 57 passed, flutter analyze clean.
 - 2026-11-27 (sessions A1 to D3, not yet committed): API unit 369 passed, 35 skipped; integration 28 passed, 0 skipped on shopper_verify; migrations 032, 033 and 035 applied there. Web on 2026-11-22: 97 unit tests passed, e2e 37 passed, ng build passes. Mobile not rerun.

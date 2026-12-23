@@ -8,6 +8,7 @@ import '../domain/entities/order.dart';
 import '../domain/repositories/order_repository.dart';
 import '../widgets/index.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 
 class DailySalesRegisterScreen extends StatefulWidget {
   const DailySalesRegisterScreen({super.key});
@@ -70,7 +71,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                   Text(r.order.orderNumber, style: kBodyMedium.copyWith(fontWeight: FontWeight.bold)),
                   Text('৳${r.order.total.toStringAsFixed(2)}', style: kBodyMedium),
                   Text(
-                    r.reason.message.contains('Insufficient stock') ? l10n.syncNoStock : r.reason.message,
+                    errorText(l10n, r.reason.message),
                     style: kBodySmall,
                   ),
                 ],
@@ -111,7 +112,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
             );
           } else if (state is OrdersError) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message)),
+              SnackBar(content: Text(errorText(l10n, state.message))),
             );
           }
         },
@@ -211,7 +212,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
               },
             );
           } else if (state is OrdersError) {
-            return Center(child: ShopperErrorText(error: state.message));
+            return Center(child: ShopperErrorText(error: errorText(l10n, state.message)));
           }
           return const SizedBox.shrink();
         },

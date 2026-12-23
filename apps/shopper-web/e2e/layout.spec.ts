@@ -135,3 +135,25 @@ test.describe('product forms at 360 px, Bangla', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test.describe('staff form at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 }, authRole: 'admin' });
+
+  test('edit form fits and shows roles in Bangla', async ({ page, pageErrors }) => {
+    await page.route('**/v1/tenant/staff', (route) =>
+      route.fulfill({
+        json: { items: [{ id: 's1', username: 'rina', full_name: 'রিনা', role: 'cashier', is_active: true, branch_id: null }] },
+      }),
+    );
+    await page.goto('/staff');
+    const main = page.locator('main');
+    await expect(main).toContainText(bn.staff.roles.cashier);
+    await page.getByRole('button', { name: bn.staff.edit }).click();
+    await expect(page.getByLabel(bn.staff.newPassword)).toBeVisible();
+    await expect(main).not.toContainText(/cashier|manager|Main|true/);
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-staff-edit.png', fullPage: true });
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(extra).toBeLessThanOrEqual(0);
+    expect(pageErrors).toEqual([]);
+  });
+});

@@ -5,6 +5,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/orders/orders_bloc.dart';
 import '../core/bloc/products/products_bloc.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 import '../domain/entities/order.dart';
 import '../domain/entities/product.dart';
 import '../widgets/index.dart';
@@ -35,7 +36,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
     final l10n = AppLocalizations.of(context)!;
 
     return ShopperScreen(
-      title: 'Business Analytics',
+      title: l10n.businessAnalytics,
       actions: [
         IconButton(
           icon: const Icon(Icons.refresh),
@@ -56,10 +57,10 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                 return const Center(child: ShopperLoadingIndicator());
               }
               if (ordersState is OrdersError) {
-                return Center(child: ShopperErrorText(error: ordersState.message));
+                return Center(child: ShopperErrorText(error: errorText(l10n, ordersState.message)));
               }
               if (productsState is ProductsError) {
-                return Center(child: ShopperErrorText(error: productsState.message));
+                return Center(child: ShopperErrorText(error: errorText(l10n, productsState.message)));
               }
 
               final orders = ordersState is OrdersLoadSuccess
@@ -75,7 +76,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                 return ShopperEmptyState(
                   title: l10n.noData,
                   icon: Icons.insights_outlined,
-                  message: 'Record sales or load products to compute analytics',
+                  message: l10n.analyticsEmpty,
                 );
               }
 
@@ -84,12 +85,13 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                   if (p.costPrice != null) p.id: p.costPrice!,
               };
 
+              final names = {for (final p in products) p.id: productName(l10n, p)};
               final soldUnitsByName = <String, int>{};
               var estimatedCogs = 0.0;
               for (final order in orders) {
                 for (final item in order.items) {
                   soldUnitsByName.update(
-                    item.productName,
+                    names[item.productId] ?? item.productName,
                     (prev) => prev + item.quantity,
                     ifAbsent: () => item.quantity,
                   );
@@ -125,18 +127,18 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                     physics: const NeverScrollableScrollPhysics(),
                     crossAxisSpacing: kSpacing12,
                     mainAxisSpacing: kSpacing12,
-                    childAspectRatio: 1.55,
+                    childAspectRatio: 1.1,
                     children: [
-                      _metricTile('Avg Order Value', '৳${avgOrderValue.toStringAsFixed(2)}', Colors.indigo),
-                      _metricTile('Inventory Value', '৳${inventoryCostValue.toStringAsFixed(2)}', Colors.green),
-                      _metricTile('Estimated COGS', '৳${estimatedCogs.toStringAsFixed(2)}', kPrimaryColor),
-                      _metricTile('Turnover Ratio', '${itr.toStringAsFixed(2)}x', Colors.teal),
+                      _metricTile(l10n.avgSale, '৳${avgOrderValue.toStringAsFixed(2)}', Colors.indigo),
+                      _metricTile(l10n.stockValueCost, '৳${inventoryCostValue.toStringAsFixed(2)}', Colors.green),
+                      _metricTile(l10n.costOfSales, '৳${estimatedCogs.toStringAsFixed(2)}', kPrimaryColor),
+                      _metricTile(l10n.stockTurnover, '${itr.toStringAsFixed(2)}x', Colors.teal),
                     ],
                   ),
                   const SizedBox(height: kSpacing24),
-                  const Text(
-                    'TOP MOVING PRODUCTS',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1),
+                  Text(
+                    l10n.topProducts,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1),
                   ),
                   const SizedBox(height: kSpacing12),
                   if (topProducts.isEmpty)
@@ -160,7 +162,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '${entry.value} sold',
+                                    l10n.soldCount(entry.value),
                                     style: kBodyMedium.copyWith(
                                       fontWeight: FontWeight.w900,
                                       color: kPrimaryColor,
@@ -172,15 +174,15 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                           ),
                         ),
                   const SizedBox(height: kSpacing12),
-                  const Text(
-                    'REORDER ALERTS',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1),
+                  Text(
+                    l10n.reorderSoon,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1),
                   ),
                   const SizedBox(height: kSpacing12),
                   if (reorderCandidates.isEmpty)
-                    const ShopperCard(
-                      padding: EdgeInsets.all(kSpacing16),
-                      child: Text('All stocked items are above threshold'),
+                    ShopperCard(
+                      padding: const EdgeInsets.all(kSpacing16),
+                      child: Text(l10n.reorderNone),
                     )
                   else
                     ...reorderCandidates.take(5).map(
@@ -193,12 +195,12 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      product.nameEn,
+                                      productName(l10n, product),
                                       style: kBodyMedium.copyWith(fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                   Text(
-                                    '${product.stockQuantity} left',
+                                    l10n.leftCount(product.stockQuantity),
                                     style: kBodyMedium.copyWith(
                                       fontWeight: FontWeight.w900,
                                       color: Colors.orange,

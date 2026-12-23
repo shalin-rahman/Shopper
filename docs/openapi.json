@@ -366,6 +366,39 @@
         "title": "CheckoutLinkOut",
         "type": "object"
       },
+      "CollectionApply": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "amount",
+          "request_id"
+        ],
+        "title": "CollectionApply",
+        "type": "object"
+      },
       "CreditNoteOut": {
         "properties": {
           "created_at": {
@@ -438,6 +471,11 @@
             "title": "Customer Id",
             "type": "string"
           },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
           "notes": {
             "anyOf": [
               {
@@ -454,7 +492,9 @@
               "cash",
               "bkash",
               "nagad",
-              "bank"
+              "rocket",
+              "bank",
+              "card"
             ],
             "title": "Payment Method",
             "type": "string"
@@ -469,12 +509,19 @@
               }
             ],
             "title": "Reference No"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
           }
         },
         "required": [
           "customer_id",
+          "invoice_id",
           "amount",
-          "payment_method"
+          "payment_method",
+          "request_id"
         ],
         "title": "CustomerCollectionCreate",
         "type": "object"
@@ -525,12 +572,17 @@
               }
             ],
             "title": "Reference No"
+          },
+          "unapplied_amount": {
+            "title": "Unapplied Amount",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "customer_id",
           "amount",
+          "unapplied_amount",
           "payment_method",
           "reference_no",
           "notes",
@@ -1251,6 +1303,12 @@
             ],
             "title": "Notes"
           },
+          "refund_due": {
+            "description": "Money the shop holds above the invoice total, after a return or an overpayment.",
+            "readOnly": true,
+            "title": "Refund Due",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -1291,9 +1349,126 @@
           "status",
           "notes",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "refund_due"
         ],
         "title": "InvoiceOut",
+        "type": "object"
+      },
+      "InvoicePaymentCreate": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "payment_method": {
+            "enum": [
+              "cash",
+              "bkash",
+              "nagad",
+              "rocket",
+              "bank",
+              "card"
+            ],
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "reference_no": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference No"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "payment_method",
+          "request_id"
+        ],
+        "title": "InvoicePaymentCreate",
+        "type": "object"
+      },
+      "InvoiceRefundCreate": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "payment_method": {
+            "enum": [
+              "cash",
+              "bkash",
+              "nagad",
+              "rocket",
+              "bank",
+              "card"
+            ],
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "reference_no": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference No"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_method",
+          "request_id",
+          "amount"
+        ],
+        "title": "InvoiceRefundCreate",
         "type": "object"
       },
       "LabelItem": {
@@ -2886,6 +3061,45 @@
         "title": "RegisterTenantBody",
         "type": "object"
       },
+      "ReturnRefund": {
+        "properties": {
+          "payment_method": {
+            "enum": [
+              "cash",
+              "bkash",
+              "nagad",
+              "rocket",
+              "bank",
+              "card"
+            ],
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "reference_no": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference No"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_method",
+          "request_id"
+        ],
+        "title": "ReturnRefund",
+        "type": "object"
+      },
       "SalesReturnCreate": {
         "properties": {
           "invoice_id": {
@@ -2904,6 +3118,16 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "refund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReturnRefund"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3035,6 +3259,19 @@
               }
             ],
             "title": "Is Active"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
           },
           "role": {
             "anyOf": [
@@ -5887,8 +6124,26 @@
         ]
       },
       "post": {
-        "description": "Records a payment from a customer to pay down their credit balance.",
+        "description": "Record money a customer pays on one of their invoices. The invoice's balance goes down by it.",
         "operationId": "create_collection_v1_tenant_customers_collections_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5927,6 +6182,81 @@
           }
         ],
         "summary": "Create Collection",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/v1/tenant/customers/collections/{collection_id}/apply": {
+      "post": {
+        "description": "Tie an old collection, made without an invoice, to one. Its cash was already recorded.",
+        "operationId": "apply_collection_v1_tenant_customers_collections__collection_id__apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCollectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply Collection",
         "tags": [
           "customers"
         ]
@@ -6497,6 +6827,47 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "customer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Id"
+            }
+          },
+          {
+            "description": "Only invoices without a customer, such as till sales",
+            "in": "query",
+            "name": "no_customer",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only invoices without a customer, such as till sales",
+              "title": "No Customer",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only issued invoices with a balance due",
+            "in": "query",
+            "name": "unpaid",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only issued invoices with a balance due",
+              "title": "Unpaid",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -6600,7 +6971,7 @@
     },
     "/v1/tenant/invoices/returns": {
       "post": {
-        "description": "Creates a Sales Return (Mushak 6.7) and generates a Credit Note.\nDecreases the invoice's balance_due and records stock reversal.",
+        "description": "Creates a Sales Return (Mushak 6.7) and generates a Credit Note.\nDecreases the invoice's balance_due and records stock reversal. With `refund`, what the\ncustomer has then paid too much is given back in the same transaction.",
         "operationId": "create_sales_return_v1_tenant_invoices_returns_post",
         "parameters": [
           {
@@ -6937,6 +7308,81 @@
         ]
       }
     },
+    "/v1/tenant/invoices/{id}/payments": {
+      "post": {
+        "description": "Record money taken at the counter for an invoice.",
+        "operationId": "take_payment_v1_tenant_invoices__id__payments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoicePaymentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take Payment",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
     "/v1/tenant/invoices/{id}/qr": {
       "get": {
         "operationId": "get_invoice_qr_v1_tenant_invoices__id__qr_get",
@@ -6979,6 +7425,81 @@
           }
         ],
         "summary": "Get Invoice Qr",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/refunds": {
+      "post": {
+        "description": "Record money given back at the counter, at most what the shop holds above the invoice total.",
+        "operationId": "refund_invoice_v1_tenant_invoices__id__refunds_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceRefundCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Refund Invoice",
         "tags": [
           "invoices"
         ]

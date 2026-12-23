@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 import '../core/bloc/cart/cart_bloc.dart';
 import '../navigation/app_router.dart';
 import '../widgets/index.dart';
@@ -72,7 +73,7 @@ class _CartScreenState extends State<CartScreen> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(item.product.displayName,
+                                      Text(productName(l10n, item.product),
                                           style: kBodyLarge.copyWith(fontWeight: FontWeight.bold)),
                                       Text('${l10n.pricePrefix} ${item.unitPrice.toStringAsFixed(2)}',
                                           style: kBodySmall),
@@ -140,7 +141,7 @@ class _CartScreenState extends State<CartScreen> {
               ],
             );
           } else if (state is CartError) {
-            return Center(child: ShopperErrorText(error: state.message));
+            return Center(child: ShopperErrorText(error: errorText(l10n, state.message)));
           }
           return const SizedBox.shrink();
         },

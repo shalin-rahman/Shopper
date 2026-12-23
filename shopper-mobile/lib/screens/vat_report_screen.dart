@@ -4,6 +4,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/bloc/orders/orders_bloc.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 import '../domain/entities/order.dart';
 import '../widgets/index.dart';
 
@@ -47,7 +48,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
             );
           } else if (state is OrdersError) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message)),
+              SnackBar(content: Text(errorText(l10n, state.message))),
             );
           }
         },
@@ -56,7 +57,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
             return const Center(child: ShopperLoadingIndicator());
           }
           if (state is OrdersError) {
-            return Center(child: ShopperErrorText(error: state.message));
+            return Center(child: ShopperErrorText(error: errorText(l10n, state.message)));
           }
           if (state is OrdersLoadSuccess) {
             final activeOrders = state.orders
@@ -66,7 +67,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
               return ShopperEmptyState(
                 title: l10n.noData,
                 icon: Icons.account_balance_outlined,
-                message: 'No taxable sales recorded yet',
+                message: l10n.noSalesMessage,
               );
             }
 
@@ -88,9 +89,9 @@ class _VatReportScreenState extends State<VatReportScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'MUSHAK 6.3 SUMMARY',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1),
+                      Text(
+                        l10n.vatSummary,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1),
                       ),
                       const SizedBox(height: kSpacing12),
                       _vatRow(l10n.subtotal, taxableTotal),
@@ -122,7 +123,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
                                 ),
                               ),
                               Text(
-                                order.isSynced ? 'SYNCED' : 'OFFLINE',
+                                order.isSynced ? l10n.syncedBadge : l10n.offlineBadge,
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
@@ -132,7 +133,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          _vatRow('Taxable Value', taxable),
+                          _vatRow(l10n.taxableValue, taxable),
                           const SizedBox(height: 4),
                           _vatRow(l10n.taxVat, vat, highlight: true),
                           const SizedBox(height: 4),
@@ -159,7 +160,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: style),
+        Expanded(child: Text(label, style: style)),
         Text('৳${amount.toStringAsFixed(2)}', style: style),
       ],
     );

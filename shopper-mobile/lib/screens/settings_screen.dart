@@ -7,6 +7,7 @@ import '../core/bloc/settings/settings_bloc.dart';
 import '../domain/entities/settings.dart' show AppSettings, Language;
 import '../widgets/index.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -196,7 +197,7 @@ class SettingsScreen extends StatelessWidget {
                               dense: true,
                               contentPadding: EdgeInsets.zero,
                               leading: const Icon(Icons.print_outlined, color: kPrimaryColor),
-                              title: Text(device.name ?? device.address ?? 'Bluetooth Printer'),
+                              title: Text(device.name ?? device.address ?? l10n.thermalPrinter),
                               subtitle: device.address != null ? Text(device.address!) : null,
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () {
@@ -206,7 +207,7 @@ class SettingsScreen extends StatelessWidget {
                           }).toList(),
                         ),
               ],
-              if (state is PrinterError) ShopperErrorText(error: state.message),
+              if (state is PrinterError) ShopperErrorText(error: errorText(l10n, state.message)),
             ],
           ),
         );
@@ -219,11 +220,11 @@ class SettingsScreen extends StatelessWidget {
       padding: const EdgeInsets.all(kSpacing16),
       child: Column(
         children: [
-          _buildInfoRow(l10n.versionLabel, '2.0.0 (Hardened)'),
+          _buildInfoRow(l10n.versionLabel, '2.0.0'),
           const Divider(),
           _buildInfoRow(l10n.engineLabel, 'Flutter 3.x'),
           const Divider(),
-          _buildInfoRow(l10n.complianceLabel, 'Mushak 6.3 Ready'),
+          _buildInfoRow(l10n.complianceLabel, l10n.complianceValue),
         ],
       ),
     );

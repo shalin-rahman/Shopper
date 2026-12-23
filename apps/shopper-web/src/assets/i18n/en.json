@@ -316,6 +316,18 @@
     "refundFailed": "Could not record the refund."
   },
   "staff": {
+    "newPassword": "New password",
+    "newPasswordHint": "Leave empty to keep the present one. A new password signs this person out everywhere.",
+    "passwordShort": "The password needs at least 8 characters.",
+    "lastAdmin": "The shop needs at least one active admin.",
+    "usernameTaken": "This username is already used.",
+    "mainBranch": "Main branch",
+    "roles": {
+      "cashier": "Cashier",
+      "accountant": "Accountant",
+      "manager": "Manager",
+      "admin": "Admin"
+    },
     "subtitle": "Manage team members, roles and access.",
     "edit": "Edit",
     "branch": "Branch",

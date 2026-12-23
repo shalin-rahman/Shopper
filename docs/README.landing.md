@@ -34,15 +34,15 @@ Open <http://localhost> for the web app or <http://localhost:8000/docs> for the 
 
 ## Real output
 
-The API unit tests, run on 2026-12-19 from `apps/api`:
+The API unit tests, run on 2026-12-23 from `apps/api`:
 
 ```text
 $ python -m pytest -q
 ...
-422 passed, 36 skipped in 12.01s
+473 passed, 56 skipped
 ```
 
-The 36 skipped tests are the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 29 passed.
+The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 49 passed, 0 skipped.
 
 ## What works today
 
@@ -50,12 +50,14 @@ The 36 skipped tests are the integration tests. They need a scratch PostgreSQL d
 | --- | --- | --- |
 | Tenant routing from the host, RLS | `apps/api/core/tenant_context.py`, `database/migrations` | Done |
 | Catalog, inventory, procurement, suppliers, customers | `apps/api/routers` | Done |
-| Invoices, receipts, payments, expenses, accounts, reports | `apps/api/routers` | Done |
+| Invoices, returns, receipts, expenses, VAT reports | `apps/api/routers` | Done |
+| Cash payment on an invoice, clearing dues, refunds | master plan S3, S4 | Planned |
+| Accounts | `apps/api/routers` | Partly: expenses, transfers and collections are posted; sales and purchases are not yet (master plan T1 to T6) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
-| Web back office (English and Bangla) | `apps/shopper-web` | Done, 118 unit tests and 40 Playwright checks passed |
-| Flutter POS with offline sync | `shopper-mobile` | Done, 57 tests passed; emulator checks for the newest screens not yet run |
-| GitHub Actions CI | `.github/workflows/ci.yml` | Written, has not run on GitHub yet |
+| Web back office (English and Bangla) | `apps/shopper-web` | Done, 131 unit tests and 48 Playwright checks passed |
+| Flutter POS with offline sync | `shopper-mobile` | Done, 96 tests passed; not yet tried on a real phone |
+| GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push; the database and browser jobs were added on 2026-12-23 and have not run on GitHub yet |
 | Tagged release, published packages | none | Planned |
 
 The API publishes 65 paths, listed in [openapi.json](openapi.json). Remaining work and its order: the [master plan](superpowers/plans/2026-11-13-master-plan.md).

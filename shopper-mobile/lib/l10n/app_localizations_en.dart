@@ -461,4 +461,137 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get syncSignIn =>
       'Sign in to sync. Your sales are saved on this phone.';
+
+  @override
+  String get analyticsEmpty =>
+      'Make a sale or load products to see numbers here.';
+
+  @override
+  String get avgSale => 'Average sale';
+
+  @override
+  String get stockValueCost => 'Stock value at cost';
+
+  @override
+  String get stockValueRetail => 'Stock value at sale price';
+
+  @override
+  String get costOfSales => 'Cost of goods sold (estimate)';
+
+  @override
+  String get stockTurnover => 'Stock turnover';
+
+  @override
+  String get topProducts => 'Top selling products';
+
+  @override
+  String soldCount(int count) {
+    return '$count sold';
+  }
+
+  @override
+  String get reorderSoon => 'Reorder soon';
+
+  @override
+  String get reorderNone => 'No product is running low.';
+
+  @override
+  String leftCount(int count) {
+    return '$count left';
+  }
+
+  @override
+  String get unitsInStock => 'Units in stock';
+
+  @override
+  String unitsOfProducts(int units, int products) {
+    return '$units ($products products)';
+  }
+
+  @override
+  String get lowOrOut => 'Low or out of stock';
+
+  @override
+  String get badgeOut => 'OUT';
+
+  @override
+  String get badgeLow => 'LOW';
+
+  @override
+  String get badgeOk => 'OK';
+
+  @override
+  String get unitPiece => 'pcs';
+
+  @override
+  String get unitCost => 'Unit cost';
+
+  @override
+  String get unitPrice => 'Unit price';
+
+  @override
+  String get vatSummary => 'Mushak 6.3 summary';
+
+  @override
+  String get taxableValue => 'Taxable value';
+
+  @override
+  String get complianceValue => 'Mushak 6.3 ready';
+
+  @override
+  String get shopActive => 'Active';
+
+  @override
+  String get shopTrialing => 'Trial';
+
+  @override
+  String get shopPastDue => 'Payment due';
+
+  @override
+  String get errorGeneric => 'Something went wrong. Try again.';
+
+  @override
+  String get errorServer =>
+      'Could not reach the server. Check the connection and try again.';
+
+  @override
+  String get errorLogin => 'Wrong shop code, username or password.';
+
+  @override
+  String get errorShopCode =>
+      'Enter the shop code with letters, digits and hyphens only.';
+
+  @override
+  String get errorShopUnknown => 'This shop was not found or is not active.';
+
+  @override
+  String errorShopUnsynced(String shop) {
+    return 'The last shop on this phone has sales or stock changes that are not synced. Log in to $shop and sync first.';
+  }
+
+  @override
+  String get errorQuantity => 'The quantity must be more than 0.';
+
+  @override
+  String get errorCartEmpty => 'The cart is empty.';
+
+  @override
+  String get errorPhone => 'Enter a valid phone number for the customer.';
+
+  @override
+  String get errorProductMissing =>
+      'This product is not on the phone. Refresh the products.';
+
+  @override
+  String get errorSync =>
+      'The server did not accept the sales. They are saved on this phone. Try again later.';
+
+  @override
+  String get errorAdjustment => 'The server did not accept the stock change.';
+
+  @override
+  String get errorPrinterConnect => 'Could not connect to the printer.';
+
+  @override
+  String get errorPrint => 'Could not print the receipt.';
 }

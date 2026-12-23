@@ -4,6 +4,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/bloc/products/products_bloc.dart';
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 import '../domain/entities/product.dart';
 import '../widgets/index.dart';
 
@@ -29,7 +30,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
     final l10n = AppLocalizations.of(context)!;
 
     return ShopperScreen(
-      title: 'Inventory Summary',
+      title: l10n.inventorySummary,
       actions: [
         IconButton(
           icon: const Icon(Icons.refresh),
@@ -43,7 +44,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
             return const Center(child: ShopperLoadingIndicator());
           }
           if (state is ProductsError) {
-            return Center(child: ShopperErrorText(error: state.message));
+            return Center(child: ShopperErrorText(error: errorText(l10n, state.message)));
           }
           if (state is ProductsLoadSuccess) {
             final products = state.products;
@@ -83,12 +84,12 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                   physics: const NeverScrollableScrollPhysics(),
                   crossAxisSpacing: kSpacing12,
                   mainAxisSpacing: kSpacing12,
-                  childAspectRatio: 1.6,
+                  childAspectRatio: 1.2,
                   children: [
-                    _summaryTile('Cost Valuation', '৳${costValuation.toStringAsFixed(2)}', Colors.indigo),
-                    _summaryTile('Retail Value', '৳${retailValuation.toStringAsFixed(2)}', Colors.green),
-                    _summaryTile('Units on Hand', '$totalUnits (${products.length} SKUs)', kPrimaryColor),
-                    _summaryTile('Low / Out Stock', '$lowOrOutCount items', lowOrOutCount > 0 ? Colors.orange : Colors.teal),
+                    _summaryTile(l10n.stockValueCost, '৳${costValuation.toStringAsFixed(2)}', Colors.indigo),
+                    _summaryTile(l10n.stockValueRetail, '৳${retailValuation.toStringAsFixed(2)}', Colors.green),
+                    _summaryTile(l10n.unitsInStock, l10n.unitsOfProducts(totalUnits, products.length), kPrimaryColor),
+                    _summaryTile(l10n.lowOrOut, '$lowOrOutCount ${l10n.itemsCount}', lowOrOutCount > 0 ? Colors.orange : Colors.teal),
                   ],
                 ),
                 const SizedBox(height: kSpacing16),
@@ -102,7 +103,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                   final badgeColor = isOut
                       ? Colors.red
                       : (isLow ? Colors.orange : Colors.green);
-                  final badgeText = isOut ? 'OUT' : (isLow ? 'LOW' : 'OK');
+                  final badgeText = isOut ? l10n.badgeOut : (isLow ? l10n.badgeLow : l10n.badgeOk);
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: kSpacing12),
@@ -115,16 +116,16 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  product.nameEn,
+                                  productName(l10n, product),
                                   style: kHeadline6.copyWith(fontSize: 15, fontWeight: FontWeight.bold),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${product.sku ?? 'NO-SKU'} • Qty: ${product.stockQuantity} ${product.unit ?? 'pcs'}',
+                                  '${product.sku ?? '—'} • ${l10n.stockLabel}: ${product.stockQuantity} ${product.unit ?? l10n.unitPiece}',
                                   style: kBodySmall.copyWith(color: Colors.grey),
                                 ),
                                 Text(
-                                  'Unit ${product.costPrice != null ? 'cost' : 'price'}: ৳${unitValue.toStringAsFixed(2)}',
+                                  '${product.costPrice != null ? l10n.unitCost : l10n.unitPrice}: ৳${unitValue.toStringAsFixed(2)}',
                                   style: kBodySmall.copyWith(color: Colors.grey),
                                 ),
                               ],

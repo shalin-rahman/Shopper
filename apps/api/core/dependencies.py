@@ -27,6 +27,31 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 auth_scheme = HTTPBearer(auto_error=False)
 
 
+async def _current_staff(request: Request, ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """The token's staff row, read once per request. 401 when the account or session has ended."""
+    cached = getattr(request.state, "staff", None)
+    if cached is not None:
+        return cached
+    try:
+        uid = UUID(str(payload.get("uid")))
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    async with ctx.transaction() as conn:
+        row = await conn.fetchrow(
+            "SELECT id, role, is_active, sessions_valid_from FROM tenant_data.staff WHERE id = $1",
+            uid,
+        )
+    if row is None or not row["is_active"]:
+        raise HTTPException(status_code=401, detail="This account is not active")
+    valid_from = row["sessions_valid_from"]
+    if valid_from is not None and float(payload.get("iat") or 0) < valid_from.timestamp():
+        raise HTTPException(status_code=401, detail="Session ended. Sign in again")
+    request.state.staff = dict(row)
+    # tenant_transaction writes this name in the change log.
+    request.state.staff_id = str(row["id"])
+    return request.state.staff
+
+
 def has_role(allowed_roles: list[str]):
     async def dependency(
         request: Request,
@@ -58,15 +83,19 @@ def has_role(allowed_roles: list[str]):
                 settings.jwt_secret_key,
                 algorithms=[settings.jwt_algorithm],
             )
-            role = payload.get("role")
-            if role not in allowed_roles:
-                raise HTTPException(status_code=403, detail="Insufficient permissions")
             ctx = await resolve_tenant_ctx(request, settings)
             if str(payload.get("tid") or "") != str(ctx.tenant_id):
                 raise HTTPException(
                     status_code=403,
                     detail="Token tenant does not match the requested tenant",
                 )
+            # The role comes from the database, so a change applies to the next request.
+            # Unit tests run without a database and use the token's role.
+            if not (settings.testing and getattr(request.app.state, "db_pool", None) is None):
+                staff = await _current_staff(request, ctx, payload)
+                payload["role"] = staff["role"]
+            if payload.get("role") not in allowed_roles:
+                raise HTTPException(status_code=403, detail="Insufficient permissions")
             return payload
         except jwt.PyJWTError:
             raise HTTPException(status_code=401, detail="Invalid token")

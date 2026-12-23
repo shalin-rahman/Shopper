@@ -11,7 +11,7 @@ PENDING_PAYMENT_HOLD = timedelta(minutes=30)
 
 
 def _money(value) -> Decimal:
-    """To 2 decimals, as refresh_invoice_balance (041) does. Old invoices hold 4."""
+    """To 2 decimals, as refresh_invoice_balance (043) does. Old invoices hold 4."""
     return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
@@ -63,13 +63,19 @@ async def reserve_invoice_payment(
                   AND status = 'completed'
             ), 0)
             -
-            -- Refunded money is free to pay again, as in refresh_invoice_balance (031).
+            -- Refunded money is free to pay again, as in refresh_invoice_balance (043).
             COALESCE((
                 SELECT SUM(r.amount)
                 FROM tenant_data.payment_refunds r
                 JOIN tenant_data.payments p ON p.id = r.payment_id
                 WHERE r.invoice_id = $1
                   AND p.status = 'completed'
+            ), 0)
+            -
+            COALESCE((
+                SELECT SUM(amount)
+                FROM tenant_data.invoice_refunds
+                WHERE invoice_id = $1
             ), 0)
         """,
         invoice_id,
@@ -83,6 +89,73 @@ async def reserve_invoice_payment(
             status_code=400,
             detail="Payment amount exceeds the remaining invoice balance",
         )
+
+
+async def lock_invoice(conn: asyncpg.Connection, branch, invoice_id: UUID) -> asyncpg.Record:
+    """Lock an invoice for a money write and check the caller may work at its branch."""
+    invoice = await conn.fetchrow("SELECT * FROM tenant_data.invoices WHERE id = $1 FOR UPDATE", invoice_id)
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    if invoice["branch_id"]:
+        await branch.check_access(conn, invoice["branch_id"])
+    return invoice
+
+
+async def settle_invoice(
+    conn: asyncpg.Connection,
+    invoice_id: UUID,
+    amount: Decimal,
+    payment_method: str,
+    source: str,
+    request_id: UUID,
+    received_by: UUID,
+    reference_no: str | None = None,
+    collection_id: UUID | None = None,
+) -> bool:
+    """Record money received on a locked invoice. False when this request was already recorded.
+
+    The balance and status follow by trigger.
+    """
+    earlier = await conn.fetchrow(
+        """
+        SELECT invoice_id, collection_id FROM tenant_data.invoice_settlements
+        WHERE source = $1 AND source_reference = $2
+        """,
+        source,
+        str(request_id),
+    )
+    if earlier:
+        if earlier["invoice_id"] != invoice_id or earlier["collection_id"] != collection_id:
+            raise request_id_used()
+        return False
+    await reserve_invoice_payment(conn, invoice_id, amount, "BDT")
+    await conn.execute(
+        """
+        INSERT INTO tenant_data.invoice_settlements (
+            tenant_id, invoice_id, amount, payment_method, source, source_reference,
+            collection_id, received_by, reference_no
+        ) VALUES (tenant_data.app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8)
+        """,
+        invoice_id,
+        amount,
+        payment_method,
+        source,
+        str(request_id),
+        collection_id,
+        received_by,
+        reference_no,
+    )
+    return True
+
+
+def request_id_used() -> HTTPException:
+    return HTTPException(status_code=409, detail="This request id was already used for something else")
+
+
+def refund_due(invoice) -> Decimal:
+    """What the shop holds above the invoice total."""
+    over = Decimal(str(invoice["amount_paid"] or 0)) - Decimal(str(invoice["total_amount"]))
+    return max(Decimal("0"), _money(over))
 
 
 async def late_settlement_problem(
