@@ -7,12 +7,14 @@ import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
+import { ExpiryPanelComponent } from './expiry-panel.component';
+
 type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -92,6 +94,17 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
             </div>
           }
 
+          @if (formMode() === 'receive') {
+            <div>
+              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.expiry.batch' | transloco }}</label>
+              <input [(ngModel)]="batchNo" name="batchNo" maxlength="64" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.expiry.date' | transloco }}</label>
+              <input [(ngModel)]="expiryDate" name="expiryDate" type="date" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            </div>
+          }
+
           @if (formMode() === 'transfer') {
             <div>
               <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.fromBranch' | transloco }}</label>
@@ -128,6 +141,8 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
           </div>
         </form>
       }
+
+      <app-expiry-panel />
 
       <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
@@ -191,6 +206,8 @@ export class InventoryPageComponent implements OnInit {
   stats = signal({ damaged: 0, gifts_out: 0, expired: 0, gifts_in: 0 });
 
   sku = '';
+  batchNo = '';
+  expiryDate = '';
   qty: number | null = null;
   adjustType: 'damage' | 'expired' | 'gift_out' | 'return_out' | 'out' = 'damage';
   receiveType: 'receive' | 'gift_in' | 'return_in' | 'in' = 'receive';
@@ -256,6 +273,8 @@ export class InventoryPageComponent implements OnInit {
       });
     } else if (mode === 'receive') {
       req$ = this.http.post(`${this.base}/inventory/receive`, {
+        batch_no: this.batchNo.trim() || null,
+        expiry_date: this.expiryDate || null,
         sku: this.sku.trim(),
         qty: this.qty,
         type: this.receiveType,
@@ -280,6 +299,7 @@ export class InventoryPageComponent implements OnInit {
     req$.subscribe({
       next: () => {
         this.saving.set(false);
+        this.batchNo = this.expiryDate = '';
         this.formMode.set('none');
         this.sku = '';
         this.qty = null;

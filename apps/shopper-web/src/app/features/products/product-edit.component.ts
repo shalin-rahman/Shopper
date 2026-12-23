@@ -1,0 +1,131 @@
+import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { TranslocoPipe } from '@ngneat/transloco';
+
+import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { Category, Product, ProductService } from './product.service';
+
+type Kind = 'text' | 'number';
+
+/** Fields edited as one input each. `required` ones are never sent empty. */
+const FIELDS: { key: keyof Product; label: string; kind: Kind; required?: boolean }[] = [
+  { key: 'name_en', label: 'products.nameEn', kind: 'text', required: true },
+  { key: 'name_bn', label: 'products.nameBn', kind: 'text', required: true },
+  { key: 'unit', label: 'products.unit', kind: 'text', required: true },
+  { key: 'barcode', label: 'products.barcode', kind: 'text' },
+  { key: 'sell_price', label: 'products.sellPrice', kind: 'number' },
+  { key: 'buy_price', label: 'products.buyPrice', kind: 'number' },
+  { key: 'mrp', label: 'products.mrp', kind: 'number' },
+  { key: 'vat_rate_pct', label: 'products.vatPct', kind: 'number', required: true },
+  { key: 'brand', label: 'products.brand', kind: 'text' },
+  { key: 'model', label: 'products.model', kind: 'text' },
+  { key: 'size', label: 'products.size', kind: 'text' },
+  { key: 'color', label: 'products.color', kind: 'text' },
+  { key: 'material', label: 'products.material', kind: 'text' },
+  { key: 'hs_code', label: 'products.hsCode', kind: 'text' },
+  { key: 'shelf_location', label: 'products.shelf', kind: 'text' },
+  { key: 'reorder_level', label: 'products.reorderLevel', kind: 'number' },
+  { key: 'warranty_months', label: 'products.warranty', kind: 'number' },
+];
+
+@Component({
+  selector: 'app-product-edit',
+  standalone: true,
+  imports: [FormsModule, TranslocoPipe, ShopperButtonComponent],
+  templateUrl: './product-edit.component.html',
+})
+export class ProductEditComponent implements OnInit {
+  private readonly api = inject(ProductService);
+
+  @Input({ required: true }) product!: Product;
+  @Output() saved = new EventEmitter<Product>();
+  @Output() closed = new EventEmitter<void>();
+
+  readonly fields = FIELDS;
+  readonly categories = signal<Category[]>([]);
+  readonly suppliers = signal<{ id: string; name_en: string }[]>([]);
+  readonly saving = signal(false);
+  readonly error = signal<string | null>(null);
+
+  values: Record<string, string> = {};
+  categoryId = '';
+  supplierId = '';
+  newCategory = '';
+  custom: { name: string; value: string }[] = [];
+
+  ngOnInit(): void {
+    for (const f of FIELDS) this.values[f.key] = String(this.product[f.key] ?? '');
+    this.categoryId = this.product.category_id ?? '';
+    this.supplierId = this.product.supplier_id ?? '';
+    this.custom = Object.entries(this.product.attributes ?? {}).map(([name, value]) => ({ name, value }));
+    this.api.categories().subscribe({ next: (rows) => this.categories.set(rows), error: () => {} });
+    this.api.suppliers().subscribe({
+      next: (rows) => this.suppliers.set(Array.isArray(rows) ? rows : []),
+      error: () => {},
+    });
+  }
+
+  addCustom(): void {
+    this.custom.push({ name: '', value: '' });
+  }
+
+  addCategory(): void {
+    const name = this.newCategory.trim();
+    if (!name) return;
+    this.api.createCategory(name).subscribe({
+      next: (category) => {
+        this.categories.update((rows) => [...rows, category]);
+        this.categoryId = category.id;
+        this.newCategory = '';
+      },
+      error: (err: unknown) => this.fail(err),
+    });
+  }
+
+  /** Only what changed, so an edit never overwrites a field the user did not touch. */
+  changes(): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const f of FIELDS) {
+      // A number input hands back a number, so compare as text.
+      const text = String(this.values[f.key] ?? '').trim();
+      const before = String(this.product[f.key] ?? '');
+      if (text === before || (!text && f.required)) continue;
+      // Prices arrive as "120.0000", so an untouched or retyped number is compared by value.
+      if (f.kind === 'number' && text && before && Number(text) === Number(before)) continue;
+      out[f.key] = text || null;
+    }
+    if (this.categoryId !== (this.product.category_id ?? '')) out['category_id'] = this.categoryId || null;
+    if (this.supplierId !== (this.product.supplier_id ?? '')) out['supplier_id'] = this.supplierId || null;
+    const attributes = Object.fromEntries(
+      this.custom.map((c) => [c.name.trim(), c.value.trim()]).filter(([name, value]) => name && value),
+    );
+    if (JSON.stringify(attributes) !== JSON.stringify(this.product.attributes ?? {})) {
+      out['attributes'] = attributes;
+    }
+    return out;
+  }
+
+  save(): void {
+    const changes = this.changes();
+    if (!Object.keys(changes).length) {
+      this.closed.emit();
+      return;
+    }
+    this.error.set(null);
+    this.saving.set(true);
+    this.api.update(this.product.id, changes).subscribe({
+      next: (updated) => {
+        this.saving.set(false);
+        this.saved.emit(updated);
+      },
+      error: (err: unknown) => this.fail(err),
+    });
+  }
+
+  private fail(err: unknown): void {
+    this.saving.set(false);
+    const detail = err instanceof HttpErrorResponse ? err.error?.detail : null;
+    this.error.set(typeof detail === 'string' ? detail : 'products.saveFailed');
+  }
+}

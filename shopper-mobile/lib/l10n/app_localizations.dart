@@ -428,59 +428,328 @@ abstract class AppLocalizations {
   /// **'Session expired. Please sign in again.'**
   String get sessionExpired;
 
+  /// No description provided for @paymentDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment Details'**
   String get paymentDetails;
+
+  /// No description provided for @paymentMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment Method'**
   String get paymentMethod;
+
+  /// No description provided for @payCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
   String get payCash;
+
+  /// No description provided for @payBkash.
+  ///
+  /// In en, this message translates to:
+  /// **'bKash'**
   String get payBkash;
+
+  /// No description provided for @payNagad.
+  ///
+  /// In en, this message translates to:
+  /// **'Nagad'**
   String get payNagad;
+
+  /// No description provided for @payRocket.
+  ///
+  /// In en, this message translates to:
+  /// **'Rocket'**
   String get payRocket;
+
+  /// No description provided for @payCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank Card'**
   String get payCard;
+
+  /// No description provided for @payCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'On Credit'**
   String get payCredit;
+
+  /// No description provided for @amountCollected.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount Collected (৳)'**
   String get amountCollected;
+
+  /// No description provided for @appearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
   String get appearance;
+
+  /// No description provided for @customizeLook.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize your look'**
   String get customizeLook;
+
+  /// No description provided for @regional.
+  ///
+  /// In en, this message translates to:
+  /// **'Regional'**
   String get regional;
+
+  /// No description provided for @languageCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Language and currency'**
   String get languageCurrency;
+
+  /// No description provided for @thermalPrinter.
+  ///
+  /// In en, this message translates to:
+  /// **'Thermal Printer'**
   String get thermalPrinter;
+
+  /// No description provided for @bluetoothPrinterSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair 80mm Bluetooth ESC/POS printer'**
   String get bluetoothPrinterSubtitle;
+
+  /// No description provided for @scanPrinters.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan Printers'**
   String get scanPrinters;
+
+  /// No description provided for @scanningPrinters.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning Bluetooth printers...'**
   String get scanningPrinters;
+
+  /// No description provided for @disconnectPrinter.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
   String get disconnectPrinter;
+
+  /// No description provided for @testPrint.
+  ///
+  /// In en, this message translates to:
+  /// **'Test Print'**
   String get testPrint;
+
+  /// No description provided for @printerConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Printer Connected'**
   String get printerConnected;
+
+  /// No description provided for @noPrintersFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No bonded Bluetooth printers found'**
   String get noPrintersFound;
+
+  /// No description provided for @versionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
   String get versionLabel;
+
+  /// No description provided for @engineLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine'**
   String get engineLabel;
+
+  /// No description provided for @complianceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Compliance'**
   String get complianceLabel;
+
+  /// No description provided for @inventoryAudit.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory Audit'**
   String get inventoryAudit;
+
+  /// No description provided for @searchSkuOrName.
+  ///
+  /// In en, this message translates to:
+  /// **'Search SKU or Name...'**
   String get searchSkuOrName;
+
+  /// No description provided for @noMatchingItems.
+  ///
+  /// In en, this message translates to:
+  /// **'No items matching search'**
   String get noMatchingItems;
+
+  /// No description provided for @stockLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock'**
   String get stockLabel;
+
+  /// No description provided for @adjustLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust'**
   String get adjustLabel;
+
+  /// No description provided for @adjustStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust Stock'**
   String get adjustStock;
+
+  /// No description provided for @adjustmentReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjustment Reason'**
   String get adjustmentReason;
+
+  /// No description provided for @reasonDamaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Damaged'**
   String get reasonDamaged;
+
+  /// No description provided for @reasonGiftOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift/Promotional'**
   String get reasonGiftOut;
+
+  /// No description provided for @reasonExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
   String get reasonExpired;
+
+  /// No description provided for @reasonReturnOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Return Out'**
   String get reasonReturnOut;
+
+  /// No description provided for @reasonAuditOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Audit Deduction'**
   String get reasonAuditOut;
+
+  /// No description provided for @quantityToDeduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantity to Deduct'**
   String get quantityToDeduct;
+
+  /// No description provided for @notesOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes (Optional)'**
   String get notesOptional;
+
+  /// No description provided for @confirmAdjustment.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm Adjustment'**
   String get confirmAdjustment;
+
+  /// No description provided for @adjustmentRecordedSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjustment recorded and syncing...'**
   String get adjustmentRecordedSyncing;
+
+  /// No description provided for @inventorySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory Summary'**
   String get inventorySummary;
+
+  /// No description provided for @inventorySummaryDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed valuation of stock'**
   String get inventorySummaryDesc;
+
+  /// No description provided for @salesRegister.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales Register'**
   String get salesRegister;
+
+  /// No description provided for @salesRegisterDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily and monthly sales logs'**
   String get salesRegisterDesc;
+
+  /// No description provided for @vatReport.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT Report'**
   String get vatReport;
+
+  /// No description provided for @vatReportDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Mushak 6.3 compliance totals'**
   String get vatReportDesc;
+
+  /// No description provided for @businessAnalytics.
+  ///
+  /// In en, this message translates to:
+  /// **'Business Analytics'**
   String get businessAnalytics;
+
+  /// No description provided for @businessAnalyticsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'ITR & reorder metrics'**
   String get businessAnalyticsDesc;
+
+  /// No description provided for @noSalesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No Sales'**
   String get noSalesTitle;
+
+  /// No description provided for @noSalesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'No sales recorded yet'**
   String get noSalesMessage;
+
+  /// No description provided for @syncedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'SYNCED'**
   String get syncedBadge;
+
+  /// No description provided for @offlineBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'OFFLINE'**
   String get offlineBadge;
+
+  /// No description provided for @itemsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'items'**
   String get itemsCount;
+
+  /// No description provided for @printReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Print Receipt'**
   String get printReceipt;
 
   /// No description provided for @offlineSignInToSync.
@@ -572,6 +841,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stock adjustment'**
   String get homeStockAdjustment;
+
+  /// No description provided for @scanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the camera at a price tag, or type the code.'**
+  String get scanHint;
+
+  /// No description provided for @scanCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Barcode or SKU'**
+  String get scanCode;
+
+  /// No description provided for @scanNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No product has the code {code}. Refresh products and try again.'**
+  String scanNotFound(String code);
+
+  /// No description provided for @scanAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to sale'**
+  String get scanAdd;
+
+  /// No description provided for @scanAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added to the sale'**
+  String scanAdded(String name);
+
+  /// No description provided for @scanStock.
+  ///
+  /// In en, this message translates to:
+  /// **'In stock: {count}'**
+  String scanStock(int count);
 }
 
 class _AppLocalizationsDelegate

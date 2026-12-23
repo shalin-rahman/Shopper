@@ -71,6 +71,15 @@ export const test = base.extend<Fixtures>({
           ],
         });
       }
+      if (pathname.endsWith('/v1/tenant/catalog')) {
+        const item = { sku: 'STD-RIC-001', name_en: 'Miniket rice', name_bn: 'মিনিকেট চাল', unit: 'kg', imported: false };
+        return route.fulfill({
+          json: {
+            categories: [{ slug: 'rice-flour', name_en: 'Rice & Flour', name_bn: 'চাল ও আটা', items: [item] }],
+            expense_categories: [{ name_en: 'Shop rent', name_bn: 'দোকান ভাড়া', imported: false }],
+          },
+        });
+      }
       return route.fulfill({ json: [] });
     });
     await use(page);

@@ -10,6 +10,13 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 - PostgreSQL and migration assets under [database](database)
 - Supporting architecture, refactor, and status documents under [docs](docs)
 
+## Features added in December 2026
+
+- Ready-made product catalog a shop can import in full, by category or item by item.
+- Shop logo, address, tax numbers and bank or wallet details on invoices and receipts.
+- Price tag printing, and product scanning in the mobile app.
+- Size and colour variants, custom product fields, batch and expiry tracking.
+
 ## Current repo status
 
 The codebase includes substantial ERP domain logic, tenant-aware routing, and initial POS flows, but the project still contains incomplete or unverified areas. Several plan and status documents describe a future state that is not yet fully reflected in code or tests.
@@ -68,7 +75,7 @@ Database-backed API tests need the environment described in the [deployment guid
 
 ## Verification status
 
-Latest recorded checks (2026-12-19): API unit tests had 422 passes and 36 skips; API integration tests had 29 passes on a scratch database (2026-12-18). Web: 118 unit tests passed, the build passed, and 40 Playwright checks passed. Mobile: 57 Flutter tests passed and `flutter analyze` found no issues. The CI workflow has not run on GitHub yet (master plan H2).
+Latest recorded checks (2026-12-23): API unit tests had 458 passes and 46 skips; API integration tests had 34 passes on a scratch database. Web: 127 unit tests passed, the build passed, and 46 Playwright checks passed. Mobile: 71 Flutter tests passed and `flutter analyze` found no issues. CI and CodeQL passed on commit e0c5f71; later changes have not run there.
 
 Remaining work, in order, with tests and acceptance criteria: [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). Agents start with [AGENTS.md](AGENTS.md).
 

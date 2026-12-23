@@ -168,7 +168,7 @@ class Product extends Equatable {
       validations.add(ValidationUtils.validateMaxLength(descriptionEn!, 1000, 'Description'));
     }
 
-    if (barcode != null) {
+    if (barcode != null && barcode!.isNotEmpty) {
       validations.add(ValidationUtils.validateBarcode(barcode!, 'Barcode'));
     }
 

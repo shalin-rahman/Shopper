@@ -27,13 +27,16 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 037):
+2. **Apply Migrations** (01 to 040):
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
    - 033 fixes stock-in. Since 013, every stock-in failed on a real database. 033 also gives each product that has stock but no cost layer one layer at its average or buy price, so its sales are no longer costed at 0.
    - 035 lets trialing and past_due shops appear in marketplace search, not only active ones.
    - 036 adds `platform.tenant_deletions`, the record kept when the platform owner deletes a shop.
-   - 037 adds the Operating Expenses account (`5001`) to every shop and fixes old ledger rows: expense debits move from `EXPENSE` to `5001`, and customer collection credits move from `AR-CUSTOMER-<id>` to Accounts Receivable (`1100`). It rewrites existing `ledger_entries`, so take a backup first. Not yet applied on the scratch database (master plan M2).
+   - 037 adds the Operating Expenses account (`5001`) to every shop and fixes old ledger rows: expense debits move from `EXPENSE` to `5001`, and customer collection credits move from `AR-CUSTOMER-<id>` to Accounts Receivable (`1100`). It rewrites existing `ledger_entries`, so take a backup first.
+   - 038 adds the shop details, bank and wallet fields printed on invoices.
+   - 039 adds product fields (brand, size, colour, barcode and others) and variant groups.
+   - 040 adds batch number and expiry date to stock, and uses dated stock first-expiry-first.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
    docker compose exec api python database/run_migrations.py
@@ -61,8 +64,8 @@
 - Ensure `database/migrations/` are version-controlled alongside your code.
 
 ---
-## Before production (updated 2026-12-22)
-Done: A2 (gateway URLs), A3 (money endpoint roles), C1 and C2 (tenant-qualified foreign keys), D1 to D3 (DB-backed tests, marketplace status), E1 to E4 (mobile POS talks to this API), I1 (shop deletion, 036). Still needed from the [master plan](superpowers/plans/2026-11-13-master-plan.md): M2 (apply 037 on the scratch database and run the integration tests), H2 (first CI run on GitHub), and the live checks in X4 (wildcard DNS and TLS, one SSLCommerz sandbox payment end to end, printed QR opens the right tenant).
+## Before production (updated 2026-12-23)
+Done: A2 (gateway URLs), A3 (money endpoint roles), C1 and C2 (tenant-qualified foreign keys), D1 to D3 (DB-backed tests, marketplace status), E1 to E4 (mobile POS talks to this API), I1 (shop deletion, 036). M2 (037 applied and tested on a scratch database) and H2 (first CI run) are done too. Still needed from the [master plan](superpowers/plans/2026-11-13-master-plan.md): stages S to V, and the live checks in X4 (wildcard DNS and TLS, one SSLCommerz sandbox payment end to end, printed QR opens the right tenant).
 
 ---
 **Status:** not yet production ready. Open work: [master plan](superpowers/plans/2026-11-13-master-plan.md). History and evidence: [tasks.md](../.specify/specs/shopper-platform/tasks.md).

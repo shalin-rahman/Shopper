@@ -60,6 +60,8 @@ async def tenant_transaction(
                     "SELECT set_config('app.tenant_id', $1, true)",
                     str(tenant_id),
                 )
+            # Dates taken in SQL (::date, CURRENT_DATE) are the shop's dates, not the server's.
+            await conn.execute("SET LOCAL TIME ZONE 'Asia/Dhaka'")
             yield conn
 
 from dataclasses import dataclass

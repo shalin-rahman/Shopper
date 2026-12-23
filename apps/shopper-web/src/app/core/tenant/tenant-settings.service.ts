@@ -3,7 +3,29 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
-export interface TenantSettingsDto {
+/** What a shop prints on its invoices: contact, licences, bank and mobile wallet numbers. */
+export const PROFILE_FIELDS = [
+  'address_en',
+  'address_bn',
+  'phone',
+  'email',
+  'website',
+  'tin',
+  'trade_license_no',
+  'invoice_footer_en',
+  'invoice_footer_bn',
+  'bank_name',
+  'bank_branch',
+  'bank_account_name',
+  'bank_account_no',
+  'bank_routing_no',
+  'pay_bkash_no',
+  'pay_nagad_no',
+  'pay_rocket_no',
+] as const;
+export type ProfileField = (typeof PROFILE_FIELDS)[number];
+
+export interface TenantSettingsDto extends Partial<Record<ProfileField, string | null>> {
   tenant_id: string;
   theme_id: string;
   default_language: string;
@@ -17,7 +39,7 @@ export interface TenantSettingsDto {
   updated_at: string;
 }
 
-export interface TenantSettingsUpdate {
+export interface TenantSettingsUpdate extends Partial<Record<ProfileField, string | null>> {
   theme_id?: string;
   default_language?: 'en' | 'bn';
   logo_url?: string | null;

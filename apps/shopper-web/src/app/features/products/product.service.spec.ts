@@ -50,6 +50,12 @@ describe('filterProducts', () => {
     expect(filterProducts(all, '8901')).toEqual([watch]);
   });
 
+  it('matches brand, size and colour', () => {
+    const shirt = product({ id: 'c', name_en: 'Shirt', brand: 'Aarong', size: 'XL', color: 'Maroon' });
+    expect(filterProducts([shirt], 'aarong')).toEqual([shirt]);
+    expect(filterProducts([shirt], 'maroon')).toEqual([shirt]);
+  });
+
   it('returns nothing when no product matches', () => {
     expect(filterProducts(all, 'laptop')).toEqual([]);
   });

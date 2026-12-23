@@ -176,110 +176,165 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get paymentDetails => 'পেমেন্টের তথ্য';
+
   @override
   String get paymentMethod => 'পেমেন্টের মাধ্যম';
+
   @override
   String get payCash => 'নগদ';
+
   @override
   String get payBkash => 'বিকাশ';
+
   @override
   String get payNagad => 'নগদ অ্যাপ';
+
   @override
   String get payRocket => 'রকেট';
+
   @override
   String get payCard => 'ব্যাংক কার্ড';
+
   @override
   String get payCredit => 'বাকি';
+
   @override
   String get amountCollected => 'আদায় করা টাকা (৳)';
+
   @override
   String get appearance => 'চেহারা';
+
   @override
   String get customizeLook => 'পছন্দমতো থিম বেছে নিন';
+
   @override
   String get regional => 'আঞ্চলিক';
+
   @override
   String get languageCurrency => 'ভাষা এবং মুদ্রা';
+
   @override
   String get thermalPrinter => 'থার্মাল প্রিন্টার';
+
   @override
-  String get bluetoothPrinterSubtitle => '৮০ মিমি ব্লুটুথ রসিদ প্রিন্টার যুক্ত করুন';
+  String get bluetoothPrinterSubtitle =>
+      '৮০ মিমি ব্লুটুথ রসিদ প্রিন্টার যুক্ত করুন';
+
   @override
   String get scanPrinters => 'প্রিন্টার খুঁজুন';
+
   @override
   String get scanningPrinters => 'ব্লুটুথ প্রিন্টার খোঁজা হচ্ছে...';
+
   @override
   String get disconnectPrinter => 'সংযোগ বিচ্ছিন্ন';
+
   @override
   String get testPrint => 'টেস্ট প্রিন্ট';
+
   @override
   String get printerConnected => 'প্রিন্টার সংযুক্ত';
+
   @override
   String get noPrintersFound => 'কোনো যুক্ত ব্লুটুথ প্রিন্টার পাওয়া যায়নি';
+
   @override
   String get versionLabel => 'সংস্করণ';
+
   @override
   String get engineLabel => 'ইঞ্জিন';
+
   @override
   String get complianceLabel => 'সম্মতি';
+
   @override
   String get inventoryAudit => 'ইনভেন্টরি নিরীক্ষা';
+
   @override
   String get searchSkuOrName => 'SKU বা নাম দিয়ে খুঁজুন...';
+
   @override
   String get noMatchingItems => 'খোঁজার সাথে কোনো পণ্য মেলেনি';
+
   @override
   String get stockLabel => 'স্টক';
+
   @override
   String get adjustLabel => 'সমন্বয়';
+
   @override
   String get adjustStock => 'স্টক সমন্বয়';
+
   @override
   String get adjustmentReason => 'সমন্বয়ের কারণ';
+
   @override
   String get reasonDamaged => 'ক্ষতিগ্রস্ত';
+
   @override
   String get reasonGiftOut => 'উপহার / প্রচারমূলক';
+
   @override
   String get reasonExpired => 'মেয়াদোত্তীর্ণ';
+
   @override
   String get reasonReturnOut => 'ফেরত পাঠানো';
+
   @override
   String get reasonAuditOut => 'নিরীক্ষা বাদ';
+
   @override
   String get quantityToDeduct => 'কমানোর পরিমাণ';
+
   @override
   String get notesOptional => 'নোট (ঐচ্ছিক)';
+
   @override
   String get confirmAdjustment => 'সমন্বয় নিশ্চিত করুন';
+
   @override
-  String get adjustmentRecordedSyncing => 'সমন্বয় লেখা হয়েছে এবং সিঙ্ক হচ্ছে...';
+  String get adjustmentRecordedSyncing =>
+      'সমন্বয় লেখা হয়েছে এবং সিঙ্ক হচ্ছে...';
+
   @override
   String get inventorySummary => 'মজুদের সারসংক্ষেপ';
+
   @override
   String get inventorySummaryDesc => 'স্টকের বিস্তারিত মূল্যায়ন';
+
   @override
   String get salesRegister => 'বিক্রয় খাতা';
+
   @override
   String get salesRegisterDesc => 'দৈনিক ও মাসিক বিক্রির হিসাব';
+
   @override
   String get vatReport => 'ভ্যাট রিপোর্ট';
+
   @override
   String get vatReportDesc => 'মূসক ৬.৩ ভ্যাটের হিসাব';
+
   @override
   String get businessAnalytics => 'ব্যবসায়িক বিশ্লেষণ';
+
   @override
   String get businessAnalyticsDesc => 'ITR এবং পুনঃক্রয়ের হিসাব';
+
   @override
   String get noSalesTitle => 'কোনো বিক্রি নেই';
+
   @override
   String get noSalesMessage => 'এখনো কোনো বিক্রি লেখা হয়নি';
+
   @override
   String get syncedBadge => 'সিঙ্কড';
+
   @override
   String get offlineBadge => 'অফলাইন';
+
   @override
   String get itemsCount => 'টি পণ্য';
+
   @override
   String get printReceipt => 'রসিদ প্রিন্ট';
 
@@ -330,4 +385,28 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get homeStockAdjustment => 'মজুদ সমন্বয়';
+
+  @override
+  String get scanHint => 'দামের ট্যাগের দিকে ক্যামেরা ধরুন, অথবা কোড লিখুন।';
+
+  @override
+  String get scanCode => 'বারকোড বা SKU';
+
+  @override
+  String scanNotFound(String code) {
+    return '$code কোডের কোনো পণ্য নেই। পণ্য রিফ্রেশ করে আবার চেষ্টা করুন।';
+  }
+
+  @override
+  String get scanAdd => 'বিক্রয়ে যোগ করুন';
+
+  @override
+  String scanAdded(String name) {
+    return '$name বিক্রয়ে যোগ হয়েছে';
+  }
+
+  @override
+  String scanStock(int count) {
+    return 'স্টকে আছে: $count';
+  }
 }

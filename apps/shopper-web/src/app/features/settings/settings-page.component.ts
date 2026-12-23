@@ -5,6 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@ngneat/transloco';
 
 import {
+  PROFILE_FIELDS,
+  ProfileField,
   TenantSettingsDto,
   TenantSettingsService,
   TenantSettingsUpdate,
@@ -16,7 +18,7 @@ import { MODULE_KEYS, isModuleKey } from '../../core/nav/nav-items';
 import { HasUnsavedChanges } from '../../core/nav/unsaved-changes.guard';
 import { ReceiptPreviewComponent } from './receipt-preview.component';
 
-interface SettingsForm {
+interface SettingsForm extends Record<ProfileField, string> {
   theme_id: string;
   default_language: 'en' | 'bn';
   logo_url: string;
@@ -44,7 +46,63 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     bin: s.bin ?? '',
     default_vat_rate_pct: Number(s.default_vat_rate_pct),
     module_access: modules,
+    ...(Object.fromEntries(PROFILE_FIELDS.map((k) => [k, s[k] ?? ''])) as Record<ProfileField, string>),
   };
+}
+
+interface TextField {
+  key: ProfileField;
+  max: number;
+  type?: 'email' | 'tel';
+}
+
+const SHOP_FIELDS: TextField[] = [
+  { key: 'address_en', max: 500 },
+  { key: 'address_bn', max: 500 },
+  { key: 'phone', max: 64, type: 'tel' },
+  { key: 'email', max: 254, type: 'email' },
+  { key: 'website', max: 254 },
+  { key: 'tin', max: 64 },
+  { key: 'trade_license_no', max: 64 },
+  { key: 'invoice_footer_en', max: 500 },
+  { key: 'invoice_footer_bn', max: 500 },
+];
+
+const PAYMENT_FIELDS: TextField[] = [
+  { key: 'bank_name', max: 120 },
+  { key: 'bank_branch', max: 120 },
+  { key: 'bank_account_name', max: 120 },
+  { key: 'bank_account_no', max: 64 },
+  { key: 'bank_routing_no', max: 32 },
+  { key: 'pay_bkash_no', max: 32, type: 'tel' },
+  { key: 'pay_nagad_no', max: 32, type: 'tel' },
+  { key: 'pay_rocket_no', max: 32, type: 'tel' },
+];
+
+/** Suggestions only; any name can be typed. */
+const BANKS = [
+  'AB Bank', 'Agrani Bank', 'Al-Arafah Islami Bank', 'Bangladesh Commerce Bank', 'Bangladesh Development Bank',
+  'Bangladesh Krishi Bank', 'Bank Asia', 'BASIC Bank', 'BRAC Bank', 'Citizens Bank', 'City Bank',
+  'Community Bank Bangladesh', 'Dhaka Bank', 'Dutch-Bangla Bank', 'Eastern Bank', 'HSBC', 'IFIC Bank',
+  'Islami Bank Bangladesh', 'Jamuna Bank', 'Janata Bank', 'Meghna Bank', 'Mercantile Bank', 'Midland Bank',
+  'Modhumoti Bank', 'Mutual Trust Bank', 'National Bank', 'NCC Bank', 'NRB Bank', 'NRBC Bank', 'One Bank',
+  'Padma Bank', 'Premier Bank', 'Prime Bank', 'Pubali Bank', 'Rajshahi Krishi Unnayan Bank', 'Rupali Bank',
+  'Sammilito Islami Bank', 'SBAC Bank', 'Shahjalal Islami Bank', 'Shimanto Bank', 'Sonali Bank',
+  'Southeast Bank', 'Standard Chartered Bank', 'Trust Bank', 'United Commercial Bank', 'Uttara Bank',
+];
+
+/** Longest side of a stored logo, enough for a sharp print. */
+const LOGO_PIXELS = 400;
+
+/** Shrinks a picked image and returns it as a PNG data URL, which the invoices print. */
+export async function logoDataUrl(file: Blob): Promise<string> {
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, LOGO_PIXELS / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
 }
 
 /** Empty text means "clear it", which the API stores as null. */
@@ -66,6 +124,9 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
   private readonly store = inject(TenantSettingsStore);
 
   readonly themes = SHOPPER_THEMES;
+  readonly shopFields = SHOP_FIELDS;
+  readonly paymentFields = PAYMENT_FIELDS;
+  readonly banks = BANKS;
   readonly loaded = signal(false);
   /** The logo URL that last failed to load, so the preview can say so. */
   readonly brokenLogo = signal<string | null>(null);
@@ -81,6 +142,30 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
       next: (s) => this.reset(s),
       error: () => this.message.set({ key: 'settings.loadFailed', error: true }),
     });
+  }
+
+  pickLogo(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.form) return;
+    const form = this.form;
+    this.message.set(null);
+    logoDataUrl(file).then(
+      (url) => {
+        this.brokenLogo.set(null);
+        form.logo_url = url;
+      },
+      () => this.message.set({ key: 'settings.logoBroken', error: true }),
+    );
+  }
+
+  /** The receipt's address and contact lines, in the server's order. */
+  receiptLines(): string[] {
+    const f = this.form;
+    if (!f) return [];
+    const bn = f.default_language === 'bn';
+    const address = (bn && f.address_bn.trim()) || f.address_en.trim();
+    return [address, f.phone.trim(), f.email.trim(), f.website.trim()].filter(Boolean);
   }
 
   moduleKeys(): string[] {
@@ -140,7 +225,7 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     const out: TenantSettingsUpdate = {};
     if (f.theme_id !== o.theme_id) out.theme_id = f.theme_id;
     if (f.default_language !== o.default_language) out.default_language = f.default_language;
-    for (const key of ['logo_url', 'legal_title_en', 'legal_title_bn', 'bin'] as const) {
+    for (const key of ['logo_url', 'legal_title_en', 'legal_title_bn', 'bin', ...PROFILE_FIELDS] as const) {
       if (f[key].trim() !== o[key]) out[key] = textOrNull(f[key]);
     }
     if (f.default_vat_rate_pct !== o.default_vat_rate_pct && f.default_vat_rate_pct !== null) {

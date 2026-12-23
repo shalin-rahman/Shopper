@@ -122,5 +122,14 @@
   "homeLowStock": "Low stock",
   "homeQuickActions": "Quick actions",
   "homeNewSale": "New sale",
-  "homeStockAdjustment": "Stock adjustment"
+  "homeStockAdjustment": "Stock adjustment",
+  "scanHint": "Point the camera at a price tag, or type the code.",
+  "scanCode": "Barcode or SKU",
+  "scanNotFound": "No product has the code {code}. Refresh products and try again.",
+  "@scanNotFound": {"placeholders": {"code": {"type": "String"}}},
+  "scanAdd": "Add to sale",
+  "scanAdded": "{name} added to the sale",
+  "@scanAdded": {"placeholders": {"name": {"type": "String"}}},
+  "scanStock": "In stock: {count}",
+  "@scanStock": {"placeholders": {"count": {"type": "int"}}}
 }

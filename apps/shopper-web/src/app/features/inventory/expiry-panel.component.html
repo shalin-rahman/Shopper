@@ -1,0 +1,55 @@
+<section class="rounded-xl border border-shopper-border p-4">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <h3 class="section-title">{{ 'inventory.expiry.title' | transloco }}</h3>
+    <label class="flex items-center gap-2 text-sm">
+      {{ 'inventory.expiry.within' | transloco }}
+      <input type="number" min="0" max="3650" class="field__control max-w-[6rem]" [(ngModel)]="days"
+        (change)="loadExpiring()" />
+    </label>
+  </div>
+
+  @if (message(); as m) {
+    <div class="notice mt-3" role="status">{{ m | transloco }}</div>
+  }
+
+  <ul class="mt-3 divide-list">
+    @for (b of expiring(); track b.id) {
+      <li class="flex flex-wrap justify-between gap-2 py-2 text-sm">
+        <span>{{ locale.activeLang() === 'bn' ? b.name_bn : b.name_en }} · {{ b.batch_no || '—' }}</span>
+        <span [class.text-shopper-danger]="expired(b)">{{ b.expiry_date }} · {{ +b.quantity_remaining }}</span>
+      </li>
+    } @empty {
+      <li class="muted py-2 text-sm">{{ 'inventory.expiry.none' | transloco }}</li>
+    }
+  </ul>
+
+  <p class="muted mt-4 text-sm">{{ 'inventory.expiry.editHint' | transloco }}</p>
+  <div class="mt-2 flex flex-wrap items-end gap-2">
+    <label class="field">
+      <span class="field__label">{{ 'inventory.cols.sku' | transloco }}</span>
+      <input class="field__control" [(ngModel)]="sku" (keydown.enter)="find()" />
+    </label>
+    <app-shopper-button variant="outline" (btnClick)="find()">{{ 'inventory.expiry.show' | transloco }}</app-shopper-button>
+  </div>
+
+  @if (batches(); as rows) {
+    <ul class="mt-3 divide-list">
+      @for (b of rows; track b.id) {
+        <li class="grid gap-2 py-2 sm:grid-cols-4 sm:items-end">
+          <span class="text-sm">{{ +b.quantity_remaining }} · {{ b.created_at.slice(0, 10) }}</span>
+          <label class="field">
+            <span class="field__label">{{ 'inventory.expiry.batch' | transloco }}</span>
+            <input class="field__control" maxlength="64" [(ngModel)]="b.batch_no" />
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'inventory.expiry.date' | transloco }}</span>
+            <input type="date" class="field__control" [(ngModel)]="b.expiry_date" />
+          </label>
+          <app-shopper-button variant="outline" (btnClick)="save(b)">{{ 'products.save' | transloco }}</app-shopper-button>
+        </li>
+      } @empty {
+        <li class="muted py-2 text-sm">{{ 'inventory.expiry.noStock' | transloco }}</li>
+      }
+    </ul>
+  }
+</section>

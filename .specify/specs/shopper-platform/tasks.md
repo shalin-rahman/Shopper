@@ -121,12 +121,36 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
 - [x] CI runs on dev, dev2 and dev_gStudio, with web unit tests and a Flutter job (G1, 2026-12-11). Its first GitHub run is master plan H2.
 - [x] One-off scripts removed from apps/api and scratch/ (G2, 2026-12-11).
 
+## Catalog, shop profile, tags and product details (2026-12-23, not committed)
+- [x] REQ-BR-003: shared catalog of 28 categories and 536 products plus 19 expense categories; a shop imports all, by category or item by item (web `/products/catalog`). Imported items have no price until one is set and stay off the till.
+- [x] REQ-BR-003: brand, size, colour, model, material, supplier, HS code, shelf location, warranty, reorder level, factory barcode, custom fields; full edit form; linked size and colour variants; new categories from the web (migration 039).
+- [x] REQ-BR-004/008: shop logo, address, contacts, TIN, trade licence, bank and wallet details; printed on the text slip, A4 receipt and Mushak 6.3 (migration 038; the logo only on A4 PDFs).
+- [x] REQ-BR-003: price tags with Code128, roll or A4.
+- [x] REQ-BR-005: batch number and expiry date on stock-in, expiring list, first-expiry-first costing (migration 040). Shop-wide, not per branch.
+- [x] REQ-BR-006: mobile Scan Product screen (camera, typed or USB code) shows details and adds to the cart. Not tried with a real phone camera.
+- [ ] Other records (customers, suppliers, staff, branches, sales, purchases, expenses, till): rows R1 to R8 in the master plan.
+- [x] S1: sale date, order number clash, Bangladesh dates. Stages S to V (S2 next) are tracked in the master plan.
+- Checks: API unit 458 passed, 46 skipped; integration 34 passed (migrations 002 to 040); web 127 unit, 46 e2e, build ok; Flutter 71 passed, analyze clean.
+
+### Open after the plan review (2026-12-23)
+Each has its steps in the master plan; the session ID is in brackets.
+- [ ] Commit the S1 and catalog work before S2 starts (on the user's request only).
+- [ ] Mobile: a rejected sale still reports "sync complete", and sync starts only by button (S2, next).
+- [ ] Invoice payments, dues and refunds (S3, S4). Staff checks on every request (S5). Backup and restore (V5).
+- [ ] Receipts cut 1.5 to 1 (U1).
+- [ ] Home shows a made-up sample amount (S8).
+- [ ] Marketplace page is always empty: it reads `items`, the API sends `products` (S8).
+- [ ] Scan with a real phone camera, and the other device checks (X7).
+- [ ] Look at the product edit and variant forms with products in the list, at 360 px in Bangla (K2).
+- [ ] From the browser check of the app (K2): "Theme" options and "Out of Stock" untranslated; first tab label and "Stock adj..." cut off; sync tooltip says "Syncing..." when idle; `database/seed_from_json.py` inserts a missing `suppliers.name` column.
+
 ### Open, waiting on outside input (2026-12-23)
-- N6: commit and push the N1 to N5 changes and watch CI. The publish job and link check changes have not run on GitHub.
+- N6 done: CI and CodeQL green on e0c5f71. The link check has not run on GitHub. The work above is not committed, so CI has not seen it.
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 Docker registry secrets. Details in the master plan, "Blocked and deferred".
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
+- 2026-12-23 (catalog work and S1): counts above. The next free migration number is 041.
 - 2026-12-23 (M1 to N5): API unit 436 passed, 39 skipped; integration 32 passed, 0 skipped. Web 122 unit tests, 43 e2e. Mobile 66 tests, analyze clean. CI and CodeQL green on 551b331. The next free migration number is 038.
 - 2026-12-19 (sessions E1 to G2, F3, H3, I0 to I4): API unit 422 passed, 36 skipped; integration 29 passed on shopper_verify, with migration 034 applied there twice. Web 118 unit tests passed, e2e 40 passed, ng build passes. Mobile: flutter test 57 passed, flutter analyze clean.
 - 2026-11-27 (sessions A1 to D3, not yet committed): API unit 369 passed, 35 skipped; integration 28 passed, 0 skipped on shopper_verify; migrations 032, 033 and 035 applied there. Web on 2026-11-22: 97 unit tests passed, e2e 37 passed, ng build passes. Mobile not rerun.

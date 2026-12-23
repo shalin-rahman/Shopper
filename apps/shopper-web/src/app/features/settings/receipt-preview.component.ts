@@ -12,6 +12,9 @@ export const RECEIPT_TEXT = {
   template: `
     <div class="receipt" [attr.lang]="lang">
       <p class="receipt__title">{{ title || '········' }}</p>
+      @for (line of lines; track $index) {
+        <p>{{ line }}</p>
+      }
       @if (bin.trim()) {
         <p>{{ text[lang].bin }} {{ bin.trim() }}</p>
       }
@@ -26,6 +29,7 @@ export const RECEIPT_TEXT = {
 export class ReceiptPreviewComponent {
   @Input() title = '';
   @Input() bin = '';
+  @Input() lines: string[] = [];
   @Input() lang: 'en' | 'bn' = 'en';
   readonly text = RECEIPT_TEXT;
 }

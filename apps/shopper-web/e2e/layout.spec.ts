@@ -2,7 +2,7 @@ import { NAV_ITEMS } from '../src/app/core/nav/nav-items';
 import { expect, test } from './fixtures';
 
 const WIDTHS = [360, 390, 1440];
-const ROUTES = [...new Set([...NAV_ITEMS.map((n) => n.path), '/settings'])];
+const ROUTES = [...new Set([...NAV_ITEMS.map((n) => n.path), '/settings', '/products/catalog'])];
 const MANAGER_ROUTES = ROUTES.filter((path) => path !== '/branches');
 
 async function expectCleanBanglaLayout(

@@ -1,6 +1,6 @@
 """Pydantic schemas — split by domain, re-exported for backwards compatibility."""
 from schemas.common import parse_date, FormattedDate
-from schemas.product import ProductBase, ProductCreate, ProductUpdate, ProductOut
+from schemas.product import ProductBase, ProductCreate, ProductUpdate, ProductOut, LabelItem, LabelRequest, VariantRequest, VariantResult, CategoryCreate, CategoryOut
 from schemas.customer import (
     CustomerBase, CustomerCreate, CustomerUpdate, CustomerOut,
     CustomerCollectionCreate, CustomerCollectionOut,
@@ -28,7 +28,7 @@ from schemas.admin_ops import AccountTransferCreate, ExpenseCreate, StaffCreate,
 
 __all__ = [
     "parse_date", "FormattedDate",
-    "ProductBase", "ProductCreate", "ProductUpdate", "ProductOut",
+    "ProductBase", "ProductCreate", "ProductUpdate", "ProductOut", "LabelItem", "LabelRequest", "VariantRequest", "VariantResult", "CategoryCreate", "CategoryOut",
     "CustomerBase", "CustomerCreate", "CustomerUpdate", "CustomerOut",
     "CustomerCollectionCreate", "CustomerCollectionOut",
     "InvoiceLineBase", "InvoiceLineCreate", "InvoiceLineOut",

@@ -54,6 +54,12 @@ Acceptance criteria:
 - A product is created with valid tenant-scoped identity, stock quantity, and SKU.
 - Search results are scoped to the correct tenant.
 - The initialized/migrated product schema contains stock quantity, enforces non-negative stock, and tenant-qualifies category references.
+- A shop can import all, some or whole categories of a shared product catalog. Importing again does not duplicate or overwrite products.
+- A product can carry brand, size, colour, model, material, supplier, HS code, shelf location, warranty, reorder level, factory barcode and custom fields. A barcode belongs to one product per shop.
+- Size and colour variants are separate products linked in one group.
+- Price tags with a readable barcode can be printed.
+
+Tested on PostgreSQL (2026-12-23): `test_catalog_import.py`.
 
 Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py::test_product_create_records_opening_stock`, `test_rls_isolation.py` (product fetch and category checks).
 
@@ -66,6 +72,7 @@ Acceptance criteria:
 - A partially paid invoice retains correct balance due.
 - Unpaid finalized offline sales retain the full balance due and are not represented as drafts.
 - Offline POS settlement equals the collected amount; omitted `amount_paid` means unpaid and overpayment is rejected.
+- Printed invoices and receipts show the shop's own details: address, contacts, tax numbers, payment details and, on A4 papers, the logo.
 
 Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid, an invoice keeps the branch it was created in when issued from another) and `test_pos_e2e.py`.
 
@@ -76,6 +83,7 @@ Acceptance criteria:
 - Stock-out reduces product quantity and reconciles with invoice or sale data.
 - Failed steps cause transaction rollback rather than partial state.
 - POS sync rejects aggregate demand greater than locked, available stock.
+- Stock-in can record a batch number and expiry date; dated stock is used first-expiry-first, and stock near expiry can be listed.
 
 Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py` (an issue above stock is refused and changes nothing; stock without cost layers sells at the backfilled cost, migration 033) and `test_pos_e2e.py`.
 
@@ -88,6 +96,7 @@ Acceptance criteria:
 - Valid orders sync successfully.
 - Invalid payloads are rejected with clear error semantics.
 - Mobile tender values are API-compatible, with explicit bKash/Nagad/Rocket choices and zero-settlement credit sales.
+- Scanning or typing a product code in the app shows the product and adds it to the sale.
 
 ### REQ-BR-007: Payments and gateways
 - The platform shall support Bangladesh payment methods and verify callbacks safely.
@@ -139,6 +148,11 @@ Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspend
 - POS stock checks aggregate repeated product lines while holding row locks.
 - Product stock is present and non-negative in both fresh schema initialization and the forward migration; product categories are tenant-qualified.
 - COGS for inventory turnover is based on stock-movement cost evidence.
+
+## Approved decisions (2026-12-23)
+- Variants are linked products, each with its own SKU, barcode, price and stock.
+- A product without a selling price is not sent to the till.
+- Stock with an expiry date is used first-expiry-first, shop-wide.
 
 ## Traceability
 - Source requirement file: [docs/ShopperRequirements.txt](../../../docs/ShopperRequirements.txt)

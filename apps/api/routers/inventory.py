@@ -1,14 +1,16 @@
 from __future__ import annotations
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 import io
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, model_validator
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import inch
 
+from core.clock import SHOP_TZ
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchChoice, BranchDep, StaffDep, limited_staff_uid
 from services.stock import lock_levels, record_movement
@@ -23,6 +25,13 @@ class StockReceiveRequest(BaseModel):
     unit_cost: Decimal | None = Field(default=None, ge=0)
     notes: str | None = None
     reason_code: str | None = None
+    batch_no: str | None = Field(default=None, max_length=64)
+    expiry_date: date | None = None
+
+
+class BatchUpdate(BaseModel):
+    batch_no: str | None = Field(default=None, max_length=64)
+    expiry_date: date | None = None
 
 
 class StockAdjustRequest(BaseModel):
@@ -71,7 +80,55 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, _auth: Sta
             "manual", None, body.notes,
             unit_cost=body.unit_cost, reason_code=body.reason_code or body.type,
         )
+        if body.batch_no or body.expiry_date:
+            await conn.execute(
+                "UPDATE tenant_data.cost_layers SET batch_no = $2, expiry_date = $3 WHERE transaction_id = $1",
+                tx["id"], (body.batch_no or "").strip() or None, body.expiry_date,
+            )
         return {"id": tx["id"], "type": body.type, "status": "recorded"}
+
+
+_BATCH_SELECT = """
+    SELECT c.id, p.sku, p.name_en, p.name_bn, c.batch_no, c.expiry_date, c.quantity_remaining,
+           c.created_at
+      FROM tenant_data.cost_layers c
+      JOIN tenant_data.products p ON p.id = c.product_id
+     WHERE c.quantity_remaining > 0
+"""
+
+
+@router.get("/batches")
+async def list_batches(ctx: TenantCtxDep, _auth: StaffDep, sku: str = Query(..., min_length=1)):
+    """Deliveries of one product that still have stock, in the order they will be sold."""
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            _BATCH_SELECT + " AND p.sku = $1 ORDER BY c.expiry_date ASC NULLS LAST, c.created_at",
+            sku.strip(),
+        )
+    return [dict(r) for r in rows]
+
+
+@router.get("/expiring")
+async def list_expiring(ctx: TenantCtxDep, _auth: StaffDep, days: int = Query(90, ge=0, le=3650)):
+    """Stock that has expired or expires within `days`, across all branches."""
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            _BATCH_SELECT + " AND c.expiry_date <= CURRENT_DATE + $1::int ORDER BY c.expiry_date, p.sku",
+            days,
+        )
+    return [dict(r) for r in rows]
+
+
+@router.patch("/batches/{batch_id}", status_code=204)
+async def update_batch(ctx: TenantCtxDep, batch_id: UUID, body: BatchUpdate, _auth: StaffDep):
+    """Add or correct the batch and expiry of a delivery, however the stock came in."""
+    async with ctx.transaction() as conn:
+        result = await conn.execute(
+            "UPDATE tenant_data.cost_layers SET batch_no = $2, expiry_date = $3 WHERE id = $1",
+            batch_id, (body.batch_no or "").strip() or None, body.expiry_date,
+        )
+    if result == "UPDATE 0":
+        raise HTTPException(status_code=404, detail="Delivery not found")
 
 @router.post("/adjust", status_code=201)
 async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, _auth: StaffDep, branch: BranchDep):
@@ -175,7 +232,7 @@ async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: StaffDep):
     c.drawCentredString(width/2, height - 1.6*inch, "Mushak 6.5 - Challan for Transfer of Goods")
 
     c.setFont("Helvetica", 10)
-    c.drawRightString(width - 1*inch, height - 2*inch, f"Date: {tx['created_at'].strftime('%Y-%m-%d')}")
+    c.drawRightString(width - 1*inch, height - 2*inch, f"Date: {tx['created_at'].astimezone(SHOP_TZ).strftime('%Y-%m-%d')}")
     c.drawString(1*inch, height - 2*inch, f"BIN: {settings['bin'] if settings else 'N/A'}")
     c.drawString(1*inch, height - 2.2*inch, f"Registered Name: {settings['legal_title_en'] if settings else ctx.subdomain}")
 

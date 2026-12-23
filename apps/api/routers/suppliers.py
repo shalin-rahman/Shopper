@@ -1,9 +1,9 @@
-from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 import asyncpg
 from fastapi import APIRouter, HTTPException
 from schemas import PurchaseReturnCreate, DebitNoteOut, SupplierCreate, SupplierUpdate
+from core.clock import shop_now
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchDep, StaffDep
 from services.stock import lock_products, record_movement, return_items
@@ -151,7 +151,7 @@ async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, 
         total_adjustment = total_taxable + total_vat
         # note_no is unique per tenant, so it comes from the note's own id, not the PO's.
         note_id = uuid4()
-        note_no = f"DN-{datetime.now().strftime('%Y%m%d')}-{note_id.hex[:8].upper()}"
+        note_no = f"DN-{shop_now().strftime('%Y%m%d')}-{note_id.hex[:8].upper()}"
 
         # 3. Insert Debit Note (Mushak 6.8)
         dn_row = await conn.fetchrow(

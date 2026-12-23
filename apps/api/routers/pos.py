@@ -1,3 +1,4 @@
+import hashlib
 import logging
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
@@ -7,6 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from core.clock import sale_time
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchDep, StaffDep
 from services.stock import lock_levels, record_movement
@@ -52,7 +54,7 @@ class OfflinePunchOrder(BaseModel):
     )
     items: list[OfflinePunchLine] = Field(default_factory=list)
     notes: str | None = None
-    created_at: datetime | None = None
+    created_at: datetime | None = Field(default=None, validation_alias=AliasChoices("createdAt", "created_at"))
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -133,6 +135,14 @@ class _AlreadySyncedOrder(Exception):
     pass
 
 
+def _clash_number(order_number: str, order_id: str) -> str:
+    """The number for a sale whose own number another sale already has.
+
+    Tills repeat numbers. It comes from the order id, so a replay gives the same one.
+    """
+    return f"{order_number}-{hashlib.sha256(order_id.encode()).hexdigest()[:6]}"
+
+
 @router.get("/sync")
 async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
     """
@@ -148,7 +158,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
                    p.barcode, p.qr_payload, COALESCE(sl.quantity, 0) AS stock_quantity
             FROM tenant_data.products p
             LEFT JOIN tenant_data.stock_levels sl ON sl.product_id = p.id AND sl.branch_id = $1
-            WHERE p.is_active = true
+            WHERE p.is_active = true AND p.sell_price IS NOT NULL
             """,
             branch_id,
         )
@@ -189,11 +199,15 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
                         order.order_id,
                     )
                     if existing:
-                        if existing["invoice_no"] != order.order_number:
+                        if existing["invoice_no"] not in (
+                            order.order_number,
+                            _clash_number(order.order_number, order.order_id),
+                        ):
                             raise ValueError("This local order ID was already synced with another invoice number")
                         raise _AlreadySyncedOrder
 
-                    invoice_number = await conn.fetchrow(
+                    invoice_no = order.order_number
+                    taken = await conn.fetchrow(
                         """
                         SELECT id FROM tenant_data.invoices
                         WHERE tenant_id = $1 AND invoice_no = $2
@@ -201,8 +215,9 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
                         ctx.tenant_id,
                         order.order_number,
                     )
-                    if invoice_number:
-                        raise ValueError("Invoice number already exists")
+                    if taken:
+                        invoice_no = _clash_number(order.order_number, order.order_id)
+                    made_at = sale_time(order.created_at)
 
                     demand_by_product: dict[UUID, int] = {}
                     for item in order.items:
@@ -232,13 +247,14 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
                         """
                         INSERT INTO tenant_data.invoices (
                             tenant_id, branch_id, invoice_no, source_order_id, total_amount, subtotal, discount,
-                            total_vat, buyer_name_en, phone, status, amount_paid, balance_due, notes, pos_tender
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12)
+                            total_vat, buyer_name_en, phone, status, amount_paid, balance_due, notes, pos_tender,
+                            created_at
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13)
                         RETURNING id
                         """,
                         ctx.tenant_id,
                         branch_id,
-                        order.order_number,
+                        invoice_no,
                         order.order_id,
                         order.total,
                         order.subtotal,
@@ -248,6 +264,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
                         order.customer_phone,
                         order.notes,
                         order.payment_method,
+                        made_at,
                     )
                     if order.collected_amount > 0:
                         await conn.execute(
@@ -294,7 +311,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
 
                         await record_movement(
                             conn, ctx, branch_id, item.product_id, "out", Decimal(item.quantity),
-                            "sale", invoice_id, f"POS Sale: {order.order_number}",
+                            "sale", invoice_id, f"POS Sale: {invoice_no}",
                         )
 
                         await conn.execute(
@@ -302,12 +319,13 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
                             INSERT INTO tenant_data.vat_sales_register_lines (
                                 tenant_id, mushak_form, invoice_no, invoice_date,
                                 buyer_name_en, description_en, qty, taxable_value, vat_amount,
-                                discount_amount, total_amount
-                            ) VALUES ($1, '6.3', $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                                discount_amount, total_amount, hs_code
+                            ) VALUES ($1, '6.3', $2, $3, $4, $5, $6, $7, $8, $9, $10,
+                                (SELECT hs_code FROM tenant_data.products WHERE id = $11))
                             """,
                             ctx.tenant_id,
-                            order.order_number,
-                            order.created_at.date() if order.created_at else datetime.now().date(),
+                            invoice_no,
+                            made_at.date(),
                             order.customer_name,
                             item.product_name,
                             item.quantity,
@@ -315,6 +333,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
                             item.vat_amount,
                             line_discount,
                             item.line_total - line_discount,
+                            item.product_id,
                         )
 
             except _AlreadySyncedOrder:

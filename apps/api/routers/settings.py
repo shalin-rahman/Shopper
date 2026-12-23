@@ -11,9 +11,28 @@ from core.dependencies import ManagerDep, SettingsDep, StaffDep
 
 router = APIRouter(prefix="/v1/tenant/settings", tags=["settings"])
 
+PROFILE_FIELDS = (
+    "address_en",
+    "address_bn",
+    "phone",
+    "email",
+    "website",
+    "tin",
+    "trade_license_no",
+    "invoice_footer_en",
+    "invoice_footer_bn",
+    "bank_name",
+    "bank_branch",
+    "bank_account_name",
+    "bank_account_no",
+    "bank_routing_no",
+    "pay_bkash_no",
+    "pay_nagad_no",
+    "pay_rocket_no",
+)
 _COLUMNS = (
     "tenant_id, theme_id, default_language, logo_url, legal_title_en, legal_title_bn, "
-    "bin, default_vat_rate_pct, module_access, created_at, updated_at"
+    "bin, default_vat_rate_pct, module_access, created_at, updated_at, " + ", ".join(PROFILE_FIELDS)
 )
 # These columns are NOT NULL in platform.tenant_settings.
 _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access")

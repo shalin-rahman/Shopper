@@ -23,11 +23,13 @@ from schemas import (
     SalesReturnCreate,
     SalesReturnLineCreate,
 )
+from core.clock import shop_now, shop_today
 from core.storefront_url import tenant_storefront_url
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchDep, SettingsDep, StaffDep
 from services.checkout_link import new_checkout_link
 from services.payment_settlement import PENDING_PAYMENT_HOLD
+from services.shop_print import draw_logo, footer_text, header_lines, payment_lines
 from services.stock import lock_levels, lock_products, main_branch_id, record_movement
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
@@ -333,7 +335,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
 
         await lock_products(conn, [allocation["product_id"] for allocation in allocations])
 
-        note_no = f"CN-{datetime.now().strftime('%Y%m%d')}-{uuid4().hex[:8].upper()}"
+        note_no = f"CN-{shop_now().strftime('%Y%m%d')}-{uuid4().hex[:8].upper()}"
         cn_row = await conn.fetchrow(
             """
             INSERT INTO tenant_data.credit_notes (
@@ -569,12 +571,13 @@ async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal) -> No
             INSERT INTO tenant_data.vat_sales_register_lines (
                 tenant_id, mushak_form, invoice_no, invoice_date,
                 buyer_name_en, description_en, qty, taxable_value, vat_amount,
-                discount_amount, total_amount
-            ) VALUES ($1, '6.3', $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                discount_amount, total_amount, hs_code
+            ) VALUES ($1, '6.3', $2, $3, $4, $5, $6, $7, $8, $9, $10,
+                (SELECT hs_code FROM tenant_data.products WHERE id = $11))
             """,
             ctx.tenant_id,
             invoice["invoice_no"],
-            datetime.now().date(),
+            shop_today(),
             invoice.get("buyer_name_en"),
             line["description"],
             sign * Decimal(str(line["qty"])),
@@ -582,6 +585,7 @@ async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal) -> No
             sign * Decimal(str(line["vat_amount"])),
             sign * discount,
             sign * (Decimal(str(line["line_total"])) - discount),
+            line["product_id"],
         )
 
 
@@ -598,7 +602,7 @@ async def _write_credit_note_vat_lines(conn, ctx, note_no: str, invoice, allocat
             """,
             ctx.tenant_id,
             note_no,
-            datetime.now().date(),
+            shop_today(),
             invoice.get("buyer_name_en"),
             f"Return against invoice {invoice['invoice_no']}",
             -Decimal(str(allocation["qty"])),
@@ -847,21 +851,25 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     c = canvas.Canvas(buf, pagesize=A4)
     width, height = A4
     
-    # Header: Mushak 6.3
-    c.setFont("Helvetica-Bold", 16)
-    c.drawCentredString(width / 2.0, height - 1 * inch, "Mushak 6.3 - Tax Invoice")
-    
-    c.setFont("Helvetica", 12)
-    c.drawString(1 * inch, height - 1.5 * inch, f"Invoice No: {invoice_row['invoice_no']}")
-    
+    # Header: the shop, then Mushak 6.3
+    draw_logo(c, tenant_settings, 1 * inch, height - 1.2 * inch, 1 * inch, 0.7 * inch)
     tenant_name = tenant_settings['legal_title_en'] if tenant_settings and tenant_settings.get('legal_title_en') else ctx.subdomain
-    c.drawString(1 * inch, height - 1.7 * inch, f"Tenant: {tenant_name}")
-    
-    bin_num = tenant_settings['bin'] if tenant_settings and tenant_settings.get('bin') else "N/A"
-    c.drawString(1 * inch, height - 1.9 * inch, f"BIN: {bin_num}")
+    c.setFont("Helvetica-Bold", 14)
+    c.drawCentredString(width / 2.0, height - 0.7 * inch, tenant_name)
+    c.setFont("Helvetica", 9)
+    y = height - 0.9 * inch
+    for text in header_lines(tenant_settings):
+        c.drawCentredString(width / 2.0, y, text)
+        y -= 0.15 * inch
+    # Everything below the header moves down when the header is long.
+    top = min(height - 1.6 * inch, y - 0.2 * inch)
+    c.setFont("Helvetica-Bold", 16)
+    c.drawCentredString(width / 2.0, top, "Mushak 6.3 - Tax Invoice")
+    c.setFont("Helvetica", 12)
+    c.drawString(1 * inch, top - 0.4 * inch, f"Invoice No: {invoice_row['invoice_no']}")
     
     # Lines
-    y = height - 2.5 * inch
+    y = top - 0.9 * inch
     c.setFont("Helvetica-Bold", 10)
     c.drawString(1 * inch, y, "Description")
     c.drawString(4 * inch, y, "Qty")
@@ -900,6 +908,18 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     y -= 0.2 * inch
     c.drawString(4 * inch, y, "Balance Due:")
     c.drawString(6 * inch, y, str(invoice_row['balance_due']))
+
+    c.setFont("Helvetica", 9)
+    y -= 0.4 * inch
+    for text in [*payment_lines(tenant_settings), footer_text(tenant_settings)]:
+        if not text:
+            continue
+        if y < 0.5 * inch:
+            c.showPage()
+            c.setFont("Helvetica", 9)
+            y = height - 1 * inch
+        c.drawString(1 * inch, y, text)
+        y -= 0.16 * inch
 
     c.showPage()
     c.save()

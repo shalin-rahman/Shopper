@@ -1,8 +1,10 @@
 from __future__ import annotations
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Response, Query
+from core.clock import SHOP_TZ
 from core.tenant_context import TenantCtxDep
 from core.dependencies import StaffDep
+from services.shop_print import draw_logo, footer_text, header_lines, payment_lines
 
 router = APIRouter(prefix="/v1/tenant/receipts", tags=["pos"])
 
@@ -49,9 +51,7 @@ async def get_thermal_receipt(
              or tenant_settings['legal_title_en'] or ctx.subdomain)
     res.append(title.center(cols))
     
-    if tenant_settings and tenant_settings.get('bin'):
-        bin_label = "বিআইএন:" if is_bn else "BIN:"
-        res.append(f"{bin_label} {tenant_settings['bin']}".center(cols))
+    res.extend(line.center(cols) for line in header_lines(tenant_settings, is_bn))
         
     mushak_title = "মূসক ৬.৩ - কর চালান" if is_bn else "Mushak 6.3 - Tax Invoice"
     res.append(mushak_title.center(cols))
@@ -61,7 +61,7 @@ async def get_thermal_receipt(
     inv_label = "চালান নং:" if is_bn else "Inv:"
     date_label = "তারিখ:" if is_bn else "Date:"
     res.append(f"{inv_label} {inv['invoice_no']}")
-    res.append(f"{date_label} {inv['created_at'].strftime('%Y-%m-%d %H:%M')}")
+    res.append(f"{date_label} {inv['created_at'].astimezone(SHOP_TZ).strftime('%Y-%m-%d %H:%M')}")
     
     if inv.get('cust_en') or inv.get('cust_bn'):
         cust_name = inv['cust_bn'] if is_bn and inv['cust_bn'] else inv['cust_en']
@@ -113,7 +113,13 @@ async def get_thermal_receipt(
     add_total("DUE:", "বকেয়া:", inv['balance_due'])
     
     res.append("-" * cols)
-    footer = "কেনাকাটার জন্য ধন্যবাদ!" if is_bn else "Thank you for shopping!"
+    wallets = payment_lines(tenant_settings, is_bn)
+    if wallets:
+        res.extend(wallets)
+        res.append("-" * cols)
+    footer = footer_text(tenant_settings, is_bn) or (
+        "কেনাকাটার জন্য ধন্যবাদ!" if is_bn else "Thank you for shopping!"
+    )
     res.append(footer.center(cols))
     res.append("-" * cols)
     res.append("\n\n\n")
@@ -195,27 +201,33 @@ async def get_pdf_receipt(
         settings['legal_title_bn'] if settings else None,
         settings['legal_title_en'] if settings else ctx.subdomain,
     ) or ctx.subdomain
-    bin_text = settings['bin'] if settings and settings.get('bin') else 'N/A'
     cust_name = _txt(inv.get('cust_bn'), inv.get('cust_en')) or ('নগদ' if use_unicode_bn else 'Cash')
 
     # PDF Header
+    draw_logo(c, settings, 1*inch, height - 1.2*inch, 1*inch, 0.7*inch)
     c.setFont(bold_font, 14)
-    c.drawCentredString(width/2, height - 1*inch, legal_title)
-    c.setFont(regular_font, 10)
-    c.drawCentredString(width/2, height - 1.2*inch, f"{'বিআইএন' if use_unicode_bn else 'BIN'}: {bin_text}")
+    c.drawCentredString(width/2, height - 0.7*inch, legal_title)
+    c.setFont(regular_font, 9)
+    y = height - 0.9*inch
+    for text in header_lines(settings, use_unicode_bn):
+        c.drawCentredString(width/2, y, text)
+        y -= 0.15*inch
+    # Everything below the header moves down when the header is long.
+    top = min(height - 1.6*inch, y - 0.2*inch)
     c.setFont(bold_font, 16)
-    c.drawCentredString(width/2, height - 1.6*inch, "মূসক ৬.৩ - কর চালান" if use_unicode_bn else "Mushak 6.3 - Tax Invoice")
+    c.drawCentredString(width/2, top, "মূসক ৬.৩ - কর চালান" if use_unicode_bn else "Mushak 6.3 - Tax Invoice")
+    c.setFont(regular_font, 10)
     
     # Invoice Meta
     c.setFont(regular_font, 10)
-    c.drawString(1*inch, height - 2*inch, f"{'চালান নং' if use_unicode_bn else 'Invoice No'}: {inv['invoice_no']}")
-    c.drawString(1*inch, height - 2.2*inch, f"{'তারিখ' if use_unicode_bn else 'Date'}: {inv['created_at'].strftime('%Y-%m-%d %H:%M')}")
+    c.drawString(1*inch, top - 0.4*inch, f"{'চালান নং' if use_unicode_bn else 'Invoice No'}: {inv['invoice_no']}")
+    c.drawString(1*inch, top - 0.6*inch, f"{'তারিখ' if use_unicode_bn else 'Date'}: {inv['created_at'].astimezone(SHOP_TZ).strftime('%Y-%m-%d %H:%M')}")
     
-    c.drawString(width - 3*inch, height - 2*inch, f"{'গ্রাহক' if use_unicode_bn else 'Customer'}: {cust_name}")
-    c.drawString(width - 3*inch, height - 2.2*inch, f"{'ফোন' if use_unicode_bn else 'Phone'}: {inv['cust_phone'] or '-'}")
+    c.drawString(width - 3*inch, top - 0.4*inch, f"{'গ্রাহক' if use_unicode_bn else 'Customer'}: {cust_name}")
+    c.drawString(width - 3*inch, top - 0.6*inch, f"{'ফোন' if use_unicode_bn else 'Phone'}: {inv['cust_phone'] or '-'}")
     
     # Table Header
-    y = height - 3*inch
+    y = top - 1.4*inch
     c.line(1*inch, y, width - 1*inch, y)
     c.drawString(1.1*inch, y - 0.2*inch, "পণ্য / SKU" if use_unicode_bn else "Item / SKU")
     c.drawString(3*inch, y - 0.2*inch, "পরিমাণ" if use_unicode_bn else "Qty")
@@ -252,6 +264,18 @@ async def get_pdf_receipt(
     c.setFont(bold_font, 12)
     c.drawString(4.5*inch, y, "সর্বমোট:" if use_unicode_bn else "GRAND TOTAL:")
     c.drawRightString(width - 1.1*inch, y, f"{inv['total_amount']:.2f}")
+
+    c.setFont(regular_font, 9)
+    closing = payment_lines(settings, use_unicode_bn) + [footer_text(settings, use_unicode_bn)]
+    closing = [text for text in closing if text]
+    y -= 0.4*inch
+    if y - 0.16*inch * len(closing) < 0.5*inch:
+        c.showPage()
+        c.setFont(regular_font, 9)
+        y = height - 1*inch
+    for text in closing:
+        c.drawString(1*inch, y, text)
+        y -= 0.16*inch
     
     c.showPage()
     c.save()

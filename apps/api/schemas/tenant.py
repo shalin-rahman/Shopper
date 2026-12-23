@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 class TenantSettingsOut(BaseModel):
     tenant_id: UUID
@@ -15,6 +15,23 @@ class TenantSettingsOut(BaseModel):
     bin: str | None
     default_vat_rate_pct: Decimal
     module_access: dict[str, Any]
+    address_en: str | None = None
+    address_bn: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    website: str | None = None
+    tin: str | None = None
+    trade_license_no: str | None = None
+    invoice_footer_en: str | None = None
+    invoice_footer_bn: str | None = None
+    bank_name: str | None = None
+    bank_branch: str | None = None
+    bank_account_name: str | None = None
+    bank_account_no: str | None = None
+    bank_routing_no: str | None = None
+    pay_bkash_no: str | None = None
+    pay_nagad_no: str | None = None
+    pay_rocket_no: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -23,12 +40,39 @@ class TenantSettingsOut(BaseModel):
 class TenantSettingsUpdate(BaseModel):
     theme_id: str | None = Field(default=None, min_length=1, max_length=64)
     default_language: Literal["en", "bn"] | None = None
-    logo_url: str | None = Field(default=None, max_length=2048)
+    # A web address, or an uploaded PNG/JPEG as a data URL. Only the upload is printed on PDFs.
+    logo_url: str | None = Field(default=None, max_length=300_000)
     legal_title_en: str | None = None
     legal_title_bn: str | None = None
     bin: str | None = Field(default=None, max_length=64)
     default_vat_rate_pct: Decimal | None = Field(default=None, ge=0, le=100)
     module_access: dict[str, bool] | None = None
+    address_en: str | None = Field(default=None, max_length=500)
+    address_bn: str | None = Field(default=None, max_length=500)
+    phone: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=254)
+    website: str | None = Field(default=None, max_length=254)
+    tin: str | None = Field(default=None, max_length=64)
+    trade_license_no: str | None = Field(default=None, max_length=64)
+    invoice_footer_en: str | None = Field(default=None, max_length=500)
+    invoice_footer_bn: str | None = Field(default=None, max_length=500)
+    bank_name: str | None = Field(default=None, max_length=120)
+    bank_branch: str | None = Field(default=None, max_length=120)
+    bank_account_name: str | None = Field(default=None, max_length=120)
+    bank_account_no: str | None = Field(default=None, max_length=64)
+    bank_routing_no: str | None = Field(default=None, max_length=32)
+    pay_bkash_no: str | None = Field(default=None, max_length=32)
+    pay_nagad_no: str | None = Field(default=None, max_length=32)
+    pay_rocket_no: str | None = Field(default=None, max_length=32)
+
+    @field_validator("logo_url")
+    @classmethod
+    def check_logo(cls, value: str | None) -> str | None:
+        if value is None or value.startswith(("https://", "http://")):
+            return value
+        if value.startswith(("data:image/png;base64,", "data:image/jpeg;base64,")):
+            return value
+        raise ValueError("Logo must be a web address or a PNG or JPEG image")
 
 class TenantSettingsInternalOut(TenantSettingsOut):
     sslcommerz_store_id: str | None = None

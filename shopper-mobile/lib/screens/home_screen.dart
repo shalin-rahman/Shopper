@@ -183,7 +183,14 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(width: kSpacing12),
-            const Expanded(child: SizedBox.shrink()),
+            Expanded(
+              child: _buildActionChip(
+                l10n.scanProduct,
+                Icons.qr_code_scanner,
+                Colors.teal,
+                onTap: () => Navigator.pushNamed(context, '/scan'),
+              ),
+            ),
           ],
         ),
       ],

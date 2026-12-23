@@ -1,10 +1,14 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@ngneat/transloco';
 
+import { AuthService } from '../../core/auth/auth.service';
+
 import { LocaleService } from '../../core/i18n/locale.service';
-import { Product, ProductService, filterProducts } from './product.service';
+import { ProductEditComponent } from './product-edit.component';
+import { Product, ProductService, filterProducts, isLowStock } from './product.service';
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
@@ -16,6 +20,8 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
     CommonModule, 
     FormsModule, 
     TranslocoPipe, 
+    RouterLink,
+    ProductEditComponent,
     ShopperButtonComponent, 
     ShopperDataGridComponent
   ],
@@ -24,6 +30,7 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
 export class ProductsPageComponent implements OnInit {
   private readonly productsApi = inject(ProductService);
   readonly locale = inject(LocaleService);
+  private readonly auth = inject(AuthService);
 
   readonly items = signal<Product[]>([]);
   readonly loadError = signal<string | null>(null);
@@ -33,6 +40,23 @@ export class ProductsPageComponent implements OnInit {
   readonly visible = computed(() => filterProducts(this.items(), this.query()));
   /** Ids with a marketplace change in flight, so a second click can't race the first. */
   readonly toggling = signal<ReadonlySet<string>>(new Set());
+
+  /** Products ticked for price tags. None ticked means every product in the list. */
+  readonly selected = signal<ReadonlySet<string>>(new Set());
+  readonly printing = signal(false);
+  copies = 1;
+  layout: 'roll' | 'a4' = 'a4';
+
+  readonly editing = signal<Product | null>(null);
+  readonly isLowStock = isLowStock;
+  /** The product variants are being made from. */
+  readonly variantOf = signal<Product | null>(null);
+  readonly notice = signal<{ created: number; skipped: number } | null>(null);
+  variantSizes = '';
+  variantColors = '';
+  brand = '';
+  size = '';
+  color = '';
 
   sku = '';
   nameEn = '';
@@ -56,6 +80,82 @@ export class ProductsPageComponent implements OnInit {
     return this.locale.activeLang() === 'bn' ? p.name_bn : p.name_en;
   }
 
+  canImport(): boolean {
+    return ['manager', 'admin'].includes(this.auth.role() ?? '');
+  }
+
+  toggleSelected(id: string): void {
+    this.selected.update((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  tagIds(): string[] {
+    const ticked = this.selected();
+    const rows = ticked.size ? this.items().filter((p) => ticked.has(p.id)) : this.visible();
+    return rows.map((p) => p.id);
+  }
+
+  printTags(): void {
+    const ids = this.tagIds();
+    const copies = Math.floor(this.copies);
+    if (!ids.length || !(copies >= 1)) return;
+    this.loadError.set(null);
+    this.printing.set(true);
+    this.productsApi.priceTags(ids, copies, this.layout).subscribe({
+      next: (pdf) => {
+        this.printing.set(false);
+        const href = URL.createObjectURL(pdf);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = 'price-tags.pdf';
+        a.click();
+        URL.revokeObjectURL(href);
+      },
+      error: () => {
+        this.printing.set(false);
+        this.loadError.set('products.tagsFailed');
+      },
+    });
+  }
+
+  onSaved(updated: Product): void {
+    this.items.update((rows) => rows.map((r) => (r.id === updated.id ? updated : r)));
+    this.editing.set(null);
+  }
+
+  openVariants(p: Product): void {
+    this.variantSizes = '';
+    this.variantColors = '';
+    this.notice.set(null);
+    this.variantOf.set(p);
+  }
+
+  makeVariants(): void {
+    const base = this.variantOf();
+    // A Bangla keyboard often gives the same comma, so splitting on it covers both.
+    const split = (text: string) => text.split(',').map((v) => v.trim()).filter(Boolean);
+    const sizes = split(this.variantSizes);
+    const colors = split(this.variantColors);
+    if (!base || (!sizes.length && !colors.length)) return;
+    this.loadError.set(null);
+    this.saving.set(true);
+    this.productsApi.createVariants(base.id, sizes, colors).subscribe({
+      next: (result) => {
+        this.saving.set(false);
+        this.variantOf.set(null);
+        this.notice.set(result);
+        this.reload();
+      },
+      error: () => {
+        this.saving.set(false);
+        this.loadError.set('products.variantsFailed');
+      },
+    });
+  }
+
   submit(): void {
     this.formError.set(null);
     const sku = this.sku.trim();
@@ -73,6 +173,9 @@ export class ProductsPageComponent implements OnInit {
         name_bn: nameBn,
         sell_price: this.sellPrice,
         vat_rate_pct: this.vatRate,
+        brand: this.brand.trim() || null,
+        size: this.size.trim() || null,
+        color: this.color.trim() || null,
       })
       .subscribe({
         next: () => {
@@ -80,6 +183,7 @@ export class ProductsPageComponent implements OnInit {
           this.nameEn = '';
           this.nameBn = '';
           this.sellPrice = null;
+          this.brand = this.size = this.color = '';
           this.vatRate = 0;
           this.saving.set(false);
           this.reload();

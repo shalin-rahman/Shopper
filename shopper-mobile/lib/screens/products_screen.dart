@@ -42,6 +42,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
       SnackBar(
         content: Text('$name — ${l10n.cart}'),
         duration: const Duration(seconds: 2),
+        // A bar with an action stays until dismissed unless told otherwise, and it covers the buttons below.
+        persist: false,
         action: SnackBarAction(
           label: l10n.cart,
           onPressed: () => Navigator.pushNamed(context, AppRouter.cart),

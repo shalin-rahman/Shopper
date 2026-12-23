@@ -147,6 +147,15 @@ graph TB
 | `POST` | `` | `create_product` | `tenant`, `schemas`, `codes`, `deps` |
 | `PATCH` | `/{product_id}` | `update_product` | `tenant`, `schemas` |
 | `DELETE` | `/{product_id}` | `delete_product` | `tenant` |
+| `POST` | `/labels` | price tag PDF (`services/price_tags.py`) | roll or A4 |
+| `POST` | `/{product_id}/variants` | create linked size and colour variants | |
+| `GET`, `POST` | `/categories` | list and add product categories | |
+
+#### `catalog.py` — prefix `/v1/tenant/catalog`
+| Method | Path | Purpose | Auth |
+|--------|------|---------|------|
+| `GET` | `` | shared catalog (`services/catalog_data.py`) | `ManagerDep` |
+| `POST` | `/import` | import all, categories or SKUs, and expense categories | `ManagerDep` |
 
 **Helper:** `_row_to_out(row) -> ProductOut`
 
@@ -221,6 +230,9 @@ graph TB
 | `POST` | `/receive` | `stock_receive` | Increase stock (gift/purchase) |
 | `POST` | `/adjust` | `stock_adjust` | Decrease stock (damage/return) |
 | `POST` | `/transfer` | `create_stock_transfer` | recorded in `stock_transactions` |
+| `GET` | `/batches` | batches of one SKU | `?sku` |
+| `GET` | `/expiring` | stock expiring soon | `?days` |
+| `PATCH` | `/batches/{id}` | edit batch number or expiry date | |
 | `GET` | `/history` | `get_inventory_history` | Audit trail of all movements |
 | `GET` | `/transfer/{tx_id}/mushak-6-5` | `get_mushak_6_5_pdf` | Mushak 6.5 Stock Transfer PDF |
 
@@ -369,6 +381,9 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `reject_reserved_username` | `(username, settings) -> None` | 400 when a normal user would take the super user's name |
 | `ensure_superuser_staff` | `async (conn, tenant_id, settings) -> UUID` | Creates or repairs the super user's admin staff row in a shop |
 
+#### `services/shop_print.py`, `core/clock.py`
+Shop header, footer, payment lines and logo for printed papers (receipts and Mushak 6.3); Bangladesh dates and sale time.
+
 #### `main.py`
 | Symbol | Description |
 |--------|-------------|
@@ -438,6 +453,8 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `products-page.component.ts` | `ProductsPageComponent` | Manage product list state and creation form |
 | `products-page.component.html` | Template | Grid form (SKU, Name, Price, VAT) + Product Table |
 | `product.service.ts` | `ProductService` | CRUD API wrapper for products |
+| `product-edit.component.ts` | `ProductEditComponent` | Full product edit: details, category, supplier, custom fields |
+| `catalog-page.component.ts`, `catalog.service.ts` | `CatalogPageComponent` | `/products/catalog`: import from the shared catalog |
 
 #### Admin Feature (`features/admin/`)
 | File | Component / Service | Purpose |
@@ -466,12 +483,14 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | File | Component | Purpose |
 |------|-----------|---------|
 | `inventory-page.component.ts` | `InventoryPageComponent` | Non-monetary stock audit log |
+| `expiry-panel.component.ts` | `ExpiryPanelComponent` | Stock expiring soon |
 
 ### 3.4 Mobile POS UI (Flutter)
 | Path | Component / Screen | Purpose |
 |------|-----------|---------|
 | `screens/home_screen.dart` | `HomeScreen` | Activity dashboard & quick actions |
 | `screens/products_screen.dart`| `ProductsScreen`| Searchable product catalog |
+| `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details, add to cart |
 | `screens/cart_screen.dart` | `CartScreen` | Subtotal & adjustment view |
 | `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion |
 | `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift) |
@@ -1105,6 +1124,9 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `035_marketplace_status.sql` | Marketplace public search includes `active`, `trialing`, and `past_due` tenants |
 | `036_tenant_deletions.sql` | `platform.tenant_deletions`: record of shops deleted by the platform owner |
 | `037_ledger_and_account_fixes.sql` | Operating Expenses account `5001` for every shop; old `EXPENSE` and `AR-CUSTOMER-*` ledger rows moved to `5001` and `1100`; collection trigger credits `1100` |
+| `038_shop_profile.sql` | Shop address, contacts, tax numbers, footer, bank and wallet fields; longer `logo_url` |
+| `039_product_variants.sql` | 12 product columns (brand, size, colour, ..., `attributes`), variant group index, supplier FK |
+| `040_batch_expiry.sql` | `cost_layers.batch_no` and `expiry_date`; valuation takes earliest expiry first |
 
 ### 5.4 RLS Policies
 
@@ -1380,6 +1402,10 @@ Routers access via:
 | ├── `products/products-page.component.ts`| TS | Product Management Logic |
 | ├── `products/products-page.component.html`| HTML | Product Management UI |
 | ├── `products/product.service.ts` | TS | Product API Service |
+| ├── `products/product-edit.component.ts` | TS | Product edit form |
+| ├── `products/catalog-page.component.ts` | TS | Catalog import page |
+| ├── `products/catalog.service.ts` | TS | Catalog API Service |
+| ├── `inventory/expiry-panel.component.ts` | TS | Expiring stock panel |
 | `apps/shopper-web/src/assets/i18n/` | | |
 | ├── `en.json` | JSON | English Translations |
 | ├── `bn.json` | JSON | Bengali Translations |
@@ -1394,6 +1420,7 @@ Routers access via:
 | ├── `app_router.dart` | Dart | GoRouter Definitions |
 | `shopper-mobile/lib/screens/` | | |
 | ├── `components_demo.dart` | Dart | UI Style Guide / Demo |
+| ├── `scan_screen.dart` | Dart | Scan product and add to cart |
 | ├── `validation_demo.dart` | Dart | Form Validation Demo |
 | `shopper-mobile/lib/widgets/` | | |
 | ├── `buttons.dart` | Dart | Brand-standard Buttons |

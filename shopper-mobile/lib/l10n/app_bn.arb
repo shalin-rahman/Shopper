@@ -122,5 +122,11 @@
   "homeLowStock": "কম মজুদ",
   "homeQuickActions": "দ্রুত কাজ",
   "homeNewSale": "নতুন বিক্রি",
-  "homeStockAdjustment": "মজুদ সমন্বয়"
+  "homeStockAdjustment": "মজুদ সমন্বয়",
+  "scanHint": "দামের ট্যাগের দিকে ক্যামেরা ধরুন, অথবা কোড লিখুন।",
+  "scanCode": "বারকোড বা SKU",
+  "scanNotFound": "{code} কোডের কোনো পণ্য নেই। পণ্য রিফ্রেশ করে আবার চেষ্টা করুন।",
+  "scanAdd": "বিক্রয়ে যোগ করুন",
+  "scanAdded": "{name} বিক্রয়ে যোগ হয়েছে",
+  "scanStock": "স্টকে আছে: {count}"
 }

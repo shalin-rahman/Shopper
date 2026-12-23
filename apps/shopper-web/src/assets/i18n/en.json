@@ -47,7 +47,6 @@
     "legalTitleBn": "Legal name (Bangla)",
     "bin": "BIN",
     "vat": "Default VAT rate (%)",
-    "logoUrl": "Logo URL",
     "modules": "Modules",
     "save": "Save settings",
     "saved": "Settings saved.",
@@ -65,7 +64,11 @@
       "printHint": "Customers see these. Check them against your VAT registration.",
       "look": "Look and language",
       "lookHint": "A new theme applies to everyone in the shop after you save.",
-      "modulesHint": "Choose which parts of the app this shop uses."
+      "modulesHint": "Choose which parts of the app this shop uses.",
+      "shop": "Shop details",
+      "shopHint": "Printed at the top and bottom of invoices and receipts. Empty fields are left out.",
+      "payment": "Bank and mobile banking",
+      "paymentHint": "Printed on invoices so customers know where to pay."
     },
     "preview": {
       "title": "Receipt preview",
@@ -79,6 +82,27 @@
       "accounting": "Accounting",
       "customers": "Customers",
       "pos": "Mobile POS"
+    },
+    "logo": "Shop logo",
+    "logoRemove": "Remove logo",
+    "profile": {
+      "address_en": "Address (English)",
+      "address_bn": "Address (Bangla)",
+      "phone": "Phone",
+      "email": "Email",
+      "website": "Website",
+      "tin": "TIN",
+      "trade_license_no": "Trade licence no.",
+      "invoice_footer_en": "Invoice footer note (English)",
+      "invoice_footer_bn": "Invoice footer note (Bangla)",
+      "bank_name": "Bank",
+      "bank_branch": "Branch",
+      "bank_account_name": "Account name",
+      "bank_account_no": "Account number",
+      "bank_routing_no": "Routing number",
+      "pay_bkash_no": "bKash number",
+      "pay_nagad_no": "Nagad number",
+      "pay_rocket_no": "Rocket number"
     }
   },
   "admin": {
@@ -198,7 +222,44 @@
     "search": "Search by SKU, name or barcode",
     "marketplace": "Marketplace",
     "noMatch": "No product matches your search.",
-    "marketplaceFailed": "Could not change the marketplace setting."
+    "marketplaceFailed": "Could not change the marketplace setting.",
+    "select": "Select",
+    "setPrice": "Set price",
+    "tagCopies": "Copies of each",
+    "tagPaper": "Paper",
+    "tagA4": "A4 sheet (24 tags)",
+    "tagRoll": "Label printer",
+    "printTags": "Print price tags ({{count}})",
+    "tagsFailed": "Could not make the price tags.",
+    "brand": "Brand",
+    "size": "Size",
+    "color": "Colour",
+    "variants": "Sizes and colours",
+    "variantsOf": "Sizes and colours of {{name}}",
+    "variantsHint": "Each size and colour becomes its own product with its own stock and price tag. The original is hidden from the till unless it has stock.",
+    "variantSizes": "Sizes, separated by commas (M, L, XL)",
+    "variantColors": "Colours, separated by commas",
+    "variantsMake": "Make variants",
+    "variantsDone": "Made {{created}} products. {{skipped}} already existed.",
+    "variantsFailed": "Could not make the variants.",
+    "edit": "Edit",
+    "unit": "Unit",
+    "buyPrice": "Buying price",
+    "mrp": "MRP",
+    "model": "Model",
+    "material": "Material",
+    "hsCode": "HS code",
+    "shelf": "Rack or shelf",
+    "reorderLevel": "Reorder at",
+    "warranty": "Warranty (months)",
+    "category": "Category",
+    "newCategory": "New category",
+    "supplier": "Supplier",
+    "customFields": "Your own fields",
+    "fieldName": "Field name",
+    "fieldValue": "Value",
+    "addField": "Add a field",
+    "lowStock": "Low stock"
   },
   "customers": {
     "title": "Customers",
@@ -379,6 +440,18 @@
       "qty": "Qty",
       "reason": "Reason",
       "date": "Date"
+    },
+    "expiry": {
+      "title": "Expiry",
+      "within": "Expiring within (days)",
+      "none": "Nothing is expiring.",
+      "editHint": "Add or correct the batch and expiry of a product's stock.",
+      "show": "Show stock",
+      "batch": "Batch number",
+      "date": "Expiry date",
+      "noStock": "No stock for this SKU.",
+      "saved": "Saved.",
+      "failed": "Could not load or save expiry details."
     }
   },
   "procurement": {
@@ -487,5 +560,18 @@
       "main": "Main",
       "active": "Active"
     }
+  },
+  "catalog": {
+    "title": "Standard items",
+    "hint": "Tick the items your shop sells and add them in one go. Items without a price do not show on the till until you set one.",
+    "search": "Search items",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "inShop": "In your shop",
+    "expenses": "Also add {{count}} common expense categories",
+    "import": "Add {{count}} items",
+    "done": "Added {{created}} items and {{expenses}} expense categories. {{skipped}} were already in the shop.",
+    "loadFailed": "Could not load the standard items.",
+    "importFailed": "Could not add the items."
   }
 }

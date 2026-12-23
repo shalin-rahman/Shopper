@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from core.clock import SHOP_TZ, shop_today
 from core.config import clear_settings_cache
 from tests.integration.seed import drop_tenant, seed_demo
 
@@ -116,5 +118,73 @@ async def test_pos_e2e_flow(live_settings):
 
                 receipt = await client.get(f"/v1/tenant/receipts/{invoice['id']}", headers=auth)
                 assert receipt.status_code == 200, receipt.text
+    finally:
+        await drop_tenant(dsn, seeded["tenant_id"])
+
+
+async def test_late_sale_date_and_repeated_order_number(live_settings):
+    """A late sale keeps its own date, and two tills' sales with one number both sync, once each."""
+    from main import app
+
+    dsn = _migrate_dsn()
+    seeded = await seed_demo(dsn)
+    sold_on = shop_today() - timedelta(days=49)
+    try:
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url=f"http://{seeded['subdomain']}.localhost"
+            ) as client:
+                login = await client.post(
+                    "/v1/tenant/auth/login",
+                    json={"username": seeded["username"], "password": seeded["password"]},
+                )
+                auth = {"Authorization": f"Bearer {login.json()['access_token']}"}
+                product = await client.post(
+                    "/v1/tenant/products",
+                    json={"sku": "LATE", "name_en": "Late", "name_bn": "Late", "buy_price": "5",
+                          "sell_price": "10", "stock_quantity": 10},
+                    headers=auth,
+                )
+                assert product.status_code == 201, product.text
+
+                def order():
+                    return {
+                        "id": str(uuid4()),
+                        "orderNumber": "ORD-123456",
+                        "total": "10.00",
+                        "subtotal": "10.00",
+                        "amount_paid": "10.00",
+                        # 00:30 in Bangladesh is still the day before in UTC.
+                        "createdAt": f"{sold_on.isoformat()}T00:30:00",
+                        "items": [{"productId": product.json()["id"], "productName": "Late",
+                                   "quantity": 1, "unitPrice": "10.00"}],
+                    }
+
+                batch = [order(), order()]
+                for _ in range(2):  # the second round is a replay
+                    punch = await client.post("/v1/tenant/pos/offline-punch", json=batch, headers=auth)
+                    assert punch.status_code == 200, punch.text
+                    assert punch.json()["rejected"] == []
+                    assert len(punch.json()["synced_local_ids"]) == 2
+
+                rows = (await client.get("/v1/tenant/invoices", headers=auth)).json()
+                assert len(rows) == 2
+                numbers = {r["invoice_no"] for r in rows}
+                assert len(numbers) == 2 and "ORD-123456" in numbers
+                for r in rows:
+                    made = datetime.fromisoformat(r["created_at"]).astimezone(SHOP_TZ)
+                    assert made.date() == sold_on
+
+                register = await client.get(
+                    "/v1/tenant/reports/vat-register",
+                    params={"start_date": sold_on.isoformat(), "end_date": sold_on.isoformat()},
+                    headers=auth,
+                )
+                assert {line["invoice_no"] for line in register.json()["lines"]} == numbers
+                late = next(r for r in rows if r["invoice_no"] == "ORD-123456")
+                receipt = await client.get(f"/v1/tenant/receipts/{late['id']}", headers=auth)
+                assert f"{sold_on.isoformat()} 00:30" in receipt.text
+                left = await client.get(f"/v1/tenant/products/{product.json()['id']}", headers=auth)
+                assert Decimal(str(left.json()["stock_quantity"])) == 8
     finally:
         await drop_tenant(dsn, seeded["tenant_id"])

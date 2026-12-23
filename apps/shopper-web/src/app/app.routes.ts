@@ -28,6 +28,7 @@ export const routes: Routes = [
     children: [
       { path: '', component: HomeComponent },
       { path: 'products', loadComponent: () => import('./features/products/products-page.component').then((m) => m.ProductsPageComponent) },
+      { path: 'products/catalog', loadComponent: () => import('./features/products/catalog-page.component').then((m) => m.CatalogPageComponent), canActivate: [roleGuard(['manager', 'admin'])] },
       { path: 'invoices', loadComponent: () => import('./features/invoices/invoices-page.component').then((m) => m.InvoicesPageComponent) },
       { path: 'inventory', loadComponent: () => import('./features/inventory/inventory-page.component').then((m) => m.InventoryPageComponent), canActivate: [moduleGuard('inventory')] },
       { path: 'payments', loadComponent: () => import('./features/payments/payments-page.component').then((m) => m.PaymentsPageComponent), canActivate: [roleGuard(['manager', 'admin'])] },

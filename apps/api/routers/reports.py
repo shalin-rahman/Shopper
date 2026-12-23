@@ -14,6 +14,7 @@ from schemas import (
     VatRegisterLineOut, VatRegisterReportOut,
     BusinessAnalyticsOut
 )
+from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep
 
@@ -21,7 +22,7 @@ router = APIRouter(prefix="/v1/tenant/reports", tags=["reports"])
 
 @router.get("/inventory-aging", response_model=InventoryAgingReportOut)
 async def inventory_aging_report(ctx: TenantCtxDep, _auth: AccountantDep, as_of: date | None = None):
-    as_of_d = as_of or date.today()
+    as_of_d = as_of or shop_today()
 
     async with ctx.transaction() as conn:
         rows = await conn.fetch(

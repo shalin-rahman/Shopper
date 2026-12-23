@@ -1,0 +1,74 @@
+<div class="space-y-6 p-1">
+  <header class="max-w-prose">
+    <a routerLink="/products" class="text-sm underline">← {{ 'nav.products' | transloco }}</a>
+    <h2 class="mt-2 text-3xl font-bold text-shopper-text">{{ 'catalog.title' | transloco }}</h2>
+    <p class="muted mt-1 text-sm">{{ 'catalog.hint' | transloco }}</p>
+  </header>
+
+  @if (error(); as err) {
+    <div class="notice notice--error" role="alert">{{ err | transloco }}</div>
+  }
+  @if (result(); as r) {
+    <div class="notice" role="status">
+      {{ 'catalog.done' | transloco: { created: r.created, skipped: r.skipped, expenses: r.expense_categories_created } }}
+    </div>
+  }
+
+  @if (catalog(); as data) {
+    <div class="flex flex-wrap items-center gap-3">
+      <input type="search" class="field__control sm:max-w-xs" [ngModel]="query()" (ngModelChange)="query.set($event)"
+        [placeholder]="'catalog.search' | transloco" [attr.aria-label]="'catalog.search' | transloco" />
+      <app-shopper-button variant="outline" (btnClick)="selectAll()">{{ 'catalog.selectAll' | transloco }}</app-shopper-button>
+      <app-shopper-button variant="ghost" (btnClick)="clear()">{{ 'catalog.clear' | transloco }}</app-shopper-button>
+    </div>
+
+    <ul class="space-y-3">
+      @for (category of shown(); track category.slug) {
+        <li class="flex items-start gap-3 rounded-xl border border-shopper-border p-3">
+          <input type="checkbox" class="mt-1.5 h-4 w-4 flex-none" [checked]="allSelected(category)"
+            [disabled]="!hasOpen(category)" (change)="toggleCategory(category)" [attr.aria-label]="name(category)" />
+          <details class="min-w-0 flex-1" [open]="!!query().trim()">
+            <summary class="cursor-pointer font-bold">
+              {{ name(category) }}
+              <span class="muted text-sm font-normal">({{ selectedIn(category) }}/{{ category.items.length }})</span>
+            </summary>
+            <ul class="mt-3 divide-list">
+              @for (item of category.items; track item.sku) {
+                <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <label class="flex min-w-0 items-center gap-3">
+                    <input type="checkbox" class="h-4 w-4 flex-none" [disabled]="item.imported"
+                      [checked]="item.imported || selected().has(item.sku)" (change)="toggle(item.sku)" />
+                    <span>{{ name(item) }} <span class="muted text-sm">· {{ item.unit }}</span></span>
+                  </label>
+                  @if (item.imported) {
+                    <span class="muted text-sm">{{ 'catalog.inShop' | transloco }}</span>
+                  } @else if (selected().has(item.sku)) {
+                    <input type="number" min="0.01" step="0.01" class="field__control max-w-[9rem]"
+                      [(ngModel)]="prices[item.sku]" [placeholder]="'products.sellPrice' | transloco"
+                      [attr.aria-label]="('products.sellPrice' | transloco) + ' ' + name(item)" />
+                  }
+                </li>
+              }
+            </ul>
+          </details>
+        </li>
+      }
+    </ul>
+
+    <label class="flex items-center gap-3">
+      <input type="checkbox" class="h-4 w-4 flex-none" [(ngModel)]="expenseCategories" />
+      <span>{{ 'catalog.expenses' | transloco: { count: data.expense_categories.length } }}</span>
+    </label>
+
+    <div class="savebar">
+      <label class="flex items-center gap-2 text-sm">
+        {{ 'products.vatPct' | transloco }}
+        <input type="number" min="0" max="100" step="0.01" class="field__control max-w-[6rem]" [(ngModel)]="vatRate" />
+      </label>
+      <app-shopper-button class="savebar__save" [loading]="saving()"
+        [disabled]="!selected().size && !expenseCategories" (btnClick)="submit()">
+        {{ 'catalog.import' | transloco: { count: selected().size } }}
+      </app-shopper-button>
+    </div>
+  }
+</div>

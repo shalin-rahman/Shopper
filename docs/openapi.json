@@ -48,6 +48,36 @@
         "title": "AccountTransferCreate",
         "type": "object"
       },
+      "BatchUpdate": {
+        "properties": {
+          "batch_no": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch No"
+          },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          }
+        },
+        "title": "BatchUpdate",
+        "type": "object"
+      },
       "BranchCreate": {
         "properties": {
           "code": {
@@ -167,6 +197,144 @@
           "eoq_recommendations"
         ],
         "title": "BusinessAnalyticsOut",
+        "type": "object"
+      },
+      "CatalogImport": {
+        "description": "What to copy: everything, whole categories, single items, or a mix of the last two.",
+        "properties": {
+          "all": {
+            "default": false,
+            "title": "All",
+            "type": "boolean"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "expense_categories": {
+            "default": false,
+            "title": "Expense Categories",
+            "type": "boolean"
+          },
+          "prices": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Prices",
+            "type": "object"
+          },
+          "skus": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skus",
+            "type": "array"
+          },
+          "vat_rate_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Vat Rate Pct"
+          }
+        },
+        "title": "CatalogImport",
+        "type": "object"
+      },
+      "CatalogImportResult": {
+        "properties": {
+          "categories_created": {
+            "title": "Categories Created",
+            "type": "integer"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "expense_categories_created": {
+            "title": "Expense Categories Created",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "skipped",
+          "categories_created",
+          "expense_categories_created"
+        ],
+        "title": "CatalogImportResult",
+        "type": "object"
+      },
+      "CategoryCreate": {
+        "properties": {
+          "name_bn": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Bn"
+          },
+          "name_en": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name En",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name_en"
+        ],
+        "title": "CategoryCreate",
+        "type": "object"
+      },
+      "CategoryOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name_en",
+          "name_bn"
+        ],
+        "title": "CategoryOut",
         "type": "object"
       },
       "CheckoutLinkOut": {
@@ -1128,6 +1296,54 @@
         "title": "InvoiceOut",
         "type": "object"
       },
+      "LabelItem": {
+        "properties": {
+          "copies": {
+            "default": 1,
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Copies",
+            "type": "integer"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id"
+        ],
+        "title": "LabelItem",
+        "type": "object"
+      },
+      "LabelRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LabelItem"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "layout": {
+            "default": "roll",
+            "enum": [
+              "roll",
+              "a4"
+            ],
+            "title": "Layout",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "LabelRequest",
+        "type": "object"
+      },
       "LoginBody": {
         "properties": {
           "password": {
@@ -1686,6 +1902,37 @@
       },
       "ProductCreate": {
         "properties": {
+          "attributes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Attributes",
+            "type": "object"
+          },
+          "barcode": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
           "buy_price": {
             "anyOf": [
               {
@@ -1713,6 +1960,18 @@
             ],
             "title": "Category Id"
           },
+          "color": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "description_bn": {
             "anyOf": [
               {
@@ -1735,10 +1994,46 @@
             ],
             "title": "Description En"
           },
+          "hs_code": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hs Code"
+          },
           "marketplace_enabled": {
             "default": false,
             "title": "Marketplace Enabled",
             "type": "boolean"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "mrp": {
             "anyOf": [
@@ -1765,6 +2060,21 @@
             "title": "Name En",
             "type": "string"
           },
+          "reorder_level": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reorder Level"
+          },
           "sell_price": {
             "anyOf": [
               {
@@ -1779,6 +2089,30 @@
               }
             ],
             "title": "Sell Price"
+          },
+          "shelf_location": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shelf Location"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
           },
           "sku": {
             "maxLength": 128,
@@ -1799,6 +2133,18 @@
             "default": "0",
             "title": "Stock Quantity"
           },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
+          },
           "unit": {
             "default": "pcs",
             "maxLength": 32,
@@ -1817,6 +2163,19 @@
             ],
             "default": "0",
             "title": "Vat Rate Pct"
+          },
+          "warranty_months": {
+            "anyOf": [
+              {
+                "maximum": 600.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Months"
           }
         },
         "required": [
@@ -1829,6 +2188,13 @@
       },
       "ProductOut": {
         "properties": {
+          "attributes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Attributes",
+            "type": "object"
+          },
           "barcode": {
             "anyOf": [
               {
@@ -1839,6 +2205,17 @@
               }
             ],
             "title": "Barcode"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
           },
           "buy_price": {
             "anyOf": [
@@ -1862,6 +2239,17 @@
               }
             ],
             "title": "Category Id"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
           },
           "created_at": {
             "format": "date-time",
@@ -1890,6 +2278,17 @@
             ],
             "title": "Description En"
           },
+          "hs_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hs Code"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1903,6 +2302,28 @@
             "default": false,
             "title": "Marketplace Enabled",
             "type": "boolean"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "mrp": {
             "anyOf": [
@@ -1934,6 +2355,17 @@
             ],
             "title": "Qr Payload"
           },
+          "reorder_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reorder Level"
+          },
           "sell_price": {
             "anyOf": [
               {
@@ -1945,6 +2377,28 @@
             ],
             "title": "Sell Price"
           },
+          "shelf_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shelf Location"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
           "sku": {
             "title": "Sku",
             "type": "string"
@@ -1952,6 +2406,18 @@
           "stock_quantity": {
             "title": "Stock Quantity",
             "type": "string"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
           },
           "tenant_id": {
             "format": "uuid",
@@ -1967,9 +2433,32 @@
             "title": "Updated At",
             "type": "string"
           },
+          "variant_group": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Group"
+          },
           "vat_rate_pct": {
             "title": "Vat Rate Pct",
             "type": "string"
+          },
+          "warranty_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Months"
           }
         },
         "required": [
@@ -1998,6 +2487,44 @@
       },
       "ProductUpdate": {
         "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "barcode": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
           "buy_price": {
             "anyOf": [
               {
@@ -2025,6 +2552,18 @@
             ],
             "title": "Category Id"
           },
+          "color": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "description_bn": {
             "anyOf": [
               {
@@ -2047,6 +2586,18 @@
             ],
             "title": "Description En"
           },
+          "hs_code": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hs Code"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -2068,6 +2619,30 @@
               }
             ],
             "title": "Marketplace Enabled"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "mrp": {
             "anyOf": [
@@ -2106,6 +2681,21 @@
             ],
             "title": "Name En"
           },
+          "reorder_level": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reorder Level"
+          },
           "sell_price": {
             "anyOf": [
               {
@@ -2121,6 +2711,30 @@
             ],
             "title": "Sell Price"
           },
+          "shelf_location": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shelf Location"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
           "stock_quantity": {
             "anyOf": [
               {
@@ -2135,6 +2749,18 @@
               }
             ],
             "title": "Stock Quantity"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
           },
           "unit": {
             "anyOf": [
@@ -2161,6 +2787,19 @@
               }
             ],
             "title": "Vat Rate Pct"
+          },
+          "warranty_months": {
+            "anyOf": [
+              {
+                "maximum": 600.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Months"
           }
         },
         "title": "ProductUpdate",
@@ -2481,6 +3120,30 @@
       },
       "StockReceiveRequest": {
         "properties": {
+          "batch_no": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch No"
+          },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
           "notes": {
             "anyOf": [
               {
@@ -3119,6 +3782,83 @@
       },
       "TenantSettingsOut": {
         "properties": {
+          "address_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Bn"
+          },
+          "address_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address En"
+          },
+          "bank_account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Name"
+          },
+          "bank_account_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account No"
+          },
+          "bank_branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Branch"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "bank_routing_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Routing No"
+          },
           "bin": {
             "anyOf": [
               {
@@ -3142,6 +3882,39 @@
           "default_vat_rate_pct": {
             "title": "Default Vat Rate Pct",
             "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "invoice_footer_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Footer Bn"
+          },
+          "invoice_footer_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Footer En"
           },
           "legal_title_bn": {
             "anyOf": [
@@ -3181,6 +3954,50 @@
             "title": "Module Access",
             "type": "object"
           },
+          "pay_bkash_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Bkash No"
+          },
+          "pay_nagad_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Nagad No"
+          },
+          "pay_rocket_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Rocket No"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
           "tenant_id": {
             "format": "uuid",
             "title": "Tenant Id",
@@ -3190,10 +4007,43 @@
             "title": "Theme Id",
             "type": "string"
           },
+          "tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
+          },
+          "trade_license_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade License No"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
           }
         },
         "required": [
@@ -3214,6 +4064,90 @@
       },
       "TenantSettingsUpdate": {
         "properties": {
+          "address_bn": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Bn"
+          },
+          "address_en": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address En"
+          },
+          "bank_account_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Name"
+          },
+          "bank_account_no": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account No"
+          },
+          "bank_branch": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Branch"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "bank_routing_no": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Routing No"
+          },
           "bin": {
             "anyOf": [
               {
@@ -3257,6 +4191,42 @@
             ],
             "title": "Default Vat Rate Pct"
           },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "invoice_footer_bn": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Footer Bn"
+          },
+          "invoice_footer_en": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Footer En"
+          },
           "legal_title_bn": {
             "anyOf": [
               {
@@ -3282,7 +4252,7 @@
           "logo_url": {
             "anyOf": [
               {
-                "maxLength": 2048,
+                "maxLength": 300000,
                 "type": "string"
               },
               {
@@ -3305,6 +4275,54 @@
             ],
             "title": "Module Access"
           },
+          "pay_bkash_no": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Bkash No"
+          },
+          "pay_nagad_no": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Nagad No"
+          },
+          "pay_rocket_no": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Rocket No"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
           "theme_id": {
             "anyOf": [
               {
@@ -3317,6 +4335,42 @@
               }
             ],
             "title": "Theme Id"
+          },
+          "tin": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
+          },
+          "trade_license_no": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade License No"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
           }
         },
         "title": "TenantSettingsUpdate",
@@ -3400,6 +4454,47 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VariantRequest": {
+        "description": "Sizes and colours to make from one product. Every combination becomes its own product.",
+        "properties": {
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Colors",
+            "type": "array"
+          },
+          "sizes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Sizes",
+            "type": "array"
+          }
+        },
+        "title": "VariantRequest",
+        "type": "object"
+      },
+      "VariantResult": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "skipped"
+        ],
+        "title": "VariantResult",
         "type": "object"
       },
       "VatRegisterLineOut": {
@@ -4586,6 +5681,78 @@
         ]
       }
     },
+    "/v1/tenant/catalog": {
+      "get": {
+        "description": "The standard catalog, with a flag on what this shop already has.",
+        "operationId": "get_catalog_v1_tenant_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Catalog",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/v1/tenant/catalog/import": {
+      "post": {
+        "description": "Copy items into the shop. A SKU the shop already has is left as it is.",
+        "operationId": "import_catalog_v1_tenant_catalog_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Catalog",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/v1/tenant/customers": {
       "get": {
         "operationId": "list_customers_v1_tenant_customers_get",
@@ -4971,6 +6138,154 @@
           }
         ],
         "summary": "Stock Adjust",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/batches": {
+      "get": {
+        "description": "Deliveries of one product that still have stock, in the order they will be sold.",
+        "operationId": "list_batches_v1_tenant_inventory_batches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sku",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Sku",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Batches",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/batches/{batch_id}": {
+      "patch": {
+        "description": "Add or correct the batch and expiry of a delivery, however the stock came in.",
+        "operationId": "update_batch_v1_tenant_inventory_batches__batch_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Batch",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/expiring": {
+      "get": {
+        "description": "Stock that has expired or expires within `days`, across all branches.",
+        "operationId": "list_expiring_v1_tenant_inventory_expiring_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "maximum": 3650,
+              "minimum": 0,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Expiring",
         "tags": [
           "inventory"
         ]
@@ -6453,6 +7768,126 @@
         ]
       }
     },
+    "/v1/tenant/products/categories": {
+      "get": {
+        "operationId": "list_categories_v1_tenant_products_categories_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryOut"
+                  },
+                  "title": "Response List Categories V1 Tenant Products Categories Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Categories",
+        "tags": [
+          "products"
+        ]
+      },
+      "post": {
+        "operationId": "create_category_v1_tenant_products_categories_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Category",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/tenant/products/labels": {
+      "post": {
+        "description": "Price tags for several products at once.",
+        "operationId": "print_product_labels_v1_tenant_products_labels_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Print Product Labels",
+        "tags": [
+          "products"
+        ]
+      }
+    },
     "/v1/tenant/products/{product_id}": {
       "delete": {
         "operationId": "delete_product_v1_tenant_products__product_id__delete",
@@ -6655,6 +8090,65 @@
           }
         ],
         "summary": "Get Product Label",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/tenant/products/{product_id}/variants": {
+      "post": {
+        "description": "Make one product per size and colour, copied from this one and linked to it.",
+        "operationId": "create_variants_v1_tenant_products__product_id__variants_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Variants",
         "tags": [
           "products"
         ]

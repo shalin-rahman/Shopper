@@ -1,0 +1,125 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:shopper_mobile/l10n/app_localizations.dart';
+
+import '../core/bloc/cart/cart_bloc.dart';
+import '../core/design_system.dart';
+import '../core/di/injection.dart';
+import '../domain/entities/product.dart';
+import '../domain/repositories/product_repository.dart';
+import '../widgets/index.dart';
+
+/// The product whose barcode or SKU is exactly [code], or null.
+Product? productForCode(Iterable<Product> products, String code) {
+  final wanted = code.trim().toLowerCase();
+  if (wanted.isEmpty) return null;
+  for (final p in products) {
+    if (p.barcode?.toLowerCase() == wanted || p.sku?.toLowerCase() == wanted) return p;
+  }
+  return null;
+}
+
+/// Reads a price tag, shows the product and adds it to the sale.
+class ScanScreen extends StatefulWidget {
+  const ScanScreen({super.key, this.findProducts, this.camera = true});
+
+  // Tests pass these; the app searches the local catalog and opens the camera.
+  final Future<List<Product>> Function(String code)? findProducts;
+  final bool camera;
+
+  @override
+  State<ScanScreen> createState() => _ScanScreenState();
+}
+
+class _ScanScreenState extends State<ScanScreen> {
+  final _code = TextEditingController();
+  Product? _product;
+  String? _missing;
+  String _last = '';
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<List<Product>> _search(String code) async {
+    final result = await getIt<ProductRepository>().searchProducts(code);
+    return result.fold((_) => <Product>[], (found) => found);
+  }
+
+  Future<void> _lookUp(String code) async {
+    final found = productForCode(await (widget.findProducts ?? _search)(code.trim()), code);
+    if (!mounted) return;
+    setState(() {
+      _product = found;
+      _missing = found == null ? code.trim() : null;
+    });
+  }
+
+  // The camera reports the same tag many times a second; look it up once.
+  void _onDetect(BarcodeCapture capture) {
+    final value = capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue;
+    if (value == null || value == _last) return;
+    _last = value;
+    _lookUp(value);
+  }
+
+  void _add(AppLocalizations l10n, Product product) {
+    context.read<CartBloc>().add(ItemAddedToCart(productId: product.id, quantity: 1));
+    // Forget the code, so the same tag can be scanned again for a second piece.
+    _last = '';
+    _code.clear();
+    setState(() => _product = null);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.scanAdded(product.displayName)), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final product = _product;
+    return ShopperScreen(
+      title: l10n.scanProduct,
+      body: ListView(
+        padding: const EdgeInsets.all(kSpacing16),
+        children: [
+          Text(l10n.scanHint, style: kBodySmall),
+          const SizedBox(height: kSpacing12),
+          if (widget.camera) ...[
+            SizedBox(height: 240, child: MobileScanner(onDetect: _onDetect)),
+            const SizedBox(height: kSpacing12),
+          ],
+          // A USB or Bluetooth scanner types into this field and presses Enter.
+          TextField(
+            controller: _code,
+            decoration: InputDecoration(labelText: l10n.scanCode, prefixIcon: const Icon(Icons.qr_code)),
+            textInputAction: TextInputAction.search,
+            onSubmitted: _lookUp,
+          ),
+          const SizedBox(height: kSpacing16),
+          if (_missing != null) ShopperErrorText(error: l10n.scanNotFound(_missing!)),
+          if (product != null)
+            ShopperCard(
+              padding: const EdgeInsets.all(kSpacing16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(product.displayName, style: kHeadline6),
+                  if (product.nameBn != null && product.nameBn != product.displayName) Text(product.nameBn!),
+                  Text('${product.sku ?? ''}  ${product.category ?? ''}', style: kBodySmall),
+                  const SizedBox(height: kSpacing8),
+                  Text('৳${product.effectivePrice.toStringAsFixed(2)}', style: kHeadline3),
+                  Text(l10n.scanStock(product.stockQuantity)),
+                  const SizedBox(height: kSpacing12),
+                  ShopperPrimaryButton(text: l10n.scanAdd, onPressed: () => _add(l10n, product)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

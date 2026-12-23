@@ -175,110 +175,163 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get paymentDetails => 'Payment Details';
+
   @override
   String get paymentMethod => 'Payment Method';
+
   @override
   String get payCash => 'Cash';
+
   @override
   String get payBkash => 'bKash';
+
   @override
   String get payNagad => 'Nagad';
+
   @override
   String get payRocket => 'Rocket';
+
   @override
   String get payCard => 'Bank Card';
+
   @override
   String get payCredit => 'On Credit';
+
   @override
   String get amountCollected => 'Amount Collected (৳)';
+
   @override
   String get appearance => 'Appearance';
+
   @override
   String get customizeLook => 'Customize your look';
+
   @override
   String get regional => 'Regional';
+
   @override
   String get languageCurrency => 'Language and currency';
+
   @override
   String get thermalPrinter => 'Thermal Printer';
+
   @override
   String get bluetoothPrinterSubtitle => 'Pair 80mm Bluetooth ESC/POS printer';
+
   @override
   String get scanPrinters => 'Scan Printers';
+
   @override
   String get scanningPrinters => 'Scanning Bluetooth printers...';
+
   @override
   String get disconnectPrinter => 'Disconnect';
+
   @override
   String get testPrint => 'Test Print';
+
   @override
   String get printerConnected => 'Printer Connected';
+
   @override
   String get noPrintersFound => 'No bonded Bluetooth printers found';
+
   @override
   String get versionLabel => 'Version';
+
   @override
   String get engineLabel => 'Engine';
+
   @override
   String get complianceLabel => 'Compliance';
+
   @override
   String get inventoryAudit => 'Inventory Audit';
+
   @override
   String get searchSkuOrName => 'Search SKU or Name...';
+
   @override
   String get noMatchingItems => 'No items matching search';
+
   @override
   String get stockLabel => 'Stock';
+
   @override
   String get adjustLabel => 'Adjust';
+
   @override
   String get adjustStock => 'Adjust Stock';
+
   @override
   String get adjustmentReason => 'Adjustment Reason';
+
   @override
   String get reasonDamaged => 'Damaged';
+
   @override
   String get reasonGiftOut => 'Gift/Promotional';
+
   @override
   String get reasonExpired => 'Expired';
+
   @override
   String get reasonReturnOut => 'Return Out';
+
   @override
   String get reasonAuditOut => 'Audit Deduction';
+
   @override
   String get quantityToDeduct => 'Quantity to Deduct';
+
   @override
   String get notesOptional => 'Notes (Optional)';
+
   @override
   String get confirmAdjustment => 'Confirm Adjustment';
+
   @override
   String get adjustmentRecordedSyncing => 'Adjustment recorded and syncing...';
+
   @override
   String get inventorySummary => 'Inventory Summary';
+
   @override
   String get inventorySummaryDesc => 'Detailed valuation of stock';
+
   @override
   String get salesRegister => 'Sales Register';
+
   @override
   String get salesRegisterDesc => 'Daily and monthly sales logs';
+
   @override
   String get vatReport => 'VAT Report';
+
   @override
   String get vatReportDesc => 'Mushak 6.3 compliance totals';
+
   @override
   String get businessAnalytics => 'Business Analytics';
+
   @override
   String get businessAnalyticsDesc => 'ITR & reorder metrics';
+
   @override
   String get noSalesTitle => 'No Sales';
+
   @override
   String get noSalesMessage => 'No sales recorded yet';
+
   @override
   String get syncedBadge => 'SYNCED';
+
   @override
   String get offlineBadge => 'OFFLINE';
+
   @override
   String get itemsCount => 'items';
+
   @override
   String get printReceipt => 'Print Receipt';
 
@@ -329,4 +382,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeStockAdjustment => 'Stock adjustment';
+
+  @override
+  String get scanHint => 'Point the camera at a price tag, or type the code.';
+
+  @override
+  String get scanCode => 'Barcode or SKU';
+
+  @override
+  String scanNotFound(String code) {
+    return 'No product has the code $code. Refresh products and try again.';
+  }
+
+  @override
+  String get scanAdd => 'Add to sale';
+
+  @override
+  String scanAdded(String name) {
+    return '$name added to the sale';
+  }
+
+  @override
+  String scanStock(int count) {
+    return 'In stock: $count';
+  }
 }
