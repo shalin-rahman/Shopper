@@ -141,7 +141,7 @@ class _MainNavigationState extends State<MainNavigation> {
         items: [
           BottomNavigationBarItem(
             icon: const Icon(Icons.home),
-            label: l10n.appTitle,
+            label: l10n.navHome,
           ),
           BottomNavigationBarItem(
             icon: const Icon(Icons.inventory),

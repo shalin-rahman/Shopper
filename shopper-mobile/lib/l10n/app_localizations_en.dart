@@ -406,4 +406,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String scanStock(int count) {
     return 'In stock: $count';
   }
+
+  @override
+  String get theme => 'Theme';
+
+  @override
+  String get themeSubtitle => 'Choose your preferred theme';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get themeSystem => 'System';
+
+  @override
+  String get outOfStock => 'Out of Stock';
+
+  @override
+  String get syncNow => 'Sync now';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get vatReportTitle => 'VAT Report (Mushak 6.3)';
 }

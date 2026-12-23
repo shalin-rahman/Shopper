@@ -12,8 +12,8 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 ## Commands
 - API: `cd apps/api && python -m pytest -q` (recorded 2026-12-23: 458 passed, 46 skipped).
 - API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-23: 34 passed, 0 skipped).
-- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-23: 127 unit tests, 46 e2e passed).
-- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-23: 71 passed, analyze clean).
+- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-23: 127 unit tests, 47 e2e passed).
+- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-23: 73 passed, analyze clean).
 
 ## Rules that broke things before
 - Never use the `shopper`, `ShoppersDB` or any Neon database. Only the scratch DB `shopper_verify`.

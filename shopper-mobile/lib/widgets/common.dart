@@ -1,3 +1,4 @@
+import 'package:shopper_mobile/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -172,9 +173,9 @@ class ShopperThemeSwitcher extends StatelessWidget {
           child: ShopperColumn(
             spacing: kSpacing16,
             children: [
-              const ShopperSectionHeader(
-                title: 'Theme',
-                subtitle: 'Choose your preferred theme',
+              ShopperSectionHeader(
+                title: AppLocalizations.of(context)!.theme,
+                subtitle: AppLocalizations.of(context)!.themeSubtitle,
               ),
               ShopperColumn(
                 spacing: kSpacing8,
@@ -183,21 +184,21 @@ class ShopperThemeSwitcher extends StatelessWidget {
                     context,
                     themeProvider,
                     AppTheme.indigo,
-                    'Light',
+                    AppLocalizations.of(context)!.themeLight,
                     Icons.light_mode,
                   ),
                   _buildThemeOption(
                     context,
                     themeProvider,
                     AppTheme.midnight,
-                    'Dark',
+                    AppLocalizations.of(context)!.themeDark,
                     Icons.dark_mode,
                   ),
                   _buildThemeOption(
                     context,
                     themeProvider,
                     AppTheme.minimalist,
-                    'System',
+                    AppLocalizations.of(context)!.themeSystem,
                     Icons.settings_suggest,
                   ),
                 ],
@@ -335,7 +336,7 @@ class ShopperProductCard extends StatelessWidget {
               ),
               if (isOutOfStock)
                 Text(
-                  'Out of Stock',
+                  AppLocalizations.of(context)!.outOfStock,
                   style: kCaption.copyWith(color: kErrorColor),
                 ),
             ],

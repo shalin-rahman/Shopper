@@ -121,7 +121,7 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
 - [x] CI runs on dev, dev2 and dev_gStudio, with web unit tests and a Flutter job (G1, 2026-12-11). Its first GitHub run is master plan H2.
 - [x] One-off scripts removed from apps/api and scratch/ (G2, 2026-12-11).
 
-## Catalog, shop profile, tags and product details (2026-12-23, not committed)
+## Catalog, shop profile, tags and product details (2026-12-23, committed as d9a7439)
 - [x] REQ-BR-003: shared catalog of 28 categories and 536 products plus 19 expense categories; a shop imports all, by category or item by item (web `/products/catalog`). Imported items have no price until one is set and stay off the till.
 - [x] REQ-BR-003: brand, size, colour, model, material, supplier, HS code, shelf location, warranty, reorder level, factory barcode, custom fields; full edit form; linked size and colour variants; new categories from the web (migration 039).
 - [x] REQ-BR-004/008: shop logo, address, contacts, TIN, trade licence, bank and wallet details; printed on the text slip, A4 receipt and Mushak 6.3 (migration 038; the logo only on A4 PDFs).
@@ -134,18 +134,20 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
 
 ### Open after the plan review (2026-12-23)
 Each has its steps in the master plan; the session ID is in brackets.
-- [ ] Commit the S1 and catalog work before S2 starts (on the user's request only).
+- [x] S1 and catalog work committed (d9a7439).
+- [ ] Commit the K2 changes and push (on the user's request only).
 - [ ] Mobile: a rejected sale still reports "sync complete", and sync starts only by button (S2, next).
 - [ ] Invoice payments, dues and refunds (S3, S4). Staff checks on every request (S5). Backup and restore (V5).
 - [ ] Receipts cut 1.5 to 1 (U1).
 - [ ] Home shows a made-up sample amount (S8).
 - [ ] Marketplace page is always empty: it reads `items`, the API sends `products` (S8).
+- [ ] Product page still has English text ("Manage your catalog...", "Quick Actions", "Active", "Deactivate"), seen in the K2 screenshots (no session).
 - [ ] Scan with a real phone camera, and the other device checks (X7).
-- [ ] Look at the product edit and variant forms with products in the list, at 360 px in Bangla (K2).
-- [ ] From the browser check of the app (K2): "Theme" options and "Out of Stock" untranslated; first tab label and "Stock adj..." cut off; sync tooltip says "Syncing..." when idle; `database/seed_from_json.py` inserts a missing `suppliers.name` column.
+- [x] Product edit, variant and tag controls checked with products in the list at 360 px in Bangla (K2).
+- [x] Fixed in K2 (not yet tried on a phone): "Theme" options and "Out of Stock" untranslated; first tab label and "Stock adj..." cut off; sync tooltip says "Syncing..." when idle; `database/seed_from_json.py` inserts a missing `suppliers.name` column.
 
 ### Open, waiting on outside input (2026-12-23)
-- N6 done: CI and CodeQL green on e0c5f71. The link check has not run on GitHub. The work above is not committed, so CI has not seen it.
+- N6 done: CI and CodeQL green on e0c5f71. The link check has not run on GitHub. The work above is committed (d9a7439) but not pushed, so CI has not seen it.
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 Docker registry secrets. Details in the master plan, "Blocked and deferred".
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 

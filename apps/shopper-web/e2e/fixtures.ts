@@ -15,6 +15,23 @@ export const SETTINGS = {
   updated_at: '2026-11-01T00:00:00Z',
 };
 
+const product = (id: string, sku: string, name_bn: string, extra: object = {}) => ({
+  id, sku, name_bn, name_en: 'Extra long premium cotton panjabi with embroidery work', tenant_id: 't1',
+  category_id: null, description_en: null, description_bn: null, unit: 'pcs', buy_price: '900.00',
+  sell_price: '1450.00', mrp: null, vat_rate_pct: '7.50', barcode: '8941234567890', qr_payload: null,
+  is_active: true, marketplace_enabled: false, stock_quantity: '2', reorder_level: '5',
+  brand: 'আড়ং', size: null, color: null, attributes: {}, created_at: '2026-11-01T00:00:00Z',
+  updated_at: '2026-11-01T00:00:00Z', ...extra,
+});
+
+/** One plain product and one size/colour variant, with long Bangla names. */
+export const PRODUCTS = [
+  product('p1', 'PANJABI-EMBROIDERY-001', 'অতিরিক্ত লম্বা প্রিমিয়াম সুতি কাপড়ের হাতের কাজ করা পাঞ্জাবি'),
+  product('p2', 'PANJABI-EMBROIDERY-001-XL', 'অতিরিক্ত লম্বা প্রিমিয়াম সুতি পাঞ্জাবি (XL, আকাশি নীল)', {
+    size: 'XL', color: 'আকাশি নীল', variant_group: 'v1', attributes: { 'কাপড়ের ধরন': 'খাঁটি সুতি' },
+  }),
+];
+
 function fakeJwt(role: string): string {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -79,6 +96,12 @@ export const test = base.extend<Fixtures>({
             expense_categories: [{ name_en: 'Shop rent', name_bn: 'দোকান ভাড়া', imported: false }],
           },
         });
+      }
+      if (pathname.endsWith('/v1/tenant/products') && req.method() === 'GET') {
+        return route.fulfill({ json: PRODUCTS });
+      }
+      if (pathname.endsWith('/v1/tenant/products/labels')) {
+        return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4' });
       }
       return route.fulfill({ json: [] });
     });

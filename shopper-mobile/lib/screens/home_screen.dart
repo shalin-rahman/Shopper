@@ -104,7 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
       physics: const NeverScrollableScrollPhysics(),
       crossAxisSpacing: kSpacing16,
       mainAxisSpacing: kSpacing16,
-      childAspectRatio: 1.2,
+      childAspectRatio: 1.1,
       children: [
         _buildMetricCard(
           l10n.homeTodaySales,
@@ -132,7 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Text(
                 label,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: kBodySmall.copyWith(color: Colors.grey, fontWeight: FontWeight.bold),
               ),
@@ -214,7 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Flexible(
               child: Text(
                 label,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: kBodyMedium.copyWith(fontWeight: FontWeight.bold, color: color),
               ),

@@ -1,4 +1,5 @@
 import { NAV_ITEMS } from '../src/app/core/nav/nav-items';
+import bn from '../src/assets/i18n/bn.json';
 import { expect, test } from './fixtures';
 
 const WIDTHS = [360, 390, 1440];
@@ -84,5 +85,40 @@ test.describe('settings at 360 px', () => {
 
     await expect.poll(() => settingsPatches.length).toBe(1);
     expect(settingsPatches[0]).toEqual({ bin: '456' });
+  });
+});
+
+test.describe('product forms at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  const noSidewaysScroll = async (page: import('@playwright/test').Page, step: string) => {
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: `test-results/shots/360-product-${step}.png`, fullPage: true });
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(extra, `${step}: page is too wide`).toBeLessThanOrEqual(0);
+  };
+
+  test('edit, variants and tag printing fit and work', async ({ page, pageErrors }) => {
+    await page.goto('/products');
+    await expect(page.getByText('PANJABI-EMBROIDERY-001-XL')).toBeVisible();
+    await noSidewaysScroll(page, 'list');
+
+    await page.getByRole('button', { name: bn.products.edit }).first().click();
+    const edit = page.locator('app-product-edit');
+    await expect(edit).toBeVisible();
+    await edit.getByRole('button', { name: bn.products.addField }).click();
+    await noSidewaysScroll(page, 'edit');
+    await edit.getByRole('button', { name: bn.products.save }).click({ trial: true });
+    await edit.getByRole('button', { name: bn.branches.cancel }).click();
+    await expect(edit).toHaveCount(0);
+
+    await page.getByRole('button', { name: bn.products.variants, exact: true }).click();
+    await noSidewaysScroll(page, 'variants');
+    await page.getByRole('button', { name: bn.products.variantsMake }).click({ trial: true });
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: bn.products.printTags.replace('{{count}}', '2') }).click();
+    await download;
+    await noSidewaysScroll(page, 'tags');
+    expect(pageErrors).toEqual([]);
   });
 });

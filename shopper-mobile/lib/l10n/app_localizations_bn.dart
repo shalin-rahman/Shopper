@@ -409,4 +409,31 @@ class AppLocalizationsBn extends AppLocalizations {
   String scanStock(int count) {
     return 'স্টকে আছে: $count';
   }
+
+  @override
+  String get theme => 'থিম';
+
+  @override
+  String get themeSubtitle => 'পছন্দের থিম বেছে নিন';
+
+  @override
+  String get themeLight => 'হালকা';
+
+  @override
+  String get themeDark => 'গাঢ়';
+
+  @override
+  String get themeSystem => 'সিস্টেম';
+
+  @override
+  String get outOfStock => 'স্টকে নেই';
+
+  @override
+  String get syncNow => 'এখন সিঙ্ক করুন';
+
+  @override
+  String get navHome => 'হোম';
+
+  @override
+  String get vatReportTitle => 'ভ্যাট রিপোর্ট (মূসক ৬.৩)';
 }

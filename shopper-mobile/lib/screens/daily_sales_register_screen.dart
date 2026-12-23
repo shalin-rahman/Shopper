@@ -54,7 +54,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
       actions: [
         IconButton(
           icon: const Icon(Icons.sync),
-          tooltip: l10n.syncing,
+          tooltip: l10n.syncNow,
           onPressed: () => context.read<OrdersBloc>().add(OrdersSyncRequested()),
         ),
       ],

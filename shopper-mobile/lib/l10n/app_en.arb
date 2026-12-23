@@ -131,5 +131,14 @@
   "scanAdded": "{name} added to the sale",
   "@scanAdded": {"placeholders": {"name": {"type": "String"}}},
   "scanStock": "In stock: {count}",
-  "@scanStock": {"placeholders": {"count": {"type": "int"}}}
+  "@scanStock": {"placeholders": {"count": {"type": "int"}}},
+  "theme": "Theme",
+  "themeSubtitle": "Choose your preferred theme",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "themeSystem": "System",
+  "outOfStock": "Out of Stock",
+  "syncNow": "Sync now",
+  "navHome": "Home",
+  "vatReportTitle": "VAT Report (Mushak 6.3)"
 }

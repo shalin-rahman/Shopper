@@ -28,6 +28,8 @@ void main() {
     expect(find.text('2'), findsOneWidget);
     expect(find.text('4'), findsOneWidget);
     expect(find.text('মজুদ সমন্বয়'), findsOneWidget);
+    // The test font is wider than any Bangla font, so check that the label may wrap.
+    expect(tester.widget<Text>(find.text('মজুদ সমন্বয়')).maxLines, 2);
     expect(find.text('PRO PLAN • ACTIVE'), findsNothing);
     expect(tester.takeException(), isNull);
   });

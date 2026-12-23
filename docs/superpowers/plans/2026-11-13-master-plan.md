@@ -37,7 +37,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-23):** API unit `458 passed, 46 skipped` (the skips are the integration tests). API integration on shopper_verify `34 passed, 0 skipped`. Web: `ng test` 127 passed, Playwright e2e 46 passed, `ng build` passes. Mobile: `flutter test` 71 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-23):** API unit `458 passed, 46 skipped` (the skips are the integration tests). API integration on shopper_verify `34 passed, 0 skipped`. Web: `ng test` 127 passed, Playwright e2e 47 passed, `ng build` passes. Mobile: `flutter test` 73 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -119,7 +119,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | N4 | Runtime check of the I2 login rate limit | I2 | done | 2026-12-23: on the built OpenResty image, HTTP and HTTPS: 6 sign-in requests pass, then 429; other API routes not limited. Stand-in upstreams, so passed requests gave 502. |
 | N5 | Docs: bring `spec.md` and `tasks.md` up to date | N1, N2, N3, N4 | done | 2026-12-23: the admin and role DB tests that `spec.md` called missing are in `test_reports_and_admin.py`; requirement checkboxes ticked where evidence exists. |
 | N6 | CI: commit and push N1 to N5, watch the run | N5, user commit | done | 2026-12-23: CI and CodeQL green on e0c5f71. |
-| K1 | Product catalog import, shop profile and logo on papers, price tags, mobile scanning, linked variants, more product fields, batch and expiry (migrations 038 to 040) | none | done | 2026-12-23, not committed: API 457 unit and 33 integration passed; web 127 unit, 46 e2e, build ok; Flutter 71, analyze clean (S1's later API run: 458 and 34). Not tried: scanning with a real phone camera; edit and variant forms not looked at with products in the list. |
+| K1 | Product catalog import, shop profile and logo on papers, price tags, mobile scanning, linked variants, more product fields, batch and expiry (migrations 038 to 040) | none | done | 2026-12-23, committed in d9a7439: API 457 unit and 33 integration passed; web 127 unit, 46 e2e, build ok; Flutter 71, analyze clean (S1's later API run: 458 and 34). Not tried: scanning with a real phone camera; edit and variant forms not looked at with products in the list. |
 | S1 | API: sale date, order number clash, Bangladesh dates | none | done | 2026-12-23: API unit 458 passed; integration 34 passed, 0 skipped (fresh `shopper_verify`, 002 to 040). Beyond the first list of files: each shop transaction sets the `Asia/Dhaka` time zone, so SQL dates and printed times are right too. |
 | S2 | Mobile: honest sync, automatic sync, change due | S1 | todo |  |
 | S3 | DB+API: pay, collect and refund on an invoice | S1 | todo |  |
@@ -151,7 +151,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | V4 | CI runs everything | S9 | todo |  |
 | V5 | Backup and restore | none | todo |  |
 | V6 | Gate: pilot shop | U10, V2, V3, V4, V5, X4, X7 | todo |  |
-| K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | S2 | todo |  |
+| K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | none | done | 2026-12-23, done before S2 at the user's choice; not committed. Mobile 73 passed, analyze clean; web 127 unit, 47 e2e, build ok; API unit 464 passed, 41 skipped. Seed script ran twice with both data files; customers, expenses and staff name were broken too. Also changed `app_router.dart` (first tab is now "Home"). The product forms fit at 360 px, no web change needed. Not tried on a phone. |
 | R1 | Customers: tax numbers, credit and business details | none | blocked | Tax parts in V1, credit parts in T5. Left here: retail or wholesale type, delivery address, custom fields. |
 | R2 | Suppliers: tax, bank and payment terms | none | blocked | Tax parts in V1, opening due and terms in T5. Left here: bank and wallet details, custom fields. |
 | R3 | Staff: contact and employment details | none | blocked | Not yet written as steps. Needs user decision on salary and NID. |

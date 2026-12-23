@@ -128,5 +128,14 @@
   "scanNotFound": "{code} কোডের কোনো পণ্য নেই। পণ্য রিফ্রেশ করে আবার চেষ্টা করুন।",
   "scanAdd": "বিক্রয়ে যোগ করুন",
   "scanAdded": "{name} বিক্রয়ে যোগ হয়েছে",
-  "scanStock": "স্টকে আছে: {count}"
+  "scanStock": "স্টকে আছে: {count}",
+  "theme": "থিম",
+  "themeSubtitle": "পছন্দের থিম বেছে নিন",
+  "themeLight": "হালকা",
+  "themeDark": "গাঢ়",
+  "themeSystem": "সিস্টেম",
+  "outOfStock": "স্টকে নেই",
+  "syncNow": "এখন সিঙ্ক করুন",
+  "navHome": "হোম",
+  "vatReportTitle": "ভ্যাট রিপোর্ট (মূসক ৬.৩)"
 }

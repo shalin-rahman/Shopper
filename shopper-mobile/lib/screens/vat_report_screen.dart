@@ -29,11 +29,11 @@ class _VatReportScreenState extends State<VatReportScreen> {
     final l10n = AppLocalizations.of(context)!;
 
     return ShopperScreen(
-      title: 'VAT Report (Mushak 6.3)',
+      title: l10n.vatReportTitle,
       actions: [
         IconButton(
           icon: const Icon(Icons.sync),
-          tooltip: l10n.syncing,
+          tooltip: l10n.syncNow,
           onPressed: () => context.read<OrdersBloc>().add(OrdersSyncRequested()),
         ),
       ],
