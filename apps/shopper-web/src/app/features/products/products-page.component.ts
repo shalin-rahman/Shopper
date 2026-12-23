@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslocoPipe } from '@ngneat/transloco';
+import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
 
 import { AuthService } from '../../core/auth/auth.service';
 
@@ -31,6 +31,7 @@ export class ProductsPageComponent implements OnInit {
   private readonly productsApi = inject(ProductService);
   readonly locale = inject(LocaleService);
   private readonly auth = inject(AuthService);
+  private readonly i18n = inject(TranslocoService);
 
   readonly items = signal<Product[]>([]);
   readonly loadError = signal<string | null>(null);
@@ -217,7 +218,7 @@ export class ProductsPageComponent implements OnInit {
   }
 
   deactivate(p: Product): void {
-    if (!confirm(`Deactivate ${p.sku}?`)) {
+    if (!confirm(this.i18n.translate('products.deactivateConfirm', { sku: p.sku }))) {
       return;
     }
     this.productsApi.deactivate(p.id).subscribe({

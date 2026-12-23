@@ -135,9 +135,15 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
 ### Open after the plan review (2026-12-23)
 Each has its steps in the master plan; the session ID is in brackets.
 - [x] S1 and catalog work committed (d9a7439).
-- [ ] Commit the K2 changes and push (on the user's request only).
-- [ ] Mobile: a rejected sale still reports "sync complete", and sync starts only by button (S2, next).
+- [x] K2 committed (4bb203e).
+- [x] Mobile: rejected sales are shown with the reason, and sync starts by itself (S2). Not yet tried on a phone.
 - [ ] Invoice payments, dues and refunds (S3, S4). Staff checks on every request (S5). Backup and restore (V5).
+- [x] Fixed in S10 (migration 041): full return of a till sale is refused when its VAT was rounded down; 4-decimal web totals cannot be paid off; two tills syncing at once can deadlock; the seller is not stored on a sale.
+- [ ] Till signs the cashier out after 60 minutes (S5). Change log says "system" instead of the staff member (S5), and the owner has no screen for it (U12).
+- [ ] Goods sent back to a paid supplier do not show as owed by them; goods received without a purchase order must ask how they were paid (T2).
+- [x] CI runs integration and e2e (V4). Not yet run on GitHub.
+- [ ] Android app is signed with a test key; the user must make and keep the real key (V7).
+- [ ] Excel import of products, customers and suppliers (U11).
 - [ ] Receipts cut 1.5 to 1 (U1).
 - [ ] Home shows a made-up sample amount (S8).
 - [ ] Marketplace page is always empty: it reads `items`, the API sends `products` (S8).

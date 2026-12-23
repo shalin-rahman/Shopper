@@ -5,6 +5,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/orders/orders_bloc.dart';
 import '../core/bloc/printer/printer_bloc.dart';
 import '../domain/entities/order.dart';
+import '../domain/repositories/order_repository.dart';
 import '../widgets/index.dart';
 import '../core/design_system.dart';
 
@@ -45,6 +46,46 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
     return buffer.toString();
   }
 
+  // Sales the server refused. They are never deleted from here.
+  Widget _buildRejected(
+    AppLocalizations l10n,
+    List<({SyncRejection reason, Order order})> rejected,
+  ) {
+    return ShopperCard(
+      padding: const EdgeInsets.all(kSpacing16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.syncRejected(rejected.length),
+            style: kBodyMedium.copyWith(color: kErrorColor, fontWeight: FontWeight.w900),
+          ),
+          for (final r in rejected)
+            Padding(
+              key: Key('rejected-${r.order.id}'),
+              padding: const EdgeInsets.only(top: kSpacing12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(r.order.orderNumber, style: kBodyMedium.copyWith(fontWeight: FontWeight.bold)),
+                  Text('৳${r.order.total.toStringAsFixed(2)}', style: kBodyMedium),
+                  Text(
+                    r.reason.message.contains('Insufficient stock') ? l10n.syncNoStock : r.reason.message,
+                    style: kBodySmall,
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: kSpacing12),
+          ShopperPrimaryButton(
+            text: l10n.retry,
+            onPressed: () => context.read<OrdersBloc>().add(const OrdersSyncRequested()),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -55,7 +96,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
         IconButton(
           icon: const Icon(Icons.sync),
           tooltip: l10n.syncNow,
-          onPressed: () => context.read<OrdersBloc>().add(OrdersSyncRequested()),
+          onPressed: () => context.read<OrdersBloc>().add(const OrdersSyncRequested()),
         ),
       ],
       body: BlocConsumer<OrdersBloc, OrdersState>(
@@ -63,6 +104,10 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
           if (state is OrdersSyncSuccess) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(l10n.syncComplete)),
+            );
+          } else if (state is OrdersSyncPartial) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.syncRejected(state.result.rejected.length))),
             );
           } else if (state is OrdersError) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -83,12 +128,23 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
               );
             }
 
+            final waiting = {
+              for (final o in orders)
+                if (!o.isSynced) o.id: o,
+            };
+            final rejected = [
+              for (final r in state.rejected)
+                if (waiting[r.localId] case final order?) (reason: r, order: order),
+            ];
+            final top = rejected.isEmpty ? 0 : 1;
+
             return ListView.separated(
               padding: const EdgeInsets.all(kSpacing16),
-              itemCount: orders.length,
+              itemCount: orders.length + top,
               separatorBuilder: (context, index) => const SizedBox(height: kSpacing12),
               itemBuilder: (context, index) {
-                final order = orders[index];
+                if (index < top) return _buildRejected(l10n, rejected);
+                final order = orders[index - top];
                 final isSynced = order.isSynced;
 
                 return ShopperCard(
@@ -98,15 +154,17 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(order.orderNumber, style: kHeadline6.copyWith(fontSize: 16, fontWeight: FontWeight.w900)),
-                              Text(
-                                '${order.createdAt.hour}:${order.createdAt.minute.toString().padLeft(2, '0')} • ${order.items.length} ${l10n.itemsCount}',
-                                style: kBodySmall.copyWith(color: Colors.grey),
-                              ),
-                            ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(order.orderNumber, style: kHeadline6.copyWith(fontSize: 16, fontWeight: FontWeight.w900)),
+                                Text(
+                                  '${order.createdAt.hour}:${order.createdAt.minute.toString().padLeft(2, '0')} • ${order.items.length} ${l10n.itemsCount}',
+                                  style: kBodySmall.copyWith(color: Colors.grey),
+                                ),
+                              ],
+                            ),
                           ),
                           Row(
                             children: [

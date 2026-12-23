@@ -200,6 +200,10 @@
     }
   },
   "products": {
+    "subtitle": "Manage your product list and stock.",
+    "quickActions": "Quick actions",
+    "skuHint": "e.g. SKU-1001",
+    "deactivateConfirm": "Deactivate {{sku}}?",
     "title": "Products",
     "refresh": "Refresh",
     "addTitle": "Add product",

@@ -1,0 +1,180 @@
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
+import 'package:shopper_mobile/core/bloc/orders/orders_bloc.dart';
+import 'package:shopper_mobile/core/bloc/printer/printer_bloc.dart';
+import 'package:shopper_mobile/domain/entities/cart.dart';
+import 'package:shopper_mobile/domain/entities/order.dart';
+import 'package:shopper_mobile/domain/repositories/order_repository.dart';
+import 'package:shopper_mobile/l10n/app_localizations.dart';
+import 'package:shopper_mobile/screens/checkout_screen.dart';
+import 'package:shopper_mobile/screens/daily_sales_register_screen.dart';
+
+import '../helpers/demo_data.dart';
+
+class _Orders extends MockBloc<OrdersEvent, OrdersState> implements OrdersBloc {}
+
+class _Cart extends MockBloc<CartEvent, CartState> implements CartBloc {}
+
+class _Printer extends MockBloc<PrinterEvent, PrinterState> implements PrinterBloc {}
+
+void main() {
+  late _Orders orders;
+  late _Cart cart;
+  late _Printer printer;
+
+  final now = DateTime.now();
+  final order = Order(
+    id: 'b',
+    orderNumber: 'ORD-261223-143055-AB12',
+    items: const [],
+    subtotal: 800,
+    total: 800,
+    status: OrderStatus.completed,
+    paymentStatus: PaymentStatus.pending,
+    createdAt: now,
+    updatedAt: now,
+  );
+
+  setUpAll(() {
+    registerFallbackValue(const OrdersSyncRequested());
+    registerFallbackValue(const PrinterReceiptRequested(''));
+  });
+
+  setUp(() {
+    orders = _Orders();
+    cart = _Cart();
+    printer = _Printer();
+    when(() => orders.state).thenReturn(OrdersInitial());
+    when(() => cart.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c1',
+      items: [
+        CartItem(id: 'i1', product: DemoData.sampleProduct2, quantity: 8, unitPrice: 100, addedAt: now),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    )));
+  });
+
+  Future<AppLocalizations> pump(WidgetTester tester, Widget screen, {String lang = 'en'}) async {
+    tester.view.physicalSize = const Size(360, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MultiBlocProvider(
+      providers: [
+        BlocProvider<OrdersBloc>.value(value: orders),
+        BlocProvider<CartBloc>.value(value: cart),
+        BlocProvider<PrinterBloc>.value(value: printer),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: Locale(lang),
+        home: screen,
+      ),
+    ));
+    await tester.pump();
+    return AppLocalizations.of(tester.element(find.byWidget(screen)))!;
+  }
+
+  final money = find.byKey(const Key('money-received'));
+
+  List<OrderCreated> placed() =>
+      verify(() => orders.add(captureAny())).captured.whereType<OrderCreated>().toList();
+
+  testWidgets('received 1000 on 800 shows, sends and prints change 200', (tester) async {
+    whenListen(orders, Stream.fromFuture(
+      Future.delayed(const Duration(seconds: 1), () => OrderCreatedSuccess(order)),
+    ), initialState: OrdersInitial());
+    final l10n = await pump(tester, const CheckoutScreen(), lang: 'bn');
+    expect(find.text(l10n.changeDue), findsNothing);
+
+    await tester.enterText(find.descendant(of: money, matching: find.byType(TextFormField)), '১০০০');
+    await tester.pump();
+    expect(find.text(l10n.changeDue), findsOneWidget);
+    expect(find.text('৳200.00'), findsOneWidget);
+
+    await tester.tap(find.text(l10n.placeOrder));
+    await tester.pump();
+    expect(placed().single.amountPaid, 800);
+
+    await tester.pump(const Duration(seconds: 2));
+    final receipt = verify(() => printer.add(captureAny())).captured.single as PrinterReceiptRequested;
+    expect(receipt.toString() + receipt.props.join(), allOf(contains('Received: 1000.00'), contains('Change: 200.00')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('less than the total asks first', (tester) async {
+    final l10n = await pump(tester, const CheckoutScreen(), lang: 'bn');
+    await tester.enterText(find.descendant(of: money, matching: find.byType(TextFormField)), '300');
+    await tester.tap(find.text(l10n.placeOrder));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.dueConfirmTitle('৳500.00')), findsOneWidget);
+    await tester.tap(find.text(l10n.cancel));
+    await tester.pumpAndSettle();
+    verifyNever(() => orders.add(any()));
+
+    await tester.tap(find.text(l10n.placeOrder));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.confirm));
+    await tester.pump(const Duration(seconds: 1));
+    expect(placed().single.amountPaid, 300);
+  });
+
+  testWidgets('credit does not ask and collects 0', (tester) async {
+    final l10n = await pump(tester, const CheckoutScreen());
+    await tester.tap(find.text(l10n.payCredit));
+    await tester.pump();
+    expect(money, findsNothing);
+    await tester.tap(find.text(l10n.placeOrder));
+    await tester.pump();
+    expect(placed().single.amountPaid, 0);
+  });
+
+  testWidgets('leaving credit fills in the total again', (tester) async {
+    final l10n = await pump(tester, const CheckoutScreen());
+    await tester.enterText(find.descendant(of: money, matching: find.byType(TextFormField)), '5');
+    await tester.tap(find.text(l10n.payCredit));
+    await tester.pump();
+    await tester.tap(find.text(l10n.payCash));
+    await tester.pump();
+    expect(find.descendant(of: money, matching: find.text('800.00')), findsOneWidget);
+  });
+
+  testWidgets('an amount that is not a number saves nothing', (tester) async {
+    final l10n = await pump(tester, const CheckoutScreen());
+    for (final text in ['abc', '', '-5', 'NaN']) {
+      await tester.enterText(find.descendant(of: money, matching: find.byType(TextFormField)), text);
+      await tester.tap(find.text(l10n.placeOrder));
+      await tester.pump();
+      expect(find.text(l10n.amountInvalid), findsWidgets, reason: text);
+    }
+    verifyNever(() => orders.add(any()));
+  });
+
+  testWidgets('register lists a rejected sale with its reason at 360 px in Bangla', (tester) async {
+    when(() => orders.state).thenReturn(OrdersLoadSuccess(
+      orders: [order],
+      rejected: const [
+        SyncRejection(
+          localId: 'b',
+          orderNumber: 'ORD-261223-143055-AB12',
+          message: 'Insufficient stock for product p1',
+        ),
+      ],
+    ));
+    final l10n = await pump(tester, const DailySalesRegisterScreen(), lang: 'bn');
+    final card = find.byKey(const Key('rejected-b'));
+    expect(find.descendant(of: card, matching: find.text('ORD-261223-143055-AB12')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('৳800.00')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text(l10n.syncNoStock)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    clearInteractions(orders);
+    await tester.tap(find.text(l10n.retry));
+    verify(() => orders.add(const OrdersSyncRequested())).called(1);
+  });
+}

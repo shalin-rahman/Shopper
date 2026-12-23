@@ -10,7 +10,7 @@ from schemas import (
     DebitNoteOut
 )
 from core.tenant_context import TenantCtxDep
-from services.stock import record_movement
+from services.stock import lock_products, record_movement
 
 router = APIRouter(prefix="/v1/tenant/procurement", tags=["procurement"])
 
@@ -70,6 +70,8 @@ async def receive_po(ctx: TenantCtxDep, po_id: UUID, _auth: StaffDep, branch: Br
         lines = await conn.fetch("SELECT * FROM tenant_data.po_lines WHERE po_id = $1 ORDER BY product_id", po_id)
         
         branch_id = await branch.resolve(conn)
+        # All at once, before the first audited write (see pos_offline_punch).
+        await lock_products(conn, [line["product_id"] for line in lines])
         for line in lines:
             await conn.execute(
                 "UPDATE tenant_data.products SET buy_price = $1, updated_at = now() WHERE id = $2",

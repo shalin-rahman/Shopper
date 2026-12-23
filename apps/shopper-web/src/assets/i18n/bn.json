@@ -200,6 +200,10 @@
     }
   },
   "products": {
+    "subtitle": "আপনার পণ্যের তালিকা ও স্টক দেখুন ও বদলান।",
+    "quickActions": "দ্রুত কাজ",
+    "skuHint": "যেমন SKU-1001",
+    "deactivateConfirm": "{{sku}} নিষ্ক্রিয় করবেন?",
     "title": "পণ্যসমূহ",
     "refresh": "রিফ্রেশ",
     "addTitle": "পণ্য যোগ করুন",

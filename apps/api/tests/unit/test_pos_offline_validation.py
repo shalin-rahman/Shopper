@@ -10,6 +10,7 @@ from routers.pos import parse_offline_punch_orders, pos_offline_punch
 from tests.unit.stock_fake import StockLevels
 
 PRODUCT = UUID("11111111-1111-4111-8111-111111111111")
+SELLER = {"uid": "22222222-2222-4222-8222-222222222222"}
 
 
 def test_parse_offline_punch_orders_accepts_valid_payload():
@@ -255,6 +256,7 @@ class _FakeConnection:
                 "amount_paid": Decimal("0"),
                 "balance_due": args[4],
                 "pos_tender": args[11],
+                "created_by": args[13],
             }
             self.state["effects"].append(("invoice", args[2]))
             return invoice_id
@@ -302,8 +304,8 @@ async def test_offline_sync_is_replay_safe_and_reduces_stock_once():
         }],
     }]
 
-    first_result = await pos_offline_punch(context, payload, None, BranchChoice(None))
-    second_result = await pos_offline_punch(context, payload, None, BranchChoice(None))
+    first_result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
+    second_result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
 
     assert first_result["status"] == "success"
     assert second_result["status"] == "success"
@@ -333,7 +335,7 @@ async def test_offline_sync_keeps_omitted_collection_unpaid_without_settlement()
         }],
     }]
 
-    result = await pos_offline_punch(context, payload, None, BranchChoice(None))
+    result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
 
     assert result["status"] == "success"
     invoice = connection.state["invoices"]["POS-LOCAL-UNPAID"]
@@ -341,6 +343,7 @@ async def test_offline_sync_keeps_omitted_collection_unpaid_without_settlement()
     assert invoice["amount_paid"] == Decimal("0")
     assert invoice["balance_due"] == Decimal("10.00")
     assert invoice["pos_tender"] == "credit"
+    assert invoice["created_by"] == SELLER["uid"]
     assert not any(effect[0] == "settlement" for effect in connection.state["effects"])
 
 
@@ -371,7 +374,7 @@ async def test_offline_sync_rejects_insufficient_aggregate_stock():
         ],
     }]
 
-    result = await pos_offline_punch(context, payload, None, BranchChoice(None))
+    result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
 
     assert result["status"] == "failed"
     assert result["synced_count"] == 0
@@ -401,7 +404,7 @@ async def test_offline_sync_rolls_back_a_failed_order():
         }],
     }]
 
-    result = await pos_offline_punch(context, payload, None, BranchChoice(None))
+    result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
 
     assert result["status"] == "failed"
     assert result["synced_count"] == 0

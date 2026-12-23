@@ -11,7 +11,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 from core.clock import sale_time
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchDep, StaffDep
-from services.stock import lock_levels, record_movement
+from services.stock import lock_levels, lock_products, record_movement
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/tenant/pos", tags=["pos"])
@@ -176,7 +176,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
     }
 
 @router.post("/offline-punch")
-async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep, branch: BranchDep):
+async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, branch: BranchDep):
     """
     Processes a batch of offline-synced orders.
     Orchestrates Invoice -> Stock Transactions -> VAT Register population.
@@ -186,6 +186,9 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
 
     async with ctx.transaction() as conn:
         branch_id = await branch.resolve(conn)
+        # Every product of the batch, before the first write: the audit trigger then holds a
+        # shop-wide lock until commit, and locking more products after it can deadlock.
+        await lock_products(conn, [item.product_id for order in orders for item in order.items])
         for order in orders:
             try:
                 async with conn.transaction():
@@ -248,8 +251,8 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
                         INSERT INTO tenant_data.invoices (
                             tenant_id, branch_id, invoice_no, source_order_id, total_amount, subtotal, discount,
                             total_vat, buyer_name_en, phone, status, amount_paid, balance_due, notes, pos_tender,
-                            created_at
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13)
+                            created_at, created_by
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13, $14)
                         RETURNING id
                         """,
                         ctx.tenant_id,
@@ -265,6 +268,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], _auth: StaffDep,
                         order.notes,
                         order.payment_method,
                         made_at,
+                        auth["uid"],
                     )
                     if order.collected_amount > 0:
                         await conn.execute(

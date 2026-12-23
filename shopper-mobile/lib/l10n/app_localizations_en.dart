@@ -198,9 +198,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get payCredit => 'On Credit';
 
   @override
-  String get amountCollected => 'Amount Collected (৳)';
-
-  @override
   String get appearance => 'Appearance';
 
   @override
@@ -433,4 +430,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vatReportTitle => 'VAT Report (Mushak 6.3)';
+
+  @override
+  String get amountReceived => 'Money received (৳)';
+
+  @override
+  String get changeDue => 'Change';
+
+  @override
+  String dueConfirmTitle(String amount) {
+    return 'Leave $amount due?';
+  }
+
+  @override
+  String get dueConfirmBody =>
+      'The money received is less than the total. The rest is recorded as due.';
+
+  @override
+  String syncRejected(int count) {
+    return 'Sales the server did not accept: $count';
+  }
+
+  @override
+  String get syncNoStock =>
+      'Not enough stock on the server. Receive the stock there, then retry.';
+
+  @override
+  String get amountInvalid => 'Enter the money received as a number.';
+
+  @override
+  String get syncSignIn =>
+      'Sign in to sync. Your sales are saved on this phone.';
 }

@@ -93,12 +93,12 @@ void main() {
       final cart = cart_entity.Cart(id: 'c1', items: [cartItem], createdAt: DateTime.now(), updatedAt: DateTime.now());
       await repository.createOrder(cart: cart, paymentMethod: 'Cash', amountPaid: 0.3);
 
-      when(() => mockApiClient.offlinePunchOrders(any()))
+      when(() => mockApiClient.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
           .thenAnswer((_) async => const Right({'synced_local_ids': <String>[]}));
 
       await repository.syncOrders();
 
-      final payload = verify(() => mockApiClient.offlinePunchOrders(captureAny())).captured.single
+      final payload = verify(() => mockApiClient.offlinePunchOrders(captureAny(), keepSession: any(named: 'keepSession'))).captured.single
           as List<Map<String, dynamic>>;
       final order = payload.single;
       expect(order['total'], '0.30');
@@ -184,14 +184,14 @@ void main() {
       expect(created.taxAmount, 30.0);
       expect(created.total, 230.0);
 
-      when(() => mockApiClient.offlinePunchOrders(any())).thenAnswer(
+      when(() => mockApiClient.offlinePunchOrders(any(), keepSession: any(named: 'keepSession'))).thenAnswer(
         (_) async => Right({'synced_local_ids': <String>[created.id]}),
       );
 
       final syncRes = await repository.syncOrders();
       expect(syncRes.isRight(), isTrue);
 
-      final payload = verify(() => mockApiClient.offlinePunchOrders(captureAny())).captured.single
+      final payload = verify(() => mockApiClient.offlinePunchOrders(captureAny(), keepSession: any(named: 'keepSession'))).captured.single
           as List<Map<String, dynamic>>;
       final sent = payload.single;
       expect(sent['payment_method'], 'bkash');

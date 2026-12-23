@@ -18,10 +18,8 @@ class _VatReportScreenState extends State<VatReportScreen> {
   @override
   void initState() {
     super.initState();
-    final bloc = context.read<OrdersBloc>();
-    if (bloc.state is OrdersInitial) {
-      bloc.add(const OrdersLoaded());
-    }
+    // Always: after a sale or a sync the state holds no list.
+    context.read<OrdersBloc>().add(const OrdersLoaded());
   }
 
   @override
@@ -34,7 +32,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
         IconButton(
           icon: const Icon(Icons.sync),
           tooltip: l10n.syncNow,
-          onPressed: () => context.read<OrdersBloc>().add(OrdersSyncRequested()),
+          onPressed: () => context.read<OrdersBloc>().add(const OrdersSyncRequested()),
         ),
       ],
       body: BlocConsumer<OrdersBloc, OrdersState>(
@@ -42,6 +40,10 @@ class _VatReportScreenState extends State<VatReportScreen> {
           if (state is OrdersSyncSuccess) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(l10n.syncComplete)),
+            );
+          } else if (state is OrdersSyncPartial) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.syncRejected(state.result.rejected.length))),
             );
           } else if (state is OrdersError) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -113,9 +115,11 @@ class _VatReportScreenState extends State<VatReportScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                order.orderNumber,
-                                style: kHeadline6.copyWith(fontSize: 15, fontWeight: FontWeight.w900),
+                              Expanded(
+                                child: Text(
+                                  order.orderNumber,
+                                  style: kHeadline6.copyWith(fontSize: 15, fontWeight: FontWeight.w900),
+                                ),
                               ),
                               Text(
                                 order.isSynced ? 'SYNCED' : 'OFFLINE',

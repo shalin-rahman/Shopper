@@ -3,12 +3,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import '../../../domain/entities/order.dart';
 import '../../../domain/entities/cart.dart';
+import '../../../domain/repositories/order_repository.dart';
 import '../../../domain/usecases/orders/create_order_usecase.dart';
 import '../../../domain/usecases/orders/get_orders_usecase.dart';
 import '../../../domain/usecases/orders/sync_orders_usecase.dart';
 
 import '../../../core/error/failures.dart';
-import '../../../core/usecase/usecase.dart';
 
 // Events
 abstract class OrdersEvent extends Equatable {
@@ -60,7 +60,19 @@ class OrderCreated extends OrdersEvent {
 
 class OrdersRefreshed extends OrdersEvent {}
 
-class OrdersSyncRequested extends OrdersEvent {}
+/// Reloads the list without a loading or error state.
+class _QuietRefresh extends OrdersRefreshed {}
+
+class OrdersSyncRequested extends OrdersEvent {
+  /// Started by the app, not by the sync button: never gives a loading or error state,
+  /// and never ends the session.
+  final bool automatic;
+
+  const OrdersSyncRequested({this.automatic = false});
+
+  @override
+  List<Object?> get props => [automatic];
+}
 
 // States
 abstract class OrdersState extends Equatable {
@@ -78,16 +90,30 @@ class OrdersLoadSuccess extends OrdersState {
   final List<Order> orders;
   final bool hasReachedMax;
 
+  /// Sales the server refused in the last sync.
+  final List<SyncRejection> rejected;
+
   const OrdersLoadSuccess({
     required this.orders,
     this.hasReachedMax = false,
+    this.rejected = const [],
   });
 
   @override
-  List<Object?> get props => [orders, hasReachedMax];
+  List<Object?> get props => [orders, hasReachedMax, rejected];
 }
 
 class OrdersSyncSuccess extends OrdersState {}
+
+/// The server refused at least one sale.
+class OrdersSyncPartial extends OrdersState {
+  final SyncResult result;
+
+  const OrdersSyncPartial(this.result);
+
+  @override
+  List<Object?> get props => [result];
+}
 
 class OrderCreatedSuccess extends OrdersState {
   final Order order;
@@ -107,6 +133,14 @@ class OrdersError extends OrdersState {
   List<Object?> get props => [message];
 }
 
+/// An automatic sync found the session expired. The user stays signed in.
+class OrdersSyncSignInNeeded extends OrdersState {}
+
+/// A sync failed. Not about the sale being made, so checkout ignores it.
+class OrdersSyncFailure extends OrdersError {
+  const OrdersSyncFailure(super.message);
+}
+
 // BLoC
 class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
   OrdersBloc({
@@ -123,6 +157,11 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
   final CreateOrderUseCase createOrderUseCase;
   final GetOrdersUseCase getOrdersUseCase;
   final SyncOrdersUseCase syncOrdersUseCase;
+
+  bool _syncing = false;
+  bool _quiet = false;
+  bool _soldDuringSync = false;
+  List<SyncRejection> _rejected = const [];
 
   Future<void> _onOrdersLoaded(
     OrdersLoaded event,
@@ -148,7 +187,10 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
           emit(OrdersError(failure.message));
         }
       },
-      (orders) => emit(OrdersLoadSuccess(orders: (orders as List).cast<Order>())),
+      (orders) => emit(OrdersLoadSuccess(
+        orders: (orders as List).cast<Order>(),
+        rejected: _rejected,
+      )),
     );
   }
 
@@ -177,7 +219,14 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
           emit(OrdersError(failure.message));
         }
       },
-      (order) => emit(OrderCreatedSuccess(order)),
+      (order) {
+        emit(OrderCreatedSuccess(order));
+        if (_syncing) {
+          _soldDuringSync = true;
+        } else {
+          add(const OrdersSyncRequested(automatic: true));
+        }
+      },
     );
   }
 
@@ -185,7 +234,7 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     OrdersRefreshed event,
     Emitter<OrdersState> emit,
   ) async {
-    emit(OrdersLoading());
+    if (event is! _QuietRefresh) emit(OrdersLoading());
 
     final result = await getOrdersUseCase(
       const GetOrdersParams(),
@@ -193,13 +242,17 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
 
     result.fold(
       (failure) {
+        if (event is _QuietRefresh) return;
         if (failure is ValidationFailure) {
           emit(OrdersError(failure.errors?.isNotEmpty == true ? failure.errors!.first : failure.message));
         } else {
           emit(OrdersError(failure.message));
         }
       },
-      (orders) => emit(OrdersLoadSuccess(orders: (orders as List).cast<Order>())),
+      (orders) => emit(OrdersLoadSuccess(
+        orders: (orders as List).cast<Order>(),
+        rejected: _rejected,
+      )),
     );
   }
 
@@ -207,16 +260,40 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     OrdersSyncRequested event,
     Emitter<OrdersState> emit,
   ) async {
-    emit(OrdersLoading());
+    if (_syncing) {
+      // The running sync answers the button too.
+      if (!event.automatic) _quiet = false;
+      return;
+    }
+    _syncing = true;
+    _quiet = event.automatic;
+    if (!_quiet) emit(OrdersLoading());
 
-    final result = await syncOrdersUseCase(NoParams());
+    final result = await syncOrdersUseCase(SyncOrdersParams(automatic: event.automatic));
+    _syncing = false;
 
     result.fold(
-      (failure) => emit(OrdersError(failure.message)),
-      (_) {
-        emit(OrdersSyncSuccess());
-        add(OrdersRefreshed());
+      (failure) {
+        if (event.automatic && failure is AuthFailure) {
+          emit(OrdersSyncSignInNeeded());
+        } else if (_quiet) {
+          return;
+        } else {
+          emit(OrdersSyncFailure(failure.message));
+        }
+        add(_quiet ? _QuietRefresh() : OrdersRefreshed());
+      },
+      (sync) {
+        _rejected = sync.rejected;
+        if (_quiet && sync.synced == 0 && sync.rejected.isEmpty) return;
+        emit(sync.rejected.isEmpty ? OrdersSyncSuccess() : OrdersSyncPartial(sync));
+        add(_quiet ? _QuietRefresh() : OrdersRefreshed());
       },
     );
+
+    if (_soldDuringSync) {
+      _soldDuringSync = false;
+      add(const OrdersSyncRequested(automatic: true));
+    }
   }
 }

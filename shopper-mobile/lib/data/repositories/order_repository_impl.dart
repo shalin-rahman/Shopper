@@ -1,12 +1,42 @@
 import 'dart:math';
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../core/error/failures.dart';
 import '../../domain/entities/cart.dart';
 import '../../domain/entities/order.dart' as entity;
 import '../../domain/repositories/order_repository.dart';
 import '../sources/local/database/app_database.dart';
 import '../sources/remote/api_client.dart';
+
+final _random = Random.secure();
+
+String _randomBase36(int length) =>
+    [for (var i = 0; i < length; i++) _random.nextInt(36).toRadixString(36)].join();
+
+@visibleForTesting
+String newLocalId() => '${DateTime.now().millisecondsSinceEpoch}_${_randomBase36(8)}';
+
+String _numberSecond = '';
+final _secondSuffixes = <String>{};
+
+/// `ORD-<yyMMdd>-<HHmmss>-<4 random base36>`. Never repeats on this phone; the random
+/// part keeps two phones apart.
+@visibleForTesting
+String newOrderNumber(DateTime now) {
+  String two(int v) => (v % 100).toString().padLeft(2, '0');
+  final second = '${two(now.year)}${two(now.month)}${two(now.day)}'
+      '-${two(now.hour)}${two(now.minute)}${two(now.second)}';
+  if (second != _numberSecond) {
+    _numberSecond = second;
+    _secondSuffixes.clear();
+  }
+  String suffix;
+  do {
+    suffix = _randomBase36(4).toUpperCase();
+  } while (!_secondSuffixes.add(suffix));
+  return 'ORD-$second-$suffix';
+}
 
 class OrderRepositoryImpl implements OrderRepository {
   final AppDatabase database;
@@ -17,8 +47,17 @@ class OrderRepositoryImpl implements OrderRepository {
   // The server takes money with at most 2 decimals; raw doubles carry float noise.
   String? _money(double? v) => v?.toStringAsFixed(2);
 
-  String _generateId() {
-    return '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(999)}';
+  // What the shop keeps: never more than the total, and nothing on credit.
+  double _collected(String method, double paid, double total) =>
+      method == 'credit' ? 0 : max(0, min(paid, total));
+
+  // `error` is a list of validation errors, or plain text.
+  String _rejectionMessage(dynamic error) {
+    if (error is List && error.isNotEmpty) {
+      final first = error.first;
+      return (first is Map ? first['msg'] ?? first : first).toString();
+    }
+    return error?.toString() ?? '';
   }
 
   @override
@@ -32,10 +71,10 @@ class OrderRepositoryImpl implements OrderRepository {
   }) async {
     try {
       final result = await database.transaction(() async {
-        final orderId = _generateId();
-        final orderNumber = 'ORD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-        
+        final orderId = newLocalId();
         final now = DateTime.now();
+        final orderNumber = newOrderNumber(now);
+        final method = (paymentMethod ?? 'cash').trim().toLowerCase();
 
         // 1. Create Order entry
         final orderCompanion = OrdersCompanion.insert(
@@ -50,8 +89,8 @@ class OrderRepositoryImpl implements OrderRepository {
           customerName: Value(customerName),
           customerPhone: Value(customerPhone),
           notes: Value(notes),
-          paymentMethod: Value((paymentMethod ?? 'cash').trim().toLowerCase()),
-          amountPaid: Value(amountPaid ?? 0),
+          paymentMethod: Value(method),
+          amountPaid: Value(_collected(method, amountPaid ?? 0, cart.total)),
           isSynced: const Value(false),
           createdAt: now,
           updatedAt: now,
@@ -61,7 +100,7 @@ class OrderRepositoryImpl implements OrderRepository {
         // 2. Process Items and Atomic Stock Deduction
         final List<entity.OrderItem> createdItems = [];
         for (final item in cart.items) {
-          final itemId = _generateId();
+          final itemId = newLocalId();
           
           await database.insertOrderItem(OrderItemsCompanion.insert(
             id: itemId,
@@ -328,7 +367,7 @@ class OrderRepositoryImpl implements OrderRepository {
   }
 
   @override
-  Future<Either<Failure, void>> syncOrders() async {
+  Future<Either<Failure, SyncResult>> syncOrders({bool automatic = false}) async {
     try {
       // 1. Get all un-synced orders
       final unSyncedOrders = await (database.select(database.orders)
@@ -336,13 +375,14 @@ class OrderRepositoryImpl implements OrderRepository {
           .get();
 
       if (unSyncedOrders.isEmpty) {
-        return const Right(null);
+        return const Right(SyncResult());
       }
 
       // 2. Prepare items for each order
       final List<Map<String, dynamic>> orderPayloads = [];
       
       for (final order in unSyncedOrders) {
+        final method = order.paymentMethod.trim().toLowerCase();
         final items = await (database.select(database.orderItems)
               ..where((t) => t.orderId.equals(order.id)))
             .get();
@@ -357,8 +397,8 @@ class OrderRepositoryImpl implements OrderRepository {
           'customerName': order.customerName,
           'customerPhone': order.customerPhone,
           'notes': order.notes,
-          'payment_method': order.paymentMethod.trim().toLowerCase(),
-          'amount_paid': _money(order.amountPaid),
+          'payment_method': method,
+          'amount_paid': _money(_collected(method, order.amountPaid, order.total)),
           'items': items.map((item) => {
             'productId': item.productId,
             'productName': item.productName,
@@ -374,7 +414,7 @@ class OrderRepositoryImpl implements OrderRepository {
       }
 
       // 3. Push to server
-      final result = await remoteDataSource.offlinePunchOrders(orderPayloads);
+      final result = await remoteDataSource.offlinePunchOrders(orderPayloads, keepSession: automatic);
 
       return result.fold(
         (failure) => Left(failure),
@@ -388,7 +428,16 @@ class OrderRepositoryImpl implements OrderRepository {
                 .write(const OrdersCompanion(isSynced: Value(true)));
           }
 
-          return const Right(null);
+          final numbers = {for (final o in unSyncedOrders) o.id: o.orderNumber};
+          final rejected = [
+            for (final r in (response['rejected'] as List? ?? const []).whereType<Map>())
+              SyncRejection(
+                localId: r['local_id']?.toString() ?? '',
+                orderNumber: numbers[r['local_id']] ?? '',
+                message: _rejectionMessage(r['error']),
+              ),
+          ];
+          return Right(SyncResult(synced: syncedLocalIds.length, rejected: rejected));
         },
       );
     } catch (e) {

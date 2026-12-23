@@ -199,9 +199,6 @@ class AppLocalizationsBn extends AppLocalizations {
   String get payCredit => 'বাকি';
 
   @override
-  String get amountCollected => 'আদায় করা টাকা (৳)';
-
-  @override
   String get appearance => 'চেহারা';
 
   @override
@@ -436,4 +433,34 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get vatReportTitle => 'ভ্যাট রিপোর্ট (মূসক ৬.৩)';
+
+  @override
+  String get amountReceived => 'গ্রাহকের দেওয়া টাকা (৳)';
+
+  @override
+  String get changeDue => 'ফেরত দিন';
+
+  @override
+  String dueConfirmTitle(String amount) {
+    return '$amount বাকি রাখবেন?';
+  }
+
+  @override
+  String get dueConfirmBody =>
+      'পাওয়া টাকা মোটের চেয়ে কম। বাকিটা বাকি হিসেবে লেখা হবে।';
+
+  @override
+  String syncRejected(int count) {
+    return 'সার্ভার যে বিক্রি নেয়নি: $countটি';
+  }
+
+  @override
+  String get syncNoStock =>
+      'সার্ভারে যথেষ্ট স্টক নেই। আগে সেখানে স্টক গ্রহণ করুন, তারপর আবার চেষ্টা করুন।';
+
+  @override
+  String get amountInvalid => 'পাওয়া টাকার পরিমাণ সংখ্যায় লিখুন।';
+
+  @override
+  String get syncSignIn => 'সিঙ্ক করতে সাইন ইন করুন। বিক্রি এই ফোনে জমা আছে।';
 }

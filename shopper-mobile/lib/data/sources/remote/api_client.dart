@@ -67,10 +67,10 @@ class ApiClient {
     };
   }
 
-  Future<bool> _hasExpiredStoredToken() async {
+  Future<bool> _hasExpiredStoredToken({bool clear = true}) async {
     final token = await preferences.getAuthToken();
     if (token != null && token.isExpired) {
-      await preferences.clearAuthToken();
+      if (clear) await preferences.clearAuthToken();
       return true;
     }
     return false;
@@ -365,12 +365,14 @@ class ApiClient {
       p['name']?.toString() ?? '';
 
   Future<Either<Failure, Map<String, dynamic>>> offlinePunchOrders(
-    List<Map<String, dynamic>> orders,
-  ) async {
+    List<Map<String, dynamic>> orders, {
+    // Keeps an expired token, so a sync the user did not ask for never signs them out.
+    bool keepSession = false,
+  }) async {
     if (!await _isConnected()) {
       return const Left(NetworkFailure(kNoConnectionMessage));
     }
-    if (await _hasExpiredStoredToken()) {
+    if (await _hasExpiredStoredToken(clear: !keepSession)) {
       return const Left(AuthFailure('Session expired'));
     }
 
@@ -387,7 +389,7 @@ class ApiClient {
           json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
         );
       } else if (response.statusCode == 401) {
-        if (headers.containsKey('Authorization')) {
+        if (!keepSession && headers.containsKey('Authorization')) {
           await preferences.clearAuthToken();
         }
         return const Left(AuthFailure('Authentication failed'));

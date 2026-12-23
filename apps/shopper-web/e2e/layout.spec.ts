@@ -1,5 +1,6 @@
 import { NAV_ITEMS } from '../src/app/core/nav/nav-items';
 import bn from '../src/assets/i18n/bn.json';
+import en from '../src/assets/i18n/en.json';
 import { expect, test } from './fixtures';
 
 const WIDTHS = [360, 390, 1440];
@@ -101,6 +102,18 @@ test.describe('product forms at 360 px, Bangla', () => {
     await page.goto('/products');
     await expect(page.getByText('PANJABI-EMBROIDERY-001-XL')).toBeVisible();
     await noSidewaysScroll(page, 'list');
+    const main = page.locator('main');
+    for (const key of ['subtitle', 'quickActions', 'active', 'status', 'deactivate'] as const) {
+      await expect(main).toContainText(bn.products[key]);
+      await expect(main).not.toContainText(en.products[key], { ignoreCase: true });
+    }
+    let asked = '';
+    page.once('dialog', (dialog) => {
+      asked = dialog.message();
+      void dialog.dismiss();
+    });
+    await page.getByRole('button', { name: bn.products.deactivate }).first().click();
+    expect(asked).toBe(bn.products.deactivateConfirm.replace('{{sku}}', 'PANJABI-EMBROIDERY-001'));
 
     await page.getByRole('button', { name: bn.products.edit }).first().click();
     const edit = page.locator('app-product-edit');

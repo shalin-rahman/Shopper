@@ -209,7 +209,9 @@ class ReturnConn:
         if "FROM tenant_data.invoice_lines" in sql:
             lines = [
                 {"id": UUID(int=p.int + 100), "product_id": p, "qty": Decimal("1"),
-                 "unit_price": Decimal("200") if p == P1 else Decimal("100"), "vat_rate_pct": Decimal("10")}
+                 "unit_price": Decimal("200") if p == P1 else Decimal("100"), "vat_rate_pct": Decimal("10"),
+                 "vat_amount": Decimal("20") if p == P1 else Decimal("10"),
+                 "line_total": Decimal("220") if p == P1 else Decimal("110")}
                 for p in (P1, P2)
             ]
             if len(args) == 1:

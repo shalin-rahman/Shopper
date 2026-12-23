@@ -26,7 +26,7 @@ Any agent, of any make, that follows a session must end with the same files and 
 - **Done when:** what the Tracker row gets, word for word apart from the counts and the date.
 - **Out of scope:** things the agent may notice but must not change. Report them in the row instead.
 
-Sessions S1 to V6 use a shorter **contract form**; its rules are in "Stages S to V".
+Sessions S1 to V7 use a shorter **contract form**; its rules are in "Stages S to V".
 
 Placeholders are written `<NAME>`. A step says where each value comes from (for example "`<U_PASS>`: the passed count printed by Verify 1"). Fill them in exactly; do not reword the text around them.
 
@@ -37,7 +37,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-23):** API unit `458 passed, 46 skipped` (the skips are the integration tests). API integration on shopper_verify `34 passed, 0 skipped`. Web: `ng test` 127 passed, Playwright e2e 47 passed, `ng build` passes. Mobile: `flutter test` 73 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-23):** API unit `468 passed, 48 skipped` (the skips include the integration tests). API integration on shopper_verify `41 passed, 0 skipped`. Web: `ng test` 127 passed, Playwright e2e 47 passed, `ng build` passes. Mobile: `flutter test` 90 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -68,6 +68,10 @@ The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If t
 | D8 | (user, 2026-12-23) Staff always picks the invoice when collecting a due. No automatic "oldest first". | S3, S4 |
 | D9 | (user, 2026-12-23) Old sales and purchases are not posted one by one. One opening entry per shop sets stock, dues and payables; the owner enters cash and bank. | T3 |
 | D10 | (user, 2026-12-23) Decimal quantities for weighed and measured units, and buying by box with selling by piece. | U1, U2, U3 |
+| D11 | (user, 2026-12-23) Excel import of products with opening stock, customers and suppliers with old dues, before the pilot. | U11 |
+| D12 | (user, 2026-12-23) The Android app is given to shops as an APK file signed with the user's own key. Google Play may come later with the same key. | V7 |
+| D13 | (user, 2026-12-23) The change log records the staff member, and the owner gets a screen for it before the pilot. | S5, U12 |
+| D14 | (user, 2026-12-23) Goods received without a purchase order: the form asks how they were paid (cash, bank, mobile wallet, supplier credit, owner's money). Default: owner's money. | T2 |
 
 ## Tracker
 
@@ -121,14 +125,19 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | N6 | CI: commit and push N1 to N5, watch the run | N5, user commit | done | 2026-12-23: CI and CodeQL green on e0c5f71. |
 | K1 | Product catalog import, shop profile and logo on papers, price tags, mobile scanning, linked variants, more product fields, batch and expiry (migrations 038 to 040) | none | done | 2026-12-23, committed in d9a7439: API 457 unit and 33 integration passed; web 127 unit, 46 e2e, build ok; Flutter 71, analyze clean (S1's later API run: 458 and 34). Not tried: scanning with a real phone camera; edit and variant forms not looked at with products in the list. |
 | S1 | API: sale date, order number clash, Bangladesh dates | none | done | 2026-12-23: API unit 458 passed; integration 34 passed, 0 skipped (fresh `shopper_verify`, 002 to 040). Beyond the first list of files: each shop transaction sets the `Asia/Dhaka` time zone, so SQL dates and printed times are right too. |
-| S2 | Mobile: honest sync, automatic sync, change due | S1 | todo |  |
-| S3 | DB+API: pay, collect and refund on an invoice | S1 | todo |  |
-| S4 | Web: take payment, collect a due, refund | S3 | todo |  |
+| V4 | CI runs everything | none | done | 2026-12-23: new job `api-integration` (all migrations, 024 and later twice, fails on any skip), `npm run e2e` in the web job, publishing needs both. Checked here with the same commands: 41 passed, 0 skipped; YAML parses. Not yet run on GitHub (needs a push). |
+| S10 | API: full returns, money to 2 decimals, sync deadlock, who sold | S1 | done | 2026-12-23: migration 041 applied twice on `shopper_verify`; API unit 468 passed; integration 41 passed, 0 skipped. Six of the seven new integration tests fail on the old routers. |
+| S2 | Mobile: honest sync, automatic sync, change due | S1 | done | 2026-12-23: mobile 90 passed, analyze clean; not committed. A sale made while a sync runs is sent right after it. Order numbers are redrawn when a suffix repeats within one second (4 characters alone repeat in about 1 of 4 runs of 1000). The VAT report now always loads its list; it was blank after a sale. Not tried on a phone. Left: fixed English on the VAT report and Business Analytics screens; `Order.validate()` in `order.dart` still expects `ORD-` plus 6 digits, but nothing calls it. |
 | S5 | API: check staff on every request, reset passwords | none | todo |  |
+| S3 | DB+API: pay, collect and refund on an invoice | S10 | todo |  |
+| S4 | Web: take payment, collect a due, refund | S3 | todo |  |
 | S6 | Web and mobile: show each role only what it may do | S5 | todo |  |
 | S7 | API: enforce the roles | S6 | todo |  |
 | S8 | API+web: find any invoice, true home totals, marketplace | S4 | todo |  |
-| S9 | Gate: one shop day, end to end | S2, S3, S4, S5, S6, S7, S8 | todo |  |
+| S9 | Gate: one shop day, end to end | S2, S3, S4, S5, S6, S7, S8, S10 | todo |  |
+| V5 | Backup and restore | none | todo |  |
+| V7 | Android app signed with the user's own key | none | todo |  |
+| V1 | Tax numbers for customers and suppliers | S9 | todo |  |
 | T1 | DB+API: ledger posting service, sales side | S9 | todo |  |
 | T2 | API: ledger posting, purchase, stock and expense side | T1 | todo |  |
 | T3 | DB+API+web: opening balances | T2 | todo |  |
@@ -138,20 +147,19 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | U1 | DB+API: decimal quantities by unit | S9 | todo |  |
 | U2 | DB+API+web: buy by box, sell by piece | U1 | todo |  |
 | U3 | Mobile: decimals and packs | U1, U2, S2 | todo |  |
+| U7 | Receipts with the shop's name | U3 | todo |  |
 | U4 | Web: full invoice and counter sale | S8, U2 | todo |  |
 | U5 | Till: discount, customer, price limits | U3, T5 | todo |  |
 | U6 | Shifts and day-end | T6, U5 | todo |  |
-| U7 | Receipts with the shop's name | U3 | todo |  |
 | U8 | Low stock, stock count, cost rules | T6, U2 | todo |  |
 | U9 | Sales reports | T6, U5 | todo |  |
-| U10 | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9 | todo |  |
-| V1 | Tax numbers for customers and suppliers | S9 | todo |  |
+| U11 | Excel import: products, customers, suppliers | V1, T5, U2 | todo |  |
+| U12 | Change log screen for the owner | S5, T6 | todo |  |
+| U10 | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12 | todo |  |
 | V2 | Purchases with supplier invoice and input VAT | V1, T6 | todo |  |
 | V3 | VAT consultant review | user | blocked | Waits for a VAT consultant. |
-| V4 | CI runs everything | S9 | todo |  |
-| V5 | Backup and restore | none | todo |  |
-| V6 | Gate: pilot shop | U10, V2, V3, V4, V5, X4, X7 | todo |  |
-| K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | none | done | 2026-12-23, done before S2 at the user's choice; not committed. Mobile 73 passed, analyze clean; web 127 unit, 47 e2e, build ok; API unit 464 passed, 41 skipped. Seed script ran twice with both data files; customers, expenses and staff name were broken too. Also changed `app_router.dart` (first tab is now "Home"). The product forms fit at 360 px, no web change needed. Not tried on a phone. |
+| V6 | Gate: pilot shop | U10, V2, V3, V4, V5, V7, X4, X7 | todo |  |
+| K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | none | done | 2026-12-23, done before S2 at the user's choice; committed in 4bb203e. Mobile 73 passed, analyze clean; web 127 unit, 47 e2e, build ok; API unit 464 passed, 41 skipped. Seed script ran twice with both data files; customers, expenses and staff name were broken too. Also changed `app_router.dart` (first tab is now "Home"). The product forms fit at 360 px, no web change needed. Not tried on a phone. |
 | R1 | Customers: tax numbers, credit and business details | none | blocked | Tax parts in V1, credit parts in T5. Left here: retail or wholesale type, delivery address, custom fields. |
 | R2 | Suppliers: tax, bank and payment terms | none | blocked | Tax parts in V1, opening due and terms in T5. Left here: bank and wallet details, custom fields. |
 | R3 | Staff: contact and employment details | none | blocked | Not yet written as steps. Needs user decision on salary and NID. |
@@ -163,7 +171,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 
 Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, F3, H3, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6. H1 and H4 wait for the user's answer and may run any time after it.
 
-Then, for the stages added on 2026-12-23: S1, S2, S5, S3, S4, S6, S7, S8, S9, V4, V5, T1, T2, T3, T4, T5, T6, U1, U2, U3, U7, U4, U5, U6, U8, U9, U10, V1, V2, V6. S2 comes early because it frees sales stuck on tills.
+Then, for the stages added on 2026-12-23: S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, V5, V7, V1, T1, T2, T3, T4, T5, T6, U1, U2, U3, U7, U4, U5, U6, U8, U9, U11, U12, U10, V2, V6. The Tracker rows are in this same order, so "first `todo` row" and this list agree. V4 comes first so CI guards every later session; S10 comes before S2 because automatic sync makes its deadlock more frequent; V1 comes early because a sale of 200,000 or more cannot be invoiced on the web until then.
 
 Blocked on outside input (not in the tracker; see "Blocked and deferred"): X1 gateway contracts, X4 live deploy checks, X7 emulator checks, X8 registry secrets.
 
@@ -2344,7 +2352,9 @@ These sessions fix every decision (files, SQL, routes, amounts, rules, tests) bu
 
 - `<MIG>` is the next free migration number in `AGENTS.md` at the time of the session. Every migration gets `test_migration_<MIG>.py`, is applied twice on `shopper_verify`, and forces RLS, tenant-qualified foreign keys and grants on each new table (copy the style of 031 and 032).
 - A new `tenant_data` table with a `tenant_id` is also added to `TENANT_EXPORT_TABLES` in `services/migration_service.py`, parents first. Shop delete finds tables by itself.
-- Lock order in one transaction: invoice or purchase order, then products (`lock_products`), then `lock_levels`, then the ledger.
+- Lock order in one transaction: invoice or purchase order, then **all** products the whole request will touch (`lock_products`, once), then `lock_levels`, then the ledger. The first audited insert takes a lock for the whole shop until commit, so locking another product after it can deadlock (reproduced 2026-12-23, see S10).
+- What a customer owes on invoices (used by T1, T3, T5, T6): sum of `total_amount - amount_paid` over invoices that are not draft or cancelled, less the unapplied part of `customer_collections`. Do not sum `balance_due`: it is never negative, and a cancelled invoice keeps its old value.
+- What the shop owes suppliers (T2, T3, T5, T6): sum of `total_amount` over received purchase orders, less all `supplier_payments`. Do not sum the orders' `balance_due`: it stops at 0 when paid goods are sent back.
 - Every money write takes a client `request_id` (UUID) with a unique key per tenant. A repeat returns the first result, not a second row and not an error.
 - Business dates are Bangladesh dates: use `core/clock.py` (S1), never `date.today()` or `datetime.now().date()`. In SQL, `CURRENT_DATE` is right inside a shop transaction (S1), but not in migrations.
 - Any API route or schema change: `python apps/api/scripts/export_openapi.py`. Any web text: same key in `en.json` and `bn.json`. Any mobile text: both `.arb` files, then `flutter gen-l10n`.
@@ -2361,7 +2371,11 @@ Read before writing code in these sessions.
 - `services/shop_print.py` builds the shop header, footer, payment lines and logo (U7 reuses it). Price tags are `services/price_tags.py`.
 - Mobile has `screens/scan_screen.dart`, route `/scan` (U3 extends it).
 
-Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobile local schema is still 5, `syncOrders` still returns `void`, receipts still cut quantities with `int()`, the home page still has the sample amount, and the marketplace page reads `items` while the API sends `products`. The next migration is 041.
+Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobile local schema is still 5, `syncOrders` still returns `void`, receipts still cut quantities with `int()`, the home page still has the sample amount, and the marketplace page reads `items` while the API sends `products`. The next migration was 041 then; see `AGENTS.md` for the present one.
+
+### Second review (2026-12-23)
+
+The plan was checked again against the code, and the main doubts were run on a scratch database. Reproduced: a full return of a till sale is refused when its VAT was rounded down; web invoices store 4 decimals (96.6425), which a 2-decimal payment can never clear; two tills syncing at once deadlock; an order paid 500 with 200 sent back shows 0 owed instead of -200; 12 old migrations cannot be applied twice. From the code: no invoice records who sold it. S10 is new; S2, S3, S5, S6, S8, T1 to T3, T5, T6, U2, U3, U5, U6, U9 and V4 were corrected.
 
 ### Coverage: every review finding and its session
 
@@ -2370,6 +2384,8 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 | Tendered cash above the total is rejected; app says "sync complete" on rejection; sync only by button | S2 |
 | Till order numbers repeat (last 6 digits of the clock), so a sale is refused forever | S1 (server), S2 (till) |
 | Late sales dated on the sync day; UTC used as the business date | S1 |
+| Full return refused, payment cannot clear a 4-decimal total, two tills deadlock, seller not recorded | S10 |
+| Till signs the cashier out every 60 minutes | S5 (12 hours), S2 (automatic sync never signs out) |
 | No cash payment on an invoice; collection does not clear a due; no record of cash refunds | S3, S4 |
 | Cashier can change price and stock, delete, cancel, see cost; disabled staff keep access; no password reset | S5, S6, S7 |
 | Invoice list stops at 10; home totals from 100 invoices; marketplace always empty | S8 |
@@ -2387,6 +2403,10 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 | Mushak 6.1 lists unreceived orders and guesses VAT | V2 |
 | VAT before or after discount, form layouts | V3 |
 | CI skips integration and e2e; no automatic backup | V4, V5 |
+| A new shop must type in every product, customer and supplier | U11 |
+| App signed with a test key; a later change deletes unsynced sales | V7 |
+| Change log says "system" for every shop change, and no one in the shop can see it | S5 (names), U12 (screen) |
+| Goods received without a purchase order are not tied to money or a supplier | T2 |
 | bKash, Nagad, Rocket; SSLCommerz live | X1, X4 (unchanged) |
 
 ---
@@ -2408,9 +2428,26 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 
 ---
 
+## S10. API: full returns, money to 2 decimals, sync deadlock, who sold
+
+**Needs:** S1. **Files:** new `database/migrations/<MIG>_invoice_rounding.sql` (expected 041); `apps/api/routers/invoices.py`, `pos.py`, `procurement.py`; `apps/api/services/payment_settlement.py`; new `test_migration_<MIG>.py`; new `apps/api/tests/integration/test_sale_integrity.py`; `apps/api/tests/unit/` tests that assert unrounded totals.
+
+**Facts (all reproduced or read on 2026-12-23):** a till sale of 89.90 at 7.5% stores VAT 6.74, but `_allocate_return_item` works out 6.7425, so returning all of it gives 400 "Return exceeds the remaining invoice total". `_calculate_invoice_totals` does not round. `pos_offline_punch` locks products order by order inside one transaction, and `receive_po` line by line, while the audit trigger (027) holds a shop-wide lock. `invoices` has no column for the seller.
+
+**Rules**
+1. New web invoices: line subtotal and line VAT are each rounded half up to 2 decimals; totals are sums of rounded lines. Old invoices are not rewritten.
+2. Returns: the return that empties a line gives back what is left of that line's stored subtotal and VAT; a part return is pro rata, rounded to 2 decimals and never more than what is left. Discount keeps its present rule.
+3. `refresh_invoice_balance`: compare and store `ROUND(total_amount - paid, 2)`, so an old 96.6425 invoice is `paid` after 96.64. `reserve_invoice_payment` rounds the available amount the same way. The return route keeps its own update, with the same rounding: an unpaid invoice stays `issued` even after a full return (an existing test fixes this). A full return may differ from the stored total by up to 0.03, which the till's checks allow; the difference goes on the last returned line so the invoice ends at 0.
+4. `pos_offline_punch` locks the products of all orders in the batch once, before the first order. `receive_po` calls `lock_products` before its loop.
+5. `invoices.created_by UUID NULL` (tenant-qualified link to staff), set from the token by both sale paths. Old rows stay empty.
+
+**Tests:** full and split returns of the 89.90 sale; a payment of 96.64 clears a stored 96.6425; two batches of 20 orders over the same two products in opposite order, sent at once, 10 rounds, no rejection; `created_by` on a web and a till sale.
+
+---
+
 ## S2. Mobile: honest sync, automatic sync, change due
 
-**Needs:** S1. **Files:** `shopper-mobile/lib/data/repositories/order_repository_impl.dart`; `lib/domain/repositories/order_repository.dart`; `lib/domain/usecases/orders/sync_orders_usecase.dart`; `lib/core/bloc/orders/orders_bloc.dart`; `lib/screens/checkout_screen.dart`; `lib/screens/daily_sales_register_screen.dart`; `lib/screens/vat_report_screen.dart`; `lib/main.dart`; `lib/l10n/app_en.arb`, `app_bn.arb` and generated files; new `test/data/order_sync_test.dart`; new `test/screens/checkout_change_test.dart`.
+**Needs:** S1. **Files:** `shopper-mobile/lib/data/repositories/order_repository_impl.dart`; `lib/data/sources/remote/api_client.dart`; `lib/domain/repositories/order_repository.dart`; `lib/domain/usecases/orders/sync_orders_usecase.dart`; `lib/core/bloc/orders/orders_bloc.dart`; `lib/screens/checkout_screen.dart`; `lib/screens/daily_sales_register_screen.dart`; `lib/screens/vat_report_screen.dart`; `lib/main.dart`; `lib/l10n/app_en.arb`, `app_bn.arb` and generated files; `test/data/repositories/order_repository_test.dart`; new `test/data/order_sync_test.dart`; new `test/screens/checkout_change_test.dart`.
 
 **Facts:** unsynced orders are sent again on every sync, so stuck sales heal once the payload is right. No local database change is needed. `syncOrders` returns `void` and drops `rejected`.
 
@@ -2420,15 +2457,21 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 3. `syncOrders` returns `SyncResult(synced, rejected)`, where a rejected item has local id, order number and message (`error[0].msg`, or the text). New state `OrdersSyncPartial(result)`; `OrdersSyncSuccess` only when `rejected` is empty. "Sync complete" is never shown with a rejection.
 4. The sales register lists rejected sales with number, total and reason, and a retry button. For "Insufficient stock" the text says to receive the stock on the server, then retry. A sale is never deleted from here.
 5. Sync starts by itself after a completed sale, on app start when signed in, and when the connection returns. One sync at a time (a flag in the bloc). An automatic failure from having no connection stays silent.
-6. Order number: `ORD-<yyMMdd>-<HHmmss>-<4 random base36>`, from `Random.secure()`.
+   - Automatic sync emits no `OrdersLoading` and no `OrdersError`: checkout listens to the same bloc and would show a false error or a busy button.
+   - Automatic sync with an expired token does nothing except show "Sign in to sync". Today `offlinePunchOrders` clears the token, which would close a sale in progress.
+   - The bloc keeps the last rejected list, because `OrdersRefreshed` replaces `OrdersSyncPartial` right after it.
+6. Order number: `ORD-<yyMMdd>-<HHmmss>-<4 random base36>`, from `Random.secure()`. `_generateId` keeps its form but uses 8 random base36 characters: with 999 values, two lines saved in one millisecond can clash and the sale fails.
+7. An amount that is not a number stops the sale with a message; today it is saved as 0 paid. Bangla digits are accepted. Changing from credit to another method fills in the total again.
 
-**Tests:** received 1000 on 800 sends 800 and shows change 200; one rejected of two gives `OrdersSyncPartial` and leaves that order unsynced; two sync requests at once send one call; 1000 order numbers made in one second are unique. Check the register at 360 px in Bangla.
+**Tests:** received 1000 on 800 sends 800 and shows change 200; one rejected of two gives `OrdersSyncPartial` and leaves that order unsynced; two sync requests at once send one call; 1000 order numbers and 1000 ids made in one second are unique; an automatic sync with an expired token leaves the user signed in; "abc" as amount saves nothing; "১০০০" is 1000. Check the register at 360 px in Bangla.
 
 ---
 
 ## S3. DB+API: pay, collect and refund on an invoice
 
-**Needs:** S1. **Files:** new `database/migrations/<MIG>_invoice_money.sql` (expected 041); `apps/api/routers/invoices.py`; `apps/api/routers/customers.py`; `apps/api/services/payment_settlement.py`; `apps/api/services/migration_service.py`; `apps/api/schemas/invoice.py`, `customer.py`, `__init__.py`; new `test_migration_<MIG>.py`; new `apps/api/tests/integration/test_invoice_money.py`; `docs/openapi.json`.
+Release with S4: the present web collection form sends no invoice and gets 422 from rule 2.
+
+**Needs:** S10. **Files:** new `database/migrations/<MIG>_invoice_money.sql` (expected 043); `apps/api/routers/invoices.py`; `apps/api/routers/customers.py`; `apps/api/services/payment_settlement.py`; `apps/api/services/migration_service.py`; `apps/api/schemas/invoice.py`, `customer.py`, `__init__.py`; new `test_migration_<MIG>.py`; new `apps/api/tests/integration/test_invoice_money.py`; `docs/openapi.json`.
 
 **Facts:** `refresh_invoice_balance` (031) sums `payments` + `invoice_settlements` - `payment_refunds`; `reserve_invoice_payment` repeats that sum and must change with it. Triggers on `invoice_settlements` refresh the balance. `trg_customer_collection_ledger` (037) posts the credit to 1100; leave it until T1.
 
@@ -2436,18 +2479,18 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 - `invoice_settlements`: `source` check gains `'counter'` and `'collection'`; add `collection_id UUID` (tenant-qualified FK to `customer_collections`, needs a unique index on `(tenant_id, id)` there), `received_by UUID`, `reference_no TEXT`.
 - `customer_collections`: `payment_method` check gains `'rocket'` and `'card'`; add `request_id UUID`, unique per tenant where not null.
 - New `invoice_refunds`: `id, tenant_id, invoice_id, credit_note_id NULL, amount NUMERIC(18,4) CHECK (> 0), payment_method, reference_no, note, request_id UUID NOT NULL, created_by, created_at`; unique `(tenant_id, request_id)`; audit trigger; balance trigger like `payment_refunds`.
-- `refresh_invoice_balance`: as 031, also minus `invoice_refunds`.
+- `refresh_invoice_balance`: as left by S10, also minus `invoice_refunds`.
 
 **Routes**
 1. `POST /v1/tenant/invoices/{id}/payments` (StaffDep) `{amount, payment_method: cash|bkash|nagad|rocket|bank|card, reference_no?, request_id}`: lock the invoice, `branch.check_access`, `reserve_invoice_payment`, then a `counter` settlement with `source_reference = request_id`. Returns the invoice.
-2. `POST /v1/tenant/customers/collections`: `invoice_id` is now required (D8: staff always picks the invoice), and it must be this customer's. Writes the collection and a `collection` settlement of the same amount in one transaction. More than the balance: 400.
+2. `POST /v1/tenant/customers/collections`: `invoice_id` is now required (D8: staff always picks the invoice). It must be this customer's, or an invoice with no customer (every till sale until U5), which is then linked to this customer. Writes the collection and a `collection` settlement of the same amount in one transaction. More than the balance: 400.
 3. `POST /v1/tenant/customers/collections/{id}/apply` `{invoice_id, amount}` (AccountantDep): ties an old, unlinked collection to an invoice. The sum of settlements of a collection never exceeds its amount.
 4. `GET /v1/tenant/customers/collections` adds `unapplied_amount`.
 5. `POST /v1/tenant/invoices/{id}/refunds` (StaffDep, D7 lets cashiers take returns) `{amount, payment_method, reference_no?, note?, request_id}`: at most `refund_due`.
 6. `InvoiceOut.refund_due = max(0, amount_paid - total_amount)`. `POST /returns` takes an optional `refund {payment_method, reference_no?, request_id}` that refunds the whole `refund_due` in the same transaction.
-7. `list_invoices` gains `customer_id` and `unpaid=true` filters for the pickers.
+7. `list_invoices` gains `customer_id`, `no_customer=true` and `unpaid=true` filters for the pickers. `unpaid` leaves out draft and cancelled invoices.
 
-**Tests:** pay in two parts to `paid`; same `request_id` twice makes one row; overpay 400; draft and cancelled 400; two payments at once on one balance: one wins; collection clears the due; applying an old collection above its rest 400; return of a paid sale shows `refund_due`, refund brings it to 0, a second refund 400; another shop's ids 404; gateway payment tests unchanged; cashier of branch A on branch B's invoice 403.
+**Tests:** pay in two parts to `paid`; same `request_id` twice makes one row; overpay 400; draft and cancelled 400; two payments at once on one balance: one wins; collection clears the due; collecting on a till sale without a customer links it, and on another customer's invoice is 400; applying an old collection above its rest 400; return of a paid sale shows `refund_due`, refund brings it to 0, a second refund 400; another shop's ids 404; gateway payment tests unchanged; cashier of branch A on branch B's invoice 403.
 
 ---
 
@@ -2455,7 +2498,7 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 
 **Needs:** S3. **Files:** `apps/shopper-web/src/app/features/invoices/invoice.service.ts`, `invoices-page.component.ts`; new `features/invoices/invoice-money.component.ts` and `.spec.ts`; `features/customers/customers-page.component.ts`; new `features/customers/customers-page.component.spec.ts`; `en.json`, `bn.json`; `e2e/fixtures.ts`, `e2e/layout.spec.ts`.
 
-**Rules:** "Take payment" on issued and partly paid invoices, amount prefilled with the balance. "Refund" when `refund_due > 0`. The return form asks for the refund method when the invoice is paid. The collection form: choose customer, then one of their unpaid invoices (number, date, balance), amount prefilled; no invoice, no submit. Old unlinked collections show "Not applied" with an "Apply to invoice" action for accountant and up. A new `request_id` is made when a form opens and kept on retry; the button is off while saving. Amounts are sent as strings with 2 decimals.
+**Rules:** "Take payment" on issued and partly paid invoices, amount prefilled with the balance. "Refund" when `refund_due > 0`. The return form asks for the refund method when the invoice is paid. The collection form: choose customer, then one of their unpaid invoices (number, date, balance) or, in a second group, an unpaid till sale without a customer (also buyer name and phone); amount prefilled; no invoice, no submit. Old unlinked collections show "Not applied" with an "Apply to invoice" action for accountant and up. A new `request_id` is made when a form opens and kept on retry; the button is off while saving. Amounts are sent as strings with 2 decimals.
 
 **Tests:** request bodies, one `request_id` across a failed and retried submit, no submit without an invoice. e2e at 360 px in Bangla for both forms.
 
@@ -2463,20 +2506,23 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 
 ## S5. API: check staff on every request, reset passwords
 
-**Needs:** none. **Files:** `apps/api/core/dependencies.py`; `apps/api/routers/staff.py`; `apps/api/schemas/admin_ops.py`; `apps/shopper-web/src/app/features/staff/staff-page.component.ts`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_staff_access.py`; `apps/api/tests/unit/test_typed_bodies.py`; `docs/openapi.json`.
+**Needs:** none. **Files:** `apps/api/core/dependencies.py`, `tenant_context.py`; `apps/api/routers/staff.py`, `auth.py`; new `database/migrations/<MIG>_staff_sessions.sql` (expected 042) and its static test; `apps/api/schemas/admin_ops.py`; `apps/shopper-web/src/app/features/staff/staff-page.component.ts`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_staff_access.py`; `apps/api/tests/unit/test_typed_bodies.py`; `docs/openapi.json`.
 
 **Rules**
 1. `has_role`: after the tenant check, read `role, is_active` of the token's `uid` in `ctx.transaction()`. Missing or inactive: 401. Use the database role, not the token's, for the check and in the returned payload. Skip only when `settings.testing` and there is no pool. The owner token (`su`) has a staff row, so it follows the same path.
 2. `StaffUpdate.password` (8 to 128, optional), admin only, hashed in a thread pool as in I2. Never returned or logged.
-3. An admin cannot disable, demote or lock out the last active admin: 409.
+3. An admin cannot disable, demote or lock out the last active admin: 409. The platform owner's staff row does not count as one.
+4. Staff tokens last 12 hours (one shop day) instead of 60 minutes, set in `auth.py`. This is safe only with rule 1, so both ship together. Owner tokens on `/v1/admin` keep their present lifetime.
+5. A password reset or a disable ends older sessions: add `staff.sessions_valid_from TIMESTAMPTZ` (the migration), put `iat` in the token, and refuse a token issued before it.
+6. Change log names (D13): the audit trigger (008) reads `app.changed_by`, but nothing sets it, so every shop change is logged as `system`. `has_role` puts the staff id in `request.state`, and `tenant_transaction` sets `app.changed_by` from it with `set_config(..., true)`. Requests without a staff member (gateway callbacks, storefront) stay `system`. Old rows cannot be repaired.
 
-**Tests:** disabled staff get 401 with a valid token; a demoted manager loses manager routes at once; reset works with the new password and not the old; last admin 409; a token of shop A on shop B still 403.
+**Tests:** disabled staff get 401 with a valid token; a demoted manager loses manager routes at once; reset works with the new password and not the old, and a token from before the reset gets 401; last admin 409; a token of shop A on shop B still 403; a price change is logged with the staff id, a gateway callback as `system`, and the next request on the same pooled connection does not inherit the name.
 
 ---
 
 ## S6. Web and mobile: show each role only what it may do
 
-**Needs:** S5. Ships before S7, so no one sees buttons that fail. **Files:** web `core/nav/nav-items.ts`, `app.routes.ts`, `features/products/*`, `features/inventory/inventory-page.component.ts`, `features/inventory/expiry-panel.component.*`, `features/invoices/invoice.service.ts`, `features/invoices/invoices-page.component.ts` and their specs; mobile `lib/screens/home_screen.dart`, `lib/screens/inventory_screen.dart`, `lib/screens/products_screen.dart`, `lib/data/repositories/product_repository_impl.dart`, `lib/data/repositories/auth_repository.dart`, `.arb` files and tests.
+**Needs:** S5. Ships before S7, so no one sees buttons that fail. **Files:** web `core/nav/nav-items.ts`, `app.routes.ts`, `features/products/*`, `features/inventory/inventory-page.component.ts`, `features/inventory/expiry-panel.component.*`, `features/invoices/invoice.service.ts`, `features/invoices/invoices-page.component.ts` and their specs; mobile `lib/screens/home_screen.dart`, `lib/screens/inventory_screen.dart`, `lib/screens/products_screen.dart`, `lib/data/repositories/product_repository_impl.dart`, `lib/data/repositories/auth_repository.dart`, `lib/data/sources/local/database/app_database.dart` (`hasUnsyncedTenantData`, `clearTenantData`), `.arb` files and tests.
 
 **Rules:** apply the S7 table to buttons, routes and menu. A cashier has no Inventory, Procurement, Suppliers, Accounting or Staff in the web menu, no product edit, variants, new category or catalog import (`/products/catalog`, already manager only), and no cancel on an issued invoice. Tag printing stays. The accountant sees batches and expiring stock but cannot edit a batch. Mobile reads `role` from the token and hides stock adjustment for a cashier. If the server answers 403 to a queued adjustment, keep it, stop retrying in this session, and tell the user that a manager must sign in. A 403 adjustment alone must not block logout, or the manager could never sign in: logout keeps it on the phone for the next user of the same shop. Unsynced sales still block logout.
 
@@ -2511,9 +2557,9 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 
 ## S8. API+web: find any invoice, true home totals, marketplace
 
-**Needs:** S4. **Files:** `apps/api/routers/invoices.py`, `reports.py`; `apps/api/schemas/reports.py` (or the file that holds the report schemas); web `features/invoices/*`, `features/home/home.component.ts` and `.html`, `features/marketplace/marketplace-page.component.ts` with specs; `en.json`, `bn.json`; `docs/openapi.json`; `apps/api/tests/integration/test_reports_and_admin.py`.
+**Needs:** S4. **Files:** `apps/api/routers/invoices.py`, `reports.py`; `apps/api/schemas/report.py`, `__init__.py`; web `features/invoices/*`, `features/home/home.component.ts` and `.html`, `features/marketplace/marketplace-page.component.ts` with specs; `en.json`, `bn.json`; `docs/openapi.json`; `apps/api/tests/integration/test_reports_and_admin.py`.
 
-**Rules:** `list_invoices` gains `q` (number, buyer name, phone, customer name), `status`, `date_from`, `date_to`; order `created_at DESC, id DESC`; the response stays a list. The page asks for 26, shows 25 and turns "Next" on when there are 26. New `GET /v1/tenant/reports/summary?date_from&date_to` (AccountantDep): sales count and total, returns, collected by method, due created, stock value from `cost_layers`; all summed in SQL. Home uses it and hides the cards for a cashier. Remove the "sample amount" block from home. Marketplace reads `res.products`.
+**Rules:** the summary leaves out draft and cancelled invoices. `list_invoices` gains `q` (number, buyer name, phone, customer name), `status`, `date_from`, `date_to`; order `created_at DESC, id DESC`; the response stays a list. The page asks for 26, shows 25 and turns "Next" on when there are 26. New `GET /v1/tenant/reports/summary?date_from&date_to` (AccountantDep): sales count and total, returns, collected by method, due created, stock value from `cost_layers`; all summed in SQL. Home uses it and hides the cards for a cashier. Remove the "sample amount" block from home. Marketplace reads `res.products`.
 
 **Tests:** 30 invoices page through with no repeat or gap; search by phone; summary equals a hand-worked example with a discount, a return and a cancelled invoice; marketplace spec uses the API's real shape.
 
@@ -2521,7 +2567,7 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 
 ## S9. Gate: one shop day, end to end
 
-**Needs:** S2, S3, S4, S5, S6, S7, S8. **Files:** new `apps/api/tests/integration/test_shop_day.py`; docs that describe changed behaviour: `docs/ShopperRequirements.txt` section 11, `spec.md`, `docs/DEPLOY.md`.
+**Needs:** S2, S3, S4, S5, S6, S7, S8, S10. **Files:** new `apps/api/tests/integration/test_shop_day.py`; docs that describe changed behaviour: `docs/ShopperRequirements.txt` section 11, `spec.md`, `docs/DEPLOY.md`.
 
 **Test, in one run through the API:** manager adds stock; cashier sells for cash, on credit, with a late sync and a clashing number; collects the due; takes a return with refund; manager cancels an issued invoice; a disabled cashier is refused. Then: every invoice has `balance_due = max(0, total - paid)`, stock equals opening plus in minus out per branch, VAT register sums equal invoices minus credit notes. **Also:** on a phone, sell offline, reconnect, and see the sale on the web (needs X7; if no device, say so in the row and leave X7 open).
 
@@ -2531,29 +2577,29 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 
 **Needs:** S9. T1, T2 and T3 are released together: between them the books are half filled. **Files:** new `database/migrations/<MIG>_ledger_posting.sql`; new `apps/api/services/ledger.py`; `apps/api/routers/invoices.py`, `pos.py`, `customers.py`, `payments.py`, `storefront.py`; `apps/api/services/payment_settlement.py`; new `apps/api/tests/unit/test_ledger.py`; new `apps/api/tests/integration/test_ledger_sales.py`.
 
-**Migration:** `ledger_entries` gains `journal_id UUID`, `entry_date DATE`, `branch_id UUID`, `created_by UUID` and an index on `(tenant_id, entry_date, account_code)`. `provision_system_accounts` adds and backfills: `1002` Mobile wallet (asset), `1003` Card and gateway clearing (asset), `1200` Inventory (asset), `1300` Input VAT (asset), `2200` VAT payable (liability), `2300` Customer advances (liability), `5002` Stock loss and gain (expense). Drop `trg_customer_collection_ledger` and its function.
+**Migration:** `ledger_entries` gains `journal_id UUID`, `entry_date DATE NOT NULL DEFAULT CURRENT_DATE` (old rows: the Dhaka date of `created_at`), `branch_id UUID`, `created_by UUID` and an index on `(tenant_id, entry_date, account_code)`. `provision_system_accounts` adds and backfills: `1002` Mobile wallet (asset), `1003` Card and gateway clearing (asset), `1200` Inventory (asset), `1300` Input VAT (asset), `2200` VAT payable (liability), `2300` Customer advances (liability), `5002` Stock loss and gain (expense). Drop `trg_customer_collection_ledger` and its function.
 
-**Service:** `post(conn, ctx, *, ref_type, ref_id, entry_date, lines, branch_id=None, created_by=None)`. `lines` is `(account_code, debit, credit, description)`. It raises when debits and credits differ, when a line has both or neither, or when an account is missing; writes one `journal_id`; drops zero lines. Only this function writes `ledger_entries`; a unit test greps for other writers. `money_account(method)`: cash `1000`; bank, check `1001`; bkash, nagad, rocket `1002`; card, sslcommerz `1003`.
+**Service:** `post(conn, ctx, *, ref_type, ref_id, entry_date, lines, branch_id=None, created_by=None)`. `lines` is `(account_code, debit, credit, description)`. It raises when debits and credits differ, when a line has both or neither, or when an account is missing; writes one `journal_id`; drops zero lines. Only this function writes `ledger_entries`; T2 adds the unit test that greps for other writers, after it moves the last two (`expenses.py`, `accounts.py`). `money_account(method)`: cash, other `1000`; bank, check `1001`; bkash, nagad, rocket `1002`; card, sslcommerz `1003`.
 
 | Event | Debit | Credit |
 |---|---|---|
-| Invoice issued or till sale | 1100 total | 4000 subtotal - discount; 2200 VAT |
+| Invoice issued or till sale | 1100 total | 2200 VAT; 4000 total - VAT |
 | Its cost (sum of qty x `unit_cost` of its `out` movements) | 5000 | 1200 |
 | Payment, collection, gateway completed | money account | 1100 |
 | Refund (counter or gateway) | 1100 | money account |
-| Credit note | 4000 taxable - discount; 2200 VAT | 1100 total |
+| Credit note | 2200 VAT; 4000 total - VAT | 1100 total |
 | Its cost (its `in` movements) | 1200 | 5000 |
 | Cancel of an issued invoice | reverse of the issue and of its cost | |
 
-A gateway payment on a cancelled or overpaid invoice (`review_reason` set) credits `2300`, not `1100`. Applying an old collection (S3) posts nothing: its cash was posted when collected. `entry_date` is the sale date for sales and `shop_today()` otherwise.
+Sales income is always total less VAT: the till may send a total 0.01 away from its parts, and posting the parts would make the entry unequal and refuse the sale. A gateway payment on a **cancelled** invoice credits `2300`, and its refund debits `2300`. An overpayment credits `1100` like any payment, so it shows as money owed to the customer. Applying an old collection (S3) posts nothing: its cash was posted when collected. `entry_date` is the sale date for sales and `shop_today()` otherwise.
 
-**Tests:** one per table row with VAT and discount; a rejected till order posts nothing (savepoint); a replayed order or IPN posts once; after a mixed run `1100` equals the sum of `balance_due` minus `refund_due`.
+**Tests:** one per table row with VAT and discount; a rejected till order posts nothing (savepoint); a replayed order or IPN posts once; a till sale whose total is 0.01 off posts and balances; after a mixed run, with an unapplied and then an applied old collection, `1100` equals what customers owe ("Shared rules").
 
 ---
 
 ## T2. API: ledger posting, purchase, stock and expense side
 
-**Needs:** T1. **Files:** `apps/api/routers/procurement.py`, `suppliers.py`, `inventory.py`, `products.py`, `expenses.py`, `accounts.py`; `apps/api/schemas/admin_ops.py`; `apps/shopper-web/src/app/features/expenses/expenses-page.component.ts`; new `apps/api/tests/integration/test_ledger_purchases.py`.
+**Needs:** T1. **Files:** new `database/migrations/<MIG>_money_methods.sql` (`expenses.payment_method TEXT NOT NULL DEFAULT 'cash'`, `supplier_payments.is_advance BOOLEAN NOT NULL DEFAULT false`, `stock_transactions.paid_by TEXT NULL`) and its static test; `apps/api/schemas/procurement.py`; `apps/api/routers/procurement.py`, `suppliers.py`, `inventory.py`, `products.py`, `expenses.py`, `accounts.py`; `apps/api/schemas/admin_ops.py`; `apps/shopper-web/src/app/features/expenses/expenses-page.component.ts`; `features/inventory/inventory-page.component.ts` and its spec; `en.json`, `bn.json`; new `apps/api/tests/integration/test_ledger_purchases.py`; `docs/openapi.json`.
 
 | Event | Debit | Credit |
 |---|---|---|
@@ -2561,14 +2607,17 @@ A gateway payment on a cancelled or overpaid invoice (`review_reason` set) credi
 | Supplier payment | 2100 | money account |
 | Return to supplier (PO cost P, FIFO cost F) | 2100 P; 5002 F - P when positive | 1200 F; 5002 P - F when positive |
 | Stock out: damage, expired, gift, count shortage | 5002 | 1200 |
-| Stock in: gift, count surplus, manual receive | 1200 | 5002 |
-| Opening stock of a new product | 1200 | 3000 |
+| Stock in: gift, count surplus | 1200 | 5002 |
+| Opening stock of a new product; stock total raised on the product form | 1200 | 3000 |
+| Goods received without a purchase order, paid by cash, bank or wallet (D14) | 1200 | money account |
+| The same, owner's money (default) | 1200 | 3000 |
+| The same, on supplier credit | 1200 | 2100 |
 | Expense | 5001 | money account |
 | Account transfer | to account | from account |
 
-**Rules:** branch transfers post nothing. Expense gains `payment_method` (default `cash`) and `expense_date` (default today). `accounts/transfer` only between `1000`, `1001`, `1002`, `1003` and `3000`; anything else 422. A supplier payment without a PO may not exceed what the shop owes that supplier plus an advance flag `is_advance: true`. Move `create_expense` and `transfer_funds` to `ledger.post`.
+**Rules:** `POST /inventory/receive` takes `paid_by: cash|bank|wallet|supplier_credit|owner` (default `owner`, so older clients keep working) for type `receive`; gifts and returns do not ask. Any choice but `owner` needs a unit cost: 422 without. `supplier_credit` also needs `supplier_id`, and creates a received purchase order `DR-<yyMMdd>-<6 hex>` with that one line, so dues, supplier payments and returns work as for any order; the stock movement refers to it and is posted once. These goods are never posted to 5002, which would show each delivery as profit. Supplier payments also take bkash, nagad and rocket. Branch transfers post nothing. Expense gains `payment_method` (default `cash`) and `expense_date` (default today). `accounts/transfer` only between `1000`, `1001`, `1002`, `1003` and `3000`; anything else 422. A supplier payment without a PO may not exceed what the shop owes that supplier plus an advance flag `is_advance: true`. Move `create_expense` and `transfer_funds` to `ledger.post`.
 
-**Tests:** one per row; after a mixed run `1200` equals the sum of `quantity_remaining * unit_cost` over `cost_layers`, and `2100` equals the sum of PO balances of received orders less advances.
+**Tests:** one per row; no other writer of `ledger_entries` (grep test); goods received with each `paid_by`, and on supplier credit then paid from the supplier page to 0; paying an order in full and then returning goods leaves a debit on `2100`; after a mixed run `1200` equals the sum of `quantity_remaining * unit_cost` over `cost_layers`, and `2100` equals what the shop owes suppliers ("Shared rules"). For `1200` allow 0.00005 per unit moved out: movement cost is stored to 4 decimals.
 
 ---
 
@@ -2576,7 +2625,7 @@ A gateway payment on a cancelled or overpaid invoice (`review_reason` set) credi
 
 **Needs:** T2. **Files:** new `database/migrations/<MIG>_opening_balances.sql`; `apps/api/routers/accounts.py`; schemas; web `features/accounting/*`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_opening_balances.py`; `docs/DEPLOY.md`.
 
-**Migration, once per existing shop, skipped when it already has `ref_type = 'opening'`:** set targets `1200` = value of `cost_layers`; `1100` = sum of `balance_due` of issued invoices; `2100` = sum of `balance_due` of received POs (as a credit). Post target minus the current balance for each, the other side to `3000`. This also corrects the partial entries written before T1. Then recompute `accounts.current_balance` from the ledger.
+**Migration, once per existing shop, skipped when it already has `reference_type = 'opening'`:** set targets `1200` = value of `cost_layers`; `1100` = what customers owe; `2100` = what the shop owes suppliers (as a credit); both as defined in "Shared rules", so old unapplied collections and advances are counted once. Post target minus the current balance for each, the other side to `3000`. This also corrects the partial entries written before T1. Then recompute `accounts.current_balance` from the ledger.
 
 **Route:** `POST /v1/tenant/accounts/opening` (AdminDep) `{cash, bank, wallet, as_of}`: posts the difference to `3000`, may be sent again, and only the change is posted. The accounting page asks the owner for these once. `DEPLOY.md`: back up first, stop the API, migrate, start, enter cash and bank.
 
@@ -2598,7 +2647,7 @@ A gateway payment on a cancelled or overpaid invoice (`review_reason` set) credi
 
 **Needs:** T4. **Files:** new `database/migrations/<MIG>_party_credit.sql`; `apps/api/routers/customers.py`, `suppliers.py`, `pos.py`, `invoices.py`; schemas; web customers and suppliers pages; new integration test. Covers the credit parts of R1 and R2.
 
-**Rules:** customers gain `credit_allowed BOOLEAN DEFAULT true`, `credit_limit NUMERIC(18,4) NULL` (null means no limit), `opening_due`; suppliers gain `opening_due`, `payment_terms_days`. An opening due becomes an issued invoice or received PO marked as opening with no stock, VAT or sales posting (1100 or 2100 against 3000), so S3 and supplier payments can clear it. Statement = opening, invoices, returns, payments, running balance, for a date range, as JSON and PDF in both languages. List shows total due and oldest due date. On the web, issuing above the limit is 409 with a manager override. A till sale is never refused for the limit (it already happened): it syncs and is flagged in the summary.
+**Rules:** customers gain `credit_allowed BOOLEAN DEFAULT true`, `credit_limit NUMERIC(18,4) NULL` (null means no limit), `opening_due`; suppliers gain `opening_due`, `payment_terms_days`; invoices and purchase orders gain `is_opening BOOLEAN NOT NULL DEFAULT false`. Every sales, VAT, Mushak and summary query leaves out `is_opening` rows. An opening due becomes an issued invoice or received PO marked as opening with no stock, VAT or sales posting (1100 or 2100 against 3000), so S3 and supplier payments can clear it. Statement = opening, invoices, returns, payments, running balance, for a date range, as JSON and PDF in both languages. List shows total due and oldest due date. On the web, issuing above the limit is 409 with a manager override. A till sale is never refused for the limit (it already happened): it syncs and is flagged in the summary.
 
 **Tests:** statement closing equals the sum of balances; limit and override; opening due is not in sales or VAT reports.
 
@@ -2608,7 +2657,7 @@ A gateway payment on a cancelled or overpaid invoice (`review_reason` set) credi
 
 **Needs:** T5. **Files:** `apps/api/tests/integration/test_shop_day.py`; new `apps/api/scripts/check_books.py`; docs as in S9.
 
-`check_books.py` (read only, all shops, exit 1 on a difference) checks: every journal balances; `1100`, `1200`, `2100` match their sources; `2200` matches the VAT register since the opening date. Extend the shop day with a purchase, supplier payment, damage and expense, then run the same checks. Add a randomised run of 200 mixed events with a fixed seed.
+`check_books.py` (read only, all shops, exit 1 on a difference) checks: every journal balances; `1100`, `1200`, `2100` match their sources ("Shared rules", and T2's allowance for `1200`); `2200` matches the VAT register since the opening date. Extend the shop day with a purchase, supplier payment, damage and expense, then run the same checks. Add a randomised run of 200 mixed events with a fixed seed.
 
 ---
 
@@ -2628,23 +2677,25 @@ A gateway payment on a cancelled or overpaid invoice (`review_reason` set) credi
 
 **Rules:** new `product_packs(id, tenant_id, product_id, name_en, name_bn, factor NUMERIC(18,4) CHECK (> 1), sell_price NULL, barcode NULL, is_active)`, unique name per product, and a barcode unique per shop across products and packs. Stock, cost layers and movements stay in the base unit only. Lines gain `pack_id, pack_qty, pack_factor`; `qty = pack_qty * factor` and `unit_cost = pack cost / factor` at 4 decimals, with the line total kept exact. The factor is copied to the line, so a later change does not alter old papers. A factor cannot change once used; make a new pack. Returns are in pieces. Papers print "2 box (24 pcs)".
 
+The same migration adds the invoice number counter that U4 uses: `invoice_counters(tenant_id, day DATE, last_no INT, PRIMARY KEY (tenant_id, day))`.
+
 **Tests:** buy 2 boxes of 24, sell 1 box and 5 pieces: 19 left and the cost is right; return 3 pieces from a box line; changing a used factor 409.
 
 ## U3. Mobile: decimals and packs
 
 **Needs:** U1, U2, S2. **Files:** drift tables (schema 6) and `app_database.g.dart`; cart, order, product entities, repositories, use cases and blocs; cart, products, scan, inventory and checkout screens; `.arb`; tests.
 
-**Rules:** `orderItems.quantity`, `cartItems.quantity` and `products.stockQuantity` become real, with a tested upgrade from 5 to 6 that keeps unsynced sales. `toDouble(stock).round()` goes. Weighed goods open a number pad for quantity or amount ("৳50 worth" gives the quantity at 3 decimals); the plus and minus steps stay for pieces. Pack choice on the scan card and in the cart; a pack barcode selects the pack. Money uses the U1 rounding and value table. **Tests:** upgrade with one unsynced sale; value table; scan of a pack.
+**Rules:** `orderItems.quantity`, `cartItems.quantity` and `products.stockQuantity` become real, with a tested upgrade from 5 to 6 that keeps unsynced sales. `orders` gains `soldBy` (staff id), sent as `soldBy`; the server stores it in `created_by` when it is a staff member of this shop, else the token's user, because another cashier may do the sync (`routers/pos.py` and its test). `toDouble(stock).round()` goes. Weighed goods open a number pad for quantity or amount ("৳50 worth" gives the quantity at 3 decimals); the plus and minus steps stay for pieces. Pack choice on the scan card and in the cart; a pack barcode selects the pack. Money uses the U1 rounding and value table. **Tests:** upgrade with one unsynced sale; value table; scan of a pack.
 
 ## U4. Web: full invoice and counter sale
 
 **Needs:** S8, U2. **Files:** new `features/invoices/invoice-form.component.ts`, `.html`, `.spec.ts`; `invoices-page.component.ts` (its inline form goes); `en.json`, `bn.json`; e2e.
 
-**Rules:** many lines; add by search or by scanner (types and presses Enter); quantity by unit or pack; line prices; one invoice discount in taka or percent, sent as taka; live subtotal, VAT and total by the U1 table; customer or walk-in; notes. Two ways to finish: "Save draft", or "Sell and take payment", which creates, issues and pays in order. If a later step fails, the invoice stays and the page says which step is left. The invoice number comes from the server when blank: `INV-<yyMMdd>-<running number>` per shop from a locked counter row (add to the U2 migration). This is the web counter; no separate web POS is planned.
+**Rules:** many lines; add by search or by scanner (types and presses Enter); quantity by unit or pack; line prices; one invoice discount in taka or percent, sent as taka; live subtotal, VAT and total by the U1 table; customer or walk-in; notes. Two ways to finish: "Save draft", or "Sell and take payment", which creates, issues and pays in order. If a later step fails, the invoice stays and the page says which step is left. The invoice number comes from the server when blank: `INV-<yyMMdd>-<running number>` per shop from the locked `invoice_counters` row (U2's migration). This is the web counter; no separate web POS is planned.
 
 ## U5. Till: discount, customer, price limits
 
-**Needs:** U3, T5. **Files:** `apps/api/routers/pos.py`; settings schema, router and page; mobile cart, checkout, customer cache; tests on all three.
+**Needs:** U3, T5. **Files:** new `database/migrations/<MIG>_till_limits.sql` (the setting, and `invoices.review_flags JSONB`) and its static test; `apps/api/routers/pos.py`; settings schema, router and page; mobile cart, checkout, customer cache; tests on all three.
 
 **Rules:** invoice discount in taka or percent. `/pos/sync` sends customers (id, code, names, phone, due). Checkout picks a customer or adds one by name and phone; credit needs a customer. `customer_id` goes with the order; the server checks it is this shop's. New setting `cashier_discount_limit_pct` (default 5): above it the till asks for a manager's login while online; offline it is refused. The server accepts the sale but flags a price below list or a discount above the limit, shown to managers in S8's summary. The till receives no buying price.
 
@@ -2652,7 +2703,7 @@ A gateway payment on a cancelled or overpaid invoice (`review_reason` set) credi
 
 **Needs:** T6, U5. **Files:** new `database/migrations/<MIG>_shifts.sql`; new `apps/api/routers/shifts.py`; `pos.py`, `invoices.py`, `customers.py`, `expenses.py`, `migration_service.py`; web shift page; mobile shift screen; tests.
 
-**Rules:** `shifts(id, tenant_id, branch_id, staff_id, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, note, closed_by)`; one open shift per staff member. Payments, refunds, collections, expenses and till sales store `shift_id` (null is allowed for old tills and for managers). Expected cash = opening + cash in - cash refunds - cash expenses - drops to bank. Close posts a difference to `5002` against `1000`. A late sale for a closed shift is kept, the shift is marked "changed after close" and the closing figures are kept beside the new ones. Day-end report per branch and per cashier: sales, returns, by method, due, discount, expected, counted, difference; print and Excel. The till can open and close offline; closing asks to sync first.
+**Rules:** `shifts(id, tenant_id, branch_id, staff_id, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, note, closed_by)`; one open shift per staff member. Payments, refunds, collections, expenses and till sales store `shift_id` (null is allowed for old tills and for managers). Expected cash = opening + cash in - cash refunds - cash expenses - goods bought with cash (T2) - drops to bank. Close posts a difference to `5002` against `1000`. A late sale for a closed shift is kept, the shift is marked "changed after close" and the closing figures are kept beside the new ones. Day-end report per branch and per cashier: sales, returns, by method, due, discount, expected, counted, difference; print and Excel. The till can open and close offline; closing asks to sync first.
 
 ## U7. Receipts with the shop's name
 
@@ -2670,11 +2721,40 @@ A gateway payment on a cancelled or overpaid invoice (`review_reason` set) credi
 
 **Needs:** T6, U5. **Files:** `apps/api/routers/reports.py`; schemas; web reports page; integration test.
 
-**Rules:** sales by day, product, category, brand, cashier, branch and payment method: quantity, net sales, VAT, cost, profit, returns. Cost from stock movements. Dates, branch, Excel. A due list by age (0 to 30, 31 to 60, 61 to 90, over 90 days). Each report's net sales equals account `4000` for the same dates; the test checks this.
+**Rules:** sales by day, product, category, brand, cashier, branch and payment method: quantity, net sales, VAT, cost, profit, returns. The cashier is `invoices.created_by` (S10); older sales show as "Unknown". Cost from stock movements. Dates, branch, Excel. A due list by age (0 to 30, 31 to 60, 61 to 90, over 90 days). Each report's net sales equals account `4000` for the same dates; the test checks this.
+
+## U11. Excel import: products, customers, suppliers (D11)
+
+**Needs:** V1, T5, U2. **Files:** new `apps/api/services/excel_import.py`; new `apps/api/routers/imports.py`; `apps/api/main.py`; schemas; web new `features/settings/import-page.component.ts` and `.spec.ts`; `app.routes.ts`, `nav-items.ts`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_excel_import.py`; the exception or matrix list of `test_role_matrix.py`; `docs/openapi.json`.
+
+**Facts:** `openpyxl` and `python-multipart` are already installed. nginx has no `client_max_body_size`, so a request stops at 1 MB. The shared catalog import (`routers/catalog.py`) shows the category and product inserts to follow.
+
+**Rules**
+1. ManagerDep. `GET /v1/tenant/import/template` gives one workbook with sheets Products, Customers and Suppliers, headers in English and Bangla, and one example row that the import ignores. `POST /v1/tenant/import?dry_run=true|false` takes the file: `.xlsx`, at most 1 MB and 2,000 rows a sheet, opened with `read_only=True, data_only=True`.
+2. Products: SKU, names, category (made if new), unit, buying price, selling price, VAT rate, barcode, reorder level, opening stock, branch (blank: main). Customers and suppliers: code, names, phone, address, BIN, opening due.
+3. The page always runs the dry run first and shows counts and each error with sheet, row and column. Import saves all or nothing in one transaction; the server checks everything again.
+4. A SKU or code the shop already has is skipped and counted, never changed, so sending a file twice adds nothing. The same key twice in the file is an error.
+5. Reuse the rules that exist: `check_qty` (U1), BIN check and Bangla digits (V1), opening dues (T5). Opening stock goes through `record_movement` with the buying price as cost, 422 when stock has no buying price, and posts one journal 1200 against 3000 for the file.
+6. Excel drops the leading 0 of a phone and shows long barcodes as `8.9E+12`: a 10-digit phone starting with 1 gets its 0 back; a barcode in that form is an error that says to format the column as text.
+
+**Tests:** the template itself imports nothing and passes; 500 products with stock, then `check_books.py` passes; the same file again adds 0; one bad row saves nothing; the phone and barcode cases; an opening due can be collected; cashier 403; a second shop sees none of it.
+
+## U12. Change log screen for the owner (D13)
+
+**Needs:** S5, T6. **Files:** new `database/migrations/<MIG>_change_log.sql` and its static test; new `apps/api/routers/audit.py`; `apps/api/main.py`; schemas; web new `features/settings/change-log.component.ts` and `.spec.ts`; `app.routes.ts`, `nav-items.ts`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_change_log.py`; `docs/openapi.json`.
+
+**Facts:** triggers already log products, stock movements, payments, settlements, refunds and ledger entries. Staff, customers, suppliers, invoices and shop settings are not logged. The log is append-only with a hash chain: never update or delete a row.
+
+**Rules**
+1. Migration: index `(tenant_id, changed_at DESC, id DESC)`; triggers on `staff`, `customers`, `suppliers`, on `invoices` only when `status` becomes `cancelled`, and on `platform.tenant_settings` updates. The staff and settings triggers use their own function that removes `password_hash` and every gateway key or secret before saving. Changes to `updated_at` alone are not logged.
+2. `GET /v1/tenant/audit` (AdminDep), 25 a page: filters for staff, kind (price, stock, payment and refund, cancelled invoice, staff, customer and supplier, settings), text (SKU, invoice number, name) and dates. Ordinary sales and ledger rows are left out unless asked for. The staff name comes from `changed_by`; `system` shows as "System", and rows before S5 as "Not recorded".
+3. The page shows time, person, what, old value and new value for changed fields only, in plain words, not raw JSON.
+
+**Tests:** a price change, manual stock change, cancel, role change and refund each show the right person and values; no response or stored row holds a password hash or gateway secret; manager 403; another shop's rows never show; paging with equal times has no repeat or gap.
 
 ## U10. Gate: a grocery and a cloth shop
 
-**Needs:** U4, U6, U7, U8, U9. **Files:** `test_shop_day.py`; new `apps/shopper-web/e2e/shop-day.spec.ts`; docs as in S9. Two scripted shops: a grocery (kg, packs, expiry, dues) and a clothes shop (variants, metres, discounts, returns). Each opens a shift, trades and closes it with no difference, then passes `check_books.py`.
+**Needs:** U4, U6, U7, U8, U9, U11, U12. **Files:** `test_shop_day.py`; new `apps/shopper-web/e2e/shop-day.spec.ts`; docs as in S9. Two scripted shops: a grocery (kg, packs, expiry, dues) and a clothes shop (variants, metres, discounts, returns). Each opens a shift, trades and closes it with no difference, then passes `check_books.py`.
 
 ---
 
@@ -2696,15 +2776,30 @@ A gateway payment on a cancelled or overpaid invoice (`review_reason` set) credi
 
 ## V4. CI runs everything
 
-**Needs:** S9. **Files:** `.github/workflows/ci.yml`; `AGENTS.md`. Add a job with a `postgres:16-alpine` service, database `shopper_verify`, all migrations applied twice, then the integration suite, failing if any test is skipped. Add `npm run e2e` to the web job. `docker-build-push` needs both.
+**Needs:** none. **Files:** `.github/workflows/ci.yml`; `AGENTS.md`. Add a job with a `postgres:16-alpine` service, database `shopper_verify`, all migrations applied once, then 024 and later applied again (003 to 006, 011, 013 to 015 and 020 to 023 cannot be rerun; checked 2026-12-23), then the integration suite, failing if any test is skipped. Add `npm run e2e` to the web job. `docker-build-push` needs both.
 
 ## V5. Backup and restore
 
 **Needs:** none. **Files:** new `infra/backup/Dockerfile`, `backup.sh`, `restore-check.sh`; `docker-compose.yml`; `.env.example`; `docs/DEPLOY.md`. A nightly `pg_dump -Fc` of the main and every dedicated database, 7 daily and 4 weekly copies, optional copy to S3-compatible storage (encrypted, off by default). `restore-check.sh` restores the newest file to a throwaway database and compares row counts per table. `/health` is unchanged; the script exits 1 and logs an error when the newest backup is over 26 hours old. Test: back up, drop and restore a scratch database.
 
+## V7. Android app signed with the user's own key (D12)
+
+**Needs:** none; the user makes the key. Do it before any shop installs the app. **Files:** `shopper-mobile/android/app/build.gradle.kts`; new `shopper-mobile/android/key.properties.example`; new `shopper-mobile/tool/build_release.sh`; `shopper-mobile/README.md`; `shopper-mobile/pubspec.yaml` (version only).
+
+**Facts:** the release build uses `signingConfigs.getByName("debug")`. `key.properties`, `*.jks` and `*.keystore` are already ignored by git. Android refuses an update signed with another key, and uninstalling deletes unsynced sales.
+
+**Rules**
+1. The release build reads `key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without that file it stops with a message that points to the README; it uses the debug key only when `SHOPPER_DEBUG_SIGNING=1` is set.
+2. The README gives the `keytool` command (RSA 4096, 30 years). The user runs it and types the passwords. No agent makes, reads, prints or stores the key or a password. It says to keep two copies outside this computer: a lost key means every phone must reinstall.
+3. `build_release.sh` needs an `https://` API address, refuses a dirty tree or a `versionCode` not above the last `app-v*` git tag, builds the APK, and prints its version, SHA-256 and signing certificate. It does not make the tag, commit or upload.
+4. The application id `com.shopper.shopper_mobile` never changes.
+5. README steps for phones that have the test build: sync, check that unsynced sales is 0, uninstall, install the signed one.
+
+**Verify:** a release build without a key fails with the message; one with a throwaway key made for the test is signed by that key (`apksigner verify --print-certs`); `flutter test` and `flutter analyze`; `git status` shows no key file. **Done when** the user says that the real key exists and is copied.
+
 ## V6. Gate: pilot shop
 
-**Needs:** U10, V2, V3, V4, V5, X4, X7. Fix the docs (`README.landing.md` says accounts are done: correct it), restore one backup, then two weeks in one real shop beside its paper book. Each evening compare cash, dues and stock of ten items. Go live for other shops after seven days in a row with no unexplained difference.
+**Needs:** U10, V2, V3, V4, V5, V7, X4, X7. Fix the docs (`README.landing.md` says accounts are done: correct it), restore one backup, then two weeks in one real shop beside its paper book. Each evening compare cash, dues and stock of ten items. Go live for other shops after seven days in a row with no unexplained difference.
 
 ---
 

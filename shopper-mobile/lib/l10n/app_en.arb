@@ -62,7 +62,6 @@
   "payRocket": "Rocket",
   "payCard": "Bank Card",
   "payCredit": "On Credit",
-  "amountCollected": "Amount Collected (৳)",
   "appearance": "Appearance",
   "customizeLook": "Customize your look",
   "regional": "Regional",
@@ -140,5 +139,15 @@
   "outOfStock": "Out of Stock",
   "syncNow": "Sync now",
   "navHome": "Home",
-  "vatReportTitle": "VAT Report (Mushak 6.3)"
+  "vatReportTitle": "VAT Report (Mushak 6.3)",
+  "amountReceived": "Money received (৳)",
+  "changeDue": "Change",
+  "dueConfirmTitle": "Leave {amount} due?",
+  "@dueConfirmTitle": {"placeholders": {"amount": {"type": "String"}}},
+  "dueConfirmBody": "The money received is less than the total. The rest is recorded as due.",
+  "syncRejected": "Sales the server did not accept: {count}",
+  "@syncRejected": {"placeholders": {"count": {"type": "int"}}},
+  "syncNoStock": "Not enough stock on the server. Receive the stock there, then retry.",
+  "amountInvalid": "Enter the money received as a number.",
+  "syncSignIn": "Sign in to sync. Your sales are saved on this phone."
 }

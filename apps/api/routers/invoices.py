@@ -34,6 +34,18 @@ from services.stock import lock_levels, lock_products, main_branch_id, record_mo
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
 
+# A sale's stored total may be this far from the sum of its lines (the till's checks allow it).
+_TOTAL_SLACK = Decimal("0.03")
+
+
+def _money(value: Decimal) -> Decimal:
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _line_subtotal(line) -> Decimal:
+    """The line's amount before VAT, as stored when it was sold."""
+    return Decimal(str(line["line_total"])) - Decimal(str(line["vat_amount"]))
+
 
 def _calculate_invoice_totals(
     lines: list[InvoiceLineCreate], discount: Decimal = Decimal("0")
@@ -46,8 +58,8 @@ def _calculate_invoice_totals(
         qty = Decimal(str(line.qty))
         unit_price = Decimal(str(line.unit_price))
         vat_rate = Decimal(str(line.vat_rate_pct))
-        line_subtotal = qty * unit_price
-        line_vat = (line_subtotal * vat_rate) / Decimal("100")
+        line_subtotal = _money(qty * unit_price)
+        line_vat = _money(line_subtotal * vat_rate / Decimal("100"))
         line_total = line_subtotal + line_vat
 
         subtotal += line_subtotal
@@ -67,7 +79,14 @@ def _allocate_return_item(
     item: SalesReturnLineCreate,
     lines: list[asyncpg.Record],
     returned_by_line: dict[UUID, Decimal],
+    returned_money: dict[UUID, tuple[Decimal, Decimal]],
 ) -> list[dict]:
+    """Share a returned quantity over the invoice's lines of that product.
+
+    returned_money maps a line to the (taxable, VAT) earlier returns gave back. The return
+    that empties a line gives back what is left of both, so returns sum to what was sold.
+    Both dicts are updated, for the next item of the same return.
+    """
     remaining_to_return = item.qty
     allocations = []
     for line in lines:
@@ -79,8 +98,14 @@ def _allocate_return_item(
 
         unit_price = Decimal(str(line["unit_price"]))
         vat_rate = Decimal(str(line["vat_rate_pct"]))
-        taxable = allocated_qty * unit_price
-        vat = taxable * vat_rate / Decimal("100")
+        done_taxable, done_vat = returned_money.get(line["id"], (Decimal("0"), Decimal("0")))
+        # Returns made before amounts were rounded may have given back slightly more.
+        taxable = max(Decimal("0"), _line_subtotal(line) - done_taxable)
+        vat = max(Decimal("0"), Decimal(str(line["vat_amount"])) - done_vat)
+        if allocated_qty < available_qty:
+            taxable = min(taxable, _money(_line_subtotal(line) * allocated_qty / sold_qty))
+            vat = min(vat, _money(Decimal(str(line["vat_amount"])) * allocated_qty / sold_qty))
+        returned_money[line["id"]] = (done_taxable + taxable, done_vat + vat)
         allocations.append({
             "invoice_line_id": line["id"],
             "product_id": line["product_id"],
@@ -138,10 +163,11 @@ def _apply_return_discount(allocations: list[dict], line_terms: dict[UUID, dict]
 
 
 @router.post("", response_model=InvoiceOut, status_code=201)
-async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, _auth: StaffDep, branch: BranchDep):
+async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep, branch: BranchDep):
     customer_id = body.customer_id
+    discount = _money(body.discount)
     subtotal, total_vat, total_amount, processed_lines = _calculate_invoice_totals(
-        body.lines, body.discount
+        body.lines, discount
     )
 
     try:
@@ -209,8 +235,8 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, _auth: StaffDep
                 """
                 INSERT INTO tenant_data.invoices (
                     tenant_id, branch_id, customer_id, invoice_no, subtotal, discount, total_vat,
-                    total_amount, amount_paid, balance_due, status, notes
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9)
+                    total_amount, amount_paid, balance_due, status, notes, created_by
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9, $10)
                 RETURNING *
                 """,
                 ctx.tenant_id,
@@ -218,10 +244,11 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, _auth: StaffDep
                 customer_id,
                 body.invoice_no,
                 subtotal,
-                body.discount,
+                discount,
                 total_vat,
                 total_amount,
                 body.notes,
+                auth["uid"],
             )
 
             line_rows = []
@@ -273,12 +300,14 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             raise HTTPException(status_code=400, detail="Only finalized invoices can be returned")
 
         invoice_lines = await conn.fetch(
-            "SELECT id, qty, unit_price FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id",
+            "SELECT id, qty, vat_amount, line_total FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id",
             body.invoice_id,
         )
         prior_returns = await conn.fetch(
             """
             SELECT invoice_line_id, COALESCE(SUM(qty), 0) AS returned_qty,
+                   COALESCE(SUM(taxable_amount), 0) AS returned_taxable,
+                   COALESCE(SUM(vat_amount), 0) AS returned_vat,
                    COALESCE(SUM(discount_amount), 0) AS returned_discount
             FROM tenant_data.credit_note_lines
             WHERE invoice_id = $1
@@ -289,10 +318,14 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
         returned_by_line = {
             row["invoice_line_id"]: Decimal(str(row["returned_qty"])) for row in prior_returns
         }
+        returned_money = {
+            row["invoice_line_id"]: (Decimal(str(row["returned_taxable"])), Decimal(str(row["returned_vat"])))
+            for row in prior_returns
+        }
         prior_by_line = {row["invoice_line_id"]: row for row in prior_returns}
         # Same split as _write_sales_vat_lines at issue, so returns undo the 6.3 discount exactly.
         shares = _split_discount(
-            [Decimal(str(l["qty"])) * Decimal(str(l["unit_price"])) for l in invoice_lines],
+            [_line_subtotal(l) for l in invoice_lines],
             Decimal(str(invoice["discount"] or 0)),
         )
         line_terms = {}
@@ -311,7 +344,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
         for item in body.items:
             lines = await conn.fetch(
                 """
-                SELECT id, product_id, qty, unit_price, vat_rate_pct
+                SELECT id, product_id, qty, unit_price, vat_rate_pct, vat_amount, line_total
                 FROM tenant_data.invoice_lines
                 WHERE invoice_id = $1 AND product_id = $2
                 ORDER BY created_at, id
@@ -319,7 +352,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
                 body.invoice_id,
                 item.product_id,
             )
-            item_allocations = _allocate_return_item(item, lines, returned_by_line)
+            item_allocations = _allocate_return_item(item, lines, returned_by_line, returned_money)
             allocations.extend(item_allocations)
             total_taxable += sum(
                 (allocation["taxable_amount"] for allocation in item_allocations), Decimal("0")
@@ -330,6 +363,14 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
 
         discount_amount = _apply_return_discount(allocations, line_terms)
         total_adjustment = total_taxable + total_vat - discount_amount
+        if all(returned_by_line.get(l["id"]) == Decimal(str(l["qty"])) for l in invoice_lines):
+            # Everything is back, so the invoice must end at exactly 0.
+            slack = Decimal(str(invoice["total_amount"])) - total_adjustment
+            if slack and abs(slack) <= _TOTAL_SLACK:
+                allocations[-1]["taxable_amount"] += slack
+                allocations[-1]["total_amount"] += slack
+                total_taxable += slack
+                total_adjustment += slack
         if total_adjustment > Decimal(str(invoice["total_amount"])):
             raise HTTPException(status_code=400, detail="Return exceeds the remaining invoice total")
 
@@ -387,10 +428,10 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             """
             UPDATE tenant_data.invoices
             SET total_amount = total_amount - $1,
-                balance_due = GREATEST(0, total_amount - $1 - amount_paid),
+                balance_due = GREATEST(0, ROUND(total_amount - $1 - amount_paid, 2)),
                 status = CASE
                     WHEN amount_paid = 0 THEN status
-                    WHEN total_amount - $1 <= amount_paid THEN 'paid'
+                    WHEN ROUND(total_amount - $1 - amount_paid, 2) <= 0 THEN 'paid'
                     ELSE 'partially_paid'
                 END,
                 updated_at = now()
@@ -563,7 +604,7 @@ async def _lock_invoice(conn, id: UUID):
 
 async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal) -> None:
     """Mushak 6.3 lines for an issue (sign 1) or its reversal on cancel (sign -1)."""
-    subtotals = [Decimal(str(l["qty"])) * Decimal(str(l["unit_price"])) for l in lines]
+    subtotals = [_line_subtotal(l) for l in lines]
     discounts = _split_discount(subtotals, Decimal(str(invoice["discount"] or 0)))
     for line, subtotal, discount in zip(lines, subtotals, discounts):
         await conn.execute(

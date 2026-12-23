@@ -1,0 +1,278 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:dartz/dartz.dart' hide Order;
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shopper_mobile/core/bloc/orders/orders_bloc.dart';
+import 'package:shopper_mobile/core/error/failures.dart';
+import 'package:shopper_mobile/data/repositories/order_repository_impl.dart';
+import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
+import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
+import 'package:shopper_mobile/data/sources/remote/api_client.dart';
+import 'package:shopper_mobile/domain/entities/auth_token.dart';
+import 'package:shopper_mobile/domain/entities/cart.dart' as cart_entity;
+import 'package:shopper_mobile/domain/usecases/orders/create_order_usecase.dart';
+import 'package:shopper_mobile/domain/usecases/orders/get_orders_usecase.dart';
+import 'package:shopper_mobile/domain/usecases/orders/sync_orders_usecase.dart';
+
+import '../helpers/demo_data.dart';
+import '../helpers/mocks.dart';
+import '../helpers/test_database.dart';
+
+class _MockConnectivity extends Mock implements Connectivity {}
+
+void main() {
+  late AppDatabase database;
+  late MockApiClient api;
+  late OrderRepositoryImpl repository;
+  late OrdersBloc bloc;
+
+  final cart = cart_entity.Cart(
+    id: 'c1',
+    items: [
+      cart_entity.CartItem(
+        id: 'ci1',
+        product: DemoData.sampleProduct2,
+        quantity: 8,
+        unitPrice: 100,
+        addedAt: DateTime.now(),
+      ),
+    ],
+    createdAt: DateTime.now(),
+    updatedAt: DateTime.now(),
+  );
+
+  // A sale as older versions of the app stored it.
+  Future<void> storeSale(String id, {double paid = 800, String method = 'cash'}) =>
+      database.insertOrder(OrdersCompanion.insert(
+        id: id,
+        orderNumber: 'ORD-$id',
+        subtotal: 800,
+        total: 800,
+        status: 'completed',
+        paymentStatus: 'pending',
+        paymentMethod: Value(method),
+        amountPaid: Value(paid),
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ));
+
+  void answer(Map<String, dynamic> body) =>
+      when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession'))).thenAnswer((_) async => Right(body));
+
+  List<Map<String, dynamic>> sent() =>
+      verify(() => api.offlinePunchOrders(captureAny(), keepSession: any(named: 'keepSession'))).captured.last as List<Map<String, dynamic>>;
+
+  Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 100));
+
+  setUp(() {
+    database = createTestDatabase();
+    api = MockApiClient();
+    repository = OrderRepositoryImpl(database, api);
+    bloc = OrdersBloc(
+      createOrderUseCase: CreateOrderUseCase(repository),
+      getOrdersUseCase: GetOrdersUseCase(repository),
+      syncOrdersUseCase: SyncOrdersUseCase(repository),
+    );
+  });
+
+  tearDown(() async {
+    await bloc.close();
+    await database.close();
+  });
+
+  test('a stuck sale sends no more than its total, and credit sends 0', () async {
+    await storeSale('cash', paid: 1000);
+    await storeSale('part', paid: 300);
+    await storeSale('credit', paid: 800, method: 'credit');
+    answer({'synced_local_ids': <String>[], 'rejected': <dynamic>[]});
+
+    await repository.syncOrders();
+
+    expect(
+      {for (final o in sent()) o['id']: o['amount_paid']},
+      {'cash': '800.00', 'part': '300.00', 'credit': '0.00'},
+    );
+  });
+
+  test('a new sale stores what was collected, not what was handed over', () async {
+    await repository.createOrder(cart: cart, paymentMethod: 'cash', amountPaid: 1000);
+    expect((await database.getAllOrders()).single.amountPaid, 800);
+  });
+
+  test('one rejected of two gives OrdersSyncPartial and stays unsynced', () async {
+    await storeSale('a');
+    await storeSale('b');
+    answer({
+      'synced_local_ids': ['a'],
+      'rejected': [
+        {
+          'local_id': 'b',
+          'error': [
+            {'loc': ['order'], 'msg': 'Insufficient stock for product p1', 'type': 'value_error'},
+          ],
+        },
+      ],
+    });
+    final states = <OrdersState>[];
+    final sub = bloc.stream.listen(states.add);
+
+    bloc.add(const OrdersSyncRequested());
+    await settle();
+    await sub.cancel();
+
+    final partial = states.whereType<OrdersSyncPartial>().single;
+    expect(partial.result.synced, 1);
+    expect(partial.result.rejected.single.localId, 'b');
+    expect(partial.result.rejected.single.orderNumber, 'ORD-b');
+    expect(partial.result.rejected.single.message, 'Insufficient stock for product p1');
+    expect(states.whereType<OrdersSyncSuccess>(), isEmpty);
+    expect((await database.getOrderById('a'))!.isSynced, isTrue);
+    expect((await database.getOrderById('b'))!.isSynced, isFalse);
+    // The register reads the reasons from the list state, also after an automatic sync.
+    expect((bloc.state as OrdersLoadSuccess).rejected.single.localId, 'b');
+  });
+
+  test('a rejection with a plain text error keeps the text', () async {
+    await storeSale('a');
+    answer({
+      'synced_local_ids': <String>[],
+      'rejected': [
+        {'local_id': 'a', 'error': 'Order must be an object'},
+      ],
+    });
+    final result = (await repository.syncOrders()).getOrElse(() => throw AssertionError());
+    expect(result.rejected.single.message, 'Order must be an object');
+  });
+
+  test('two sync requests at once send one call', () async {
+    await storeSale('a');
+    final gate = Completer<Either<Failure, Map<String, dynamic>>>();
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession'))).thenAnswer((_) => gate.future);
+
+    bloc.add(const OrdersSyncRequested(automatic: true));
+    bloc.add(const OrdersSyncRequested());
+    await settle();
+    gate.complete(const Right({'synced_local_ids': ['a'], 'rejected': <dynamic>[]}));
+    // The second request came from the button, so its result is shown.
+    await expectLater(bloc.stream, emitsThrough(isA<OrdersSyncSuccess>()));
+    await settle();
+
+    verify(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession'))).called(1);
+  });
+
+  test('a completed sale syncs by itself, also when a sync is already running', () async {
+    final gate = Completer<Either<Failure, Map<String, dynamic>>>();
+    final batches = <int>[];
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession'))).thenAnswer((call) {
+      final orders = call.positionalArguments.single as List<Map<String, dynamic>>;
+      batches.add(orders.length);
+      final ids = [for (final o in orders) o['id'] as String];
+      final body = <String, dynamic>{'synced_local_ids': ids, 'rejected': <dynamic>[]};
+      return batches.length == 1 ? gate.future.then((_) => Right(body)) : Future.value(Right(body));
+    });
+
+    bloc.add(OrderCreated(cart: cart, amountPaid: 800));
+    await settle();
+    bloc.add(OrderCreated(cart: cart, amountPaid: 800));
+    await settle();
+    expect(batches, [1]);
+    gate.complete(const Right({}));
+    await settle();
+
+    expect(batches, [1, 1]);
+    expect((await database.getAllOrders()).every((o) => o.isSynced), isTrue);
+  });
+
+  test('without a connection an automatic sync is silent and a manual one is not', () async {
+    await storeSale('a');
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+        .thenAnswer((_) async => const Left(NetworkFailure(kNoConnectionMessage)));
+    final states = <OrdersState>[];
+    final sub = bloc.stream.listen(states.add);
+
+    bloc.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    expect(states, isEmpty);
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+        .thenAnswer((_) async => const Left(ServerFailure('Offline punch failed', code: '500')));
+    bloc.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    expect(states, isEmpty);
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+        .thenAnswer((_) async => const Left(NetworkFailure(kNoConnectionMessage)));
+
+    bloc.add(const OrdersSyncRequested());
+    await settle();
+    expect(states.whereType<OrdersSyncFailure>().single.message, kNoConnectionMessage);
+    await sub.cancel();
+  });
+
+  test('an automatic sync that sends sales gives no loading state', () async {
+    await storeSale('a');
+    answer({'synced_local_ids': ['a'], 'rejected': <dynamic>[]});
+    final states = <OrdersState>[];
+    final sub = bloc.stream.listen(states.add);
+    bloc.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    await sub.cancel();
+    expect(states.map((s) => s.runtimeType), [OrdersSyncSuccess, OrdersLoadSuccess]);
+  });
+
+  test('an automatic sync with an expired token keeps the user signed in', () async {
+    await storeSale('a');
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final preferences = AppPreferences(
+      await SharedPreferences.getInstance(),
+      const FlutterSecureStorage(),
+    );
+    await preferences.saveAuthToken(AuthToken(
+      accessToken: 'a.b.c',
+      expiresAt: DateTime.now().subtract(const Duration(minutes: 1)),
+      tokenType: 'Bearer',
+    ));
+    final connectivity = _MockConnectivity();
+    when(connectivity.checkConnectivity).thenAnswer((_) async => ConnectivityResult.wifi);
+    final real = OrderRepositoryImpl(
+      database,
+      ApiClient(client: http.Client(), preferences: preferences, connectivity: connectivity),
+    );
+    final expired = OrdersBloc(
+      createOrderUseCase: CreateOrderUseCase(real),
+      getOrdersUseCase: GetOrdersUseCase(real),
+      syncOrdersUseCase: SyncOrdersUseCase(real),
+    );
+    final states = <OrdersState>[];
+    final sub = expired.stream.listen(states.add);
+
+    expired.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    expect(states.first, isA<OrdersSyncSignInNeeded>());
+    expect(states.whereType<OrdersError>(), isEmpty);
+    expect(await preferences.getAuthToken(), isNotNull);
+
+    // The sync button does end the session, so the user can sign in again.
+    expired.add(const OrdersSyncRequested());
+    await settle();
+    expect(await preferences.getAuthToken(), isNull);
+    await sub.cancel();
+    await expired.close();
+  });
+
+  test('1000 local ids made at once are unique', () {
+    expect({for (var i = 0; i < 1000; i++) newLocalId()}.length, 1000);
+  });
+
+  test('1000 order numbers made in one second are unique', () {
+    final now = DateTime(2026, 12, 3, 9, 5, 7);
+    final numbers = {for (var i = 0; i < 1000; i++) newOrderNumber(now)};
+    expect(numbers.length, 1000);
+    expect(numbers.every(RegExp(r'^ORD-261203-090507-[0-9A-Z]{4}$').hasMatch), isTrue);
+  });
+}

@@ -62,7 +62,6 @@
   "payRocket": "রকেট",
   "payCard": "ব্যাংক কার্ড",
   "payCredit": "বাকি",
-  "amountCollected": "আদায় করা টাকা (৳)",
   "appearance": "চেহারা",
   "customizeLook": "পছন্দমতো থিম বেছে নিন",
   "regional": "আঞ্চলিক",
@@ -137,5 +136,13 @@
   "outOfStock": "স্টকে নেই",
   "syncNow": "এখন সিঙ্ক করুন",
   "navHome": "হোম",
-  "vatReportTitle": "ভ্যাট রিপোর্ট (মূসক ৬.৩)"
+  "vatReportTitle": "ভ্যাট রিপোর্ট (মূসক ৬.৩)",
+  "amountReceived": "গ্রাহকের দেওয়া টাকা (৳)",
+  "changeDue": "ফেরত দিন",
+  "dueConfirmTitle": "{amount} বাকি রাখবেন?",
+  "dueConfirmBody": "পাওয়া টাকা মোটের চেয়ে কম। বাকিটা বাকি হিসেবে লেখা হবে।",
+  "syncRejected": "সার্ভার যে বিক্রি নেয়নি: {count}টি",
+  "syncNoStock": "সার্ভারে যথেষ্ট স্টক নেই। আগে সেখানে স্টক গ্রহণ করুন, তারপর আবার চেষ্টা করুন।",
+  "amountInvalid": "পাওয়া টাকার পরিমাণ সংখ্যায় লিখুন।",
+  "syncSignIn": "সিঙ্ক করতে সাইন ইন করুন। বিক্রি এই ফোনে জমা আছে।"
 }

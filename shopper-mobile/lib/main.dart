@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
@@ -62,6 +65,42 @@ class ShopperMobileApp extends StatefulWidget {
 
 class _ShopperMobileAppState extends State<ShopperMobileApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  late final StreamSubscription<ConnectivityResult> _connection;
+
+  @override
+  void initState() {
+    super.initState();
+    _connection = getIt<Connectivity>().onConnectivityChanged.listen((result) {
+      if (!mounted) return;
+      if (result != ConnectivityResult.none && context.read<AuthBloc>().state is AuthAuthenticated) {
+        _syncSales();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _connection.cancel();
+    super.dispose();
+  }
+
+  void _syncSales() => context.read<OrdersBloc>().add(const OrdersSyncRequested(automatic: true));
+
+  // The button starts a normal sync, which ends the expired session and opens sign-in.
+  void _showSignInToSync() {
+    final messenger = _messengerKey.currentState;
+    if (messenger == null) return;
+    final l10n = AppLocalizations.of(_navigatorKey.currentContext!)!;
+    messenger.showSnackBar(SnackBar(
+      persist: false,
+      content: Text(l10n.syncSignIn),
+      action: SnackBarAction(
+        label: l10n.signIn,
+        onPressed: () => context.read<OrdersBloc>().add(const OrdersSyncRequested()),
+      ),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -76,27 +115,38 @@ class _ShopperMobileAppState extends State<ShopperMobileApp> {
               locale = Locale(settingsState.settings.language.value);
             }
             return BlocListener<AuthBloc, AuthState>(
-              listenWhen: (_, current) => current is AuthUnauthenticated,
+              listenWhen: (previous, current) =>
+                  current is AuthUnauthenticated ||
+                  (current is AuthAuthenticated && previous is! AuthAuthenticated),
               listener: (context, state) {
+                if (state is AuthAuthenticated) {
+                  _syncSales();
+                  return;
+                }
                 _navigatorKey.currentState?.popUntil((route) => route.isFirst);
               },
-              child: MaterialApp(
-                navigatorKey: _navigatorKey,
-                title: 'Shopper Mobile',
-                locale: locale,
-                localizationsDelegates: const [
-                  AppLocalizations.delegate,
-                  GlobalMaterialLocalizations.delegate,
-                  GlobalWidgetsLocalizations.delegate,
-                  GlobalCupertinoLocalizations.delegate,
-                ],
-                supportedLocales: const [
-                  Locale('en'), // English
-                  Locale('bn'), // Bengali
-                ],
-                theme: themeProvider.themeData,
-                onGenerateRoute: AppRouter.generateRoute,
-                home: const AuthGate(),
+              child: BlocListener<OrdersBloc, OrdersState>(
+                listenWhen: (_, current) => current is OrdersSyncSignInNeeded,
+                listener: (_, __) => _showSignInToSync(),
+                child: MaterialApp(
+                  navigatorKey: _navigatorKey,
+                  scaffoldMessengerKey: _messengerKey,
+                  title: 'Shopper Mobile',
+                  locale: locale,
+                  localizationsDelegates: const [
+                    AppLocalizations.delegate,
+                    GlobalMaterialLocalizations.delegate,
+                    GlobalWidgetsLocalizations.delegate,
+                    GlobalCupertinoLocalizations.delegate,
+                  ],
+                  supportedLocales: const [
+                    Locale('en'), // English
+                    Locale('bn'), // Bengali
+                  ],
+                  theme: themeProvider.themeData,
+                  onGenerateRoute: AppRouter.generateRoute,
+                  home: const AuthGate(),
+                ),
               ),
             );
           },

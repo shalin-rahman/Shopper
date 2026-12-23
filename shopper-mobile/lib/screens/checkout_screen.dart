@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
 import 'package:flutter/material.dart';
@@ -23,13 +25,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final TextEditingController _amountPaidController = TextEditingController();
 
   String _paymentMethod = 'cash';
+  double _total = 0;
+  // Blocks a second tap: the cart on screen still holds the items while the sale is saved.
+  bool _placing = false;
 
   @override
   void initState() {
     super.initState();
     final cartState = context.read<CartBloc>().state;
     if (cartState is CartLoadSuccess) {
-      _amountPaidController.text = cartState.cart.total.toStringAsFixed(2);
+      _total = cartState.cart.total;
+      _amountPaidController.text = _total.toStringAsFixed(2);
     }
   }
 
@@ -42,17 +48,66 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     super.dispose();
   }
 
-  void _onPlaceOrder() {
+  bool get _onCredit => _paymentMethod == 'credit';
+
+  // Null when the text is not an amount. Bangla digits count.
+  double? get _amount {
+    final text = _amountPaidController.text
+        .trim()
+        .replaceAllMapped(RegExp('[০-৯]'), (m) => '${m[0]!.codeUnitAt(0) - 0x09E6}');
+    final value = double.tryParse(text);
+    return value != null && value.isFinite && value >= 0 ? value : null;
+  }
+
+  double get _received => _onCredit ? 0 : _amount ?? 0;
+
+  // Rounded to paisa, so float noise is neither change nor due.
+  double get _change => math.max(0, ((_received - _total) * 100).round() / 100);
+  double get _due => math.max(0, ((_total - _received) * 100).round() / 100);
+
+  Future<bool> _confirmDue(double due) async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.dueConfirmTitle('৳${due.toStringAsFixed(2)}')),
+        content: Text(l10n.dueConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(l10n.confirm),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  Future<void> _onPlaceOrder() async {
+    if (!_onCredit && _amount == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context)!.amountInvalid)),
+      );
+      return;
+    }
+    final loaded = context.read<CartBloc>().state;
+    if (loaded is CartLoadSuccess) _total = loaded.cart.total;
+    if (!_onCredit && _due > 0 && !await _confirmDue(_due)) return;
+    if (!mounted || _placing) return;
     final cartState = context.read<CartBloc>().state;
     if (cartState is CartLoadSuccess) {
-      final double amountPaid = double.tryParse(_amountPaidController.text) ?? 0;
+      setState(() => _placing = true);
       context.read<OrdersBloc>().add(OrderCreated(
         cart: cartState.cart,
         customerName: _nameController.text.isNotEmpty ? _nameController.text : null,
         customerPhone: _phoneController.text.isNotEmpty ? _phoneController.text : null,
         notes: _notesController.text.isNotEmpty ? _notesController.text : null,
         paymentMethod: _paymentMethod,
-        amountPaid: amountPaid,
+        amountPaid: math.min(_received, _total),
       ));
     }
   }
@@ -75,6 +130,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     buffer.writeln('Subtotal: ${order.subtotal.toStringAsFixed(2)}');
     buffer.writeln('VAT: ${(order.taxAmount ?? 0).toStringAsFixed(2)}');
     buffer.writeln('Total: ${order.total.toStringAsFixed(2)}');
+    if (!_onCredit) {
+      buffer.writeln('Received: ${_received.toStringAsFixed(2)}');
+      buffer.writeln('Change: ${_change.toStringAsFixed(2)}');
+    }
     buffer.writeln('');
     buffer.writeln('');
     return buffer.toString();
@@ -132,10 +191,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 selected: isSelected,
                 avatar: Icon(m['icon']! as IconData, size: 16, color: isSelected ? Colors.white : kPrimaryColor),
                 onSelected: (_) => setState(() {
-                  _paymentMethod = m['id']! as String;
-                  if (_paymentMethod == 'credit') {
-                    _amountPaidController.text = '0.00';
+                  if (_onCredit && m['id'] != 'credit') {
+                    _amountPaidController.text = _total.toStringAsFixed(2);
                   }
+                  _paymentMethod = m['id']! as String;
                 }),
                 selectedColor: kPrimaryColor,
                 labelStyle: TextStyle(
@@ -145,13 +204,28 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               );
             }).toList(),
           ),
-          const SizedBox(height: kSpacing8),
-          ShopperInputField(
-            label: l10n.amountCollected,
-            controller: _amountPaidController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            hint: '0.00',
-          ),
+          if (!_onCredit) ...[
+            const SizedBox(height: kSpacing8),
+            ShopperInputField(
+              key: const Key('money-received'),
+              label: l10n.amountReceived,
+              controller: _amountPaidController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              hint: '0.00',
+              onChanged: (_) => setState(() {}),
+            ),
+            if (_change > 0)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(l10n.changeDue, style: kBodyMedium),
+                  Text(
+                    '৳${_change.toStringAsFixed(2)}',
+                    style: kHeadline6.copyWith(color: kPrimaryColor, fontWeight: FontWeight.w900),
+                  ),
+                ],
+              ),
+          ],
         ],
       ),
     );
@@ -185,7 +259,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           context.read<CartBloc>().add(CartCleared());
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.orderPlacedSuccess)));
           Navigator.of(context).popUntil((route) => route.isFirst);
-        } else if (state is OrdersError) {
+        } else if (state is OrdersError && state is! OrdersSyncFailure) {
+          setState(() => _placing = false);
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(state.message)));
         }
       },
@@ -204,21 +279,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               const SizedBox(height: kSpacing16),
               _buildNotesCard(l10n),
               const SizedBox(height: kSpacing16),
-              BlocBuilder<OrdersBloc, OrdersState>(
-                builder: (context, orderState) {
-                  final isLoading = orderState is OrdersLoading;
-                  return BlocBuilder<CartBloc, CartState>(
-                    builder: (context, cartState) {
-                      if (cartState is CartLoadSuccess) {
-                        return ShopperPrimaryButton(
-                          text: l10n.placeOrder,
-                          isLoading: isLoading,
-                          onPressed: _onPlaceOrder,
-                        );
-                      }
-                      return const SizedBox.shrink();
-                    },
-                  );
+              BlocBuilder<CartBloc, CartState>(
+                builder: (context, cartState) {
+                  if (cartState is CartLoadSuccess) {
+                    return ShopperPrimaryButton(
+                      text: l10n.placeOrder,
+                      isLoading: _placing,
+                      onPressed: _onPlaceOrder,
+                    );
+                  }
+                  return const SizedBox.shrink();
                 },
               ),
             ],

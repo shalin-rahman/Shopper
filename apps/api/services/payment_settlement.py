@@ -1,5 +1,5 @@
 from datetime import timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 import asyncpg
@@ -8,6 +8,11 @@ from fastapi import HTTPException
 # A pending gateway payment holds its share of the invoice balance only this
 # long. After that an abandoned checkout no longer blocks a new payment.
 PENDING_PAYMENT_HOLD = timedelta(minutes=30)
+
+
+def _money(value) -> Decimal:
+    """To 2 decimals, as refresh_invoice_balance (041) does. Old invoices hold 4."""
+    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 async def reserve_invoice_payment(
@@ -70,10 +75,10 @@ async def reserve_invoice_payment(
         invoice_id,
         PENDING_PAYMENT_HOLD,
     )
-    available = Decimal(str(invoice["total_amount"])) - Decimal(str(reserved))
+    available = _money(Decimal(str(invoice["total_amount"])) - Decimal(str(reserved)))
     if available <= 0:
         raise HTTPException(status_code=400, detail="Invoice has no remaining balance")
-    if amount > available:
+    if _money(amount) > available:
         raise HTTPException(
             status_code=400,
             detail="Payment amount exceeds the remaining invoice balance",
@@ -105,6 +110,6 @@ async def late_settlement_problem(
     if invoice["status"] == "cancelled":
         return "invoice_cancelled"
     paid = Decimal(str(invoice["amount_paid"] or 0))
-    if paid + amount > Decimal(str(invoice["total_amount"])):
+    if _money(paid + amount - Decimal(str(invoice["total_amount"]))) > 0:
         return "overpayment"
     return None

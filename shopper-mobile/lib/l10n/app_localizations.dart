@@ -476,12 +476,6 @@ abstract class AppLocalizations {
   /// **'On Credit'**
   String get payCredit;
 
-  /// No description provided for @amountCollected.
-  ///
-  /// In en, this message translates to:
-  /// **'Amount Collected (৳)'**
-  String get amountCollected;
-
   /// No description provided for @appearance.
   ///
   /// In en, this message translates to:
@@ -931,6 +925,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'VAT Report (Mushak 6.3)'**
   String get vatReportTitle;
+
+  /// No description provided for @amountReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Money received (৳)'**
+  String get amountReceived;
+
+  /// No description provided for @changeDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get changeDue;
+
+  /// No description provided for @dueConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave {amount} due?'**
+  String dueConfirmTitle(String amount);
+
+  /// No description provided for @dueConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The money received is less than the total. The rest is recorded as due.'**
+  String get dueConfirmBody;
+
+  /// No description provided for @syncRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales the server did not accept: {count}'**
+  String syncRejected(int count);
+
+  /// No description provided for @syncNoStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough stock on the server. Receive the stock there, then retry.'**
+  String get syncNoStock;
+
+  /// No description provided for @amountInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the money received as a number.'**
+  String get amountInvalid;
+
+  /// No description provided for @syncSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to sync. Your sales are saved on this phone.'**
+  String get syncSignIn;
 }
 
 class _AppLocalizationsDelegate
