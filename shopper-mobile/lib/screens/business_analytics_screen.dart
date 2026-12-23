@@ -178,9 +178,9 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                   ),
                   const SizedBox(height: kSpacing12),
                   if (reorderCandidates.isEmpty)
-                    ShopperCard(
-                      padding: const EdgeInsets.all(kSpacing16),
-                      child: const Text('All stocked items are above threshold'),
+                    const ShopperCard(
+                      padding: EdgeInsets.all(kSpacing16),
+                      child: Text('All stocked items are above threshold'),
                     )
                   else
                     ...reorderCandidates.take(5).map(

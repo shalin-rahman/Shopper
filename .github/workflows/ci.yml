@@ -48,6 +48,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Match shopper-mobile/pubspec.lock; newer SDKs need a dependency upgrade first.
+          flutter-version: '3.41.5'
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test

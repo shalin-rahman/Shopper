@@ -117,7 +117,7 @@ class CartRepositoryImpl implements CartRepository {
   }) async {
     try {
       if (quantity <= 0) {
-        return const Left(ValidationFailure(['Quantity must be greater than 0']));
+        return Left(ValidationFailure(const ['Quantity must be greater than 0']));
       }
 
       final product = await database.getProductById(productId);
