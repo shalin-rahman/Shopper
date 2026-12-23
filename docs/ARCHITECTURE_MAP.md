@@ -433,7 +433,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 |------|--------|---------|
 | `auth/auth.service.ts` | `AuthService` | Session JWT storage (`shopper.token`) & `role()` signal |
 | `auth/auth.guard.ts` | `authGuard` | Redirects unauthenticated staff routes to `/login` |
-| `nav/nav-items.ts` | `NAV_ITEMS`, `visibleNav` | Role- and module-filtered nav links (`/branches` for `admin`) |
+| `nav/nav-items.ts` | `NAV_ITEMS`, `visibleNav`, `MANAGER_ROLES`, `OFFICE_ROLES`, `isManager` | Role- and module-filtered nav links; `app.routes.ts` guards the same pages with the same role lists |
 | `nav/module.guard.ts` | `moduleGuard`, `roleGuard` | Route guards for modules and roles |
 | `nav/unsaved-changes.guard.ts` | `unsavedChangesGuard` | Confirms leaving `/settings` with unsaved changes |
 
@@ -494,12 +494,12 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 ### 3.4 Mobile POS UI (Flutter)
 | Path | Component / Screen | Purpose |
 |------|-----------|---------|
-| `screens/home_screen.dart` | `HomeScreen` | Activity dashboard & quick actions |
+| `screens/home_screen.dart` | `HomeScreen` | Activity dashboard & quick actions; stock adjustment only for a manager or admin; `RefusedAdjustmentsNotice` |
 | `screens/products_screen.dart`| `ProductsScreen`| Searchable product catalog |
 | `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details, add to cart |
 | `screens/cart_screen.dart` | `CartScreen` | Subtotal & adjustment view |
 | `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion |
-| `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift) |
+| `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift), manager or admin only |
 | `screens/daily_sales_register_screen.dart`| `DailySalesRegisterScreen`| Offline-to-Online transaction audit |
 | `screens/reports_screen.dart` | `ReportsScreen` | Reports hub: links to the four report screens below |
 | `screens/inventory_summary_screen.dart` | `InventorySummaryScreen` | Stock value from the local catalog |

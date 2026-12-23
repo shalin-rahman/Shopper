@@ -2,16 +2,51 @@ import 'package:flutter/material.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
 import '../core/di/injection.dart';
+import '../data/repositories/auth_repository.dart';
 import '../data/sources/local/database/app_database.dart';
 import '../data/sources/local/preferences/app_preferences.dart';
 import '../widgets/index.dart';
 
+/// Says that stock changes on this phone wait for a manager. Takes no space when there are none.
+class RefusedAdjustmentsNotice extends StatelessWidget {
+  const RefusedAdjustmentsNotice({super.key, this.database});
+
+  // Tests pass this; the app uses the shared database.
+  final AppDatabase? database;
+
+  @override
+  Widget build(BuildContext context) {
+    final db = database ?? (getIt.isRegistered<AppDatabase>() ? getIt<AppDatabase>() : null);
+    if (db == null) return const SizedBox.shrink();
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: db.refusedAdjustments,
+      builder: (context, refused, _) {
+        if (refused.isEmpty) return const SizedBox.shrink();
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.symmetric(horizontal: kSpacing16),
+          padding: const EdgeInsets.all(kSpacing12),
+          decoration: BoxDecoration(
+            color: Colors.orange.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(kBorderRadiusLarge),
+          ),
+          child: Text(
+            AppLocalizations.of(context)!.adjustmentsNeedManager(refused.length),
+            style: kBodyMedium.copyWith(fontWeight: FontWeight.bold),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.loadStats, this.loadShopCode});
+  const HomeScreen({super.key, this.loadStats, this.loadShopCode, this.loadRole});
 
   // Tests pass these; the app reads the local database and preferences.
   final Future<HomeStats> Function()? loadStats;
   final Future<String?> Function()? loadShopCode;
+  final Future<String?> Function()? loadRole;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -20,6 +55,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   HomeStats? _stats;
   String? _shopCode;
+  bool _mayAdjust = false;
 
   @override
   void initState() {
@@ -30,10 +66,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _load() async {
     final stats = await (widget.loadStats ?? () => getIt<AppDatabase>().homeStats(DateTime.now()))();
     final code = await (widget.loadShopCode ?? () => getIt<AppPreferences>().getTenantCode())();
+    final role = await (widget.loadRole ?? () => signedInRole(getIt<AppPreferences>()))();
     if (!mounted) return;
     setState(() {
       _stats = stats;
       _shopCode = code;
+      _mayAdjust = mayAdjustStock(role);
     });
   }
 
@@ -47,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: ShopperColumn(
           spacing: kSpacing24,
           children: [
+            const RefusedAdjustmentsNotice(),
             _buildHero(l10n),
             _buildMetricsGrid(l10n),
             _buildShortcuts(context, l10n),
@@ -174,15 +213,17 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         Row(
           children: [
-            Expanded(
-              child: _buildActionChip(
-                l10n.homeStockAdjustment,
-                Icons.inventory_2_outlined,
-                Colors.orange,
-                onTap: () => Navigator.pushNamed(context, '/inventory'),
+            if (_mayAdjust) ...[
+              Expanded(
+                child: _buildActionChip(
+                  l10n.homeStockAdjustment,
+                  Icons.inventory_2_outlined,
+                  Colors.orange,
+                  onTap: () => Navigator.pushNamed(context, '/inventory'),
+                ),
               ),
-            ),
-            const SizedBox(width: kSpacing12),
+              const SizedBox(width: kSpacing12),
+            ],
             Expanded(
               child: _buildActionChip(
                 l10n.scanProduct,

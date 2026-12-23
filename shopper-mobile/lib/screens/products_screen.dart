@@ -7,6 +7,7 @@ import '../navigation/app_router.dart';
 import '../widgets/index.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
+import 'home_screen.dart' show RefusedAdjustmentsNotice;
 
 class ProductsScreen extends StatefulWidget {
   const ProductsScreen({super.key});
@@ -71,6 +72,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
               onChanged: _onSearchChanged,
             ),
           ),
+
+          const RefusedAdjustmentsNotice(),
 
           // Product List/Grid
           Expanded(

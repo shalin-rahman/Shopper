@@ -594,4 +594,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorPrint => 'Could not print the receipt.';
+
+  @override
+  String adjustmentsNeedManager(int count) {
+    return 'Stock changes waiting on this phone: $count. A manager must sign in to send them.';
+  }
 }

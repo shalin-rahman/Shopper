@@ -4,11 +4,18 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/bloc/products/products_bloc.dart';
 import '../core/design_system.dart';
+import '../core/di/injection.dart';
 import '../core/localized_text.dart';
+import '../data/repositories/auth_repository.dart';
+import '../data/sources/local/preferences/app_preferences.dart';
 import '../widgets/index.dart';
+import 'home_screen.dart' show RefusedAdjustmentsNotice;
 
 class InventoryScreen extends StatefulWidget {
-  const InventoryScreen({super.key});
+  const InventoryScreen({super.key, this.loadRole});
+
+  // Tests pass this; the app reads the token.
+  final Future<String?> Function()? loadRole;
 
   @override
   State<InventoryScreen> createState() => _InventoryScreenState();
@@ -16,10 +23,17 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryScreenState extends State<InventoryScreen> {
   final TextEditingController _searchController = TextEditingController();
+  bool _mayAdjust = false;
+
+  Future<void> _loadRole() async {
+    final role = await (widget.loadRole ?? () => signedInRole(getIt<AppPreferences>()))();
+    if (mounted) setState(() => _mayAdjust = mayAdjustStock(role));
+  }
 
   @override
   void initState() {
     super.initState();
+    _loadRole();
     context.read<ProductsBloc>().add(const ProductsLoaded());
   }
 
@@ -197,6 +211,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ),
           ),
 
+          const RefusedAdjustmentsNotice(),
+
           Expanded(
             child: BlocBuilder<ProductsBloc, ProductsState>(
               builder: (context, state) {
@@ -250,12 +266,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 ],
                               ),
                             ),
-                            ShopperSecondaryButton(
-                              text: l10n.adjustLabel,
-                              onPressed: (product.sku != null && product.sku!.trim().isNotEmpty)
-                                  ? () => _showAdjustmentDialog(context, product, l10n)
-                                  : null,
-                            ),
+                            if (_mayAdjust)
+                              ShopperSecondaryButton(
+                                text: l10n.adjustLabel,
+                                onPressed: (product.sku != null && product.sku!.trim().isNotEmpty)
+                                    ? () => _showAdjustmentDialog(context, product, l10n)
+                                    : null,
+                              ),
                           ],
                         ),
                       );

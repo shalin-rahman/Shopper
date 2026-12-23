@@ -245,5 +245,45 @@ void main() {
       expect(result.isLeft(), isTrue);
       expect((await database.getUnsyncedAdjustments()).length, 1);
     });
+
+    Future<void> queue(String id) => database.insertAdjustment(StockAdjustmentsCompanion.insert(
+          id: id,
+          sku: id,
+          quantity: 1,
+          type: 'damage',
+          createdAt: DateTime.utc(2026, 12, 1),
+        ));
+    void answer(Future<Either<Failure, void>> Function(String sku) reply) =>
+        when(() => mockApiClient.adjustStock(adjustmentData: any(named: 'adjustmentData'))).thenAnswer(
+            (inv) => reply((inv.namedArguments[#adjustmentData] as Map<String, dynamic>)['sku'] as String));
+
+    test('a stock change refused with 403 is kept and not sent again', () async {
+      final sent = <String>[];
+      answer((sku) async {
+        sent.add(sku);
+        return sku == 'ok' ? const Right(null) : const Left(ServerFailure('Adjustment failed', code: '403'));
+      });
+      await queue('no');
+      await queue('ok');
+
+      expect((await repository.syncAdjustments()).isRight(), isTrue);
+      await repository.syncAdjustments();
+      await repository.getProducts();
+      expect(sent..sort(), ['no', 'ok']);
+      expect((await database.getUnsyncedAdjustments()).map((a) => a.id), ['no']);
+      expect(database.refusedAdjustments.value, {'no'});
+    });
+
+    test('two syncs at once send a stock change once', () async {
+      var calls = 0;
+      answer((_) async {
+        calls++;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return const Right(null);
+      });
+      await queue('a');
+      await Future.wait([repository.syncAdjustments(), repository.getProducts()]);
+      expect(calls, 1);
+    });
   });
 }

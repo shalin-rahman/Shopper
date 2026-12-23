@@ -10,6 +10,20 @@ import '../sources/local/database/app_database.dart';
 import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
 
+/// The signed-in person's role, read from the token. It leaves an expired token alone,
+/// because offline mode still needs it. The server checks the role on every request anyway.
+Future<String?> signedInRole(AppPreferences preferences) async {
+  final token = await preferences.getAuthToken();
+  if (token == null) return null;
+  try {
+    return ApiClient.decodeJwtPayload(token.accessToken)['role']?.toString();
+  } on FormatException {
+    return null;
+  }
+}
+
+bool mayAdjustStock(String? role) => role == 'manager' || role == 'admin';
+
 class AuthRepositoryImpl implements AuthRepository {
   final ApiClient apiClient;
   final AppPreferences preferences;
@@ -73,6 +87,8 @@ class AuthRepositoryImpl implements AuthRepository {
           await preferences.setLastTenantCode(trimmedTenant);
           await preferences.saveAuthToken(authToken);
           await preferences.setUsername(username.trim());
+          // This person may be a manager, so refused stock changes get another try.
+          database?.refusedAdjustments.value = const {};
           _authStateController.add(true);
           return Right(authToken);
         },
@@ -92,15 +108,18 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<Either<Failure, void>> logout({bool discardUnsynced = false}) async {
     try {
-      if (!discardUnsynced && await _hasUnsyncedData()) {
+      if (!discardUnsynced && await _hasUnsyncedData(ignoreRefused: true)) {
         return const Left(BusinessLogicFailure(
           'Some sales or stock changes are not synced yet. Sync before logging out.',
         ));
       }
+      // Only stock changes that wait for a manager can be left here. The shop code stays with
+      // them, so that signing in to another shop is still refused.
+      final keep = !discardUnsynced && await _hasUnsyncedData();
       await preferences.clearAuthToken(notify: false);
       await preferences.clearTenantContext();
-      await preferences.setLastTenantCode(null);
-      await database?.clearTenantData();
+      if (!keep) await preferences.setLastTenantCode(null);
+      await database?.clearTenantData(keepUnsyncedAdjustments: keep);
       _authStateController.add(false);
       return const Right(null);
     } catch (e) {
@@ -108,8 +127,8 @@ class AuthRepositoryImpl implements AuthRepository {
     }
   }
 
-  Future<bool> _hasUnsyncedData() async =>
-      await database?.hasUnsyncedTenantData() ?? false;
+  Future<bool> _hasUnsyncedData({bool ignoreRefused = false}) async =>
+      await database?.hasUnsyncedTenantData(ignoreRefused: ignoreRefused) ?? false;
 
   @override
   Future<Either<Failure, User>> getCurrentUser() async {

@@ -1213,6 +1213,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not print the receipt.'**
   String get errorPrint;
+
+  /// No description provided for @adjustmentsNeedManager.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock changes waiting on this phone: {count}. A manager must sign in to send them.'**
+  String adjustmentsNeedManager(int count);
 }
 
 class _AppLocalizationsDelegate

@@ -139,6 +139,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Mobile: rejected sales are shown with the reason, and sync starts by itself (S2). Not yet tried on a phone.
 - [x] API for invoice payments, dues and refunds (S3, migration 043, 8b3e9e2).
 - [x] Web screens for them (S4): take payment, refund, collect on a chosen invoice, apply an old collection. Release the web and the API together.
+- [x] Web and mobile show each role only what it may do (S6). The API still has to enforce it (S7).
 - [ ] Backup and restore (V5).
 - [x] Fixed in S10 (migration 041): full return of a till sale is refused when its VAT was rounded down; 4-decimal web totals cannot be paid off; two tills syncing at once can deadlock; the seller is not stored on a sale.
 - [x] Staff checked on every request, password reset, 12-hour sign-in, staff member recorded in the change log (S5, migration 042, 8b3e9e2).
@@ -164,7 +165,8 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
-- 2026-12-23 (S4, not committed): web 147 unit, 50 e2e, build ok; API unit 479 passed, 68 skipped; integration 61 passed, 0 skipped; mobile not rerun (no mobile change). The next free migration number is 044. Next session: S6.
+- 2026-12-23 (S6, not committed): web 154 unit, 50 e2e, build ok; mobile 108 passed, analyze clean; API not rerun (no API change). The next free migration number is 044. Next session: S7.
+- 2026-12-23 (S4, committed in 0371d18): web 147 unit, 50 e2e, build ok; API unit 479 passed, 68 skipped; integration 61 passed, 0 skipped; mobile not rerun (no mobile change). The next free migration number is 044. Next session: S6.
 - 2026-12-23 (S3 and mobile texts, committed in 8b3e9e2): API unit 479 passed, 67 skipped; integration 60 passed, 0 skipped (migrations 002 to 043); mobile 99 passed, analyze clean; web not rerun (no web change). The next free migration number is 044. Next session: S4.
 - 2026-12-23 (S5, committed in 8b3e9e2): API unit 473 passed, 56 skipped; integration 49 passed, 0 skipped (migrations 002 to 042); web 131 unit, 48 e2e, build ok; mobile 96 passed, analyze clean. The next free migration number is 043. Next session: S3.
 - 2026-12-23 (S2, V4, S10, committed in 04345cb): API unit 468 passed, 48 skipped; integration 41 passed, 0 skipped (migrations 002 to 041); web e2e 47 passed; mobile 90 passed, analyze clean.

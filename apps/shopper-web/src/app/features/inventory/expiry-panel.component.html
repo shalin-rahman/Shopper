@@ -23,8 +23,10 @@
     }
   </ul>
 
-  <p class="muted mt-4 text-sm">{{ 'inventory.expiry.editHint' | transloco }}</p>
-  <div class="mt-2 flex flex-wrap items-end gap-2">
+  @if (canEdit) {
+    <p class="muted mt-4 text-sm">{{ 'inventory.expiry.editHint' | transloco }}</p>
+  }
+  <div class="mt-4 flex flex-wrap items-end gap-2">
     <label class="field">
       <span class="field__label">{{ 'inventory.cols.sku' | transloco }}</span>
       <input class="field__control" [(ngModel)]="sku" (keydown.enter)="find()" />
@@ -37,6 +39,7 @@
       @for (b of rows; track b.id) {
         <li class="grid gap-2 py-2 sm:grid-cols-4 sm:items-end">
           <span class="text-sm">{{ +b.quantity_remaining }} · {{ b.created_at.slice(0, 10) }}</span>
+          @if (canEdit) {
           <label class="field">
             <span class="field__label">{{ 'inventory.expiry.batch' | transloco }}</span>
             <input class="field__control" maxlength="64" [(ngModel)]="b.batch_no" />
@@ -46,6 +49,10 @@
             <input type="date" class="field__control" [(ngModel)]="b.expiry_date" />
           </label>
           <app-shopper-button variant="outline" (btnClick)="save(b)">{{ 'products.save' | transloco }}</app-shopper-button>
+          } @else {
+            <span class="text-sm">{{ 'inventory.expiry.batch' | transloco }}: {{ b.batch_no || '—' }}</span>
+            <span class="text-sm">{{ 'inventory.expiry.date' | transloco }}: {{ b.expiry_date || '—' }}</span>
+          }
         </li>
       } @empty {
         <li class="muted py-2 text-sm">{{ 'inventory.expiry.noStock' | transloco }}</li>

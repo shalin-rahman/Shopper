@@ -1,9 +1,11 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
+import { AuthService } from '../../core/auth/auth.service';
+import { isManager } from '../../core/nav/nav-items';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
@@ -28,6 +30,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
           <app-shopper-button variant="outline" (btnClick)="loadAll()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
+          @if (canManage()) {
           <app-shopper-button variant="secondary" (btnClick)="toggleMode('receive')">
             {{ 'inventory.receiveStock' | transloco }}
           </app-shopper-button>
@@ -37,6 +40,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
           <app-shopper-button variant="primary" (btnClick)="toggleMode('adjust')">
             {{ 'inventory.recordAdjustment' | transloco }}
           </app-shopper-button>
+          }
         </div>
       </div>
 
@@ -142,7 +146,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
         </form>
       }
 
-      <app-expiry-panel />
+      <app-expiry-panel [canEdit]="canManage()" />
 
       <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
@@ -195,6 +199,9 @@ export class InventoryPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
+  private readonly auth = inject(AuthService);
+  /** Changing stock. An accountant only looks. */
+  readonly canManage = computed(() => isManager(this.auth.role()));
 
   history = signal<any[]>([]);
   products = signal<any[]>([]);

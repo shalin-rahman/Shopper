@@ -1,5 +1,14 @@
 export type StaffRole = 'cashier' | 'accountant' | 'manager' | 'admin';
 
+/** May change products, prices and stock, and cancel an issued invoice. */
+export const MANAGER_ROLES: StaffRole[] = ['manager', 'admin'];
+/** May see stock history, suppliers, purchase orders and the accounts. */
+export const OFFICE_ROLES: StaffRole[] = ['accountant', ...MANAGER_ROLES];
+
+export function isManager(role: string | null): boolean {
+  return (MANAGER_ROLES as (string | null)[]).includes(role);
+}
+
 /** Modules a shop can switch off. `pos` has no web page; it is the mobile app. */
 export const MODULE_KEYS = ['inventory', 'procurement', 'expenses', 'accounting', 'customers', 'pos'] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -17,22 +26,22 @@ export interface NavItem {
   exact?: boolean;
 }
 
-// Roles follow the API: payments review and settings edit need a manager.
+// Roles follow the table in session S7 of the master plan. app.routes.ts guards the same pages.
 export const NAV_ITEMS: NavItem[] = [
   { path: '/', label: 'nav.home', exact: true },
   { path: '/products', label: 'nav.products' },
   { path: '/invoices', label: 'nav.invoices' },
-  { path: '/inventory', label: 'nav.inventory', module: 'inventory' },
-  { path: '/procurement', label: 'nav.procurement', module: 'procurement' },
-  { path: '/suppliers', label: 'nav.suppliers', module: 'procurement' },
+  { path: '/inventory', label: 'nav.inventory', roles: OFFICE_ROLES, module: 'inventory' },
+  { path: '/procurement', label: 'nav.procurement', roles: OFFICE_ROLES, module: 'procurement' },
+  { path: '/suppliers', label: 'nav.suppliers', roles: OFFICE_ROLES, module: 'procurement' },
   { path: '/expenses', label: 'nav.expenses', module: 'expenses' },
-  { path: '/payments', label: 'nav.payments', roles: ['manager', 'admin'] },
-  { path: '/accounting', label: 'nav.accounting', module: 'accounting' },
-  { path: '/reports', label: 'nav.reports', roles: ['accountant', 'manager', 'admin'] },
+  { path: '/payments', label: 'nav.payments', roles: MANAGER_ROLES },
+  { path: '/accounting', label: 'nav.accounting', roles: OFFICE_ROLES, module: 'accounting' },
+  { path: '/reports', label: 'nav.reports', roles: OFFICE_ROLES },
   { path: '/customers', label: 'nav.customers', module: 'customers' },
-  { path: '/staff', label: 'nav.staff' },
+  { path: '/staff', label: 'nav.staff', roles: MANAGER_ROLES },
   { path: '/branches', label: 'nav.branches', roles: ['admin'] },
-  { path: '/settings', label: 'nav.settings', roles: ['manager', 'admin'] },
+  { path: '/settings', label: 'nav.settings', roles: MANAGER_ROLES },
 ];
 
 export function visibleNav(role: string | null, moduleOn: (key: string) => boolean): NavItem[] {

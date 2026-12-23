@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@ngneat/transloco';
 
@@ -29,6 +29,9 @@ export class ExpiryPanelComponent implements OnInit {
   private readonly http = inject(HttpClient);
   readonly locale = inject(LocaleService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/inventory`;
+
+  /** Off for an accountant, who sees batches but may not change them. */
+  @Input() canEdit = false;
 
   readonly expiring = signal<Batch[]>([]);
   readonly batches = signal<Batch[] | null>(null);

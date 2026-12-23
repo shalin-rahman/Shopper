@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { isManager } from '../../core/nav/nav-items';
 
 import { LocaleService } from '../../core/i18n/locale.service';
 import { ProductEditComponent } from './product-edit.component';
@@ -81,9 +82,8 @@ export class ProductsPageComponent implements OnInit {
     return this.locale.activeLang() === 'bn' ? p.name_bn : p.name_en;
   }
 
-  canImport(): boolean {
-    return ['manager', 'admin'].includes(this.auth.role() ?? '');
-  }
+  /** Adding, editing and importing products. Everyone may look and print price tags. */
+  readonly canManage = computed(() => isManager(this.auth.role()));
 
   toggleSelected(id: string): void {
     this.selected.update((s) => {

@@ -2,13 +2,14 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideTransloco } from '@ngneat/transloco';
-import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
+import { ActivatedRouteSnapshot, CanActivateFn, Router, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
 
 import { AuthService } from '../auth/auth.service';
 import { TenantSettingsDto } from '../tenant/tenant-settings.service';
 import { TenantSettingsStore } from '../tenant/tenant-settings.store';
 import { moduleGuard, roleGuard } from './module.guard';
-import { visibleNav } from './nav-items';
+import { routes } from '../../app.routes';
+import { NAV_ITEMS, visibleNav } from './nav-items';
 
 const allOn = () => true;
 const paths = (role: string | null, moduleOn: (k: string) => boolean = allOn) =>
@@ -27,6 +28,16 @@ describe('visibleNav', () => {
       expect(paths(role)).toContain('/payments');
       expect(paths(role)).toContain('/settings');
     }
+  });
+
+  it('shows each role its own menu', () => {
+    const shop = ['/', '/products', '/invoices'];
+    expect(paths('cashier')).toEqual([...shop, '/expenses', '/customers']);
+    expect(paths('accountant')).toEqual([
+      ...shop, '/inventory', '/procurement', '/suppliers', '/expenses', '/accounting', '/reports', '/customers',
+    ]);
+    expect(paths('manager')).toEqual(NAV_ITEMS.map((i) => i.path).filter((p) => p !== '/branches'));
+    expect(paths('admin')).toEqual(NAV_ITEMS.map((i) => i.path));
   });
 
   it('hides links whose module is off', () => {
@@ -98,6 +109,17 @@ describe('moduleGuard and roleGuard', () => {
     expect(run(moduleGuard('inventory'))).toBeTrue();
     TestBed.inject(TenantSettingsStore).clear();
     expect(run(moduleGuard('inventory'))).toBeTrue();
+  });
+
+  it('opens a page exactly for the roles that see it in the menu', () => {
+    const pages = routes.find((r) => r.path === '')!.children!;
+    for (role of ['cashier', 'accountant', 'manager', 'admin']) {
+      for (const item of NAV_ITEMS) {
+        const page = pages.find((r) => `/${r.path}` === item.path)!;
+        const opens = ((page.canActivate ?? []) as CanActivateFn[]).every((guard) => run(guard) === true);
+        expect(opens).withContext(`${role} ${item.path}`).toBe(paths(role).includes(item.path));
+      }
+    }
   });
 
   it('redirects a cashier away from a manager page and lets a manager in', () => {

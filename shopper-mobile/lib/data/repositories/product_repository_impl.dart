@@ -23,6 +23,9 @@ class ProductRepositoryImpl implements ProductRepository {
     String? searchQuery,
   }) async {
     try {
+      // Send waiting stock changes first, such as those a manager's sign-in now allows.
+      // The catalog then already counts them. A failure leaves them queued.
+      await syncAdjustments();
       final remoteResult = await apiClient.fetchPosCatalog();
 
       return await remoteResult.fold(
@@ -207,10 +210,24 @@ class ProductRepositoryImpl implements ProductRepository {
     }
   }
 
+  Future<void> _lastSync = Future.value();
+
+  /// Runs take turns: two at once would send the same stock change twice.
   @override
-  Future<Either<Failure, void>> syncAdjustments() async {
+  Future<Either<Failure, void>> syncAdjustments() {
+    final run = _lastSync.then((_) => _syncAdjustments());
+    _lastSync = run;
+    return run;
+  }
+
+  /// A 403 is not an error here: the change waits for a manager, and
+  /// [db.AppDatabase.refusedAdjustments] tells the screens.
+  Future<Either<Failure, void>> _syncAdjustments() async {
     try {
-      final unsynced = await database.getUnsyncedAdjustments();
+      final refused = database.refusedAdjustments;
+      final unsynced = (await database.getUnsyncedAdjustments())
+          .where((a) => !refused.value.contains(a.id))
+          .toList();
       if (unsynced.isEmpty) return const Right(null);
 
       Failure? firstFailure;
@@ -229,8 +246,12 @@ class ProductRepositoryImpl implements ProductRepository {
           await database.markAdjustmentSynced(adj.id);
         } else {
           final failure = result.fold((f) => f, (_) => null);
-          if (failure is AuthFailure) {
-            return Left(failure);
+          if (failure is AuthFailure || failure is NetworkFailure) {
+            return Left(failure!);
+          }
+          if (failure is ServerFailure && failure.code == '403') {
+            refused.value = {...refused.value, adj.id};
+            continue;
           }
           firstFailure ??= failure;
         }

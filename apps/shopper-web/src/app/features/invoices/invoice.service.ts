@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { isManager } from '../../core/nav/nav-items';
 
 export interface InvoiceLineOut {
   id: string;
@@ -134,8 +135,8 @@ export class InvoiceService {
   }
 }
 
-/** Which actions a row offers. Mirrors the API's own status rules. */
-export function invoiceActions(status: string): {
+/** Which actions a row offers this role. Mirrors the API's own status rules. */
+export function invoiceActions(status: string, role: string | null): {
   issue: boolean;
   cancel: boolean;
   payLink: boolean;
@@ -144,7 +145,7 @@ export function invoiceActions(status: string): {
 } {
   return {
     issue: status === 'draft',
-    cancel: status === 'draft' || status === 'issued',
+    cancel: status === 'draft' || (status === 'issued' && isManager(role)),
     payLink: status === 'issued' || status === 'partially_paid',
     salesReturn: status === 'issued' || status === 'partially_paid' || status === 'paid',
     qr: status !== 'draft' && status !== 'cancelled',

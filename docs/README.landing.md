@@ -55,8 +55,8 @@ The skipped tests include the integration tests. They need a scratch PostgreSQL 
 | Accounts | `apps/api/routers` | Partly: expenses, transfers and collections are posted; sales and purchases are not yet (master plan T1 to T6) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
-| Web back office (English and Bangla) | `apps/shopper-web` | Done, 147 unit tests and 50 Playwright checks passed |
-| Flutter POS with offline sync | `shopper-mobile` | Done, 99 tests passed; not yet tried on a real phone |
+| Web back office (English and Bangla) | `apps/shopper-web` | Done, 154 unit tests and 50 Playwright checks passed |
+| Flutter POS with offline sync | `shopper-mobile` | Done, 108 tests passed; not yet tried on a real phone |
 | GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
 | Tagged release, published packages | none | Planned |
 

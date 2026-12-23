@@ -7,7 +7,7 @@
       <p class="text-sm text-shopper-muted mt-1">{{ 'products.subtitle' | transloco }}</p>
     </div>
     <div class="flex flex-wrap items-center gap-3">
-      @if (canImport()) {
+      @if (canManage()) {
         <a routerLink="/products/catalog"
           class="rounded-xl border-2 border-shopper-primary px-6 py-3 font-bold text-shopper-primary">
           {{ 'catalog.title' | transloco }}
@@ -25,6 +25,7 @@
     </div>
   }
 
+  @if (canManage()) {
   <!-- Modern Add Form Card -->
   <section class="group relative rounded-3xl border border-shopper-border bg-shopper-bg/80 backdrop-blur-md p-8 shadow-2xl shadow-indigo-500/5 transition-all hover:shadow-indigo-500/10">
     <div class="absolute -top-3 left-8 rounded-full bg-shopper-primary px-4 py-1 text-[10px] font-bold uppercase tracking-widest text-white shadow-lg">
@@ -113,6 +114,7 @@
       </app-shopper-button>
     </div>
   </section>
+  }
 
   @if (editing(); as p) {
     <app-product-edit [product]="p" (saved)="onSaved($event)" (closed)="editing.set(null)" />
@@ -187,9 +189,8 @@
         { key: 'name_en', header: 'products.name' | transloco },
         { key: 'sell_price', header: 'products.sellPrice' | transloco, align: 'right' },
         { key: 'vat_rate_pct', header: 'products.vatPct' | transloco, align: 'center', width: '80px' },
-        { key: 'is_active', header: 'products.status' | transloco, width: '100px' },
-        { key: 'marketplace_enabled', header: 'products.marketplace' | transloco, align: 'center', width: '120px' }
-      ]"
+        { key: 'is_active', header: 'products.status' | transloco, width: '100px' }
+      ].concat(canManage() ? [{ key: 'marketplace_enabled', header: 'products.marketplace' | transloco, align: 'center', width: '120px' }] : [])"
     >
       <!-- Custom Cell for Status -->
       <ng-template #cell let-row="row" let-col="col">
@@ -217,9 +218,13 @@
             ></span>
           </button>
         } @else if (col.key === 'sell_price') {
-          <button type="button" class="font-mono font-bold text-shopper-primary underline" (click)="editing.set(row)">
-            {{ row.sell_price === null ? ('products.setPrice' | transloco) : locale.formatCurrency(+row.sell_price) }}
-          </button>
+          @if (canManage()) {
+            <button type="button" class="font-mono font-bold text-shopper-primary underline" (click)="editing.set(row)">
+              {{ row.sell_price === null ? ('products.setPrice' | transloco) : locale.formatCurrency(+row.sell_price) }}
+            </button>
+          } @else {
+            <span class="font-mono font-bold">{{ row.sell_price === null ? '—' : locale.formatCurrency(+row.sell_price) }}</span>
+          }
         } @else if (col.key === 'name_en') {
           <div class="flex flex-col">
             <span class="font-medium text-shopper-text">{{ row.name_en }}</span>
@@ -238,15 +243,17 @@
 
       <!-- Row Action -->
       <ng-template #actions let-row="row">
-        <app-shopper-button variant="ghost" (btnClick)="editing.set(row)">
-          <span class="text-xs">{{ 'products.edit' | transloco }}</span>
-        </app-shopper-button>
-        @if (row.is_active && canImport() && !row.size && !row.color) {
+        @if (canManage()) {
+          <app-shopper-button variant="ghost" (btnClick)="editing.set(row)">
+            <span class="text-xs">{{ 'products.edit' | transloco }}</span>
+          </app-shopper-button>
+        }
+        @if (row.is_active && canManage() && !row.size && !row.color) {
           <app-shopper-button variant="ghost" (btnClick)="openVariants(row)">
             <span class="text-xs">{{ 'products.variants' | transloco }}</span>
           </app-shopper-button>
         }
-        @if (row.is_active) {
+        @if (row.is_active && canManage()) {
           <app-shopper-button variant="ghost" (btnClick)="deactivate(row)">
             <span class="text-red-500 text-xs">🗑️ {{ 'products.deactivate' | transloco }}</span>
           </app-shopper-button>

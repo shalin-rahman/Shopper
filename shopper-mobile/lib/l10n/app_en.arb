@@ -193,5 +193,7 @@
   "errorSync": "The server did not accept the sales. They are saved on this phone. Try again later.",
   "errorAdjustment": "The server did not accept the stock change.",
   "errorPrinterConnect": "Could not connect to the printer.",
-  "errorPrint": "Could not print the receipt."
+  "errorPrint": "Could not print the receipt.",
+  "adjustmentsNeedManager": "Stock changes waiting on this phone: {count}. A manager must sign in to send them.",
+  "@adjustmentsNeedManager": {"placeholders": {"count": {"type": "int"}}}
 }

@@ -37,7 +37,7 @@ This specification resolves contradictions between multiple planning documents a
 
 - Platform service provider / super admin: manages tenant provisioning, platform settings, and billing.
 - Tenant admin / business owner: manages profile configuration, users, settings, and core operations.
-- Staff / cashier: handles sales, stock movements, and daily operations.
+- Staff / cashier: handles sales, payments, dues, returns and daily operations. Changing stock, products or prices needs a manager.
 - Accountant / financial user: reconciles payments, VAT, and ledger activity.
 - Customer / supplier: external parties appearing in sales, purchases, and payment events.
 

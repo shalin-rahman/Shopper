@@ -9,6 +9,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shopper_mobile/core/error/failures.dart';
 import 'package:shopper_mobile/data/repositories/auth_repository.dart';
+import 'package:shopper_mobile/data/repositories/product_repository_impl.dart';
 import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
 import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
 import 'package:shopper_mobile/data/sources/remote/api_client.dart';
@@ -412,6 +413,68 @@ void main() {
       await db.markAdjustmentSynced('adj-1');
       expect((await authRepo.logout()).isRight(), isTrue);
       expect(await db.getAllOrders(), isEmpty);
+    });
+
+    test('a stock change refused to a cashier waits through logout for a manager of the same shop', () async {
+      final db = createTestDatabase();
+      addTearDown(() async => await db.close());
+      final exp = DateTime.now().toUtc().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000;
+      var role = 'cashier';
+      var adjustCalls = 0;
+      final apiClient = ApiClient(
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/inventory/adjust')) {
+            adjustCalls++;
+            return http.Response('{"detail": "x"}', role == 'manager' ? 200 : 403);
+          }
+          if (request.url.path.contains('/auth/login')) {
+            return http.Response(json.encode({'access_token': _makeJwt({'uid': role, 'role': role, 'exp': exp})}), 200);
+          }
+          return http.Response('{"detail": "x"}', 500);
+        }),
+        preferences: preferences,
+        connectivity: connectivity,
+      );
+      final authRepo = AuthRepositoryImpl(apiClient: apiClient, preferences: preferences, database: db);
+      addTearDown(authRepo.dispose);
+      final products = ProductRepositoryImpl(apiClient: apiClient, database: db);
+      Future<List<String>> waiting() async => (await db.getUnsyncedAdjustments()).map((a) => a.id).toList();
+
+      await authRepo.login(tenant: 'shop-a', username: 'cashier1', password: 'pw');
+      expect(await signedInRole(preferences), 'cashier');
+      await db.insertAdjustment(StockAdjustmentsCompanion.insert(
+        id: 'adj-1', sku: 'SKU-1', quantity: 1, type: 'damage', createdAt: DateTime.utc(2026, 12, 1),
+      ));
+      expect((await authRepo.logout()).isLeft(), isTrue, reason: 'not tried yet, so it may still be sent');
+
+      await products.syncAdjustments();
+      expect(adjustCalls, 1);
+
+      // An unsynced sale still blocks logout.
+      await db.insertOrder(OrdersCompanion.insert(
+        id: 'o1', orderNumber: 'OFF-1', subtotal: 50.0, total: 50.0, status: 'completed', paymentStatus: 'paid',
+        createdAt: DateTime.utc(2026, 12, 1), updatedAt: DateTime.utc(2026, 12, 1),
+      ));
+      expect((await authRepo.logout()).isLeft(), isTrue);
+      await db.update(db.orders).write(const OrdersCompanion(isSynced: Value(true)));
+
+      expect((await authRepo.logout()).isRight(), isTrue);
+      expect(await preferences.getAuthToken(), isNull);
+      expect(await db.getAllOrders(), isEmpty);
+      expect(await waiting(), ['adj-1']);
+
+      // Another shop is refused, and must not wipe it.
+      expect((await authRepo.login(tenant: 'shop-b', username: 'x', password: 'pw')).isLeft(), isTrue);
+      expect(await waiting(), ['adj-1']);
+
+      role = 'manager';
+      expect((await authRepo.login(tenant: 'shop-a', username: 'boss', password: 'pw')).isRight(), isTrue);
+      expect(await waiting(), ['adj-1']);
+      expect(db.refusedAdjustments.value, isEmpty);
+      // Opening the products is enough to send it.
+      await products.getProducts();
+      expect(adjustCalls, 2);
+      expect(await waiting(), isEmpty);
     });
 
     test('logout with discardUnsynced deletes unsynced sales and signs out', () async {

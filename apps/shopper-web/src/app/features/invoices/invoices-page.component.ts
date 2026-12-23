@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
+import { AuthService } from '../../core/auth/auth.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
@@ -233,6 +234,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(InvoiceService);
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
+  private readonly auth = inject(AuthService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
   invoices = signal<InvoiceRow[]>([]);
@@ -286,7 +288,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   can(row: InvoiceRow) {
-    return { ...invoiceActions(row.status), ...invoiceMoney(row) };
+    return { ...invoiceActions(row.status, this.auth.role()), ...invoiceMoney(row) };
   }
 
   loadInvoices() {

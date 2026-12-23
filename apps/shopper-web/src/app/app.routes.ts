@@ -4,6 +4,7 @@ import { HomeComponent } from './features/home/home.component';
 import { LoginPageComponent } from './features/login/login-page.component';
 import { authGuard } from './core/auth/auth.guard';
 import { moduleGuard, roleGuard } from './core/nav/module.guard';
+import { MANAGER_ROLES, OFFICE_ROLES } from './core/nav/nav-items';
 import { unsavedChangesGuard } from './core/nav/unsaved-changes.guard';
 
 export const routes: Routes = [
@@ -28,26 +29,26 @@ export const routes: Routes = [
     children: [
       { path: '', component: HomeComponent },
       { path: 'products', loadComponent: () => import('./features/products/products-page.component').then((m) => m.ProductsPageComponent) },
-      { path: 'products/catalog', loadComponent: () => import('./features/products/catalog-page.component').then((m) => m.CatalogPageComponent), canActivate: [roleGuard(['manager', 'admin'])] },
+      { path: 'products/catalog', loadComponent: () => import('./features/products/catalog-page.component').then((m) => m.CatalogPageComponent), canActivate: [roleGuard(MANAGER_ROLES)] },
       { path: 'invoices', loadComponent: () => import('./features/invoices/invoices-page.component').then((m) => m.InvoicesPageComponent) },
-      { path: 'inventory', loadComponent: () => import('./features/inventory/inventory-page.component').then((m) => m.InventoryPageComponent), canActivate: [moduleGuard('inventory')] },
-      { path: 'payments', loadComponent: () => import('./features/payments/payments-page.component').then((m) => m.PaymentsPageComponent), canActivate: [roleGuard(['manager', 'admin'])] },
-      { path: 'procurement', loadComponent: () => import('./features/procurement/procurement-page.component').then((m) => m.ProcurementPageComponent), canActivate: [moduleGuard('procurement')] },
-      { path: 'suppliers', loadComponent: () => import('./features/suppliers/suppliers-page.component').then((m) => m.SuppliersPageComponent), canActivate: [moduleGuard('procurement')] },
+      { path: 'inventory', loadComponent: () => import('./features/inventory/inventory-page.component').then((m) => m.InventoryPageComponent), canActivate: [roleGuard(OFFICE_ROLES), moduleGuard('inventory')] },
+      { path: 'payments', loadComponent: () => import('./features/payments/payments-page.component').then((m) => m.PaymentsPageComponent), canActivate: [roleGuard(MANAGER_ROLES)] },
+      { path: 'procurement', loadComponent: () => import('./features/procurement/procurement-page.component').then((m) => m.ProcurementPageComponent), canActivate: [roleGuard(OFFICE_ROLES), moduleGuard('procurement')] },
+      { path: 'suppliers', loadComponent: () => import('./features/suppliers/suppliers-page.component').then((m) => m.SuppliersPageComponent), canActivate: [roleGuard(OFFICE_ROLES), moduleGuard('procurement')] },
       { path: 'expenses', loadComponent: () => import('./features/expenses/expenses-page.component').then((m) => m.ExpensesPageComponent), canActivate: [moduleGuard('expenses')] },
-      { path: 'accounting', loadComponent: () => import('./features/accounting/accounting-page.component').then((m) => m.AccountingPageComponent), canActivate: [moduleGuard('accounting')] },
+      { path: 'accounting', loadComponent: () => import('./features/accounting/accounting-page.component').then((m) => m.AccountingPageComponent), canActivate: [roleGuard(OFFICE_ROLES), moduleGuard('accounting')] },
       {
         path: 'reports',
         loadComponent: () => import('./features/reports/reports-page.component').then((m) => m.ReportsPageComponent),
-        canActivate: [roleGuard(['accountant', 'manager', 'admin'])],
+        canActivate: [roleGuard(OFFICE_ROLES)],
       },
       { path: 'customers', loadComponent: () => import('./features/customers/customers-page.component').then((m) => m.CustomersPageComponent), canActivate: [moduleGuard('customers')] },
-      { path: 'staff', loadComponent: () => import('./features/staff/staff-page.component').then((m) => m.StaffPageComponent) },
+      { path: 'staff', loadComponent: () => import('./features/staff/staff-page.component').then((m) => m.StaffPageComponent), canActivate: [roleGuard(MANAGER_ROLES)] },
       { path: 'branches', loadComponent: () => import('./features/branches/branches-page.component').then((m) => m.BranchesPageComponent), canActivate: [roleGuard(['admin'])] },
       {
         path: 'settings',
         loadComponent: () => import('./features/settings/settings-page.component').then((m) => m.SettingsPageComponent),
-        canActivate: [roleGuard(['manager', 'admin'])],
+        canActivate: [roleGuard(MANAGER_ROLES)],
         canDeactivate: [unsavedChangesGuard],
       },
     ],

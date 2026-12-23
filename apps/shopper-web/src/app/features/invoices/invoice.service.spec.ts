@@ -35,15 +35,23 @@ describe('InvoiceService', () => {
 
 describe('invoiceActions', () => {
   it('offers issue and cancel on a draft, no pay link, return or QR', () => {
-    expect(invoiceActions('draft')).toEqual({ issue: true, cancel: true, payLink: false, salesReturn: false, qr: false });
+    expect(invoiceActions('draft', 'manager')).toEqual({ issue: true, cancel: true, payLink: false, salesReturn: false, qr: false });
   });
 
   it('offers cancel, pay link, return and QR on an issued invoice', () => {
-    expect(invoiceActions('issued')).toEqual({ issue: false, cancel: true, payLink: true, salesReturn: true, qr: true });
+    expect(invoiceActions('issued', 'manager')).toEqual({ issue: false, cancel: true, payLink: true, salesReturn: true, qr: true });
+  });
+
+  it('lets only a manager or admin cancel an issued invoice, and everyone a draft', () => {
+    for (const role of ['cashier', 'accountant', null]) {
+      expect(invoiceActions('issued', role).cancel).withContext(`${role}`).toBeFalse();
+      expect(invoiceActions('draft', role).cancel).withContext(`${role}`).toBeTrue();
+    }
+    expect(invoiceActions('issued', 'admin').cancel).toBeTrue();
   });
 
   it('offers pay link, return and QR when partly paid', () => {
-    expect(invoiceActions('partially_paid')).toEqual({
+    expect(invoiceActions('partially_paid', 'manager')).toEqual({
       issue: false,
       cancel: false,
       payLink: true,
@@ -53,8 +61,8 @@ describe('invoiceActions', () => {
   });
 
   it('offers return and QR on a paid invoice, nothing on a cancelled one', () => {
-    expect(invoiceActions('paid')).toEqual({ issue: false, cancel: false, payLink: false, salesReturn: true, qr: true });
-    expect(invoiceActions('cancelled')).toEqual({
+    expect(invoiceActions('paid', 'manager')).toEqual({ issue: false, cancel: false, payLink: false, salesReturn: true, qr: true });
+    expect(invoiceActions('cancelled', 'manager')).toEqual({
       issue: false,
       cancel: false,
       payLink: false,

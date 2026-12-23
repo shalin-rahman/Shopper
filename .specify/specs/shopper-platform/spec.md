@@ -160,7 +160,7 @@ Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspend
 - A product without a selling price is not sent to the till.
 - Stock with an expiry date is used first-expiry-first, shop-wide.
 - Every staff request checks the staff row: a disabled account or a changed role applies at once, and a password reset ends open sessions. Staff tokens last 12 hours. Built and tested on PostgreSQL (`test_staff_access.py`).
-- A cashier sells, collects dues and takes returns; prices, stock, deletes and cancelling an issued invoice need a manager (D7). The API lets cashiers take payments, collect dues and refund returns (S3); the manager-only limits are not built yet.
+- A cashier sells, collects dues and takes returns; prices, stock, deletes and cancelling an issued invoice need a manager (D7). The API lets cashiers take payments, collect dues and refund returns (S3); the web and the mobile app hide what a role may not do (S6); the API does not enforce the manager-only limits yet (S7).
 - Staff always picks the invoice when collecting a due (D8): the API requires it (S3) and the web form offers the customer's unpaid invoices and unpaid till sales (S4). Old records enter the accounts as one opening entry (D9). Weighed goods sell in decimals, and boxes can be sold by the piece (D10). D9 and D10 are not built yet.
 - Excel import before the pilot (D11), an APK signed with the owner's own key (D12), an owner's screen for the change log (D13), and asking how goods without a purchase order were paid (D14). None is built yet; the staff member's name is already recorded in the log (S5).
 

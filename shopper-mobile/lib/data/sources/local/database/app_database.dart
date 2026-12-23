@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 part 'app_database.g.dart';
 
@@ -164,6 +165,10 @@ class AppDatabase extends _$AppDatabase {
   }
 
 
+  /// Ids of queued stock changes the server refused because this role may not change stock.
+  /// They stay on the phone but are not sent again until the next sign-in.
+  final ValueNotifier<Set<String>> refusedAdjustments = ValueNotifier(const {});
+
   // Product operations
   Future<List<Product>> getAllProducts() => select(products).get();
 
@@ -265,22 +270,25 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> clearAllAdjustments() => delete(stockAdjustments).go();
 
-  Future<bool> hasUnsyncedTenantData() async {
+  /// With [ignoreRefused], stock changes that wait for a manager do not count.
+  Future<bool> hasUnsyncedTenantData({bool ignoreRefused = false}) async {
     final order = await (select(orders)
           ..where((t) => t.isSynced.equals(false))
           ..limit(1))
         .getSingleOrNull();
     if (order != null) return true;
-    return (await getUnsyncedAdjustments()).isNotEmpty;
+    return (await getUnsyncedAdjustments())
+        .any((a) => !ignoreRefused || !refusedAdjustments.value.contains(a.id));
   }
 
-  Future<void> clearTenantData() async {
+  /// With [keepUnsyncedAdjustments], stock changes not yet sent stay for the shop's next user.
+  Future<void> clearTenantData({bool keepUnsyncedAdjustments = false}) async {
     await transaction(() async {
       await clearCart();
       await delete(orderItems).go();
       await clearOrders();
       await clearProducts();
-      await clearAllAdjustments();
+      await (keepUnsyncedAdjustments ? clearSyncedAdjustments() : clearAllAdjustments());
     });
   }
 
