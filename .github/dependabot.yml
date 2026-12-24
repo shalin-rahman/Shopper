@@ -25,6 +25,17 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Flutter 3.41.5 (pinned in ci.yml) pins intl 0.20.2 and meta 1.17.0, so these
+    # versions cannot resolve. Review the list when the Flutter pin changes.
+    ignore:
+      - dependency-name: intl
+        versions: [">=0.20.3"]
+      - dependency-name: build_runner
+        versions: [">=2.16.2"]
+      - dependency-name: drift_dev
+        versions: [">=2.34.6"]
+      - dependency-name: drift
+        versions: [">=2.35.0"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]

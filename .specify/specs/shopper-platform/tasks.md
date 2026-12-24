@@ -130,7 +130,7 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
 - [x] REQ-BR-003: price tags with Code128, roll or A4.
 - [x] REQ-BR-005: batch number and expiry date on stock-in, expiring list, first-expiry-first costing (migration 040). Shop-wide, not per branch.
 - [x] REQ-BR-006: mobile Scan Product screen (camera, typed or USB code) shows details and adds to the cart. Not tried with a real phone camera.
-- [ ] Other records (customers, suppliers, staff, branches, sales, purchases, expenses, till): rows R1 to R8 in the master plan.
+- [ ] Other records (customers, suppliers, staff, branches, sales, purchases, expenses, till): sessions R1 to R8 in the master plan (written 2026-12-24, to be done before the pilot; R6 is V2).
 - [x] S1: sale date, order number clash, Bangladesh dates. Stages S to V (S2 next) are tracked in the master plan.
 - Checks: API unit 458 passed, 46 skipped; integration 34 passed (migrations 002 to 040); web 127 unit, 46 e2e, build ok; Flutter 71 passed, analyze clean.
 
@@ -159,6 +159,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Marketplace page was always empty: it read `items`, the API sends `products` (S8).
 - [x] One shop day, end to end through the API, with hand-worked totals (S9). The phone part is open in X7.
 - [x] A stock change, or a return without a refund, sent again after a lost answer counted twice (S11).
+- [ ] An expense, a supplier return or an account transfer sent again counts twice (S12).
 - [x] Product page English text ("Manage your catalog...", "Quick Actions", "Active", "Deactivate") translated (04345cb).
 - [x] Fixed English on the mobile VAT report, Business Analytics and Inventory Summary screens (8b3e9e2).
 - [x] Mobile: common error messages and product names show in Bangla; unused `Order.validate()` removed (8b3e9e2).
@@ -167,13 +168,13 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Fixed in K2 (not yet tried on a phone): "Theme" options and "Out of Stock" untranslated; first tab label and "Stock adj..." cut off; sync tooltip says "Syncing..." when idle; `database/seed_from_json.py` inserts a missing `suppliers.name` column.
 
 ### Open, waiting on outside input (2026-12-23)
-- CI (with the database and browser jobs) and CodeQL are green on bc94dee; 0371d18, 63e0b8a and 662cc9e are not pushed. The link check has not run on GitHub.
+- CI (with the database and browser jobs) and CodeQL are green on da4d5bb (2026-12-24), including the backup test and the image publish. The link check has not run on GitHub.
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 is closed: CI published the images on 050515f. Details in the master plan, "Blocked and deferred".
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
 - 2026-12-24 (V7; committed in da4d5bb): mobile 121 passed, analyze clean; APK built and signed with a throwaway key in a container. Waits for the user's real key. Next session: V1.
-- 2026-12-24 (V5; committed in da4d5bb): `infra/backup/test.sh` passed; CI job `backup-restore` runs it (not yet run on GitHub); API unit 507 passed, 144 skipped. Next session: V7.
+- 2026-12-24 (V5; committed in da4d5bb): `infra/backup/test.sh` passed; CI job `backup-restore` runs it (green on GitHub); API unit 507 passed, 144 skipped. Next session: V7.
 - 2026-12-24 (S11, migration 046; committed in 050515f): API unit 502 passed, 143 skipped; integration 137 passed, 0 skipped (migrations 002 to 046); web 171 unit, 51 e2e, build ok; mobile 110 passed, analyze clean. The next free migration number is 047. Next session: V5.
 - 2026-12-24 (Render, Neon, GitHub Packages, migration 044; committed in 050515f): API unit 490 passed, 122 skipped; the Render image passed `infra/render/smoke.sh` on PostgreSQL 16 and 17. Not yet run on GitHub, Render or Neon. The next free migration number is 045.
 - 2026-12-24 (S9, committed in 050515f): API unit 480 passed, 122 skipped; integration 116 passed, 0 skipped (migrations 002 to 043); web and mobile not rerun (no change there). Next session: S11.
