@@ -77,7 +77,7 @@ class InvoiceOut(BaseModel):
         )
 
 class InvoiceBuyerUpdate(BaseModel):
-    """The buyer of a sale made without a number. An empty name or address keeps the stored one."""
+    """The buyer of a sale made without a number, or a correction. An empty name or address keeps the stored one."""
     name: str | None = Field(default=None, max_length=200)
     address: str | None = Field(default=None, max_length=500)
     bin: Bin = None

@@ -10,6 +10,8 @@ class AccountTransferCreate(BaseModel):
     to_account_code: str = Field(min_length=1, max_length=50)
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     description: str | None = Field(default=None, max_length=500)
+    # The same id on a retry, so it counts once.
+    request_id: UUID | None = None
 
     @model_validator(mode="after")
     def _different(self):
@@ -22,6 +24,8 @@ class ExpenseCreate(BaseModel):
     category_id: UUID
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     description: str | None = Field(default=None, max_length=500)
+    # The same id on a retry, so it counts once.
+    request_id: UUID | None = None
 
 
 class StaffCreate(BaseModel):

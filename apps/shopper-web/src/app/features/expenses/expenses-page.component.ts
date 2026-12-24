@@ -6,6 +6,7 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { newRequestId } from '../invoices/invoice.service';
 
 @Component({
   selector: 'app-expenses-page',
@@ -24,7 +25,7 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           <app-shopper-button variant="outline" (btnClick)="loadData()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary" (btnClick)="showForm.set(!showForm())">
+          <app-shopper-button variant="primary" (btnClick)="toggleForm()">
             {{ 'expenses.record' | transloco }}
           </app-shopper-button>
         </div>
@@ -126,6 +127,8 @@ export class ExpensesPageComponent implements OnInit {
   categoryId = '';
   amount: number | null = null;
   description = '';
+  /** Made when a form opens and kept on a retry, so the API records it once. */
+  private requestId = '';
 
   columns = [
     { key: 'expense_date', label: 'expenses.cols.date', type: 'date' },
@@ -136,6 +139,11 @@ export class ExpensesPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadData();
+  }
+
+  toggleForm() {
+    this.requestId = newRequestId();
+    this.showForm.set(!this.showForm());
   }
 
   loadData() {
@@ -180,6 +188,7 @@ export class ExpensesPageComponent implements OnInit {
       category_id: this.categoryId,
       amount: this.amount,
       description: this.description.trim() || null,
+      request_id: this.requestId,
     }).subscribe({
       next: () => {
         this.saving.set(false);

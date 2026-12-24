@@ -88,15 +88,18 @@ async def store_buyer(conn, invoice: Any, buyer: dict) -> dict:
 
 
 async def store_late_buyer(conn, invoice: Any, buyer: dict) -> None:
-    """The same for a sale that already has its Mushak 6.3 lines, such as a till sale."""
+    """The same for a sale already in the VAT register: its own lines (6.3) and its credit notes (6.7)."""
     await store_buyer(conn, invoice, buyer)
     await conn.execute(
         """
         UPDATE tenant_data.vat_sales_register_lines
         SET buyer_name_en = $2, buyer_name_bn = $3, tin = $4
-        WHERE mushak_form = '6.3' AND invoice_no = $1
+        WHERE (mushak_form = '6.3' AND invoice_no = $1)
+           OR (mushak_form = '6.7' AND invoice_no IN (
+                SELECT note_no FROM tenant_data.credit_notes WHERE invoice_id = $5))
         """,
         invoice["invoice_no"], buyer.get("buyer_name_en"), buyer.get("buyer_name_bn"), buyer_number(buyer),
+        invoice["id"],
     )
 
 

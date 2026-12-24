@@ -1,9 +1,13 @@
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from typing import TypeVar
 from uuid import UUID
 
 import asyncpg
 from fastapi import HTTPException
+
+T = TypeVar("T")
 
 # A pending gateway payment holds its share of the invoice balance only this
 # long. After that an abandoned checkout no longer blocks a new payment.
@@ -150,6 +154,21 @@ async def settle_invoice(
 
 def request_id_used() -> HTTPException:
     return HTTPException(status_code=409, detail="This request id was already used for something else")
+
+
+async def once_per_request(request_id: UUID | None, write: Callable[[], Awaitable[T]]) -> T:
+    """Run `write`, one whole transaction that first looks for the row this request already made.
+
+    When an equal request got in at the same moment, a unique index refuses this one. The second
+    run then finds the saved row and answers from it. Any unique index may be the one that
+    refuses: the same payment also has the same payment number.
+    """
+    try:
+        return await write()
+    except asyncpg.exceptions.UniqueViolationError:
+        if request_id is None:
+            raise
+    return await write()
 
 
 def refund_due(invoice) -> Decimal:

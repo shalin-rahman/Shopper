@@ -408,10 +408,12 @@
   },
   "invoices": {
     "buyerAdd": "Add buyer number",
+    "buyerFix": "Correct buyer number",
+    "buyerFixHint": "The VAT register, Mushak 6.10 and new prints of this invoice will show the corrected details. The old number is not kept, and papers already handed out do not change.",
     "buyerName": "Buyer's name",
     "buyerMissing": "Buyer number missing",
     "buyerMissingFilter": "Buyer number missing",
-    "buyerHint": "Mushak 6.10 needs the BIN, NID or TIN of the buyer for sales of ৳200,000 or more. Check it before saving: it cannot be changed afterwards.",
+    "buyerHint": "Mushak 6.10 needs the BIN, NID or TIN of the buyer for sales of ৳200,000 or more. Check it before saving: only a manager can correct it afterwards.",
     "buyerRequired": "Enter the buyer's name and a BIN, NID or TIN.",
     "buyerSaved": "Buyer number saved.",
     "search": "Search",

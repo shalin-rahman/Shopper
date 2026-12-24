@@ -11,14 +11,14 @@ const sale: InvoiceRow = {
 };
 
 describe('InvoiceBuyerComponent', () => {
-  function make(customer: object | null = null) {
+  function make(customer: object | null = null, invoice = sale) {
     const api = jasmine.createSpyObj<InvoiceService>('InvoiceService', ['setBuyer']);
     TestBed.configureTestingModule({
       imports: [InvoiceBuyerComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
       providers: [{ provide: InvoiceService, useValue: api }],
     });
     const fixture = TestBed.createComponent(InvoiceBuyerComponent);
-    fixture.componentRef.setInput('invoice', sale);
+    fixture.componentRef.setInput('invoice', invoice);
     fixture.componentRef.setInput('customer', customer);
     fixture.detectChanges();
     return { api, form: fixture.componentInstance };
@@ -48,5 +48,12 @@ describe('InvoiceBuyerComponent', () => {
   it('offers the details of the customer of the invoice', () => {
     const { form } = make({ name_en: 'Karim Traders', billing_address_en: 'Bazar Road', bin: '0001234560101' });
     expect([form.name, form.address, form.tax.bin]).toEqual(['Karim Traders', 'Bazar Road', '0001234560101']);
+  });
+
+  it('corrects a stored number from what the invoice says, not from the customer', () => {
+    const { form } = make({ name_en: 'Renamed', bin: '0001234560101' },
+      { ...sale, buyer_number_missing: false, buyer_address_en: 'Old Road', buyer_nid: '1234567890' });
+    expect(form.fixing).toBeTrue();
+    expect([form.name, form.address, form.tax.bin, form.tax.nid]).toEqual(['Rahim', 'Old Road', '', '1234567890']);
   });
 });

@@ -10,6 +10,7 @@ from schemas import (
     DebitNoteOut
 )
 from core.tenant_context import TenantCtxDep
+from services.payment_settlement import once_per_request, request_id_used
 from services.stock import lock_products, record_movement
 
 router = APIRouter(prefix="/v1/tenant/procurement", tags=["procurement"])
@@ -89,54 +90,80 @@ async def receive_po(ctx: TenantCtxDep, po_id: UUID, _auth: AccountantDep, branc
 @router.post("/payments", response_model=SupplierPaymentOut, status_code=201)
 async def record_supplier_payment(ctx: TenantCtxDep, body: SupplierPaymentCreate, _auth: AccountantDep):
     try:
-        async with ctx.transaction() as conn:
-            supplier_exists = await conn.fetchval(
-                "SELECT id FROM tenant_data.suppliers WHERE id = $1",
-                body.supplier_id,
-            )
-            if not supplier_exists:
-                raise HTTPException(status_code=404, detail="Supplier not found")
-
-            if body.po_id:
-                po = await conn.fetchrow(
-                    "SELECT id, supplier_id, balance_due FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE",
-                    body.po_id,
-                )
-                if not po:
-                    raise HTTPException(status_code=404, detail="Purchase order not found")
-                if po["supplier_id"] != body.supplier_id:
-                    raise HTTPException(status_code=400, detail="Purchase order belongs to a different supplier")
-                if body.amount > Decimal(str(po["balance_due"])):
-                    raise HTTPException(status_code=409, detail="Payment exceeds purchase order balance due")
-
-            row = await conn.fetchrow(
-                """
-                INSERT INTO tenant_data.supplier_payments (
-                    tenant_id, supplier_id, po_id, payment_no, amount, payment_method, ref_no
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-                RETURNING *
-                """,
-                ctx.tenant_id, body.supplier_id, body.po_id, body.payment_no.strip(),
-                body.amount, body.payment_method, body.ref_no,
-            )
-
-            if body.po_id:
-                await conn.execute(
-                    """
-                    UPDATE tenant_data.purchase_orders 
-                    SET amount_paid = amount_paid + $1, 
-                        balance_due = balance_due - $1,
-                        updated_at = now()
-                    WHERE id = $2
-                    """,
-                    body.amount, body.po_id
-                )
+        row = await once_per_request(body.request_id, lambda: _save_supplier_payment(ctx, body))
     except asyncpg.exceptions.UniqueViolationError:
         raise HTTPException(status_code=409, detail="Supplier payment number already exists")
     except asyncpg.exceptions.ForeignKeyViolationError:
         raise HTTPException(status_code=404, detail="Referenced supplier or purchase order not found")
 
     return SupplierPaymentOut(**dict(row))
+
+
+async def _earlier_supplier_payment(conn, body: SupplierPaymentCreate):
+    """The payment this request already made, if any. The caller holds the order's lock, if there is an order."""
+    if body.request_id is None:
+        return None
+    row = await conn.fetchrow(
+        "SELECT * FROM tenant_data.supplier_payments WHERE request_id = $1", body.request_id
+    )
+    # The number and the reference name the payment on paper, so they count too.
+    if row and (
+        (row["supplier_id"], row["po_id"], row["amount"], row["payment_method"], row["payment_no"], row["ref_no"])
+        != (body.supplier_id, body.po_id, body.amount, body.payment_method, body.payment_no.strip(), body.ref_no)
+    ):
+        raise request_id_used()
+    return row
+
+
+async def _save_supplier_payment(ctx, body: SupplierPaymentCreate):
+    async with ctx.transaction() as conn:
+        po = body.po_id and await conn.fetchrow(
+            "SELECT id, supplier_id, balance_due FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE",
+            body.po_id,
+        )
+        # Before the checks below: a repeat of a full payment finds the order with nothing due.
+        earlier = await _earlier_supplier_payment(conn, body)
+        if earlier:
+            return earlier
+
+        supplier_exists = await conn.fetchval(
+            "SELECT id FROM tenant_data.suppliers WHERE id = $1",
+            body.supplier_id,
+        )
+        if not supplier_exists:
+            raise HTTPException(status_code=404, detail="Supplier not found")
+
+        if body.po_id:
+            if not po:
+                raise HTTPException(status_code=404, detail="Purchase order not found")
+            if po["supplier_id"] != body.supplier_id:
+                raise HTTPException(status_code=400, detail="Purchase order belongs to a different supplier")
+            if body.amount > Decimal(str(po["balance_due"])):
+                raise HTTPException(status_code=409, detail="Payment exceeds purchase order balance due")
+
+        row = await conn.fetchrow(
+            """
+            INSERT INTO tenant_data.supplier_payments (
+                tenant_id, supplier_id, po_id, payment_no, amount, payment_method, ref_no, request_id
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING *
+            """,
+            ctx.tenant_id, body.supplier_id, body.po_id, body.payment_no.strip(),
+            body.amount, body.payment_method, body.ref_no, body.request_id,
+        )
+
+        if body.po_id:
+            await conn.execute(
+                """
+                UPDATE tenant_data.purchase_orders 
+                SET amount_paid = amount_paid + $1, 
+                    balance_due = balance_due - $1,
+                    updated_at = now()
+                WHERE id = $2
+                """,
+                body.amount, body.po_id
+            )
+    return row
 
 @router.get("/po", response_model=list[POOut])
 async def list_purchase_orders(ctx: TenantCtxDep, _auth: AccountantDep):

@@ -25,6 +25,9 @@ export interface InvoiceRow {
   buyer_name_en?: string | null;
   phone?: string | null;
   buyer_address_en?: string | null;
+  buyer_bin?: string | null;
+  buyer_nid?: string | null;
+  buyer_tin?: string | null;
   /** A sale of 200,000 or more without the buyer's BIN, NID or TIN. */
   buyer_number_missing?: boolean;
   total_amount: string | number;
@@ -187,6 +190,16 @@ export function invoiceActions(status: string, role: string | null): {
     salesReturn: status === 'issued' || status === 'partially_paid' || status === 'paid',
     qr: status !== 'draft' && status !== 'cancelled',
   };
+}
+
+/** Whether the invoice has a buyer number stored. */
+export function hasBuyerNumber(row: InvoiceRow): boolean {
+  return !!(row.buyer_bin || row.buyer_nid || row.buyer_tin);
+}
+
+/** Only a manager may correct a stored buyer number. */
+export function canFixBuyer(row: InvoiceRow, role: string | null): boolean {
+  return hasBuyerNumber(row) && row.status !== 'draft' && row.status !== 'cancelled' && isManager(role);
 }
 
 /** Which money forms a row offers. A fully returned, unpaid invoice stays issued with nothing to pay. */

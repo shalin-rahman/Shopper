@@ -244,8 +244,8 @@ graph TB
 |--------|------|----------|-------------|
 | `POST` | `/po` | `create_purchase_order` | Draft PO |
 | `POST` | `/po/{id}/receive` | `receive_po` | Finalize + Inventory Update |
-| `POST` | `/payments` | `record_supplier_payment` | AP Tracking |
-| `POST` | `/returns` | `create_purchase_return` | Mushak 6.8 (Debit Note) |
+| `POST` | `/payments` | `record_supplier_payment` | AP Tracking; optional `request_id`, compared with every field including `payment_no` and `ref_no` |
+| `POST` | `/returns` | `create_purchase_return` | Mushak 6.8 (Debit Note); optional `request_id`, compared with order, items and branch |
 
 #### `admin_router.py` — prefix `/v1/admin`
 | Method | Path | Function | Auth |
@@ -279,13 +279,13 @@ graph TB
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `/categories` | `list_categories` |
-| `POST` | `` | `create_expense` (debit Operating Expenses `5001`, credit Cash `1000`) |
+| `POST` | `` | `create_expense` (debit Operating Expenses `5001`, credit Cash `1000`; optional `request_id`) |
 
 #### `accounts_router.py` — prefix `/v1/tenant/accounts`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `GET`  | `` | `list_accounts` | COA View |
-| `POST` | `/transfer` | `transfer_funds` | Double-entry journal |
+| `POST` | `/transfer` | `transfer_funds` | Double-entry journal; optional `request_id`, so a repeat returns the first transfer |
 
 #### `maintenance_router.py` — prefix `/v1/tenant/maintenance`
 | Method | Path | Function | Description |
@@ -310,7 +310,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `GET` | `/{id}` | `get_invoice` | Includes `branch_id` and lines |
 | `POST` | `` | `create_invoice` | `BranchDep` stored in `branch_id` |
 | `POST` | `/{id}/issue` | `issue_invoice` | Deducts stock from `invoice.branch_id`; stores the buyer; from 200,000 the customer needs a BIN, NID or TIN |
-| `POST` | `/{id}/buyer` | `set_missing_buyer` | Fills in the buyer of a sale without a number (accountant or above) |
+| `POST` | `/{id}/buyer` | `set_missing_buyer` | Fills in the buyer of a sale without a number (accountant or above); a manager may also correct a stored number. Follows into the 6.3 and 6.7 register lines |
 | `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id`; an issued invoice needs a manager |
 | `POST` | `/returns` | `create_sales_return` | Mushak 6.7 + restock to `invoice.branch_id`; optional `request_id`, so a repeat returns the first credit note |
 | `POST` | `/{id}/checkout-link` | `create_checkout_link` | Signed pay link |
@@ -374,7 +374,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
-| `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `settle_invoice`, `refund_due` | Payment reservations, counter settlements, refund limit |
+| `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
 | `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
 
 #### `core/storefront_url.py` & `scripts/export_openapi.py`
@@ -1147,6 +1147,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `045_product_manufacturer.sql` | `products.manufacturer` |
 | `046_stock_request_id.sql` | `stock_transactions.request_id` and `credit_notes.request_id`, unique per shop |
 | `047_party_tax.sql` | `suppliers.bin`, `nid`, `tin`; the buyer's details on `invoices`, filled for invoices already issued |
+| `048_money_request_id.sql` | `request_id` on `expenses`, `supplier_payments`, `debit_notes` and `account_transfers`, unique per shop |
 
 ### 5.4 RLS Policies
 

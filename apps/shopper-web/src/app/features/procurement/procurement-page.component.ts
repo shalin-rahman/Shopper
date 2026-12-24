@@ -6,6 +6,7 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { newRequestId } from '../invoices/invoice.service';
 
 type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
 
@@ -265,6 +266,8 @@ export class ProcurementPageComponent implements OnInit {
   payPoId = '';
   payAmount: number | null = null;
   payMethod: 'cash' | 'bank' | 'check' = 'cash';
+  /** Made when a return or payment form opens and kept on a retry, so the API records it once. */
+  private requestId = '';
 
   poColumns = [
     { key: 'po_no', label: 'procurement.cols.poNo', bold: true },
@@ -297,6 +300,7 @@ export class ProcurementPageComponent implements OnInit {
 
   toggleForm(mode: ProcFormMode) {
     this.notice.set(null);
+    this.requestId = newRequestId();
     this.formMode.set(this.formMode() === mode ? 'none' : mode);
   }
 
@@ -402,6 +406,7 @@ export class ProcurementPageComponent implements OnInit {
       po_id: this.retPoId,
       reason: this.retReason.trim(),
       items: [{ product_id: this.retProductId, qty: this.retQty }],
+      request_id: this.requestId,
     }).subscribe({
       next: () => {
         this.saving.set(false);
@@ -430,6 +435,7 @@ export class ProcurementPageComponent implements OnInit {
       payment_no: this.payNo.trim(),
       amount: this.payAmount,
       payment_method: this.payMethod,
+      request_id: this.requestId,
     }).subscribe({
       next: () => {
         this.saving.set(false);

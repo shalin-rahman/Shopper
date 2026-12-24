@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
-import { InvoiceRow, InvoiceService, invoiceActions, invoiceMoney, moneyText } from './invoice.service';
+import { InvoiceRow, InvoiceService, canFixBuyer, invoiceActions, invoiceMoney, moneyText } from './invoice.service';
 
 describe('InvoiceService', () => {
   let svc: InvoiceService;
@@ -74,6 +74,16 @@ describe('invoiceActions', () => {
       salesReturn: false,
       qr: false,
     });
+  });
+});
+
+describe('canFixBuyer', () => {
+  const row = (status: string, buyer_nid: string | null = '1234567890') => ({ status, buyer_nid }) as InvoiceRow;
+
+  it('lets only a manager or admin correct a number that is stored', () => {
+    for (const role of ['cashier', 'accountant', null]) expect(canFixBuyer(row('paid'), role)).toBeFalse();
+    for (const role of ['manager', 'admin']) expect(canFixBuyer(row('paid'), role)).toBeTrue();
+    for (const none of [row('paid', null), row('draft'), row('cancelled')]) expect(canFixBuyer(none, 'admin')).toBeFalse();
   });
 });
 

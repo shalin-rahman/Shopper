@@ -13,7 +13,7 @@ import { InvoiceBuyerComponent } from './invoice-buyer.component';
 import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
 import {
   INVOICE_PAGE, INVOICE_STATUSES, InvoiceFilter, InvoiceLineOut, InvoiceRow, InvoiceService, NO_FILTER, PAY_METHODS,
-  PayMethod, apiError, invoiceActions, invoiceMoney, newRequestId,
+  PayMethod, apiError, canFixBuyer, invoiceActions, invoiceMoney, newRequestId,
 } from './invoice.service';
 
 @Component({
@@ -250,6 +250,11 @@ import {
                     {{ 'invoices.buyerAdd' | transloco }}
                   </app-shopper-button>
                 }
+                @if (can(row).fixBuyer) {
+                  <app-shopper-button variant="ghost" size="sm" [disabled]="!!busyId()" (btnClick)="openBuyer(row)">
+                    {{ 'invoices.buyerFix' | transloco }}
+                  </app-shopper-button>
+                }
                 @if (can(row).payLink) {
                   <app-shopper-button variant="secondary" [disabled]="!!busyId()" (btnClick)="payLink(row)">
                     {{ 'invoices.payLink' | transloco }}
@@ -312,7 +317,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   qrPreview = signal<{ invoiceNo: string; url: string } | null>(null);
   notice = signal<{ text: string; error: boolean } | null>(null);
   money = signal<{ mode: MoneyMode; invoice: InvoiceRow } | null>(null);
-  /** The sale whose buyer is being filled in. */
+  /** The sale whose buyer is being filled in or corrected. */
   buyerOf = signal<InvoiceRow | null>(null);
   /** The API lets these roles fill in a buyer. */
   readonly office = computed(() => (OFFICE_ROLES as string[]).includes(this.auth.role() ?? ''));
@@ -365,7 +370,8 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   can(row: InvoiceRow) {
-    return { ...invoiceActions(row.status, this.auth.role()), ...invoiceMoney(row) };
+    const role = this.auth.role();
+    return { ...invoiceActions(row.status, role), ...invoiceMoney(row), fixBuyer: canFixBuyer(row, role) };
   }
 
   search() {

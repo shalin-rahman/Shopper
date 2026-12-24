@@ -21,6 +21,8 @@ class PurchaseReturnCreate(BaseModel):
     po_id: UUID
     reason: str
     items: list[dict] # {product_id: UUID, qty: Decimal}
+    # The same id on a retry, so it counts once.
+    request_id: UUID | None = None
 
 class SupplierBase(BaseModel):
     code: str = Field(..., min_length=1, max_length=32)
@@ -98,6 +100,8 @@ class SupplierPaymentCreate(BaseModel):
     amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
     payment_method: Literal["cash", "bank", "check"]
     ref_no: str | None = None
+    # The same id on a retry, so it counts once.
+    request_id: UUID | None = None
 
 class SupplierPaymentOut(BaseModel):
     id: UUID

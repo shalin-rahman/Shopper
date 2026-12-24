@@ -230,7 +230,7 @@ async def test_purchase_return_lowers_the_po_balance_by_the_po_cost_without_vat(
     # 2 x 12 PO unit cost, not today's buy price of 10.
     assert conn.updates[0][0] == Decimal("24")
     # 24 plus 15% VAT.
-    assert conn.debit_notes[0][-1] == Decimal("27.6")
+    assert conn.debit_notes[0][-2] == Decimal("27.6")
 
 
 @pytest.mark.asyncio

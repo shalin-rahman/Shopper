@@ -144,7 +144,52 @@ async def test_a_big_till_sale_is_listed_until_its_buyer_is_filled_in(shop):  # 
         assert (filled.json()["buyer_name_en"], filled.json()["buyer_nid"]) == ("Md. Rahim", NID)
     assert await missing() == []
     assert await _register(db, big["invoice_no"]) == [("Md. Rahim", NID)]
-    assert (await client.post(path, json={"nid": "9999999999"})).status_code == 409
+
+    # An accountant only fills in what is missing.
+    _id, _name, accountant = await _staff(client, "accountant")
+    refused = await client.post(path, json={"nid": "9999999999"}, headers=accountant)
+    assert (refused.status_code, refused.json()["detail"]) == (409, "Only a manager can correct a stored buyer number")
+    assert (await client.post(path, json=body, headers=accountant)).status_code == 200
+
+
+async def _names(db, invoice) -> tuple:
+    return tuple(await db.fetchrow(
+        "SELECT buyer_name_en, buyer_name_bn FROM tenant_data.invoices WHERE id = $1", UUID(invoice["id"])))
+
+
+async def test_a_manager_corrects_a_stored_number_on_every_paper(shop):  # noqa: F811
+    client, db, _tenant = shop
+    customer = await _customer(client, "C1")
+    await client.patch(f"{T}/customers/{customer}", json={
+        "name_en": "Rahim Traders", "name_bn": "রহিম ট্রেডার্স", "billing_address_en": "Old Road", "bin": BIN})
+    product = await _product(client)
+    sale = await _invoice(client, product, qty="2", customer=customer)
+    other = await _invoice(client, product, customer=customer)
+    back = await client.post(f"{T}/invoices/returns", json={
+        "invoice_id": sale["id"], "reason": "x", "items": [{"product_id": product, "qty": "1"}]})
+    assert back.status_code == 201, back.text
+    path = f"{T}/invoices/{sale['id']}/buyer"
+    _id, _name, manager = await _staff(client, "manager")
+
+    # The form sends the stored name along; that must not drop the Bangla one.
+    fixed = await client.post(path, json={"name": "Rahim Traders", "address": "Old Road", "nid": NID}, headers=manager)
+    assert fixed.status_code == 200, fixed.text
+    row = fixed.json()
+    assert await _names(db, sale) == ("Rahim Traders", "রহিম ট্রেডার্স")
+    assert (row["buyer_bin"], row["buyer_nid"], row["buyer_address_en"]) == (None, NID, "Old Road")
+    # The sale and its credit note change together; the customer and other invoices do not.
+    assert await _register(db, sale["invoice_no"]) == [("Rahim Traders", NID)]
+    assert await _register(db, back.json()["note_no"]) == [("Rahim Traders", NID)]
+    assert await _register(db, other["invoice_no"]) == [("Rahim Traders", BIN)]
+    assert (await client.get(f"{T}/customers")).json()[0]["bin"] == BIN
+
+    assert (await client.post(path, json={"name": "Karim", "nid": NID}, headers=manager)).status_code == 200
+    assert await _names(db, sale) == ("Karim", None)
+
+    assert (await client.post(path, json={"name": "Karim"}, headers=manager)).status_code == 422
+    assert (await client.post(f"{T}/invoices/{other['id']}/cancel")).status_code == 200
+    late = await client.post(f"{T}/invoices/{other['id']}/buyer", json={"nid": NID}, headers=manager)
+    assert late.status_code == 409
 
 
 async def test_a_sale_without_a_name_asks_for_one_and_a_draft_is_refused(shop):  # noqa: F811

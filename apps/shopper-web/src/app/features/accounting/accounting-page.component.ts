@@ -6,6 +6,7 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { newRequestId } from '../invoices/invoice.service';
 
 @Component({
   selector: 'app-accounting-page',
@@ -27,7 +28,7 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           <app-shopper-button variant="outline" [loading]="reconciling()" (btnClick)="reconcile()">
             {{ 'accounting.reconcile' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary" (btnClick)="showJournal.set(!showJournal())">
+          <app-shopper-button variant="primary" (btnClick)="toggleTransfer()">
             {{ 'accounting.newJournal' | transloco }}
           </app-shopper-button>
         </div>
@@ -135,6 +136,8 @@ export class AccountingPageComponent implements OnInit {
   toCode = '';
   transferAmount: number | null = null;
   transferDesc = '';
+  /** Made when a form opens and kept on a retry, so the API records it once. */
+  private requestId = '';
 
   columns = [
     { key: 'code', label: 'accounting.cols.code', bold: true },
@@ -146,6 +149,11 @@ export class AccountingPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadAccounts();
+  }
+
+  toggleTransfer() {
+    this.requestId = newRequestId();
+    this.showJournal.set(!this.showJournal());
   }
 
   loadAccounts() {
@@ -183,6 +191,7 @@ export class AccountingPageComponent implements OnInit {
       to_account_code: this.toCode,
       amount: this.transferAmount,
       description: this.transferDesc.trim() || null,
+      request_id: this.requestId,
     }).subscribe({
       next: () => {
         this.saving.set(false);

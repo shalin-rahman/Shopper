@@ -6,9 +6,9 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/tax-numbers.component';
-import { InvoiceRow, InvoiceService, apiError } from './invoice.service';
+import { InvoiceRow, InvoiceService, apiError, hasBuyerNumber } from './invoice.service';
 
-/** Fills in who bought, on a sale of 200,000 or more made without a BIN, NID or TIN. */
+/** Fills in who bought, on a sale of 200,000 or more made without a BIN, NID or TIN, or corrects a stored number. */
 @Component({
   selector: 'app-invoice-buyer',
   standalone: true,
@@ -19,9 +19,9 @@ import { InvoiceRow, InvoiceService, apiError } from './invoice.service';
     <form (ngSubmit)="submit()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
       <div class="md:col-span-3">
         <h3 class="text-sm font-black text-shopper-text break-words">
-          {{ 'invoices.buyerAdd' | transloco }} · {{ invoice.invoice_no }}
+          {{ (fixing ? 'invoices.buyerFix' : 'invoices.buyerAdd') | transloco }} · {{ invoice.invoice_no }}
         </h3>
-        <p class="text-xs text-shopper-muted">{{ 'invoices.buyerHint' | transloco }}</p>
+        <p class="text-xs text-shopper-muted">{{ (fixing ? 'invoices.buyerFixHint' : 'invoices.buyerHint') | transloco }}</p>
       </div>
       <label class="field">
         <span class="field__label">{{ 'invoices.buyerName' | transloco }}</span>
@@ -61,14 +61,21 @@ export class InvoiceBuyerComponent implements OnChanges {
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
 
+  /** The invoice has a number already: show what it says, not the customer's present details. */
+  fixing = false;
   name = '';
   address = '';
   tax = taxForm();
 
   ngOnChanges() {
-    this.name = this.customer?.name_en || this.invoice.buyer_name_en || '';
-    this.address = this.customer?.billing_address_en || this.invoice.buyer_address_en || '';
-    this.tax = taxForm(this.customer);
+    const { invoice } = this;
+    this.fixing = hasBuyerNumber(invoice);
+    const customer = this.fixing ? null : this.customer;
+    this.name = customer?.name_en || invoice.buyer_name_en || '';
+    this.address = customer?.billing_address_en || invoice.buyer_address_en || '';
+    this.tax = this.fixing
+      ? taxForm({ bin: invoice.buyer_bin, nid: invoice.buyer_nid, tin: invoice.buyer_tin })
+      : taxForm(customer);
     this.error.set(null);
     // The form opens above the list, out of sight of a button further down.
     setTimeout(() => this.host.nativeElement.scrollIntoView({ block: 'center' }));

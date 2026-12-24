@@ -10,15 +10,15 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - `tasks.md` holds history and evidence. Older plans in `docs/superpowers/plans/2026-10-23-*` are finished. `docs/TODO.md`, `docs/AI_*`, `docs/Shopper-Refactor-Plan.md` are historical.
 
 ## Commands
-- API: `cd apps/api && python -m pytest -q` (recorded 2026-12-24: 529 passed, 153 skipped).
-- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-24: 147 passed, 0 skipped).
-- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-24: 179 unit tests, 52 e2e passed).
+- API: `cd apps/api && python -m pytest -q` (recorded 2026-12-24: 534 passed, 179 skipped).
+- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-24: 173 passed, 0 skipped).
+- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-24: 185 unit tests, 53 e2e passed).
 - Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-24: 122 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
 - Backups: `docker build -t shopper-backup infra/backup && bash infra/backup/test.sh shopper-backup` (own throwaway servers, about 1 minute; CI job `backup-restore`).
 
 ## Rules that broke things before
 - Never use the `shopper`, `ShoppersDB` or any Neon database. Only the scratch DB `shopper_verify`. The Render deployment keeps its data on Neon; agents and tests never connect to it.
-- Migrations: `002`–`035` are all present (including `034_invoice_branch.sql`); `036` is `tenant_deletions`, `037` is `ledger_and_account_fixes`, `038` is `shop_profile`, `039` is `product_variants`, `040` is `batch_expiry`; `041` is `invoice_rounding`, `042` is `staff_sessions`, `043` is `invoice_money`, `044` is `migrate_role_grants`, `045` is `product_manufacturer`; `046` is `stock_request_id`, `047` is `party_tax`; the next free number is `048`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
+- Migrations: `002`–`035` are all present (including `034_invoice_branch.sql`); `036` is `tenant_deletions`, `037` is `ledger_and_account_fixes`, `038` is `shop_profile`, `039` is `product_variants`, `040` is `batch_expiry`; `041` is `invoice_rounding`, `042` is `staff_sessions`, `043` is `invoice_money`, `044` is `migrate_role_grants`, `045` is `product_manufacturer`; `046` is `stock_request_id`, `047` is `party_tax`, `048` is `money_request_id`; the next free number is `049`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
 - Lock all product rows a request will touch (`services.stock.lock_products`) once, before `lock_levels` and before the first audited insert. A tenant-row lock before an audit insert must be `FOR NO KEY UPDATE` (the audit trigger takes an advisory lock).
 - asyncpg has no JSONB codec: parse JSONB text with `json.loads`, write with `json.dumps(...)` and `::jsonb`.
 - The API refuses to start without a real `JWT_SECRET_KEY` (32+ chars) unless `TESTING`. bcrypt stays `<5` (passlib 1.7.4).

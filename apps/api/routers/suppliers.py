@@ -6,7 +6,8 @@ from schemas import PurchaseReturnCreate, DebitNoteOut, SupplierCreate, Supplier
 from core.clock import shop_now
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchDep
-from services.stock import lock_products, record_movement, return_items
+from services.payment_settlement import once_per_request, request_id_used
+from services.stock import lock_products, record_movement, return_items, same_qty
 
 router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"])
 
@@ -101,11 +102,46 @@ async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, 
     Creates a Purchase Return (Mushak 6.8) and generates a Debit Note.
     Decreases the stock and potentially adjusts the general ledger.
     """
+    return await once_per_request(body.request_id, lambda: _save_purchase_return(ctx, body, branch))
+
+
+async def _earlier_purchase_return(conn, body: PurchaseReturnCreate, branch):
+    """The debit note this request already made, if any. The caller holds the order's lock."""
+    if body.request_id is None:
+        return None
+    note = await conn.fetchrow("SELECT * FROM tenant_data.debit_notes WHERE request_id = $1", body.request_id)
+    if not note:
+        return None
+    sent = dict(return_items(body.items))
+    moved = await conn.fetch(
+        """
+        SELECT product_id, branch_id, SUM(quantity) AS qty FROM tenant_data.stock_transactions
+        WHERE reference_type = 'purchase_return' AND reference_id = $1
+        GROUP BY product_id, branch_id
+        """,
+        note["id"],
+    )
+    returned = {row["product_id"]: row["qty"] for row in moved}
+    if (
+        note["po_id"] != body.po_id
+        or returned.keys() != sent.keys()
+        or not all(same_qty(returned[p], sent[p]) for p in sent)
+        or {row["branch_id"] for row in moved} - {await branch.resolve(conn)}
+    ):
+        raise request_id_used()
+    return note
+
+
+async def _save_purchase_return(ctx, body: PurchaseReturnCreate, branch) -> DebitNoteOut:
     async with ctx.transaction() as conn:
         # 1. Fetch original PO. The lock keeps two returns from both lowering its balance at once.
         po = await conn.fetchrow(
             "SELECT * FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", body.po_id
         )
+        # Before the checks below: a repeat finds less, or nothing, left to return.
+        earlier = await _earlier_purchase_return(conn, body, branch)
+        if earlier:
+            return DebitNoteOut(**dict(earlier))
         if not po:
             raise HTTPException(status_code=404, detail="Purchase Order not found")
         # Stock from a PO only arrives on receive, so there is nothing to send back before that.
@@ -169,12 +205,12 @@ async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, 
             """
             INSERT INTO tenant_data.debit_notes (
                 id, tenant_id, note_no, reason, reference_id, po_id, supplier_id,
-                adjustment_amount_taxable, adjustment_amount_vat, total_adjustment
-            ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9)
+                adjustment_amount_taxable, adjustment_amount_vat, total_adjustment, request_id
+            ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10)
             RETURNING *
             """,
             note_id, ctx.tenant_id, note_no, body.reason, body.po_id, po["supplier_id"],
-            total_taxable, total_vat, total_adjustment
+            total_taxable, total_vat, total_adjustment, body.request_id
         )
 
         await conn.execute(

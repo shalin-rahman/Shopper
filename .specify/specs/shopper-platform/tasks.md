@@ -160,7 +160,8 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] One shop day, end to end through the API, with hand-worked totals (S9). The phone part is open in X7.
 - [x] A stock change, or a return without a refund, sent again after a lost answer counted twice (S11).
 - [x] Tax numbers for customers and suppliers, the buyer kept on the invoice, and a list of big till sales without a buyer number (V1, migration 047).
-- [ ] An expense, a supplier return or an account transfer sent again counts twice (S12).
+- [x] An expense, a supplier return or an account transfer sent again counted twice (S12, migration 048).
+- [x] A manager can correct a buyer number stored on an invoice (left over from V1).
 - [x] Product page English text ("Manage your catalog...", "Quick Actions", "Active", "Deactivate") translated (04345cb).
 - [x] Fixed English on the mobile VAT report, Business Analytics and Inventory Summary screens (8b3e9e2).
 - [x] Mobile: common error messages and product names show in Bangla; unused `Order.validate()` removed (8b3e9e2).
@@ -174,7 +175,8 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
-- 2026-12-24 (V1, migration 047; not committed): API unit 529 passed, 153 skipped; integration 147 passed, 0 skipped (migrations 002 to 047); web 179 unit, 52 e2e, build ok; mobile 122 passed, analyze clean. The next free migration number is 048. Not tried on a phone. Next session: S12.
+- 2026-12-24 (S12, migration 048; not committed): API unit 534 passed, 179 skipped; integration 173 passed, 0 skipped (migrations 002 to 048); web 185 unit, 53 e2e, build ok; mobile not rerun (no change there). The next free migration number is 049. Next session: T1.
+- 2026-12-24 (V1, migration 047; committed in f0fd719): API unit 529 passed, 153 skipped; integration 147 passed, 0 skipped (migrations 002 to 047); web 179 unit, 52 e2e, build ok; mobile 122 passed, analyze clean. The next free migration number is 048. Not tried on a phone. Next session: S12.
 - 2026-12-24 (V7; committed in da4d5bb): mobile 121 passed, analyze clean; APK built and signed with a throwaway key in a container. Waits for the user's real key. Next session: V1.
 - 2026-12-24 (V5; committed in da4d5bb): `infra/backup/test.sh` passed; CI job `backup-restore` runs it (green on GitHub); API unit 507 passed, 144 skipped. Next session: V7.
 - 2026-12-24 (S11, migration 046; committed in 050515f): API unit 502 passed, 143 skipped; integration 137 passed, 0 skipped (migrations 002 to 046); web 171 unit, 51 e2e, build ok; mobile 110 passed, analyze clean. The next free migration number is 047. Next session: V5.

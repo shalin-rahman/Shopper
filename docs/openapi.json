@@ -33,6 +33,18 @@
             "title": "From Account Code",
             "type": "string"
           },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
           "to_account_code": {
             "maxLength": 50,
             "minLength": 1,
@@ -1052,6 +1064,18 @@
               }
             ],
             "title": "Description"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           }
         },
         "required": [
@@ -1164,7 +1188,7 @@
         "type": "object"
       },
       "InvoiceBuyerUpdate": {
-        "description": "The buyer of a sale made without a number. An empty name or address keeps the stored one.",
+        "description": "The buyer of a sale made without a number, or a correction. An empty name or address keeps the stored one.",
         "properties": {
           "address": {
             "anyOf": [
@@ -3336,6 +3360,18 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           }
         },
         "required": [
@@ -4311,6 +4347,18 @@
               }
             ],
             "title": "Ref No"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "supplier_id": {
             "format": "uuid",
@@ -7684,7 +7732,7 @@
     },
     "/v1/tenant/invoices/{id}/buyer": {
       "post": {
-        "description": "Fill in who bought, on a sale made without a BIN, NID or TIN. A stored number is not changed.",
+        "description": "Fill in who bought, on a sale made without a BIN, NID or TIN. A manager may also correct a stored number.",
         "operationId": "set_missing_buyer_v1_tenant_invoices__id__buyer_post",
         "parameters": [
           {

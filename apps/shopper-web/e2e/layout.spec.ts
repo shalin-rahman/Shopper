@@ -185,7 +185,7 @@ test.describe('money forms at 360 px, Bangla', () => {
     const sent: Record<string, unknown>[] = [];
     await page.route('**/v1/tenant/invoices/i4/buyer', (route) => {
       sent.push(route.request().postDataJSON());
-      return route.fulfill({ json: { ...INVOICES[3], buyer_number_missing: false } });
+      return route.fulfill({ json: { ...INVOICES[3], buyer_number_missing: false, buyer_nid: '1234567890' } });
     });
     await page.goto('/invoices');
     await page.getByLabel(bn.invoices.buyerMissingFilter).check();
@@ -202,6 +202,8 @@ test.describe('money forms at 360 px, Bangla', () => {
     await expect(form).toHaveCount(0);
     await expect(add).toHaveCount(0);
     expect(sent).toEqual([{ name: 'মোহাম্মদ আব্দুল করিম', address: null, bin: null, nid: '1234567890', tin: null }]);
+    // Correcting it afterwards is for a manager.
+    await expect(page.getByRole('button', { name: bn.invoices.buyerFix })).toHaveCount(0);
     for (const path of ['/customers', '/suppliers']) {
       await page.goto(path);
       await page.getByRole('button', { name: path === '/customers' ? bn.customers.addTitle : bn.suppliers.addTitle }).click();
@@ -209,6 +211,21 @@ test.describe('money forms at 360 px, Bangla', () => {
       await fits(page, `tax-${path.slice(1)}`);
     }
     expect(pageErrors).toEqual([]);
+  });
+
+  test.describe('as a manager', () => {
+    test.use({ authRole: 'manager' });
+
+    test('correct a stored buyer number', async ({ page, pageErrors }) => {
+      await page.route('**/v1/tenant/invoices?*', (route) =>
+        route.fulfill({ json: [{ ...INVOICES[3], buyer_number_missing: false, buyer_nid: '1234567890' }] }));
+      await page.goto('/invoices');
+      await page.getByRole('button', { name: bn.invoices.buyerFix }).click();
+      const form = page.locator('app-invoice-buyer');
+      await expect(form.getByLabel(bn.tax.nid)).toHaveValue('1234567890');
+      await fits(page, 'buyer-fix');
+      expect(pageErrors).toEqual([]);
+    });
   });
 
   test('take payment and refund', async ({ page, pageErrors }) => {

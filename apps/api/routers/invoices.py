@@ -912,17 +912,17 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
 
 @router.post("/{id}/buyer", response_model=InvoiceOut)
 async def set_missing_buyer(
-    ctx: TenantCtxDep, id: UUID, body: InvoiceBuyerUpdate, _auth: AccountantDep, branch: BranchDep
+    ctx: TenantCtxDep, id: UUID, body: InvoiceBuyerUpdate, auth: AccountantDep, branch: BranchDep
 ):
-    """Fill in who bought, on a sale made without a BIN, NID or TIN. A stored number is not changed."""
+    """Fill in who bought, on a sale made without a BIN, NID or TIN. A manager may also correct a stored number."""
     async with ctx.transaction() as conn:
         invoice = await lock_invoice(conn, branch, id)
         if invoice["status"] in ("draft", "cancelled"):
             raise HTTPException(status_code=409, detail=f"A {invoice['status']} invoice takes no buyer number")
         numbers = {"buyer_bin": body.bin, "buyer_nid": body.nid, "buyer_tin": body.tin}
-        if buyer_number(invoice):
+        if buyer_number(invoice) and auth.get("role") not in MANAGER_ROLES:
             if any(invoice[key] != value for key, value in numbers.items()):
-                raise HTTPException(status_code=409, detail="This invoice already has a buyer number")
+                raise HTTPException(status_code=409, detail="Only a manager can correct a stored buyer number")
             return await _read_invoice(conn, id)  # The same request again.
 
         name = (body.name or "").strip()
@@ -931,9 +931,9 @@ async def set_missing_buyer(
             raise HTTPException(status_code=400, detail="Enter the buyer's name")
         buyer = {**dict(invoice), **numbers}
         # A new name or address replaces both languages, so the two never name different people.
-        if name:
+        if name and name != invoice["buyer_name_en"]:
             buyer |= {"buyer_name_en": name, "buyer_name_bn": None}
-        if address:
+        if address and address != invoice["buyer_address_en"]:
             buyer |= {"buyer_address_en": address, "buyer_address_bn": None}
         await store_late_buyer(conn, invoice, buyer)
         return await _read_invoice(conn, id)
