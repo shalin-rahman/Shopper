@@ -27,6 +27,7 @@ class CartRepositoryImpl implements CartRepository {
       sellPrice: row.sellPrice,
       category: row.category,
       brand: row.brand,
+      manufacturer: row.manufacturer,
       imageUrl: row.imageUrl,
       stockQuantity: row.stockQuantity,
       minStockLevel: row.minStockLevel,

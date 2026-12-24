@@ -34,6 +34,46 @@ describe('InventoryPageComponent receiving stock', () => {
   });
 });
 
+describe('InventoryPageComponent sending a change again', () => {
+  const ROUTES = ['adjust', 'receive', 'transfer'] as const;
+
+  function make() {
+    TestBed.configureTestingModule({
+      imports: [InventoryPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {} },
+        translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+      })],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const page = TestBed.createComponent(InventoryPageComponent).componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    /** Submit, answer with this status, and give back the request id that was sent. */
+    const submit = (route: string, status: number): string => {
+      page.sku = 'MILK';
+      page.qty = 5;
+      page.toBranchId = 'b2';
+      page.submitStockForm();
+      const req = http.expectOne(`/api/v1/tenant/inventory/${route}`);
+      req.flush({}, { status, statusText: 'x' });
+      return req.request.body.request_id;
+    };
+    return { page, submit };
+  }
+
+  for (const route of ROUTES) {
+    it(`keeps the request id on a retry of ${route} and renews it after success`, () => {
+      const { page, submit } = make();
+      page.toggleMode(route);
+      const first = submit(route, 503);
+      expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(submit(route, 201)).toBe(first);
+
+      page.toggleMode(route);
+      expect(submit(route, 201)).not.toBe(first);
+    });
+  }
+});
+
 describe('InventoryPageComponent by role', () => {
   const BATCH = { id: 'b1', sku: 'MILK', name_en: 'Milk', name_bn: 'দুধ', batch_no: 'B7', expiry_date: '2027-01-31', quantity_remaining: '5', created_at: '2026-12-01T00:00:00Z' };
 

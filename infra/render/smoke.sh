@@ -1,0 +1,55 @@
+#!/bin/bash
+# Runs the Render image against a throwaway PostgreSQL whose owner has the rights
+# of Neon's owner (no superuser). Usage: infra/render/smoke.sh <image> [postgres image]
+set -euo pipefail
+
+image=$1
+postgres=${2:-postgres:16-alpine}
+id=shopper-smoke-$$
+host=smokeshop.shop.example
+trap 'docker rm -f $id-app $id-db >/dev/null 2>&1; docker network rm $id >/dev/null 2>&1' EXIT
+
+fail() { echo "FAILED: $1"; docker logs --tail 40 $id-app; exit 1; }
+
+start_app() {
+    docker run -d --name $id-app --network $id -p 127.0.0.1::10000 \
+        -e OWNER_DATABASE_URL="postgresql://neondb_owner:scratch@$id-db:5432/shopper?channel_binding=prefer" \
+        -e SHOPPER_APP_PASSWORD='app+/pass=' -e SHOPPER_MIGRATE_PASSWORD='migrate+/pass=' \
+        -e JWT_SECRET_KEY=smoke-only-key-0123456789-0123456789 \
+        -e PLATFORM_ROOT_DOMAIN=shop.example -e REDIS_URL= "$image" >/dev/null
+    base=http://$(docker port $id-app 10000/tcp | head -1)
+    for _ in $(seq 60); do
+        curl -fs -o /dev/null "$base/healthz" && return
+        sleep 1
+    done
+    fail "the app did not start"
+}
+
+docker network create $id >/dev/null
+docker run -d --name $id-db --network $id -e POSTGRES_PASSWORD=scratch "$postgres" >/dev/null
+for _ in $(seq 60); do docker exec $id-db pg_isready -q -h localhost && break; sleep 1; done
+docker exec $id-db psql -q -v ON_ERROR_STOP=1 -U postgres \
+    -c "CREATE ROLE neondb_owner LOGIN PASSWORD 'scratch' CREATEDB CREATEROLE BYPASSRLS REPLICATION" \
+    -c "CREATE DATABASE shopper OWNER neondb_owner"
+
+start_app
+curl -fs -H "Host: $host" "$base/" | grep -q '<app-root' || fail "web app"
+curl -fs -H "Host: $host" "$base/api/health" | grep -q '"database":"up"' || fail "API health"
+curl -fs -H "Host: $host" -H 'Content-Type: application/json' "$base/api/v1/register" -o /dev/null \
+    -d '{"subdomain":"smokeshop","company_name_en":"Smoke","company_name_bn":"Smoke","admin_username":"boss","admin_password":"smoke-pass-1"}' \
+    || fail "register a shop"
+login() {
+    curl -s -o /dev/null -w '%{http_code}' -H "Host: $1" -H 'Content-Type: application/json' \
+        "$base/api/v1/tenant/auth/login" -d '{"username":"boss","password":"smoke-pass-1"}'
+}
+[ "$(login $host)" = 200 ] || fail "sign in"
+[ "$(login demo.shop.example)" = 401 ] || fail "another shop must refuse this account"
+
+# A second start must change nothing, and the shop must still be there.
+docker rm -f $id-app >/dev/null
+start_app
+docker logs $id-app 2>&1 | grep -q '^apply ' && fail "migrations ran twice"
+[ "$(login $host)" = 200 ] || fail "sign in after a restart"
+docker stop -t 25 $id-app >/dev/null
+[ "$(docker inspect -f '{{.State.ExitCode}}' $id-app)" = 0 ] || fail "clean stop"
+echo "Render image: ok"

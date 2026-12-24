@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from core.config import Settings
 from core.dependencies import SettingsDep, auth_scheme
 from core.superuser import SUPERUSER_ROLE, is_superuser_login
+from core.tenant_context import TRANSACTING_TENANT_STATUSES
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
@@ -102,6 +103,29 @@ async def platform_login(body: PlatformLoginBody, settings: SettingsDep):
     return {"access_token": token, "token_type": "bearer"}
 
 
+def _database_name(raw: str) -> str:
+    name = raw.strip().lower()
+    if not _DB_NAME_RE.fullmatch(name):
+        raise HTTPException(
+            status_code=400,
+            detail="database_name must match ^[a-z][a-z0-9_]{0,62}$",
+        )
+    return name
+
+
+async def _movable_tenant(conn: asyncpg.Connection, tenant_id: UUID, lock: bool = False) -> asyncpg.Record:
+    """The shop, if it is stopped: a sale made during the copy would stay behind."""
+    # FOR UPDATE also waits for requests that are still writing rows of this shop.
+    tenant = await conn.fetchrow(
+        "SELECT * FROM platform.tenants WHERE id = $1" + (" FOR UPDATE" if lock else ""), tenant_id
+    )
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    if tenant["status"] in TRANSACTING_TENANT_STATUSES:
+        raise HTTPException(status_code=409, detail="Suspend the shop before moving its data")
+    return tenant
+
+
 @router.post("/tenants/provision-db")
 async def provision_dedicated_db(
     request: Request,
@@ -112,45 +136,63 @@ async def provision_dedicated_db(
     if pool is None:
         raise HTTPException(status_code=503, detail="Migrate database pool not configured")
 
-    # Placeholder: create DB, run schema init, update tenant record
-    # In production, use a separate admin connection or script
-    async with pool.acquire() as conn:
-        # Check if tenant exists
-        tenant = await conn.fetchrow(
-            "SELECT * FROM platform.tenants WHERE id = $1",
-            body.tenant_id,
-        )
-        if not tenant:
-            raise HTTPException(status_code=404, detail="Tenant not found")
+    from services.migration_service import (
+        CopyRefused,
+        bootstrap_dedicated_database,
+        copy_tenant_rows,
+        find_database_dir,
+    )
 
+    db_name = _database_name(body.database_name)
+    async with pool.acquire() as conn:
+        tenant = await _movable_tenant(conn, body.tenant_id)
+        if tenant["dedicated_database_name"]:
+            raise HTTPException(status_code=409, detail="Shop already has its own database")
+        if await conn.fetchval(
+            "SELECT $1 = current_database() OR EXISTS "
+            "(SELECT 1 FROM platform.tenants WHERE dedicated_database_name = $1)",
+            db_name,
+        ):
+            raise HTTPException(status_code=409, detail="This database is already in use")
         tenant_settings = await conn.fetchrow(
             "SELECT * FROM platform.tenant_settings WHERE tenant_id = $1",
             body.tenant_id,
         )
 
-        db_name = body.database_name.strip().lower()
-        if not _DB_NAME_RE.fullmatch(db_name):
-            raise HTTPException(
-                status_code=400,
-                detail="database_name must match ^[a-z][a-z0-9_]{0,62}$",
-            )
+        # Checked first, so a missing folder does not leave an empty database behind.
+        if find_database_dir() is None:
+            raise HTTPException(status_code=503, detail="Schema files (database/) not found")
         try:
             await conn.execute(f'CREATE DATABASE "{db_name}"')
         except asyncpg.exceptions.DuplicateDatabaseError:
-            pass  # Already exists
-
-        from services.migration_service import bootstrap_dedicated_database
+            pass  # Left by an earlier try; the copy refuses a database with this shop's rows
+        except asyncpg.exceptions.InsufficientPrivilegeError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="The MIGRATE_DATABASE_URL role may not create databases; use the database owner",
+            ) from exc
 
         applied = await bootstrap_dedicated_database(db_name, tenant, tenant_settings)
 
-        # Update tenant registry in primary DB
-        await conn.execute(
-            "UPDATE platform.tenants SET dedicated_database_name = $1, updated_at = now() WHERE id = $2",
-            db_name,
-            body.tenant_id,
-        )
+        # The shop switches only after every row is copied and counted.
+        async with conn.transaction():
+            await _movable_tenant(conn, body.tenant_id, lock=True)
+            try:
+                copied = await copy_tenant_rows(conn, body.tenant_id, db_name)
+            except CopyRefused as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            await conn.execute(
+                "UPDATE platform.tenants SET dedicated_database_name = $1, updated_at = now() WHERE id = $2",
+                db_name,
+                body.tenant_id,
+            )
 
-    return {"status": "provisioned", "database": db_name, "applied_migrations": applied}
+    return {
+        "status": "provisioned",
+        "database": db_name,
+        "applied_migrations": applied,
+        "copied_rows": copied,
+    }
 
 
 @router.post("/tenants/migrate")
@@ -159,16 +201,27 @@ async def migrate_tenant(
     body: MigrateTenantBody,
     _admin: PlatformAdminDep,
 ):
-    from services.migration_service import migrate_to_dedicated
-    
-    success = await migrate_to_dedicated(
-        request, 
-        body.tenant_id, 
-        body.source_db, 
-        body.target_db
-    )
-    
-    return {"status": "migrated" if success else "failed"}
+    """Copy a shop's rows between two prepared databases. It does not switch the shop."""
+    pool = _migrate_pool(request)
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Migrate database pool not configured")
+    from services.migration_service import CopyRefused, admin_connection, copy_tenant_rows
+
+    target_db = _database_name(body.target_db)
+    source_db = _database_name(body.source_db) if body.source_db else None
+    try:
+        async with pool.acquire() as conn, conn.transaction():
+            await _movable_tenant(conn, body.tenant_id, lock=True)
+            if source_db is None:
+                copied = await copy_tenant_rows(conn, body.tenant_id, target_db)
+            else:
+                async with admin_connection(source_db) as source, source.transaction():
+                    copied = await copy_tenant_rows(source, body.tenant_id, target_db)
+    except asyncpg.exceptions.InvalidCatalogNameError as exc:
+        raise HTTPException(status_code=404, detail="Database not found") from exc
+    except CopyRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"status": "success", "copied_rows": copied}
 
 
 def _migrate_pool(request: Request) -> asyncpg.Pool | None:
@@ -311,21 +364,16 @@ async def export_tenant_data(
         if not tenant:
             raise HTTPException(status_code=404, detail="Tenant not found")
         
-        export_body = {
-            "tenant_meta": dict(tenant),
-            "data": {}
-        }
-        
-        from services.migration_service import TENANT_EXPORT_TABLES
+        from services.migration_service import admin_connection, export_tenant_rows
 
-        for table in TENANT_EXPORT_TABLES:
-            rows = await conn.fetch(
-                f"SELECT * FROM tenant_data.{table} WHERE tenant_id = $1",
-                tenant_id,
-            )
-            export_body["data"][table] = [dict(r) for r in rows]
+        own_db = tenant["dedicated_database_name"]
+        if own_db:  # the rows left in the shared database are old
+            async with admin_connection(own_db) as own:
+                data = await export_tenant_rows(own, tenant_id)
+        else:
+            data = await export_tenant_rows(conn, tenant_id)
 
-    return export_body
+    return {"tenant_meta": dict(tenant), "data": data}
 
 
 @router.post("/cron/dunning")

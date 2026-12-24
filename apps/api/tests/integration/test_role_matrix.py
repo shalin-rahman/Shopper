@@ -67,6 +67,7 @@ ROWS = {
         ("GET", f"{T}/products", {}, None, 200),
         ("GET", f"{T}/products/{{product_id}}", {"product_id": "product"}, None, 200),
         ("GET", f"{T}/products/categories", {}, None, 200),
+        ("GET", f"{T}/products/brands", {}, None, 200),
         ("GET", f"{T}/products/{{product_id}}/label", {"product_id": "product"}, None, 200),
         ("POST", f"{T}/products/labels", {}, lambda f: {"items": [{"product_id": f["product"]}]}, 200),
     ]),

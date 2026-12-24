@@ -17,6 +17,7 @@ class Products extends Table {
   RealColumn get sellPrice => real().nullable()();
   TextColumn get category => text().nullable()();
   TextColumn get brand => text().nullable()();
+  TextColumn get manufacturer => text().nullable()();
   TextColumn get imageUrl => text().nullable()();
   TextColumn get images => text().nullable()(); // JSON string of image URLs
   IntColumn get stockQuantity => integer()();
@@ -115,7 +116,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -150,6 +151,10 @@ class AppDatabase extends _$AppDatabase {
         // Version 5: Payment method and amount paid columns
         await m.addColumn(orders, orders.paymentMethod);
         await m.addColumn(orders, orders.amountPaid);
+      }
+      if (from < 6) {
+        // Version 6: Who makes the product
+        await m.addColumn(products, products.manufacturer);
       }
     },
   );
@@ -199,6 +204,8 @@ class AppDatabase extends _$AppDatabase {
       ..where((tbl) => 
         tbl.nameEn.like(likeQuery) | 
         tbl.nameBn.like(likeQuery) | 
+        tbl.brand.like(likeQuery) |
+        tbl.manufacturer.like(likeQuery) |
         tbl.barcode.equals(query) | 
         tbl.sku.equals(query)
       )

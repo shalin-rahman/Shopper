@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideTransloco } from '@ngneat/transloco';
 
 import { ShopperTranslocoHttpLoader } from '../../core/i18n/transloco-loader';
@@ -38,5 +38,22 @@ describe('ProductEditComponent', () => {
     page.values['barcode'] = '890123';
     page.custom = [{ name: 'Origin', value: 'Dinajpur' }, { name: '', value: 'x' }];
     expect(page.changes()).toEqual({ brand: null, barcode: '890123', attributes: { Origin: 'Dinajpur' } });
+  });
+
+  it('fills in the maker of a known brand and leaves it alone for an unknown one', () => {
+    const fixture = TestBed.createComponent(ProductEditComponent);
+    const page = fixture.componentInstance;
+    page.product = { id: 'p1', sku: 'A', name_en: 'Oil', name_bn: 'তেল', unit: 'ltr' } as unknown as Product;
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/tenant/products/brands')
+      .flush([{ name: 'Radhuni', manufacturer: 'Square Food & Beverage' }]);
+
+    page.values['brand'] = 'radhuni ';
+    page.edited('brand');
+    expect(page.values['manufacturer']).toBe('Square Food & Beverage');
+    page.values['brand'] = 'Own label';
+    page.edited('brand');
+    expect(page.values['manufacturer']).toBe('Square Food & Beverage');
   });
 });

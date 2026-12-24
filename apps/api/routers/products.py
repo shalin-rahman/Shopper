@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Response
 from core.dependencies import BranchDep, ManagerDep, SettingsDep, StaffDep
 from core.tenant_context import TenantCtxDep
 from schemas import (
+    BrandOut,
     CategoryCreate,
     CategoryOut,
     LabelRequest,
@@ -20,6 +21,7 @@ from schemas import (
     VariantRequest,
     VariantResult,
 )
+from services.brand_data import MANUFACTURERS, manufacturer_of
 from services.price_tags import price_tags_pdf
 from services.stock import record_movement
 from utils.codes import barcode_for_sku, qr_payload_for_product
@@ -29,13 +31,14 @@ router = APIRouter(prefix="/v1/tenant/products", tags=["products"])
 _COLUMNS = (
     "id, tenant_id, category_id, sku, name_en, name_bn, description_en, description_bn, unit, "
     "buy_price, sell_price, mrp, vat_rate_pct, barcode, qr_payload, stock_quantity, is_active, "
-    "marketplace_enabled, brand, size, color, variant_group, model, material, supplier_id, hs_code, "
+    "marketplace_enabled, brand, manufacturer, size, color, variant_group, model, material, supplier_id, hs_code, "
     "shelf_location, warranty_months, reorder_level, attributes, created_at, updated_at"
 )
 
 # Saved after the insert, the same way an edit saves them.
 _DETAIL_FIELDS = (
-    "model", "material", "supplier_id", "hs_code", "shelf_location", "warranty_months", "reorder_level",
+    "manufacturer", "model", "material", "supplier_id", "hs_code", "shelf_location", "warranty_months",
+    "reorder_level",
 )
 
 
@@ -106,6 +109,22 @@ async def create_category(ctx: TenantCtxDep, body: CategoryCreate, _auth: Manage
     return CategoryOut(**dict(row))
 
 
+@router.get("/brands", response_model=list[BrandOut])
+async def list_brands(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDep):
+    """Brands to choose from: the shared list, and the ones this shop typed itself."""
+    brands: dict[str, BrandOut] = {}
+    if ctx.dedicated_db is not None or not settings.testing:
+        async with ctx.transaction() as conn:
+            rows = await conn.fetch(
+                "SELECT btrim(brand) AS name, max(manufacturer) AS manufacturer FROM tenant_data.products "
+                "WHERE btrim(brand) <> '' GROUP BY 1 ORDER BY 1"
+            )
+        brands = {r["name"].lower(): BrandOut(**dict(r)) for r in rows}
+    # The shared list wins, so a known brand always has the same spelling and maker.
+    brands |= {name.lower(): BrandOut(name=name, manufacturer=maker) for name, maker in MANUFACTURERS.items()}
+    return sorted(brands.values(), key=lambda b: b.name.lower())
+
+
 @router.get("", response_model=list[ProductOut])
 async def list_products(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDep):
     if ctx.dedicated_db is None and settings.testing:
@@ -155,6 +174,9 @@ async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: Setti
                 if not category_exists:
                     raise HTTPException(status_code=422, detail="Category does not exist for this tenant")
             details = {k: getattr(body, k) for k in _DETAIL_FIELDS if getattr(body, k) is not None}
+            # A known brand names its maker, unless the shop gave one.
+            if not body.manufacturer and (maker := manufacturer_of(body.brand)):
+                details["manufacturer"] = maker
             if body.attributes:
                 details["attributes"] = body.attributes
             await _check_links(conn, {**details, "barcode": body.barcode}, None)
@@ -297,12 +319,12 @@ async def create_variants(
                 """
                 INSERT INTO tenant_data.products (
                     tenant_id, category_id, sku, name_en, name_bn, description_en, description_bn, unit,
-                    buy_price, sell_price, mrp, vat_rate_pct, brand, model, material, supplier_id, hs_code,
+                    buy_price, sell_price, mrp, vat_rate_pct, brand, manufacturer, model, material, supplier_id, hs_code,
                     shelf_location, warranty_months, reorder_level, attributes,
                     barcode, qr_payload, size, color, variant_group
                 )
                 SELECT tenant_id, category_id, $2, name_en || $3, name_bn || $3, description_en,
-                       description_bn, unit, buy_price, sell_price, mrp, vat_rate_pct, brand, model,
+                       description_bn, unit, buy_price, sell_price, mrp, vat_rate_pct, brand, manufacturer, model,
                        material, supplier_id, hs_code, shelf_location, warranty_months, reorder_level,
                        attributes, $4, $5, $6, $7, id
                   FROM tenant_data.products WHERE id = $1

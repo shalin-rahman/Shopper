@@ -74,6 +74,12 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
   late final GeneratedColumn<String> brand = GeneratedColumn<String>(
       'brand', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _manufacturerMeta =
+      const VerificationMeta('manufacturer');
+  @override
+  late final GeneratedColumn<String> manufacturer = GeneratedColumn<String>(
+      'manufacturer', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _imageUrlMeta =
       const VerificationMeta('imageUrl');
   @override
@@ -182,6 +188,7 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         sellPrice,
         category,
         brand,
+        manufacturer,
         imageUrl,
         images,
         stockQuantity,
@@ -264,6 +271,12 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     if (data.containsKey('brand')) {
       context.handle(
           _brandMeta, brand.isAcceptableOrUnknown(data['brand']!, _brandMeta));
+    }
+    if (data.containsKey('manufacturer')) {
+      context.handle(
+          _manufacturerMeta,
+          manufacturer.isAcceptableOrUnknown(
+              data['manufacturer']!, _manufacturerMeta));
     }
     if (data.containsKey('image_url')) {
       context.handle(_imageUrlMeta,
@@ -372,6 +385,8 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
           .read(DriftSqlType.string, data['${effectivePrefix}category']),
       brand: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}brand']),
+      manufacturer: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}manufacturer']),
       imageUrl: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}image_url']),
       images: attachedDatabase.typeMapping
@@ -424,6 +439,7 @@ class Product extends DataClass implements Insertable<Product> {
   final double? sellPrice;
   final String? category;
   final String? brand;
+  final String? manufacturer;
   final String? imageUrl;
   final String? images;
   final int stockQuantity;
@@ -452,6 +468,7 @@ class Product extends DataClass implements Insertable<Product> {
       this.sellPrice,
       this.category,
       this.brand,
+      this.manufacturer,
       this.imageUrl,
       this.images,
       required this.stockQuantity,
@@ -499,6 +516,9 @@ class Product extends DataClass implements Insertable<Product> {
     }
     if (!nullToAbsent || brand != null) {
       map['brand'] = Variable<String>(brand);
+    }
+    if (!nullToAbsent || manufacturer != null) {
+      map['manufacturer'] = Variable<String>(manufacturer);
     }
     if (!nullToAbsent || imageUrl != null) {
       map['image_url'] = Variable<String>(imageUrl);
@@ -566,6 +586,9 @@ class Product extends DataClass implements Insertable<Product> {
           : Value(category),
       brand:
           brand == null && nullToAbsent ? const Value.absent() : Value(brand),
+      manufacturer: manufacturer == null && nullToAbsent
+          ? const Value.absent()
+          : Value(manufacturer),
       imageUrl: imageUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(imageUrl),
@@ -614,6 +637,7 @@ class Product extends DataClass implements Insertable<Product> {
       sellPrice: serializer.fromJson<double?>(json['sellPrice']),
       category: serializer.fromJson<String?>(json['category']),
       brand: serializer.fromJson<String?>(json['brand']),
+      manufacturer: serializer.fromJson<String?>(json['manufacturer']),
       imageUrl: serializer.fromJson<String?>(json['imageUrl']),
       images: serializer.fromJson<String?>(json['images']),
       stockQuantity: serializer.fromJson<int>(json['stockQuantity']),
@@ -647,6 +671,7 @@ class Product extends DataClass implements Insertable<Product> {
       'sellPrice': serializer.toJson<double?>(sellPrice),
       'category': serializer.toJson<String?>(category),
       'brand': serializer.toJson<String?>(brand),
+      'manufacturer': serializer.toJson<String?>(manufacturer),
       'imageUrl': serializer.toJson<String?>(imageUrl),
       'images': serializer.toJson<String?>(images),
       'stockQuantity': serializer.toJson<int>(stockQuantity),
@@ -678,6 +703,7 @@ class Product extends DataClass implements Insertable<Product> {
           Value<double?> sellPrice = const Value.absent(),
           Value<String?> category = const Value.absent(),
           Value<String?> brand = const Value.absent(),
+          Value<String?> manufacturer = const Value.absent(),
           Value<String?> imageUrl = const Value.absent(),
           Value<String?> images = const Value.absent(),
           int? stockQuantity,
@@ -708,6 +734,8 @@ class Product extends DataClass implements Insertable<Product> {
         sellPrice: sellPrice.present ? sellPrice.value : this.sellPrice,
         category: category.present ? category.value : this.category,
         brand: brand.present ? brand.value : this.brand,
+        manufacturer:
+            manufacturer.present ? manufacturer.value : this.manufacturer,
         imageUrl: imageUrl.present ? imageUrl.value : this.imageUrl,
         images: images.present ? images.value : this.images,
         stockQuantity: stockQuantity ?? this.stockQuantity,
@@ -744,6 +772,9 @@ class Product extends DataClass implements Insertable<Product> {
       sellPrice: data.sellPrice.present ? data.sellPrice.value : this.sellPrice,
       category: data.category.present ? data.category.value : this.category,
       brand: data.brand.present ? data.brand.value : this.brand,
+      manufacturer: data.manufacturer.present
+          ? data.manufacturer.value
+          : this.manufacturer,
       imageUrl: data.imageUrl.present ? data.imageUrl.value : this.imageUrl,
       images: data.images.present ? data.images.value : this.images,
       stockQuantity: data.stockQuantity.present
@@ -784,6 +815,7 @@ class Product extends DataClass implements Insertable<Product> {
           ..write('sellPrice: $sellPrice, ')
           ..write('category: $category, ')
           ..write('brand: $brand, ')
+          ..write('manufacturer: $manufacturer, ')
           ..write('imageUrl: $imageUrl, ')
           ..write('images: $images, ')
           ..write('stockQuantity: $stockQuantity, ')
@@ -817,6 +849,7 @@ class Product extends DataClass implements Insertable<Product> {
         sellPrice,
         category,
         brand,
+        manufacturer,
         imageUrl,
         images,
         stockQuantity,
@@ -849,6 +882,7 @@ class Product extends DataClass implements Insertable<Product> {
           other.sellPrice == this.sellPrice &&
           other.category == this.category &&
           other.brand == this.brand &&
+          other.manufacturer == this.manufacturer &&
           other.imageUrl == this.imageUrl &&
           other.images == this.images &&
           other.stockQuantity == this.stockQuantity &&
@@ -879,6 +913,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<double?> sellPrice;
   final Value<String?> category;
   final Value<String?> brand;
+  final Value<String?> manufacturer;
   final Value<String?> imageUrl;
   final Value<String?> images;
   final Value<int> stockQuantity;
@@ -908,6 +943,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.sellPrice = const Value.absent(),
     this.category = const Value.absent(),
     this.brand = const Value.absent(),
+    this.manufacturer = const Value.absent(),
     this.imageUrl = const Value.absent(),
     this.images = const Value.absent(),
     this.stockQuantity = const Value.absent(),
@@ -938,6 +974,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.sellPrice = const Value.absent(),
     this.category = const Value.absent(),
     this.brand = const Value.absent(),
+    this.manufacturer = const Value.absent(),
     this.imageUrl = const Value.absent(),
     this.images = const Value.absent(),
     required int stockQuantity,
@@ -973,6 +1010,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<double>? sellPrice,
     Expression<String>? category,
     Expression<String>? brand,
+    Expression<String>? manufacturer,
     Expression<String>? imageUrl,
     Expression<String>? images,
     Expression<int>? stockQuantity,
@@ -1003,6 +1041,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       if (sellPrice != null) 'sell_price': sellPrice,
       if (category != null) 'category': category,
       if (brand != null) 'brand': brand,
+      if (manufacturer != null) 'manufacturer': manufacturer,
       if (imageUrl != null) 'image_url': imageUrl,
       if (images != null) 'images': images,
       if (stockQuantity != null) 'stock_quantity': stockQuantity,
@@ -1035,6 +1074,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       Value<double?>? sellPrice,
       Value<String?>? category,
       Value<String?>? brand,
+      Value<String?>? manufacturer,
       Value<String?>? imageUrl,
       Value<String?>? images,
       Value<int>? stockQuantity,
@@ -1064,6 +1104,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       sellPrice: sellPrice ?? this.sellPrice,
       category: category ?? this.category,
       brand: brand ?? this.brand,
+      manufacturer: manufacturer ?? this.manufacturer,
       imageUrl: imageUrl ?? this.imageUrl,
       images: images ?? this.images,
       stockQuantity: stockQuantity ?? this.stockQuantity,
@@ -1121,6 +1162,9 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     }
     if (brand.present) {
       map['brand'] = Variable<String>(brand.value);
+    }
+    if (manufacturer.present) {
+      map['manufacturer'] = Variable<String>(manufacturer.value);
     }
     if (imageUrl.present) {
       map['image_url'] = Variable<String>(imageUrl.value);
@@ -1188,6 +1232,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
           ..write('sellPrice: $sellPrice, ')
           ..write('category: $category, ')
           ..write('brand: $brand, ')
+          ..write('manufacturer: $manufacturer, ')
           ..write('imageUrl: $imageUrl, ')
           ..write('images: $images, ')
           ..write('stockQuantity: $stockQuantity, ')
@@ -3519,6 +3564,7 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   Value<double?> sellPrice,
   Value<String?> category,
   Value<String?> brand,
+  Value<String?> manufacturer,
   Value<String?> imageUrl,
   Value<String?> images,
   required int stockQuantity,
@@ -3549,6 +3595,7 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<double?> sellPrice,
   Value<String?> category,
   Value<String?> brand,
+  Value<String?> manufacturer,
   Value<String?> imageUrl,
   Value<String?> images,
   Value<int> stockQuantity,
@@ -3611,6 +3658,9 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<String> get brand => $composableBuilder(
       column: $table.brand, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get manufacturer => $composableBuilder(
+      column: $table.manufacturer, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get imageUrl => $composableBuilder(
       column: $table.imageUrl, builder: (column) => ColumnFilters(column));
@@ -3706,6 +3756,10 @@ class $$ProductsTableOrderingComposer
   ColumnOrderings<String> get brand => $composableBuilder(
       column: $table.brand, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get manufacturer => $composableBuilder(
+      column: $table.manufacturer,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get imageUrl => $composableBuilder(
       column: $table.imageUrl, builder: (column) => ColumnOrderings(column));
 
@@ -3800,6 +3854,9 @@ class $$ProductsTableAnnotationComposer
   GeneratedColumn<String> get brand =>
       $composableBuilder(column: $table.brand, builder: (column) => column);
 
+  GeneratedColumn<String> get manufacturer => $composableBuilder(
+      column: $table.manufacturer, builder: (column) => column);
+
   GeneratedColumn<String> get imageUrl =>
       $composableBuilder(column: $table.imageUrl, builder: (column) => column);
 
@@ -3881,6 +3938,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<double?> sellPrice = const Value.absent(),
             Value<String?> category = const Value.absent(),
             Value<String?> brand = const Value.absent(),
+            Value<String?> manufacturer = const Value.absent(),
             Value<String?> imageUrl = const Value.absent(),
             Value<String?> images = const Value.absent(),
             Value<int> stockQuantity = const Value.absent(),
@@ -3911,6 +3969,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             sellPrice: sellPrice,
             category: category,
             brand: brand,
+            manufacturer: manufacturer,
             imageUrl: imageUrl,
             images: images,
             stockQuantity: stockQuantity,
@@ -3941,6 +4000,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<double?> sellPrice = const Value.absent(),
             Value<String?> category = const Value.absent(),
             Value<String?> brand = const Value.absent(),
+            Value<String?> manufacturer = const Value.absent(),
             Value<String?> imageUrl = const Value.absent(),
             Value<String?> images = const Value.absent(),
             required int stockQuantity,
@@ -3971,6 +4031,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             sellPrice: sellPrice,
             category: category,
             brand: brand,
+            manufacturer: manufacturer,
             imageUrl: imageUrl,
             images: images,
             stockQuantity: stockQuantity,

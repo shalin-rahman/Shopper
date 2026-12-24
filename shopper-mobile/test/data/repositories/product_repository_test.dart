@@ -3,10 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shopper_mobile/core/error/failures.dart';
 import 'package:shopper_mobile/data/repositories/product_repository_impl.dart';
-import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
+import 'package:shopper_mobile/data/sources/local/database/app_database.dart' hide Product;
 import 'package:drift/drift.dart';
 
 import '../../helpers/test_database.dart';
+import 'package:shopper_mobile/domain/entities/product.dart';
 import '../../helpers/demo_data.dart';
 import '../../helpers/mocks.dart';
 
@@ -226,6 +227,21 @@ void main() {
       expect((await database.getAllProducts()).map((p) => p.id), [DemoData.sampleProduct2.id]);
     });
 
+    test('the maker is cached and can be searched', () async {
+      final now = DateTime(2026);
+      await repository.cacheProducts([
+        Product(
+          id: 'p9', nameEn: 'Turmeric Powder', price: 110, brand: 'Radhuni', manufacturer: 'Square Food & Beverage',
+          stockQuantity: 5, isActive: true, isTaxable: false, createdAt: now, updatedAt: now,
+        ),
+        DemoData.sampleProduct2,
+      ]);
+      for (final query in ['radhuni', 'square food']) {
+        final found = (await repository.searchProducts(query)).getOrElse(() => []);
+        expect(found.map((p) => (p.id, p.brand, p.manufacturer)), [('p9', 'Radhuni', 'Square Food & Beverage')]);
+      }
+    });
+
     test('syncAdjustments returns failure when API adjustment fails', () async {
       await database.insertAdjustment(
         StockAdjustmentsCompanion(
@@ -272,6 +288,37 @@ void main() {
       expect(sent..sort(), ['no', 'ok']);
       expect((await database.getUnsyncedAdjustments()).map((a) => a.id), ['no']);
       expect(database.refusedAdjustments.value, {'no'});
+    });
+
+    List<Map<String, dynamic>> recordAnswers(List<Either<Failure, void>> replies) {
+      final sent = <Map<String, dynamic>>[];
+      when(() => mockApiClient.adjustStock(adjustmentData: any(named: 'adjustmentData'))).thenAnswer((inv) async {
+        sent.add(inv.namedArguments[#adjustmentData] as Map<String, dynamic>);
+        return replies[sent.length - 1];
+      });
+      return sent;
+    }
+
+    test('a stock change sent again after a lost answer keeps its request id', () async {
+      final sent = recordAnswers(const [Left(NetworkFailure('Lost')), Right(null), Right(null)]);
+      await repository.adjustStock(sku: 'SKU-1', quantity: 1, type: 'damage');
+      expect((await repository.syncAdjustments()).isLeft(), isTrue);
+      expect((await repository.syncAdjustments()).isRight(), isTrue);
+      await repository.adjustStock(sku: 'SKU-1', quantity: 1, type: 'damage');
+      await repository.syncAdjustments();
+
+      final ids = sent.map((s) => s['request_id']).toList();
+      expect(ids[0], matches(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'));
+      expect(ids[1], ids[0]);
+      expect(ids[2], isNot(ids[0]));
+    });
+
+    test('a stock change waiting since before request ids is sent without one', () async {
+      final sent = recordAnswers(const [Right(null)]);
+      await queue('1766534400000');
+      await repository.syncAdjustments();
+      expect(sent.single.containsKey('request_id'), isFalse);
+      expect(await database.getUnsyncedAdjustments(), isEmpty);
     });
 
     test('two syncs at once send a stock change once', () async {

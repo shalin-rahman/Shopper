@@ -40,7 +40,14 @@ from services.payment_settlement import (
     settle_invoice,
 )
 from services.shop_print import draw_logo, footer_text, header_lines, payment_lines
-from services.stock import lock_levels, lock_products, main_branch_id, record_movement
+from services.stock import (
+    lock_levels,
+    lock_products,
+    main_branch_id,
+    record_movement,
+    request_id_conflicts,
+    same_qty,
+)
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
 
@@ -295,7 +302,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
     Decreases the invoice's balance_due and records stock reversal. With `refund`, what the
     customer has then paid too much is given back in the same transaction.
     """
-    async with ctx.transaction() as conn:
+    async with request_id_conflicts(), ctx.transaction() as conn:
         invoice = await conn.fetchrow(
             """
             SELECT id, branch_id, invoice_no, buyer_name_en, total_amount, amount_paid, discount, status
@@ -307,15 +314,9 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             raise HTTPException(status_code=404, detail="Invoice not found")
         if invoice.get("branch_id"):
             await branch.check_access(conn, invoice["branch_id"])
-        if body.refund:
-            earlier = await _earlier_refund(conn, body.refund.request_id, body.invoice_id)
-            if earlier:
-                if not earlier["credit_note_id"]:
-                    raise request_id_used()
-                note = await conn.fetchrow(
-                    "SELECT * FROM tenant_data.credit_notes WHERE id = $1", earlier["credit_note_id"]
-                )
-                return CreditNoteOut(**dict(note))
+        earlier = await _earlier_return(conn, body, invoice)
+        if earlier:
+            return CreditNoteOut(**dict(earlier))
         if invoice["status"] in ("draft", "cancelled"):
             raise HTTPException(status_code=400, detail="Only finalized invoices can be returned")
 
@@ -401,8 +402,9 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             """
             INSERT INTO tenant_data.credit_notes (
                 tenant_id, invoice_id, note_no, reason,
-                adjustment_amount_taxable, adjustment_amount_vat, discount_amount, total_adjustment
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                adjustment_amount_taxable, adjustment_amount_vat, discount_amount, total_adjustment,
+                request_id
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING *
             """,
             ctx.tenant_id,
@@ -413,6 +415,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             total_vat,
             discount_amount,
             total_adjustment,
+            body.request_id,
         )
 
         for allocation in allocations:
@@ -935,6 +938,48 @@ async def _earlier_refund(conn, request_id: UUID, invoice_id: UUID):
     if row and row["invoice_id"] != invoice_id:
         raise request_id_used()
     return row
+
+
+async def _earlier_return(conn, body: SalesReturnCreate, invoice):
+    """The credit note this return already made, if any. The caller holds the invoice lock."""
+    refund = None
+    if body.refund:
+        refund = await _earlier_refund(conn, body.refund.request_id, body.invoice_id)
+        if refund and not refund["credit_note_id"]:
+            raise request_id_used()
+    if not body.request_id:
+        return refund and await conn.fetchrow(
+            "SELECT * FROM tenant_data.credit_notes WHERE id = $1", refund["credit_note_id"]
+        )
+
+    note = await conn.fetchrow("SELECT * FROM tenant_data.credit_notes WHERE request_id = $1", body.request_id)
+    if not note:
+        if refund:
+            raise request_id_used()
+        return None
+    if note["invoice_id"] != body.invoice_id or (refund and refund["credit_note_id"] != note["id"]):
+        raise request_id_used()
+
+    sent: dict[UUID, Decimal] = {}
+    for item in body.items:
+        sent[item.product_id] = sent.get(item.product_id, Decimal("0")) + item.qty
+    rows = await conn.fetch(
+        "SELECT product_id, SUM(qty) AS qty FROM tenant_data.credit_note_lines WHERE credit_note_id = $1"
+        " GROUP BY product_id",
+        note["id"],
+    )
+    returned = {row["product_id"]: row["qty"] for row in rows}
+    if returned.keys() != sent.keys() or not all(same_qty(returned[p], sent[p]) for p in sent):
+        raise request_id_used()
+
+    if body.refund and not refund:
+        # The first answer made no refund with this id. That is right only if nothing was due back.
+        refunded = await conn.fetchval(
+            "SELECT 1 FROM tenant_data.invoice_refunds WHERE credit_note_id = $1", note["id"]
+        )
+        if refunded or refund_due(invoice) > 0:
+            raise request_id_used()
+    return note
 
 
 async def _insert_refund(

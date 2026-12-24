@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@ngneat/transloco';
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
-import { Category, Product, ProductService } from './product.service';
+import { Brand, Category, Product, ProductService } from './product.service';
 
 type Kind = 'text' | 'number';
 
@@ -19,6 +19,7 @@ const FIELDS: { key: keyof Product; label: string; kind: Kind; required?: boolea
   { key: 'mrp', label: 'products.mrp', kind: 'number' },
   { key: 'vat_rate_pct', label: 'products.vatPct', kind: 'number', required: true },
   { key: 'brand', label: 'products.brand', kind: 'text' },
+  { key: 'manufacturer', label: 'products.manufacturer', kind: 'text' },
   { key: 'model', label: 'products.model', kind: 'text' },
   { key: 'size', label: 'products.size', kind: 'text' },
   { key: 'color', label: 'products.color', kind: 'text' },
@@ -43,6 +44,7 @@ export class ProductEditComponent implements OnInit {
   @Output() closed = new EventEmitter<void>();
 
   readonly fields = FIELDS;
+  readonly brands = signal<Brand[]>([]);
   readonly categories = signal<Category[]>([]);
   readonly suppliers = signal<{ id: string; name_en: string }[]>([]);
   readonly saving = signal(false);
@@ -60,10 +62,19 @@ export class ProductEditComponent implements OnInit {
     this.supplierId = this.product.supplier_id ?? '';
     this.custom = Object.entries(this.product.attributes ?? {}).map(([name, value]) => ({ name, value }));
     this.api.categories().subscribe({ next: (rows) => this.categories.set(rows), error: () => {} });
+    this.api.brands().subscribe({ next: (rows) => this.brands.set(rows), error: () => {} });
     this.api.suppliers().subscribe({
       next: (rows) => this.suppliers.set(Array.isArray(rows) ? rows : []),
       error: () => {},
     });
+  }
+
+  /** A known brand fills in its maker. */
+  edited(key: string): void {
+    if (key !== 'brand') return;
+    const name = this.values['brand'].trim().toLowerCase();
+    const maker = this.brands().find((b) => b.name.toLowerCase() === name)?.manufacturer;
+    if (maker) this.values['manufacturer'] = maker;
   }
 
   addCustom(): void {

@@ -101,9 +101,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(kSpacing16),
                       child: ShopperResponsiveGrid(
+                        // Room for a two-line name and the maker on a 360 px phone.
+                        childAspectRatio: 0.62,
                         children: state.products.map((product) {
                           return ShopperProductCard(
                             name: productName(l10n, product),
+                            description: product.manufacturer,
                             price: '৳${product.effectivePrice.toStringAsFixed(2)}',
                             imageUrl: product.imageUrl,
                             isOutOfStock: product.isOutOfStock,

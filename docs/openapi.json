@@ -167,6 +167,31 @@
         "title": "BranchUpdate",
         "type": "object"
       },
+      "BrandOut": {
+        "properties": {
+          "manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "manufacturer"
+        ],
+        "title": "BrandOut",
+        "type": "object"
+      },
       "BusinessAnalyticsOut": {
         "properties": {
           "average_inventory_value": {
@@ -2226,6 +2251,18 @@
             ],
             "title": "Hs Code"
           },
+          "manufacturer": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
+          },
           "marketplace_enabled": {
             "default": false,
             "title": "Marketplace Enabled",
@@ -2517,6 +2554,17 @@
           "is_active": {
             "title": "Is Active",
             "type": "boolean"
+          },
+          "manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
           },
           "marketplace_enabled": {
             "default": false,
@@ -2828,6 +2876,18 @@
               }
             ],
             "title": "Is Active"
+          },
+          "manufacturer": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
           },
           "marketplace_enabled": {
             "anyOf": [
@@ -3173,6 +3233,18 @@
                 "type": "null"
               }
             ]
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           }
         },
         "required": [
@@ -3431,6 +3503,18 @@
             ],
             "title": "Reason Code"
           },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
           "sku": {
             "minLength": 1,
             "title": "Sku",
@@ -3515,6 +3599,18 @@
               }
             ],
             "title": "Reason Code"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "sku": {
             "minLength": 1,
@@ -3603,6 +3699,18 @@
               }
             ],
             "title": "Qty"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "sku": {
             "anyOf": [
@@ -5107,6 +5215,7 @@
     },
     "/v1/admin/tenants/migrate": {
       "post": {
+        "description": "Copy a shop's rows between two prepared databases. It does not switch the shop.",
         "operationId": "migrate_tenant_v1_admin_tenants_migrate_post",
         "parameters": [
           {
@@ -8461,6 +8570,37 @@
           }
         ],
         "summary": "Create Product",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/tenant/products/brands": {
+      "get": {
+        "description": "Brands to choose from: the shared list, and the ones this shop typed itself.",
+        "operationId": "list_brands_v1_tenant_products_brands_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BrandOut"
+                  },
+                  "title": "Response List Brands V1 Tenant Products Brands Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Brands",
         "tags": [
           "products"
         ]

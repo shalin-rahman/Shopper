@@ -12,9 +12,9 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 
 ## Features added in December 2026
 
-- Ready-made product catalog a shop can import in full, by category or item by item.
+- Ready-made product catalog a shop can import in full, by category, by brand or item by item, with common Bangladeshi brands and their manufacturers.
 - Shop logo, address, tax numbers and bank or wallet details on invoices and receipts.
-- Price tag printing, and product scanning in the mobile app.
+- Price tag printing, and product scanning in the mobile app, which shows the brand and manufacturer.
 - Size and colour variants, custom product fields, batch and expiry tracking.
 - Counter payments on an invoice, collecting a due on a chosen invoice, and refunds after a return, in the API and on the web.
 
@@ -39,7 +39,7 @@ docker compose up -d --build
 docker compose exec api python database/run_migrations.py
 ```
 
-Open the web app at <http://localhost> or the API docs at <http://localhost:8000/docs>. See the [deployment guide](docs/DEPLOY.md) for environment settings and production requirements. The example configuration allows tenant override for local development; do not enable it in production.
+Open the web app at <http://localhost> or the API docs at <http://localhost:8000/docs>. See the [deployment guide](docs/DEPLOY.md) for environment settings, production requirements, and deploying to Render with a Neon database. The example configuration allows tenant override for local development; do not enable it in production.
 
 ## Run tests
 
@@ -76,7 +76,7 @@ Database-backed API tests need the environment described in the [deployment guid
 
 ## Verification status
 
-Latest recorded checks (2026-12-23): API unit tests had 480 passes and 121 skips (the skips include the integration tests); API integration tests had 115 passes and no skips on a scratch database. Web: 165 unit tests passed, the build passed, and 51 Playwright checks passed. Mobile: 108 Flutter tests passed and `flutter analyze` found no issues. CI (with the database and browser jobs) and CodeQL passed on commit bc94dee, before the web money screens (S4), the role-based menus (S6), the role checks in the API (S7), and invoice search and home totals (S8).
+Latest recorded checks (2026-12-24): API unit tests had 502 passes and 143 skips (the skips include the integration tests); API integration tests had 137 passes and no skips on a scratch database. One of them runs a whole shop day and then checks what customers owe, the stock per branch and the VAT register. Web: 171 unit tests passed, the build passed, and 51 Playwright checks passed. Mobile: 110 Flutter tests passed and `flutter analyze` found no issues. CI (with the database and browser jobs) and CodeQL passed on commit bc94dee, before the web money screens (S4), the role-based menus (S6), the role checks in the API (S7), and invoice search and home totals (S8).
 
 Remaining work, in order, with tests and acceptance criteria: [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). Agents start with [AGENTS.md](AGENTS.md).
 

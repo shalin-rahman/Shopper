@@ -22,6 +22,7 @@ class Product extends Equatable {
   final double? sellPrice; // Special promotional/sale price
   final String? category;
   final String? brand;
+  final String? manufacturer;
   final String? imageUrl;
   final int stockQuantity;
   final int? minStockLevel;
@@ -51,6 +52,7 @@ class Product extends Equatable {
     this.sellPrice, // Special promotional/sale price
     this.category,
     this.brand,
+    this.manufacturer,
     this.imageUrl,
     required this.stockQuantity,
     this.minStockLevel,
@@ -365,6 +367,7 @@ class Product extends Equatable {
         sellPrice,
         category,
         brand,
+        manufacturer,
         imageUrl,
         stockQuantity,
         minStockLevel,

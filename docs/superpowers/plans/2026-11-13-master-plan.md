@@ -37,7 +37,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-23):** API unit `480 passed, 121 skipped` (the skips include the integration tests). API integration on shopper_verify `115 passed, 0 skipped`. Web: `ng test` 165 passed, Playwright e2e 51 passed, `ng build` passes. Mobile: `flutter test` 108 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-24):** API unit `502 passed, 143 skipped` (the skips include the integration tests). API integration on shopper_verify `137 passed, 0 skipped`. Web: `ng test` 171 passed, Playwright e2e 51 passed, `ng build` passes. Mobile: `flutter test` 113 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -132,9 +132,10 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | S3 | DB+API: pay, collect and refund on an invoice | S10 | done | 2026-12-23: migration 043 applied twice on `shopper_verify`; API unit 479 passed; integration 60 passed, 0 skipped. **Do not release before S4**: the present web collection form gets 422. `apply` also takes a `request_id` (Shared rules). A return with `refund` on an invoice where nothing is due back makes no refund row and is not an error. |
 | S4 | Web: take payment, collect a due, refund | S3 | done | 2026-12-23: web 147 unit, 50 e2e, build ok; API unit 479 passed; integration 61 passed, 0 skipped; committed in 0371d18. The user added API files to the session: `InvoiceOut` lacked the buyer's name and phone; the public checkout route shares that schema and leaves both out. "Take payment" is hidden when nothing is due (an unpaid invoice returned in full stays `issued`). The return form also offers "refund later". S3 and S4 can now be released together. Found, not fixed: a return without a refund has no `request_id`, so a retry after a lost answer can record it twice; the pickers list the newest 100 invoices of each kind. |
 | S6 | Web and mobile: show each role only what it may do | S5 | done | 2026-12-23: web 154 unit, 50 e2e, build ok; mobile 108 passed, analyze clean; committed in 63e0b8a. A test checks that each page opens for exactly the roles that see it in the menu. Mobile: a refused (403) stock change shows a notice on home, products and stock; loading the products now sends waiting stock changes, one run at a time, so a manager's sign-in is enough; logout keeps the shop code while a change waits, or a switch of shop would wipe it. Which changes were refused is remembered until the next sign-in or restart, then each is tried once more. Not tried on a phone. Found, not fixed: `/inventory/adjust` takes no `request_id`, so a stock change resent after a lost answer is counted twice. |
-| S7 | API: enforce the roles | S6 | done | 2026-12-23: API unit 480 passed; integration 112 passed, 0 skipped (51 new); not committed. Not in the table, so decided here: editing a supplier and the lists of supplier payments and purchase returns need an accountant; the Mushak 6.5 paper follows stock history. A cashier who cancels an issued or paid invoice gets 403. Outside the Files list: `MANAGER_ROLES` in `core/dependencies.py`, and `test_invoice_issue.py` now cancels as a manager. |
-| S8 | API+web: find any invoice, true home totals, marketplace | S4 | done | 2026-12-23: API unit 480 passed; integration 115 passed, 0 skipped; web 165 unit, 51 e2e, build ok; not committed. Decided here: `due_created` is what is owed now on the sales of the range; a till payment counts on the sale's day and an old collection on its own day; `collected` gives received and refunded per method. The home page keeps its VAT card (from the VAT register) and shows a dash, not 0, when a total does not load; its month now starts on the Bangladesh date. Outside the Files list: the e2e fixtures and one e2e test. Not done: the collection pickers on the customers page still list the newest 100 invoices. |
-| S9 | Gate: one shop day, end to end | S2, S3, S4, S5, S6, S7, S8, S10 | todo |  |
+| S7 | API: enforce the roles | S6 | done | 2026-12-23: API unit 480 passed; integration 112 passed, 0 skipped (51 new); committed in 662cc9e. Not in the table, so decided here: editing a supplier and the lists of supplier payments and purchase returns need an accountant; the Mushak 6.5 paper follows stock history. A cashier who cancels an issued or paid invoice gets 403. Outside the Files list: `MANAGER_ROLES` in `core/dependencies.py`, and `test_invoice_issue.py` now cancels as a manager. |
+| S8 | API+web: find any invoice, true home totals, marketplace | S4 | done | 2026-12-23: API unit 480 passed; integration 115 passed, 0 skipped; web 165 unit, 51 e2e, build ok; committed in 662cc9e. Decided here: `due_created` is what is owed now on the sales of the range; a till payment counts on the sale's day and an old collection on its own day; `collected` gives received and refunded per method. The home page keeps its VAT card (from the VAT register) and shows a dash, not 0, when a total does not load; its month now starts on the Bangladesh date. Outside the Files list: the e2e fixtures and one e2e test. Not done: the collection pickers on the customers page still list the newest 100 invoices. |
+| S9 | Gate: one shop day, end to end | S2, S3, S4, S5, S6, S7, S8, S10 | done | 2026-12-24: API unit 480 passed; integration 116 passed, 0 skipped (migrations 002 to 043); not committed. No fault found in the API. The new test fails, as it should, on each of five faults put into a copy of the API. **Not done: the phone check** (sell offline, reconnect, see the sale on the web), because there is no phone or emulator here; it stays open in X7. Outside the Files list, with the user's agreement: `test_reports_and_admin.py` asked for the UTC date, so it failed from 00:00 to 06:00 Dhaka time |
+| S11 | API+web+mobile: a repeated stock change or return counts once | S9 | done | 2026-12-24: migration 046 applied twice on `shopper_verify`; API unit 502 passed; integration 137 passed, 0 skipped (21 new); web 171 unit, 51 e2e, build ok; mobile 110 passed, analyze clean; not committed. Decided here: a repeat is still answered after the product was switched off; a repeated return that adds a refund the first one did not make is 409, unless nothing is due back. Limit: a stock change stores its reason, not the `type` beside it, so the same id with the same `reason_code` and another `type` of the same direction is taken as a repeat (no client of ours does this). Outside the Files list: `test_credit_note_vat.py` expects the new column in the insert. Not tried on a phone. |
 | V5 | Backup and restore | none | todo |  |
 | V7 | Android app signed with the user's own key | none | todo |  |
 | V1 | Tax numbers for customers and suppliers | S9 | todo |  |
@@ -158,7 +159,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | U10 | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12 | todo |  |
 | V2 | Purchases with supplier invoice and input VAT | V1, T6 | todo |  |
 | V3 | VAT consultant review | user | blocked | Waits for a VAT consultant. |
-| V6 | Gate: pilot shop | U10, V2, V3, V4, V5, V7, X4, X7 | todo |  |
+| V6 | Gate: pilot shop | S11, U10, V2, V3, V4, V5, V7, X4, X7 | todo |  |
 | K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | none | done | 2026-12-23, done before S2 at the user's choice; committed in 4bb203e. Mobile 73 passed, analyze clean; web 127 unit, 47 e2e, build ok; API unit 464 passed, 41 skipped. Seed script ran twice with both data files; customers, expenses and staff name were broken too. Also changed `app_router.dart` (first tab is now "Home"). The product forms fit at 360 px, no web change needed. Not tried on a phone. |
 | R1 | Customers: tax numbers, credit and business details | none | blocked | Tax parts in V1, credit parts in T5. Left here: retail or wholesale type, delivery address, custom fields. |
 | R2 | Suppliers: tax, bank and payment terms | none | blocked | Tax parts in V1, opening due and terms in T5. Left here: bank and wallet details, custom fields. |
@@ -167,13 +168,13 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | R5 | Sales and invoices: buyer details, discounts, delivery | R1 | blocked | Buyer details in V1, discount in U4 and U5, till receipt in U7. Left here: delivery address and challan, salesperson, terms. |
 | R6 | Purchases: supplier invoice, landed cost, batch on receive | R2 | blocked | Covered by V2. |
 | R7 | Expenses: date, payee, method, receipt | none | blocked | Date and method in T2. Left here: payee, reference, receipt photo, repeating expenses. |
-| R8 | Till: part quantities, pack units, variant details | none | blocked | Quantities and packs in U1 to U3 (D10). Left here: variant details on the scan card, more than one bank account. |
+| R8 | Till: part quantities, pack units, variant details | none | blocked | Quantities and packs in U1 to U3 (D10). Left here: size and colour on the scan card (brand and manufacturer show since 2026-12-24), more than one bank account. |
 
 Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, F3, H3, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6. H1 and H4 wait for the user's answer and may run any time after it.
 
-Then, for the stages added on 2026-12-23: S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, V5, V7, V1, T1, T2, T3, T4, T5, T6, U1, U2, U3, U7, U4, U5, U6, U8, U9, U11, U12, U10, V2, V6. The Tracker rows are in this same order, so "first `todo` row" and this list agree. V4 comes first so CI guards every later session; S10 comes before S2 because automatic sync makes its deadlock more frequent; V1 comes early because a sale of 200,000 or more cannot be invoiced on the web until then.
+Then, for the stages added on 2026-12-23: S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V7, V1, T1, T2, T3, T4, T5, T6, U1, U2, U3, U7, U4, U5, U6, U8, U9, U11, U12, U10, V2, V6. The Tracker rows are in this same order, so "first `todo` row" and this list agree. V4 comes first so CI guards every later session; S10 comes before S2 because automatic sync makes its deadlock more frequent; V1 comes early because a sale of 200,000 or more cannot be invoiced on the web until then.
 
-Blocked on outside input (not in the tracker; see "Blocked and deferred"): X1 gateway contracts, X4 live deploy checks, X7 emulator checks, X8 registry secrets.
+Blocked on outside input (not in the tracker; see "Blocked and deferred"): X1 gateway contracts, X4 live deploy checks, X7 emulator checks, X8 first published images.
 
 ---
 
@@ -2407,6 +2408,7 @@ The plan was checked again against the code, and the main doubts were run on a s
 | App signed with a test key; a later change deletes unsynced sales | V7 |
 | Change log says "system" for every shop change, and no one in the shop can see it | S5 (names), U12 (screen) |
 | Goods received without a purchase order are not tied to money or a supplier | T2 |
+| A stock change or a return sent again after a lost answer counts twice | S11 |
 | bKash, Nagad, Rocket; SSLCommerz live | X1, X4 (unchanged) |
 
 ---
@@ -2571,6 +2573,29 @@ Release with S4: the present web collection form sends no invoice and gets 422 f
 **Needs:** S2, S3, S4, S5, S6, S7, S8, S10. **Files:** new `apps/api/tests/integration/test_shop_day.py`; docs that describe changed behaviour: `docs/ShopperRequirements.md` section 11, `spec.md`, `docs/DEPLOY.md`.
 
 **Test, in one run through the API:** manager adds stock; cashier sells for cash, on credit, with a late sync and a clashing number; collects the due; takes a return with refund; manager cancels an issued invoice; a disabled cashier is refused. Then: every invoice has `balance_due = max(0, total - paid)`, stock equals opening plus in minus out per branch, VAT register sums equal invoices minus credit notes. **Also:** on a phone, sell offline, reconnect, and see the sale on the web (needs X7; if no device, say so in the row and leave X7 open).
+
+---
+
+## S11. API+web+mobile: a repeated stock change or return counts once
+
+Added 2026-12-24 (user). Found while S6 and S3 were built; not covered by any other session.
+
+**Needs:** S9. **Files:** new `database/migrations/<MIG>_stock_request_id.sql`; new `apps/api/tests/unit/test_migration_<MIG>.py`; `apps/api/routers/inventory.py`, `invoices.py`; `apps/api/services/stock.py`; `apps/api/schemas/invoice.py`; `docs/openapi.json`; new `apps/api/tests/integration/test_repeated_requests.py`; web `features/inventory/inventory-page.component.ts`, `features/invoices/invoices-page.component.ts`, `invoice.service.ts` and their specs; mobile `lib/data/repositories/product_repository_impl.dart` and its test.
+
+**Facts (read on 2026-12-24):** `/inventory/adjust`, `/receive` and `/transfer` take no request id. The phone queues an adjustment and sends it again when the answer was lost, so it counts twice. `POST /invoices/returns` is protected only when it carries `refund`, whose `request_id` is stored on the refund. The phone's adjustment id is the clock in milliseconds, saved as text; the mobile app has no `uuid` package.
+
+**Migration:** `stock_transactions` and `credit_notes` each gain `request_id UUID NULL`, unique per `(tenant_id, request_id)` where not null.
+
+**Rules**
+1. The three stock routes and `POST /returns` accept an optional `request_id`. Without it they work as today, so old tills and pages keep working.
+2. The same `request_id` again returns the first answer with the same status and writes nothing. The same id with another product, quantity, type, branch or invoice is 409, with the message `request_id_used` gives now.
+3. Look for the earlier row after the product lock (stock) or the invoice lock (return), so two equal requests at the same moment take turns. A unique violation is also answered as in rule 2, never with 500.
+4. A transfer writes two rows; only the `transfer_out` row carries the id, because that is the id the route returns.
+5. A return with `refund` keeps its present check on the refund's `request_id`. When both are sent, both must point to the same credit note, else 409.
+6. Web: the id is made when the form opens, kept on a retry and renewed after success, as in S4.
+7. Mobile: a new adjustment's local id is a random UUID (version 4, from `Random.secure()`), sent as `request_id`. Rows already waiting with an old id are sent without one. The local schema stays as it is.
+
+**Tests:** each stock route and a return without refund, sent twice with one id: one movement, the same answer. Two equal requests at once: one movement. The same id with another quantity: 409. No id, sent twice: two movements, as now. Another shop may use the same id. Web: one id across a failed and a retried submit. Mobile: a lost answer and a second sync send the same id; an old waiting row sends none.
 
 ---
 
@@ -2858,8 +2883,8 @@ decisions first. The first step of writing a session is to check which columns a
 | X4 | Live deploy checks | Needs the real host | Wildcard DNS and TLS for `*.<root>`; one SSLCommerz sandbox payment end to end (initiate → gateway → return page → IPN marks it completed); printed QR opens the right tenant. |
 | X5 | Storefront orders taking stock | There is no storefront ordering; the storefront lists products and pays existing invoices | A storefront ordering feature is specified. Not a defect. |
 | X6 | QR link expiry per tenant | D5: stays an app setting | Closed. Reopen only if a tenant asks. |
-| X7 | Emulator checks of I2 to I4 | No Android SDK or emulator on the dev machine | A phone or emulator. Then: owner login and offline messages in EN and BN, picker Close, home numbers, no action overflow. |
-| X8 | Docker images are not published | Registry secrets are a repository setting | Add `DOCKER_REGISTRY`, `DOCKER_USERNAME`, `DOCKER_PASSWORD` in GitHub → Settings → Secrets → Actions, then push to `dev`. |
+| X7 | Emulator checks of I2 to I4 | No Android SDK or emulator on the dev machine | A phone or emulator. Then: owner login and offline messages in EN and BN, picker Close, home numbers, no action overflow. From S9: sell offline, reconnect, and see the sale on the web. |
+| X8 | Docker images are not published | Needs a push to `dev` | Since 2026-12-24 CI publishes to GitHub Packages with its own token, no secrets needed. Push to `dev` and check the packages appear. |
 
 ## Plan review (2026-11-13)
 

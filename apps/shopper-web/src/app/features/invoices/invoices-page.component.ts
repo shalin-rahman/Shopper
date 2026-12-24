@@ -493,6 +493,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     this.api.salesReturn({
       invoice_id: target.id,
       reason: this.returnReason.trim(),
+      request_id: this.returnRequestId,
       items: [{ product_id: this.returnProductId, qty: this.returnQty }],
       ...(method && method !== 'later'
         ? {

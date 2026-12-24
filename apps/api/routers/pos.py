@@ -155,7 +155,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
         products = await conn.fetch(
             """
             SELECT p.id, p.category_id, p.sku, p.name_en, p.name_bn, p.sell_price, p.vat_rate_pct,
-                   p.barcode, p.qr_payload, COALESCE(sl.quantity, 0) AS stock_quantity
+                   p.barcode, p.qr_payload, p.brand, p.manufacturer, COALESCE(sl.quantity, 0) AS stock_quantity
             FROM tenant_data.products p
             LEFT JOIN tenant_data.stock_levels sl ON sl.product_id = p.id AND sl.branch_id = $1
             WHERE p.is_active = true AND p.sell_price IS NOT NULL

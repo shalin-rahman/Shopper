@@ -8,6 +8,8 @@ export interface CatalogItem {
   name_en: string;
   name_bn: string;
   unit: string;
+  brand?: string | null;
+  manufacturer?: string | null;
   imported: boolean;
 }
 

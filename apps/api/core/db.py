@@ -27,6 +27,9 @@ async def get_tenant_pool(request: Request, db_name: str | None) -> asyncpg.Pool
     dedicated_url = url.with_path(f"/{db_name}")
     
     new_pool = await asyncpg.create_pool(str(dedicated_url), min_size=1, max_size=10)
+    if db_name in DEDICATED_POOLS:  # another request was faster
+        await new_pool.close()
+        return DEDICATED_POOLS[db_name]
     DEDICATED_POOLS[db_name] = new_pool
     return new_pool
 

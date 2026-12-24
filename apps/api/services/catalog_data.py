@@ -3,10 +3,12 @@
 An item's SKU is STD-<code>-<position>, so only append to a list: reordering or
 removing a line would give old SKUs to different items.
 Items carry no price or VAT rate. Each shop sets its own.
-Item lines are "English | Bangla | unit".
+Item lines are "English | Bangla | unit". Branded items are in brand_data.py.
 """
 
 from __future__ import annotations
+
+from services.brand_data import branded_items
 
 _RAW: list[tuple[str, str, str, str, str]] = [
     # (code, slug, name_en, name_bn, items)
@@ -637,9 +639,13 @@ CATEGORIES: list[dict] = [
         "name_en": name_en,
         "name_bn": name_bn,
         "items": [
-            {"sku": f"STD-{code}-{n:03d}", "name_en": en, "name_bn": bn, "unit": unit}
+            {
+                "sku": f"STD-{code}-{n:03d}", "name_en": en, "name_bn": bn, "unit": unit,
+                "brand": None, "manufacturer": None,
+            }
             for n, (en, bn, unit) in enumerate(_fields(block), start=1)
-        ],
+        ]
+        + branded_items(code, slug),
     }
     for code, slug, name_en, name_bn, block in _RAW
 ]

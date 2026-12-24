@@ -13,7 +13,8 @@ from reportlab.lib.units import inch
 from core.clock import SHOP_TZ
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
-from services.stock import lock_levels, record_movement
+from services.payment_settlement import request_id_used
+from services.stock import earlier_movement, lock_levels, record_movement, request_id_conflicts
 
 router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"])
 
@@ -27,6 +28,8 @@ class StockReceiveRequest(BaseModel):
     reason_code: str | None = None
     batch_no: str | None = Field(default=None, max_length=64)
     expiry_date: date | None = None
+    # The same id on a retry, so the change counts once.
+    request_id: UUID | None = None
 
 
 class BatchUpdate(BaseModel):
@@ -40,6 +43,8 @@ class StockAdjustRequest(BaseModel):
     type: Literal["out", "damage", "return_out", "gift_out", "expired"] = "damage"
     notes: str | None = None
     reason_code: str | None = None
+    # The same id on a retry, so the change counts once.
+    request_id: UUID | None = None
 
 
 class StockTransferRequest(BaseModel):
@@ -51,6 +56,8 @@ class StockTransferRequest(BaseModel):
     # None means the main branch.
     from_branch_id: UUID | None = None
     notes: str | None = None
+    # The same id on a retry, so the change counts once.
+    request_id: UUID | None = None
 
     @model_validator(mode="after")
     def _one_product_key(self):
@@ -61,24 +68,40 @@ class StockTransferRequest(BaseModel):
         return self
 
 
+def _active_or_repeat(arg: int) -> str:
+    """A repeat is still answered when the product was switched off after the first request."""
+    return (
+        "(is_active OR EXISTS (SELECT 1 FROM tenant_data.stock_transactions t"
+        f" WHERE t.request_id = ${arg}::uuid))"
+    )
+
+
 @router.post("/receive", status_code=201)
 async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, _auth: ManagerDep, branch: BranchDep):
     """
     Increases stock. Reasons: purchase, gift_in, return_in.
     """
-    async with ctx.transaction() as conn:
+    async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            "SELECT id FROM tenant_data.products WHERE sku = $1 AND is_active = true FOR UPDATE",
+            f"SELECT id FROM tenant_data.products WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
             body.sku.strip(),
+            body.request_id,
         )
         if not product:
             raise HTTPException(status_code=404, detail="Product SKU not found")
+        branch_id = await branch.resolve(conn)
+        reason = body.reason_code or body.type
+        earlier = await earlier_movement(
+            conn, body.request_id, branch_id, product["id"], "in", body.qty, reason
+        )
+        if earlier:
+            return {"id": earlier["id"], "type": body.type, "status": "recorded"}
 
         tx = await record_movement(
-            conn, ctx, await branch.resolve(conn), product["id"], "in", body.qty,
+            conn, ctx, branch_id, product["id"], "in", body.qty,
             "manual", None, body.notes,
-            unit_cost=body.unit_cost, reason_code=body.reason_code or body.type,
+            unit_cost=body.unit_cost, reason_code=reason, request_id=body.request_id,
         )
         if body.batch_no or body.expiry_date:
             await conn.execute(
@@ -135,19 +158,27 @@ async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, _auth: Manag
     """
     Decreases stock. Reasons: damage, return_out, gift_out, expired.
     """
-    async with ctx.transaction() as conn:
+    async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            "SELECT id FROM tenant_data.products WHERE sku = $1 AND is_active = true FOR UPDATE",
+            f"SELECT id FROM tenant_data.products WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
             body.sku.strip(),
+            body.request_id,
         )
         if not product:
             raise HTTPException(status_code=404, detail="Product SKU not found")
+        branch_id = await branch.resolve(conn)
+        reason = body.reason_code or body.type
+        earlier = await earlier_movement(
+            conn, body.request_id, branch_id, product["id"], "out", body.qty, reason
+        )
+        if earlier:
+            return {"id": earlier["id"], "type": body.type, "status": "recorded"}
 
         # Raises 409 if the branch holds less than qty.
         tx = await record_movement(
-            conn, ctx, await branch.resolve(conn), product["id"], "out", body.qty,
-            "manual", None, body.notes, reason_code=body.reason_code or body.type,
+            conn, ctx, branch_id, product["id"], "out", body.qty,
+            "manual", None, body.notes, reason_code=reason, request_id=body.request_id,
         )
         return {"id": tx["id"], "type": body.type, "status": "recorded"}
 
@@ -157,16 +188,17 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
     Moves stock from one branch to another and returns Mushak 6.5 info.
     The returned id is the transfer_out row, which the 6.5 PDF prints.
     """
-    async with ctx.transaction() as conn:
+    async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            """
+            f"""
             SELECT id FROM tenant_data.products
-            WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR sku = $2) AND is_active = true
+            WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR sku = $2) AND {_active_or_repeat(3)}
             FOR UPDATE
             """,
             body.product_id,
             body.sku,
+            body.request_id,
         )
         if not product:
             raise HTTPException(status_code=404, detail="Product not found")
@@ -176,6 +208,21 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
         to_id = await BranchChoice(body.to_branch_id).resolve(conn)
         if from_id == to_id:
             raise HTTPException(status_code=400, detail="Source and destination branch are the same")
+
+        earlier = await earlier_movement(
+            conn, body.request_id, from_id, product["id"], "transfer_out", body.qty, "branch_transfer"
+        )
+        if earlier:
+            sent_to = await conn.fetchval(
+                """
+                SELECT branch_id FROM tenant_data.stock_transactions
+                WHERE reference_type = 'transfer' AND reference_id = $1 AND transaction_type = 'transfer_in'
+                """,
+                earlier["id"],
+            )
+            if sent_to != to_id:
+                raise request_id_used()
+            return {"id": earlier["id"], "mushak_form": "6.5", "status": "recorded"}
 
         # Lock both branches' rows in branch order so two opposite transfers cannot deadlock.
         levels = {}
@@ -187,7 +234,7 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
         notes = body.notes or "Branch transfer"
         sent = await record_movement(
             conn, ctx, from_id, product["id"], "transfer_out", body.qty,
-            "transfer", None, notes, reason_code="branch_transfer",
+            "transfer", None, notes, reason_code="branch_transfer", request_id=body.request_id,
         )
         await record_movement(
             conn, ctx, to_id, product["id"], "transfer_in", body.qty,

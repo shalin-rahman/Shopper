@@ -317,6 +317,8 @@ class ApiClient {
               isTaxable: (taxRate ?? 0) > 0,
               stockQuantity: toDouble(p['stock_quantity']).round(),
               category: categoryId != null ? categoryMap[categoryId] : null,
+              brand: p['brand']?.toString(),
+              manufacturer: p['manufacturer']?.toString(),
               isActive: (p['is_active'] as bool?) ?? true,
               createdAt: now,
               updatedAt: now,

@@ -75,6 +75,8 @@ export interface SalesReturnPayload {
   reason: string;
   items: { product_id: string; qty: number }[];
   refund?: RefundDetails;
+  /** The same id on a retry, so the API records the return once. */
+  request_id: string;
 }
 
 export const INVOICE_STATUSES = ['draft', 'issued', 'partially_paid', 'paid', 'cancelled'] as const;

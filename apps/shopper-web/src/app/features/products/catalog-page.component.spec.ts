@@ -49,6 +49,22 @@ describe('CatalogPageComponent', () => {
     expect(page.selected().size).toBe(0);
   });
 
+  it('narrows the list to one brand, or to items without a brand', () => {
+    const page = create();
+    const items = [{ ...item('A'), brand: 'Teer', manufacturer: 'City Group' }, item('B')];
+    page.catalog.set({ ...CATALOG, categories: [{ ...CATALOG.categories[0], items }] });
+    const skus = () => page.shown().flatMap((c) => c.items.map((i) => i.sku));
+    expect(page.brands()).toEqual(['Teer']);
+    page.brand.set('Teer');
+    page.selectAll();
+    expect([...page.selected()]).toEqual(['A']);
+    page.brand.set('-');
+    expect(skus()).toEqual(['B']);
+    page.brand.set('');
+    page.query.set('city group');
+    expect(skus()).toEqual(['A']);
+  });
+
   it('sends the ticked items and only the prices that were filled in', () => {
     const page = create();
     page.selectAll();

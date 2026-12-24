@@ -18,6 +18,14 @@
     <div class="flex flex-wrap items-center gap-3">
       <input type="search" class="field__control sm:max-w-xs" [ngModel]="query()" (ngModelChange)="query.set($event)"
         [placeholder]="'catalog.search' | transloco" [attr.aria-label]="'catalog.search' | transloco" />
+      <select class="field__control sm:max-w-xs" [ngModel]="brand()" (ngModelChange)="brand.set($event)"
+        [attr.aria-label]="'products.brand' | transloco">
+        <option value="">{{ 'catalog.allBrands' | transloco }}</option>
+        <option value="-">{{ 'catalog.noBrand' | transloco }}</option>
+        @for (b of brands(); track b) {
+          <option [value]="b">{{ b }}</option>
+        }
+      </select>
       <app-shopper-button variant="outline" (btnClick)="selectAll()">{{ 'catalog.selectAll' | transloco }}</app-shopper-button>
       <app-shopper-button variant="ghost" (btnClick)="clear()">{{ 'catalog.clear' | transloco }}</app-shopper-button>
     </div>
@@ -27,7 +35,7 @@
         <li class="flex items-start gap-3 rounded-xl border border-shopper-border p-3">
           <input type="checkbox" class="mt-1.5 h-4 w-4 flex-none" [checked]="allSelected(category)"
             [disabled]="!hasOpen(category)" (change)="toggleCategory(category)" [attr.aria-label]="name(category)" />
-          <details class="min-w-0 flex-1" [open]="!!query().trim()">
+          <details class="min-w-0 flex-1" [open]="!!query().trim() || !!brand()">
             <summary class="cursor-pointer font-bold">
               {{ name(category) }}
               <span class="muted text-sm font-normal">({{ selectedIn(category) }}/{{ category.items.length }})</span>
@@ -38,7 +46,7 @@
                   <label class="flex min-w-0 items-center gap-3">
                     <input type="checkbox" class="h-4 w-4 flex-none" [disabled]="item.imported"
                       [checked]="item.imported || selected().has(item.sku)" (change)="toggle(item.sku)" />
-                    <span>{{ name(item) }} <span class="muted text-sm">· {{ item.unit }}</span></span>
+                    <span>{{ name(item) }} <span class="muted text-sm">· {{ item.unit }}@if (item.manufacturer) { · {{ item.manufacturer }} }</span></span>
                   </label>
                   @if (item.imported) {
                     <span class="muted text-sm">{{ 'catalog.inShop' | transloco }}</span>

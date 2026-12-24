@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -122,7 +122,7 @@ async def _create_and_issue_invoice(client: AsyncClient, auth: dict, product_id:
 async def test_reports_vat_register_and_business_analytics_use_fifo_cogs_and_isolate_tenants(live_settings):
     async with _seeded_app(count=2) as (app, shops, _dsn):
         shop_a, shop_b = shops
-        today = date.today().isoformat()
+        today = shop_today().isoformat()  # registers use Dhaka dates
 
         async with _client(app, shop_a["subdomain"]) as client_a:
             auth_a = await _login(client_a, shop_a["username"], shop_a["password"])

@@ -6,6 +6,7 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { isManager } from '../../core/nav/nav-items';
+import { newRequestId } from '../invoices/invoice.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
@@ -222,6 +223,8 @@ export class InventoryPageComponent implements OnInit {
   fromBranchId = '';
   toBranchId = '';
   notes = '';
+  /** Made when a form opens and kept on a retry, so the API records the change once. */
+  private requestId = '';
 
   columns = [
     { key: 'sku', label: 'inventory.cols.sku', bold: true },
@@ -259,6 +262,7 @@ export class InventoryPageComponent implements OnInit {
 
   toggleMode(mode: InventoryFormMode) {
     this.notice.set(null);
+    this.requestId = newRequestId();
     this.formMode.set(this.formMode() === mode ? 'none' : mode);
   }
 
@@ -277,6 +281,7 @@ export class InventoryPageComponent implements OnInit {
         qty: this.qty,
         type: this.adjustType,
         notes: this.notes.trim() || null,
+        request_id: this.requestId,
       });
     } else if (mode === 'receive') {
       req$ = this.http.post(`${this.base}/inventory/receive`, {
@@ -287,6 +292,7 @@ export class InventoryPageComponent implements OnInit {
         type: this.receiveType,
         unit_cost: this.unitCost,
         notes: this.notes.trim() || null,
+        request_id: this.requestId,
       });
     } else {
       if (!this.toBranchId) {
@@ -299,6 +305,7 @@ export class InventoryPageComponent implements OnInit {
         from_branch_id: this.fromBranchId || null,
         to_branch_id: this.toBranchId,
         notes: this.notes.trim() || null,
+        request_id: this.requestId,
       });
     }
 

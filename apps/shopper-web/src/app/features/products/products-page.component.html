@@ -91,7 +91,12 @@
 
       <label class="field">
         <span class="field__label">{{ 'products.brand' | transloco }}</span>
-        <input class="field__control" [(ngModel)]="brand" />
+        <input class="field__control" list="new-brands" [(ngModel)]="brand" />
+        <datalist id="new-brands">
+          @for (b of brands(); track b.name) {
+            <option [value]="b.name">{{ b.manufacturer }}</option>
+          }
+        </datalist>
       </label>
       <label class="field">
         <span class="field__label">{{ 'products.size' | transloco }}</span>

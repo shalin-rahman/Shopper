@@ -27,7 +27,7 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 043). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
+2. **Apply Migrations** (01 to 046). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
    - **Deploy the web app together with the API that needs 043.** Collections now name an invoice. A web build from before session S4 does not send one, so its collection form is refused (422).
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
@@ -41,15 +41,45 @@
    - 041 compares and stores what is due on an invoice with 2 decimals, closes invoices left open by less than 0.01, and adds `invoices.created_by` (who made the sale). Totals already issued do not change.
    - 042 adds `staff.sessions_valid_from`: a password reset or a disabled account ends the sessions opened before it.
    - 043 adds `invoice_refunds`, lets counter payments and customer collections settle an invoice, and stops a repeated request from being recorded twice. Older collections stay unapplied until someone ties them to an invoice.
+   - 044 grants every tenant table to `shopper_migrate`. Without it, registering a shop fails when `MIGRATE_DATABASE_URL` uses that role.
+   - 045 adds `products.manufacturer`. Apply it before the new API: without it, listing, adding and importing products fails, and so does the till's product sync. Phones with the older app keep working; the manufacturer shows after the app is updated and has synced.
+   - 046 adds `request_id` to stock changes and credit notes, so one sent again counts once. Apply it before the new API: without it, every stock movement fails, sales included.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
-   docker compose exec api python database/run_migrations.py
+   docker compose exec -e MIGRATE_DATABASE_URL=postgresql://<SHOPPER_POSTGRES_USER>:<SHOPPER_POSTGRES_PASSWORD>@postgres:5432/<SHOPPER_POSTGRES_DB> \
+     api python database/run_migrations.py
    ```
+   Use the database owner, as shown. The container's own setting is `shopper_migrate`, which owns no tables: 042 and 043 then stop with "must be owner", and 044 is recorded without doing anything. A new, empty volume gets every migration by itself.
    Compose mounts `./database` read-only into the API container at `/app/database`. The API image includes `postgresql-client`; without `psql` the script applies the files with asyncpg instead.
+
+   **A shop with its own database** (admin, `POST /v1/admin/tenants/provision-db`) needs a role that may create databases. `shopper_migrate` may not, and the API then answers 503. In Compose, set `SHOPPER_MIGRATE_DATABASE_URL` to the database owner's URL while doing this. Suspend the shop first; the API refuses a shop that can still sell (409). One call creates the database, applies the migrations, copies every row, compares the counts and only then switches the shop. If it fails, the shop stays on the shared database. Set the shop active again afterwards. The old rows stay in the shared database, unused. `run_migrations.py`, run as above with the database owner, updates the shared database first and then every shop's own database.
+
+## Render and Neon
+An alternative to the VPS stack. `render.yaml` describes one web service (the web app and the API in one container, `infra/render/Dockerfile`) and a small Redis. The database is on Neon. Render provides TLS, so OpenResty is not used.
+
+1. In Neon, create a **new, empty** project in Singapore (`aws-ap-southeast-1`), next to the Render region. Copy the connection string of the owner (`neondb_owner`). Do not add `shopper_app` or `shopper_migrate` in the Neon console: roles made there get extra rights, and the start refuses them.
+2. In Render, choose New > Blueprint and pick this repository. Render asks for:
+   - `OWNER_DATABASE_URL`: the Neon connection string. It is used only to create the schema and apply migrations at start; the API itself gets the limited roles. A pooled URL is changed to the direct one.
+   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: set your own. The built-in hash is in this public repository. Make one with `python -c "import bcrypt; print(bcrypt.hashpw(b'<password>', bcrypt.gensalt()).decode())"`.
+
+   Render generates `JWT_SECRET_KEY`, `SHOPPER_ADMIN_API_KEY` and the two role passwords.
+3. Every start applies new migrations before the API takes requests. If one fails, the deploy fails and the old version keeps running. Take a Neon branch or backup before a release that rewrites data.
+4. **Own domain** (needed for more than one shop): in the Render service add the root domain and `*.<root>` as custom domains, then set `PLATFORM_ROOT_DOMAIN=<root>`. `STOREFRONT_PUBLIC_BASE_URL` follows from it. Render requires the root domain to point to it as well.
+   **Without a domain** exactly one shop works: register it with the first part of the Render address as its subdomain (`my-shop` for `my-shop.onrender.com`), at `/register`.
+5. Optional settings from the list above (`SSLCOMMERZ_*`, `PRINTED_CHECKOUT_LINK_DAYS`) are added in the Render dashboard.
+
+- Render deploys the `dev` branch after its GitHub checks pass (`autoDeployTrigger: checksPass`).
+- The free plan sleeps after 15 minutes without visitors and takes about a minute to wake, which includes payment callbacks. Use a paid plan for a real shop.
+- Render checks `/healthz`, which runs no query so that Neon can sleep. For the database status open `/api/health` on a shop's address.
+- Giving a shop its own database (admin) does not work here: `shopper_migrate` may not create databases.
+- `infra/render/smoke.sh <image>` tests the image against a throwaway PostgreSQL whose owner is not a superuser, like Neon's. CI runs it on every push. It has not yet been run on Render and Neon themselves.
+
+## Published images
+After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `shopper-web`, `shopper-openresty` and `shopper-render` to `ghcr.io/shalin-rahman/`, tagged `latest` and with the commit. No secrets are needed. New packages are private until made public in the GitHub package settings.
 
 ## Post-Deployment Verification
 - **Health Check**: `GET /health` returns `status` and a `services` map (`api`, `database`, `redis`). It answers 503 with `status: degraded` when the database is down; Redis being down or not configured does not fail it. The web header shows the same status as a badge.
-- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-12-23 on a scratch DB with migrations 01 to 043: 115 passed, 0 skipped. CI runs the same suite on every push (job `api-integration`) and fails if a test is skipped.
+- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-12-24 on a scratch DB with migrations 01 to 043: 116 passed, 0 skipped. CI runs the same suite on every push (job `api-integration`) and fails if a test is skipped.
 - **E2E and flow tests**: the same command also runs the POS end-to-end test, product, invoice, return and refund flows, counter payments and collections, two tills syncing at once, cross-tenant foreign key checks, marketplace search, and tenant status checks. Each test seeds its own random tenant and deletes it afterwards.
 
 - **Bangla receipts**: the Mushak 6.3 PDF (`?lang=bn`) uses Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels.

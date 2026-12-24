@@ -26,7 +26,7 @@ describe('ProductsPageComponent', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: AuthService, useValue: { role: () => role } },
-        { provide: ProductService, useValue: { list: () => of([PRODUCT]) } },
+        { provide: ProductService, useValue: { brands: () => of([]), list: () => of([PRODUCT]) } },
       ],
     });
     const fixture = TestBed.createComponent(ProductsPageComponent);

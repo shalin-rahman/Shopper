@@ -9,6 +9,8 @@ final _rice = Product(
   sku: 'STD-RIC-001',
   barcode: 'STDRIC001',
   nameEn: 'Miniket rice',
+  brand: 'Chashi',
+  manufacturer: 'Square Food & Beverage',
   price: 72.5,
   isTaxable: false,
   stockQuantity: 4,
@@ -37,6 +39,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Miniket rice'), findsOneWidget);
     expect(find.text('৳72.50'), findsOneWidget);
+    expect(find.text('Chashi · Square Food & Beverage'), findsOneWidget);
     expect(find.text('Add to sale'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'NOPE');

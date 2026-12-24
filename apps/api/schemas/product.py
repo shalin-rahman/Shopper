@@ -35,6 +35,7 @@ class ProductBase(BaseModel):
     stock_quantity: Decimal = Field(default=Decimal("0"), ge=0)
     marketplace_enabled: bool = False
     brand: str | None = Field(default=None, max_length=80)
+    manufacturer: str | None = Field(default=None, max_length=80)
     size: str | None = Field(default=None, max_length=40)
     color: str | None = Field(default=None, max_length=40)
     model: str | None = Field(default=None, max_length=80)
@@ -85,6 +86,7 @@ class ProductUpdate(BaseModel):
     stock_quantity: Decimal | None = Field(default=None, ge=0)
     marketplace_enabled: bool | None = None
     brand: str | None = Field(default=None, max_length=80)
+    manufacturer: str | None = Field(default=None, max_length=80)
     size: str | None = Field(default=None, max_length=40)
     color: str | None = Field(default=None, max_length=40)
     model: str | None = Field(default=None, max_length=80)
@@ -128,6 +130,7 @@ class ProductOut(BaseModel):
     id: UUID
     tenant_id: UUID
     brand: str | None = None
+    manufacturer: str | None = None
     size: str | None = None
     color: str | None = None
     variant_group: UUID | None = None
@@ -185,6 +188,10 @@ class VariantRequest(BaseModel):
 class VariantResult(BaseModel):
     created: int
     skipped: int
+
+class BrandOut(BaseModel):
+    name: str
+    manufacturer: str | None
 
 class CategoryCreate(BaseModel):
     name_en: str = Field(..., min_length=1, max_length=80)

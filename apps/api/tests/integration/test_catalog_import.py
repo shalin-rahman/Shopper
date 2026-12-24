@@ -65,9 +65,15 @@ async def test_catalog_import(live_settings):
                 sync = (await client.get("/v1/tenant/pos/sync", headers=auth)).json()
                 assert [p["sku"] for p in sync["products"]] == ["STD-RIC-001"]
 
+                # The till gets the brand and its maker.
+                await load(skus=["STD-SPC-B001"], prices={"STD-SPC-B001": "110"})
+                sync = (await client.get("/v1/tenant/pos/sync", headers=auth)).json()
+                turmeric = next(p for p in sync["products"] if p["sku"] == "STD-SPC-B001")
+                assert (turmeric["brand"], turmeric["manufacturer"]) == ("Radhuni", "Square Food & Beverage")
+
                 rest = await load(all=True, expense_categories=True)
-                assert rest["created"] == total - 1 - 10
-                assert rest["skipped"] == 11
+                assert rest["created"] == total - 2 - 10
+                assert rest["skipped"] == 12
                 assert rest["expense_categories_created"] == len(EXPENSE_CATEGORIES)
 
                 again = await load(all=True, expense_categories=True)
@@ -77,6 +83,9 @@ async def test_catalog_import(live_settings):
                 assert len(products) == total
                 rice = next(p for p in products if p["sku"] == "STD-RIC-001")
                 assert float(rice["sell_price"]) == 72.5 and float(rice["vat_rate_pct"]) == 5
+                oil = next(p for p in products if p["name_en"] == "Radhuni Mustard Oil 500 ml")
+                assert (oil["brand"], oil["manufacturer"]) == ("Radhuni", "Square Food & Beverage")
+                assert oil["sell_price"] is None and rice["brand"] is None
                 assert rice["category_id"] and rice["barcode"] and not rice["marketplace_enabled"]
 
                 saved = await client.patch(
@@ -127,6 +136,23 @@ async def test_catalog_import(live_settings):
                 variants = [p for p in group if p["size"]]
                 assert len(group) == 5 and len({p["barcode"] for p in variants}) == 4
                 assert {p["brand"] for p in group} == {"Aarong"}
+
+                # A known brand fills in its maker; the shop's own maker is kept, also on variants.
+                async def add(**extra):
+                    res = await client.post(
+                        "/v1/tenant/products", json={"name_en": "Soap", "name_bn": "সাবান", **extra}, headers=auth
+                    )
+                    assert res.status_code == 201, res.text
+                    return res.json()
+
+                assert (await add(sku="LUX", brand="lux"))["manufacturer"] == "Unilever Bangladesh"
+                own = await add(sku="OWN", brand="Own label", manufacturer="Local maker")
+                await client.post(f"/v1/tenant/products/{own['id']}/variants", json={"sizes": ["S"]}, headers=auth)
+                listed = (await client.get("/v1/tenant/products", headers=auth)).json()
+                assert next(p for p in listed if p["sku"] == "OWN-S")["manufacturer"] == "Local maker"
+                brands = (await client.get("/v1/tenant/products/brands", headers=auth)).json()
+                assert {"name": "Own label", "manufacturer": "Local maker"} in brands
+                assert [b["name"] for b in brands if b["name"].lower() == "lux"] == ["Lux"]
                 assert "Shirt (M, লাল)" in {p["name_en"] for p in variants}
                 assert not next(p for p in group if not p["size"])["is_active"]
                 again = await client.post(f"/v1/tenant/products/{variants[0]['id']}/variants", json=grid, headers=auth)

@@ -9,9 +9,15 @@
     @for (field of fields; track field.key) {
       <label class="field">
         <span class="field__label">{{ field.label | transloco }}</span>
-        <input class="field__control" [type]="field.kind" [name]="field.key" [(ngModel)]="values[field.key]" />
+        <input class="field__control" [type]="field.kind" [name]="field.key" [(ngModel)]="values[field.key]"
+          [attr.list]="field.key === 'brand' ? 'edit-brands' : null" (change)="edited(field.key)" />
       </label>
     }
+    <datalist id="edit-brands">
+      @for (b of brands(); track b.name) {
+        <option [value]="b.name">{{ b.manufacturer }}</option>
+      }
+    </datalist>
     <label class="field">
       <span class="field__label">{{ 'products.category' | transloco }}</span>
       <select class="field__control" [(ngModel)]="categoryId">

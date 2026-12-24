@@ -39,10 +39,10 @@ The API unit tests, run on 2026-12-23 from `apps/api`:
 ```text
 $ python -m pytest -q
 ...
-480 passed, 121 skipped
+502 passed, 143 skipped
 ```
 
-The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 115 passed, 0 skipped.
+The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 137 passed, 0 skipped.
 
 ## What works today
 
@@ -55,10 +55,12 @@ The skipped tests include the integration tests. They need a scratch PostgreSQL 
 | Accounts | `apps/api/routers` | Partly: expenses, transfers and collections are posted; sales and purchases are not yet (master plan T1 to T6) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
-| Web back office (English and Bangla) | `apps/shopper-web` | Done, 165 unit tests and 51 Playwright checks passed |
-| Flutter POS with offline sync | `shopper-mobile` | Done, 108 tests passed; not yet tried on a real phone |
+| Web back office (English and Bangla) | `apps/shopper-web` | Done, 171 unit tests and 51 Playwright checks passed |
+| Flutter POS with offline sync | `shopper-mobile` | Done, 110 tests passed; not yet tried on a real phone |
 | GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
-| Tagged release, published packages | none | Planned |
+| Published Docker images | GitHub Packages, from `.github/workflows/ci.yml` | Set up, not yet run |
+| Deployment to Render with a Neon database | `render.yaml`, `infra/render` | Set up, not yet run there |
+| Tagged release | none | Planned |
 
 The API publishes 79 paths, listed in [openapi.json](openapi.json). Remaining work and its order: the [master plan](superpowers/plans/2026-11-13-master-plan.md).
 

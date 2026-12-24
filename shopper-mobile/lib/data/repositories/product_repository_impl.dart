@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/drift.dart';
 import '../../core/error/failures.dart';
@@ -5,6 +7,26 @@ import '../../domain/entities/product.dart';
 import '../../domain/repositories/product_repository.dart';
 import '../sources/local/database/app_database.dart' as db;
 import '../sources/remote/api_client.dart';
+
+final _random = Random.secure();
+
+/// A random UUID (version 4).
+String _newRequestId() {
+  final bytes = List.generate(16, (_) => _random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return [
+    hex.substring(0, 8),
+    hex.substring(8, 12),
+    hex.substring(12, 16),
+    hex.substring(16, 20),
+    hex.substring(20),
+  ].join('-');
+}
+
+/// Stock changes saved by older versions have the clock as their id, which is no request id.
+final _requestId = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 
 class ProductRepositoryImpl implements ProductRepository {
   final ApiClient apiClient;
@@ -77,6 +99,8 @@ class ProductRepositoryImpl implements ProductRepository {
       filtered = filtered.where((p) =>
           p.nameEn.toLowerCase().contains(q) ||
           (p.nameBn ?? '').toLowerCase().contains(q) ||
+          (p.brand ?? '').toLowerCase().contains(q) ||
+          (p.manufacturer ?? '').toLowerCase().contains(q) ||
           (p.sku ?? '').toLowerCase().contains(q) ||
           (p.barcode ?? '').toLowerCase().contains(q));
     }
@@ -163,6 +187,8 @@ class ProductRepositoryImpl implements ProductRepository {
                 price: Value(p.price),
                 sellPrice: Value(p.sellPrice),
                 category: Value(p.category),
+                brand: Value(p.brand),
+                manufacturer: Value(p.manufacturer),
                 stockQuantity: Value(p.stockQuantity),
                 isActive: Value(p.isActive),
                 isTaxable: Value(p.isTaxable),
@@ -193,9 +219,8 @@ class ProductRepositoryImpl implements ProductRepository {
     String? reasonCode,
   }) async {
     try {
-      final id = DateTime.now().millisecondsSinceEpoch.toString();
       await database.insertAdjustment(db.StockAdjustmentsCompanion(
-        id: Value(id),
+        id: Value(_newRequestId()),
         sku: Value(sku),
         quantity: Value(quantity),
         type: Value(type),
@@ -239,6 +264,7 @@ class ProductRepositoryImpl implements ProductRepository {
           'reason_code': adj.reasonCode,
           'notes': adj.notes,
           'created_at': adj.createdAt.toIso8601String(),
+          if (_requestId.hasMatch(adj.id)) 'request_id': adj.id,
         };
 
         final result = await apiClient.adjustStock(adjustmentData: payload);
@@ -275,6 +301,8 @@ class ProductRepositoryImpl implements ProductRepository {
       price: row.price,
       sellPrice: row.sellPrice,
       category: row.category,
+      brand: row.brand,
+      manufacturer: row.manufacturer,
       stockQuantity: row.stockQuantity,
       isActive: row.isActive,
       isTaxable: row.isTaxable,

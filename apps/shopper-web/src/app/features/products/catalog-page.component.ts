@@ -20,20 +20,32 @@ export class CatalogPageComponent implements OnInit {
 
   readonly catalog = signal<Catalog | null>(null);
   readonly query = signal('');
+  /** A brand name, '' for every item, or '-' for items without a brand. */
+  readonly brand = signal('');
   readonly selected = signal<ReadonlySet<string>>(new Set());
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly result = signal<CatalogImportResult | null>(null);
 
-  /** Categories with the items that match the search. */
+  readonly brands = computed(() => {
+    const items = (this.catalog()?.categories ?? []).flatMap((c) => c.items);
+    return [...new Set(items.flatMap((i) => i.brand ?? []))].sort((a, b) => a.localeCompare(b));
+  });
+
+  /** Categories with the items that match the search and the brand. */
   readonly shown = computed<CatalogCategory[]>(() => {
     const needle = this.query().trim().toLowerCase();
     const all = this.catalog()?.categories ?? [];
-    if (!needle) return all;
+    const brand = this.brand();
+    if (!needle && !brand) return all;
     return all
       .map((c) => ({
         ...c,
-        items: c.items.filter((i) => [i.name_en, i.name_bn, i.sku].some((v) => v.toLowerCase().includes(needle))),
+        items: c.items.filter(
+          (i) =>
+            (!brand || (i.brand ?? '-') === brand) &&
+            [i.name_en, i.name_bn, i.sku, i.brand, i.manufacturer].some((v) => v?.toLowerCase().includes(needle)),
+        ),
       }))
       .filter((c) => c.items.length);
   });

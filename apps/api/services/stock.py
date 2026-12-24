@@ -6,11 +6,15 @@ a trigger keeps products.stock_quantity equal to the sum across branches.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+import asyncpg
 from fastapi import HTTPException
+
+from services.payment_settlement import request_id_used
 
 # Types that add stock. 'adjustment' is signed by its qty; every other type takes stock.
 _INWARD_TYPES = frozenset({"in", "receive", "return_in", "gift_in", "transfer_in"})
@@ -122,6 +126,7 @@ async def record_movement(
     notes: str | None,
     unit_cost: Decimal | None = None,
     reason_code: str | None = None,
+    request_id: UUID | None = None,
 ) -> Any:
     """Change the branch level, then log the movement. Returns the stock_transactions row.
 
@@ -132,8 +137,8 @@ async def record_movement(
         """
         INSERT INTO tenant_data.stock_transactions (
             tenant_id, branch_id, product_id, transaction_type, quantity, unit_cost,
-            reference_type, reference_id, notes, reason_code
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            reference_type, reference_id, notes, reason_code, request_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         RETURNING *
         """,
         ctx.tenant_id,
@@ -146,4 +151,37 @@ async def record_movement(
         reference_id,
         notes,
         reason_code,
+        request_id,
     )
+
+
+def same_qty(stored: Decimal, sent: Decimal) -> bool:
+    """Quantities are stored to 4 decimals."""
+    return abs(stored - sent) <= Decimal("0.00005")
+
+
+async def earlier_movement(
+    conn, request_id: UUID | None, branch_id: UUID, product_id: UUID, transaction_type: str,
+    qty: Decimal, reason_code: str,
+) -> Any:
+    """The movement this request already made, if any. The caller holds the product lock."""
+    if request_id is None:
+        return None
+    row = await conn.fetchrow("SELECT * FROM tenant_data.stock_transactions WHERE request_id = $1", request_id)
+    if row and not (
+        (row["branch_id"], row["product_id"], row["transaction_type"], row["reason_code"])
+        == (branch_id, product_id, transaction_type, reason_code)
+        and same_qty(row["quantity"], qty)
+    ):
+        raise request_id_used()
+    return row
+
+
+@asynccontextmanager
+async def request_id_conflicts():
+    """Put around the transaction. Equal requests wait for each other on a row lock, so a unique
+    violation means that two different ones sent the same id at the same moment."""
+    try:
+        yield
+    except asyncpg.exceptions.UniqueViolationError:
+        raise request_id_used()

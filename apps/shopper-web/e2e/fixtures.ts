@@ -128,12 +128,19 @@ export const test = base.extend<Fixtures>({
       }
       if (pathname.endsWith('/v1/tenant/catalog')) {
         const item = { sku: 'STD-RIC-001', name_en: 'Miniket rice', name_bn: 'মিনিকেট চাল', unit: 'kg', imported: false };
+        const branded = {
+          sku: 'STD-RIC-B001', name_en: 'Chashi Aromatic Chinigura Rice 1 kg', name_bn: 'চাষী চিনিগুঁড়া চাল ১ কেজি',
+          unit: 'pkt', brand: 'Chashi', manufacturer: 'Square Food & Beverage', imported: false,
+        };
         return route.fulfill({
           json: {
-            categories: [{ slug: 'rice-flour', name_en: 'Rice & Flour', name_bn: 'চাল ও আটা', items: [item] }],
+            categories: [{ slug: 'rice-flour', name_en: 'Rice & Flour', name_bn: 'চাল ও আটা', items: [item, branded] }],
             expense_categories: [{ name_en: 'Shop rent', name_bn: 'দোকান ভাড়া', imported: false }],
           },
         });
+      }
+      if (pathname.endsWith('/v1/tenant/products/brands')) {
+        return route.fulfill({ json: [{ name: 'Radhuni', manufacturer: 'Square Food & Beverage' }] });
       }
       if (pathname.endsWith('/v1/tenant/products') && req.method() === 'GET') {
         return route.fulfill({ json: PRODUCTS });

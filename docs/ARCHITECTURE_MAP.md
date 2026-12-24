@@ -68,7 +68,7 @@ graph TB
 | Mobile | Flutter/Dart, BLoC, Drift (SQLite), GetIt DI | `shopper-mobile/` |
 | Database | PostgreSQL 15+, RLS, uuid-ossp, citext | `database/` |
 | Cache | Redis (async, optional) | via `redis_client.py` |
-| Infra | Docker Compose, OpenResty | `infra/`, `docker-compose.yml` |
+| Infra | Docker Compose, OpenResty; or Render and Neon in one container | `infra/`, `docker-compose.yml`, `render.yaml` |
 
 ---
 
@@ -150,11 +150,12 @@ graph TB
 | `POST` | `/labels` | price tag PDF (`services/price_tags.py`) | roll or A4 |
 | `POST` | `/{product_id}/variants` | create linked size and colour variants | |
 | `GET`, `POST` | `/categories` | list and add product categories | |
+| `GET` | `/brands` | shared brands (`services/brand_data.py`) and the shop's own, with manufacturer | `StaffDep` |
 
 #### `catalog.py` — prefix `/v1/tenant/catalog`
 | Method | Path | Purpose | Auth |
 |--------|------|---------|------|
-| `GET` | `` | shared catalog (`services/catalog_data.py`) | `ManagerDep` |
+| `GET` | `` | shared catalog (`services/catalog_data.py`; branded items in `services/brand_data.py`) | `ManagerDep` |
 | `POST` | `/import` | import all, categories or SKUs, and expense categories | `ManagerDep` |
 
 **Helper:** `_row_to_out(row) -> ProductOut`
@@ -195,7 +196,7 @@ graph TB
 | Router | Endpoint | Function | Notes |
 |--------|----------|----------|-------|
 | `/v1/tenant/auth` | `POST /login` | `login` | `{username, password}` → JWT |
-| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, categories, products |
+| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, categories, products (with brand and manufacturer) |
 | `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice |
 | `/v1/marketplace` | `GET /search` | `search_marketplace` | Lists active, trialing, past_due |
 
@@ -231,7 +232,7 @@ graph TB
 |--------|------|----------|-------------|
 | `POST` | `/receive` | `stock_receive` | Increase stock (gift/purchase) |
 | `POST` | `/adjust` | `stock_adjust` | Decrease stock (damage/return) |
-| `POST` | `/transfer` | `create_stock_transfer` | recorded in `stock_transactions` |
+| `POST` | `/transfer` | `create_stock_transfer` | recorded in `stock_transactions`. All three stock routes take an optional `request_id`: a repeat returns the first answer, another use of the id is 409 |
 | `GET` | `/batches` | batches of one SKU | `?sku` |
 | `GET` | `/expiring` | stock expiring soon | `?days` |
 | `PATCH` | `/batches/{id}` | edit batch number or expiry date | |
@@ -294,7 +295,7 @@ graph TB
 
 ### 🕒 Mobile Synchronization Architecture
 The mobile app operates on an **Offline-First** principle with an **ACK-First** sync pattern.
-- **Local DB**: Drift (SQLite) with schema version 4.
+- **Local DB**: Drift (SQLite) with schema version 6 (6 adds the product's manufacturer).
 - **Sync Model**:
   - **Orders**: Atomic local stock deduction followed by `offline-punch` API call.
   - **Stock Adjustments**: Unsynced changes in `stock_adjustments` table are batch-processed via `SyncAdjustmentsUseCase`.
@@ -310,7 +311,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `POST` | `` | `create_invoice` | `BranchDep` stored in `branch_id` |
 | `POST` | `/{id}/issue` | `issue_invoice` | Deducts stock from `invoice.branch_id` |
 | `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id`; an issued invoice needs a manager |
-| `POST` | `/returns` | `create_sales_return` | Mushak 6.7 + restock to `invoice.branch_id` |
+| `POST` | `/returns` | `create_sales_return` | Mushak 6.7 + restock to `invoice.branch_id`; optional `request_id`, so a repeat returns the first credit note |
 | `POST` | `/{id}/checkout-link` | `create_checkout_link` | Signed pay link |
 | `GET` | `/{id}/qr` | `get_invoice_qr` | Signed storefront QR PNG |
 | `GET` | `/{id}/mushak` | `get_invoice_mushak_pdf` | Mushak 6.3 PDF |
@@ -496,8 +497,8 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | Path | Component / Screen | Purpose |
 |------|-----------|---------|
 | `screens/home_screen.dart` | `HomeScreen` | Activity dashboard & quick actions; stock adjustment only for a manager or admin; `RefusedAdjustmentsNotice` |
-| `screens/products_screen.dart`| `ProductsScreen`| Searchable product catalog |
-| `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details, add to cart |
+| `screens/products_screen.dart`| `ProductsScreen`| Product catalog with the manufacturer on each tile, searchable by name, code, brand or manufacturer |
+| `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details with brand and manufacturer, add to cart |
 | `screens/cart_screen.dart` | `CartScreen` | Subtotal & adjustment view |
 | `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion |
 | `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift), manager or admin only |
@@ -601,6 +602,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `sellPrice` | `double?` | Promotional price |
 | `category` | `String?` | |
 | `brand` | `String?` | |
+| `manufacturer` | `String?` | |
 | `imageUrl` | `String?` | Main image |
 | `stockQuantity` | `int` | |
 | `minStockLevel` | `int?` | |
@@ -912,7 +914,7 @@ Methods: `copyWith(...)`, `validate()`
 |--------|------------------|---------|
 | `ApiConfig.baseFor` | `String Function(String tenant)` | Resolves `SHOPPER_API_URL` template (`https://{tenant}.shopper.com/api`) |
 | `login` | `({tenant, username, password}) -> Either<Failure, AuthToken>` | Saves `tenant_code`, POST `/v1/tenant/auth/login`, decodes JWT claims |
-| `fetchPosCatalog` | `() -> Either<Failure, List<Product>>` | GET `/v1/tenant/pos/sync`, saves `branch_id`, maps categories & Decimal prices |
+| `fetchPosCatalog` | `() -> Either<Failure, List<Product>>` | GET `/v1/tenant/pos/sync`, saves `branch_id`, maps categories, brand, manufacturer & Decimal prices |
 | `offlinePunchOrders` | `(orders) -> Either<Failure, Map>` | POST `/v1/tenant/pos/offline-punch` |
 | `adjustStock` | `({adjustmentData}) -> Either<Failure, void>` | POST `/v1/tenant/inventory/adjust` |
 
@@ -923,7 +925,7 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 **Drift Tables:**
 | Table | Columns |
 |-------|---------|
-| `Products` | `id`(PK), `name`, `description?`, `barcode?`, `sku?`, `price`, `costPrice?`, `sellPrice?`, `category?`, `brand?`, `imageUrl?`, `images?`(JSON), `stockQuantity`, `minStockLevel?`, `isActive`, `isTaxable`, `taxRate?`, `unit?`, `color?`, `size?`, `attributes?`(JSON), `specifications?`(JSON), `variants?`(JSON), `createdAt`, `updatedAt` |
+| `Products` | `id`(PK), `name`, `description?`, `barcode?`, `sku?`, `price`, `costPrice?`, `sellPrice?`, `category?`, `brand?`, `manufacturer?`, `imageUrl?`, `images?`(JSON), `stockQuantity`, `minStockLevel?`, `isActive`, `isTaxable`, `taxRate?`, `unit?`, `color?`, `size?`, `attributes?`(JSON), `specifications?`(JSON), `variants?`(JSON), `createdAt`, `updatedAt` |
 | `CartItems` | `id`(PK), `productId`, `productName`, `productImageUrl?`, `quantity`, `unitPrice`, `discount?`, `notes?`, `addedAt` |
 | `Orders` | `id`(PK), `orderNumber`, `subtotal`, `discount?`, `taxAmount?`, `total`, `status`, `paymentStatus`, `customerName?`, `customerPhone?`, `notes?`, `createdAt`, `updatedAt` |
 | `OrderItems` | `id`(PK), `orderId`(FK->Orders), `productId`, `productName`, `quantity`, `unitPrice`, `discount?`, `taxAmount?`, `notes?` |
@@ -968,7 +970,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `ShopperFieldLabel` | Standard label with required asterisk (*) support |
 | `ShopperErrorText` | Captioned error message for form validation |
 | `ShopperThemeSwitcher` | Visual theme picker (Light/Dark/System) |
-| `ShopperProductCard` | Grid item showing image, name, price, stock status |
+| `ShopperProductCard` | Grid item showing image, name, a short line (the manufacturer), price, stock status |
 | `ShopperQuantitySelector` | +/- control for cart/order items |
 | `ShopperEmptyState` | Full-screen placeholder with icon and CTA |
 
@@ -1139,6 +1141,9 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `041_invoice_rounding.sql` | `invoices.created_by` (seller); `refresh_invoice_balance` compares and stores the due with 2 decimals |
 | `042_staff_sessions.sql` | `staff.sessions_valid_from`: older staff tokens are refused after a password reset or disable |
 | `043_invoice_money.sql` | Settlement sources `counter` and `collection`; `customer_collections.request_id`; new `invoice_refunds`, taken off the paid amount |
+| `044_migrate_role_grants.sql` | All tenant tables, present and later, granted to `shopper_migrate` |
+| `045_product_manufacturer.sql` | `products.manufacturer` |
+| `046_stock_request_id.sql` | `stock_transactions.request_id` and `credit_notes.request_id`, unique per shop |
 
 ### 5.4 RLS Policies
 
@@ -1172,11 +1177,13 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_role_matrix.py` | Every role on every row of the role table; fails when a new write route has no rule | Integration |
 | `test_invoice_issue.py` | Invoice issue/cancel stock deduction on `invoice.branch_id` | Unit |
 | `test_commerce_flows.py` | Product, invoice branch, return, refund, cost layer flows | Integration (needs PostgreSQL) |
+| `test_repeated_requests.py` | A stock change or return sent again, one after the other or at once; an id used for something else | Integration (needs PostgreSQL) |
 | `test_invoice_money.py` | Counter payments, collections, refunds, retries, simultaneous payments, branch and shop limits | Integration (needs PostgreSQL) |
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
 | `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
 | `test_api_fixes.py` | Health breakdown, customer/supplier/staff updates, collection and expense double entry, Bangla PDF receipt, export tables | Unit |
-| `test_reports_and_admin.py` | Reports, provision-db, export, dunning on a real DB | Integration (needs PostgreSQL; not yet run, plan M2) |
+| `test_own_database.py` | A shop with sales moves to its own database (provision-db, migrate, export) | Integration |
+| `test_reports_and_admin.py` | Reports, dunning on a real DB | Integration (needs PostgreSQL; not yet run, plan M2) |
 | `conftest.py` | Shared fixtures | Config |
 
 ### 6.2 Mobile Tests (`shopper-mobile/test/`)

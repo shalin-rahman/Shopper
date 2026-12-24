@@ -83,6 +83,7 @@ class _ScanScreenState extends State<ScanScreen> {
     final l10n = AppLocalizations.of(context)!;
     final product = _product;
     final otherName = (l10n.localeName == 'bn' ? product?.nameEn : product?.nameBn) ?? '';
+    final maker = [product?.brand, product?.manufacturer].whereType<String>().join(' · ');
     return ShopperScreen(
       title: l10n.scanProduct,
       body: ListView(
@@ -111,6 +112,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 children: [
                   Text(productName(l10n, product), style: kHeadline6),
                   if (otherName.isNotEmpty && otherName != productName(l10n, product)) Text(otherName),
+                  if (maker.isNotEmpty) Text(maker, style: kBodySmall),
                   Text('${product.sku ?? ''}  ${product.category ?? ''}', style: kBodySmall),
                   const SizedBox(height: kSpacing8),
                   Text('৳${product.effectivePrice.toStringAsFixed(2)}', style: kHeadline3),

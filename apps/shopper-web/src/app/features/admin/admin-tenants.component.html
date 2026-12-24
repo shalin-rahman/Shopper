@@ -113,7 +113,7 @@
           } @else if (col.key === '_ops') {
             <div class="flex justify-end gap-2">
               @if (!row.dedicated_database_name) {
-                <app-shopper-button variant="outline" [disabled]="savingId() === row.id" (btnClick)="provisionDb(row)">
+                <app-shopper-button variant="outline" [disabled]="!canMove(row.status) || savingId() === row.id" [attr.title]="'admin.provisionHint' | transloco" (btnClick)="provisionDb(row)">
                   {{ 'admin.provisionDb' | transloco }}
                 </app-shopper-button>
               }

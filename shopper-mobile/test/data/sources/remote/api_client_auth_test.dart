@@ -603,6 +603,8 @@ void main() {
                   'name_en': 'Green Tea',
                   'name_bn': 'সবুজ চা',
                   'sell_price': '125.50',
+                  'brand': 'Mirzapore',
+                  'manufacturer': 'Ispahani',
                   'vat_rate_pct': '15.0',
                   'barcode': '89012345',
                   'stock_quantity': '12.0000',
@@ -640,6 +642,8 @@ void main() {
       expect(products[0].nameEn, 'Green Tea');
       expect(products[0].nameBn, 'সবুজ চা');
       expect(products[0].category, 'Beverages');
+      expect((products[0].brand, products[0].manufacturer), ('Mirzapore', 'Ispahani'));
+      expect(products[1].manufacturer, isNull);
       expect(products[0].price, 125.50);
       expect(products[0].sellPrice, 125.50);
       expect(products[0].taxRate, 15.0);

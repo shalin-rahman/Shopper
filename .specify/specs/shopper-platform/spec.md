@@ -55,6 +55,7 @@ Acceptance criteria:
 - Search results are scoped to the correct tenant.
 - The initialized/migrated product schema contains stock quantity, enforces non-negative stock, and tenant-qualifies category references.
 - A shop can import all, some or whole categories of a shared product catalog. Importing again does not duplicate or overwrite products.
+- The shared catalog holds generic items and branded items. A branded item carries its brand and manufacturer. A shop picks a brand from the shared list or types its own; a known brand fills in the manufacturer. The till sync sends both, and the mobile app shows and searches them, also offline.
 - A product can carry brand, size, colour, model, material, supplier, HS code, shelf location, warranty, reorder level, factory barcode and custom fields. A barcode belongs to one product per shop.
 - Size and colour variants are separate products linked in one group.
 - Price tags with a readable barcode can be printed.
@@ -75,7 +76,7 @@ Acceptance criteria:
 - Amounts on new invoices are in whole paisa, line by line. Returns, in one or several parts, give back exactly what was sold.
 - Counter payments and collections never exceed the balance, also when two arrive at once. A collection always names its invoice.
 - After a return the invoice shows what is owed back, and refunds never exceed it.
-- A repeated payment, collection or refund request is recorded once.
+- A repeated payment, collection, refund or return request is recorded once.
 - Staff see the buyer's name and phone on a till sale; the public payment link does not show them.
 - Each new sale records the staff member who made it (for a till sale, the one who synced it, until master plan U3).
 - Printed invoices and receipts show the shop's own details: address, contacts, tax numbers, payment details and, on A4 papers, the logo.
@@ -87,6 +88,7 @@ Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel wi
 
 Acceptance criteria:
 - Stock-out reduces product quantity and reconciles with invoice or sale data.
+- A repeated receive, adjustment or transfer request is recorded once (migration 046, `test_repeated_requests.py`, tested on PostgreSQL 2026-12-24).
 - Failed steps cause transaction rollback rather than partial state.
 - POS sync rejects aggregate demand greater than locked, available stock.
 - Stock-in can record a batch number and expiry date; dated stock is used first-expiry-first, and stock near expiry can be listed.
@@ -163,6 +165,7 @@ Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspend
 - A cashier sells, collects dues and takes returns; prices, stock, deletes and cancelling an issued invoice need a manager (D7). The API lets cashiers take payments, collect dues and refund returns (S3); the web and the mobile app hide what a role may not do (S6); the API enforces the same limits (S7), checked for every role on the real routes in `tests/integration/test_role_matrix.py`. The buying price reads as null for a cashier.
 - Staff always picks the invoice when collecting a due (D8): the API requires it (S3) and the web form offers the customer's unpaid invoices and unpaid till sales (S4). Old records enter the accounts as one opening entry (D9). Weighed goods sell in decimals, and boxes can be sold by the piece (D10). D9 and D10 are not built yet.
 - Excel import before the pilot (D11), an APK signed with the owner's own key (D12), an owner's screen for the change log (D13), and asking how goods without a purchase order were paid (D14). None is built yet; the staff member's name is already recorded in the log (S5).
+- The rules above are checked together by one shop day, end to end through the API (`tests/integration/test_shop_day.py`, S9, 2026-12-24). Selling offline on a real phone is not checked yet (X7).
 
 ## Traceability
 - Source requirement file: [docs/ShopperRequirements.md](../../../docs/ShopperRequirements.md)

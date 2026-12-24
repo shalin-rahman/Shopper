@@ -113,11 +113,13 @@ async def import_catalog(ctx: TenantCtxDep, body: CatalogImport, settings: Setti
                 """
                 INSERT INTO tenant_data.products (
                     tenant_id, category_id, sku, name_en, name_bn, unit,
-                    sell_price, vat_rate_pct, barcode, qr_payload
+                    sell_price, vat_rate_pct, barcode, qr_payload, brand, manufacturer
                 )
-                SELECT $1, $2, t.sku, t.name_en, t.name_bn, t.unit, t.price, $3, t.barcode, t.qr
-                FROM unnest($4::text[], $5::text[], $6::text[], $7::text[], $8::numeric[], $9::text[], $10::text[])
-                     AS t(sku, name_en, name_bn, unit, price, barcode, qr)
+                SELECT $1, $2, t.sku, t.name_en, t.name_bn, t.unit, t.price, $3, t.barcode, t.qr,
+                       t.brand, t.manufacturer
+                FROM unnest($4::text[], $5::text[], $6::text[], $7::text[], $8::numeric[], $9::text[], $10::text[],
+                            $11::text[], $12::text[])
+                     AS t(sku, name_en, name_bn, unit, price, barcode, qr, brand, manufacturer)
                 ON CONFLICT (tenant_id, sku) DO NOTHING
                 RETURNING sku
                 """,
@@ -131,6 +133,8 @@ async def import_catalog(ctx: TenantCtxDep, body: CatalogImport, settings: Setti
                 [body.prices.get(sku) for sku in skus],
                 [barcode_for_sku(sku) for sku in skus],
                 [qr_payload_for_product(base_url, ctx.subdomain, sku) for sku in skus],
+                [i["brand"] for i in items],
+                [i["manufacturer"] for i in items],
             )
             chosen += len(items)
             created += len(rows)

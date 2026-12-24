@@ -170,6 +170,23 @@ describe('InvoicesPageComponent', () => {
     expect(second?.request_id).toBe(first?.request_id);
   });
 
+  it('sends one request id for a return without a refund too, and a new one for the next return', () => {
+    const page = openReturnOf('issued');
+    api.salesReturn.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    page.submitReturn();
+    api.salesReturn.and.returnValue(of({}));
+    page.submitReturn();
+    page.openReturn({ ...draft, status: 'issued' });
+    page.returnProductId = 'p1';
+    page.returnReason = 'x';
+    page.submitReturn();
+
+    const [first, retry, next] = api.salesReturn.calls.allArgs().map(([body]) => body.request_id);
+    expect(first).toEqual(jasmine.any(String));
+    expect(retry).toBe(first);
+    expect(next).not.toBe(first);
+  });
+
   it('sends no refund when the invoice is not paid, or the refund comes later', () => {
     for (const [status, choice] of [['issued', ''], ['paid', 'later']] as const) {
       const page = openReturnOf(status);

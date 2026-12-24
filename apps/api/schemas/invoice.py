@@ -81,6 +81,8 @@ class SalesReturnCreate(BaseModel):
     items: list["SalesReturnLineCreate"] = Field(..., min_length=1)
     # Give back everything the invoice then holds above its total.
     refund: ReturnRefund | None = None
+    # The same id on a retry, so the return counts once.
+    request_id: UUID | None = None
 
 class SalesReturnLineCreate(BaseModel):
     product_id: UUID

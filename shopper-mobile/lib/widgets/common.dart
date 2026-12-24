@@ -324,8 +324,10 @@ class ShopperProductCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: kSpacing8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Wraps on a narrow card, where the price and "out of stock" do not fit side by side.
+          Wrap(
+            spacing: kSpacing8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 price,

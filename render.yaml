@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Render Blueprint: one web service (web app and API) and Redis. The database is on Neon.
+# Steps and settings: docs/DEPLOY.md, "Render and Neon".
+services:
+  - type: web
+    name: shopper
+    runtime: docker
+    # Free sleeps after 15 minutes without visitors; use a paid plan for a real shop.
+    plan: free
+    region: singapore
+    branch: dev
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./infra/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      # Asked for once, when the Blueprint is created.
+      - key: OWNER_DATABASE_URL
+        sync: false
+      - key: SUPERUSER_USERNAME
+        sync: false
+      - key: SUPERUSER_PASSWORD_HASH
+        sync: false
+      - key: SHOPPER_APP_PASSWORD
+        generateValue: true
+      - key: SHOPPER_MIGRATE_PASSWORD
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: SHOPPER_ADMIN_API_KEY
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: shopper-redis
+          property: connectionString
+
+  - type: keyvalue
+    name: shopper-redis
+    plan: free
+    region: singapore
+    # No access from outside Render.
+    ipAllowList: []

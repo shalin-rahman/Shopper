@@ -107,7 +107,7 @@ async def test_restock_uses_the_cost_the_sale_went_out_at():
 
     stock = [args for sql, args in conn.executed if "stock_transactions" in sql]
     assert stock == [(TENANT, MAIN_BRANCH, P1, "in", Decimal("2"), Decimal("42.5"),
-                      "return", NOTE, "Sales Return: CN-1", None)]
+                      "return", NOTE, "Sales Return: CN-1", None, None)]
     assert conn.stock.at(P1) == Decimal("2")
 
 

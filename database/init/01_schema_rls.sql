@@ -19,7 +19,18 @@ BEGIN
 END
 $$;
 
-ALTER ROLE shopper_app NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+-- Hosted PostgreSQL (Neon) has no superuser login. There the owner may not name
+-- SUPERUSER at all (a new role has none of these rights anyway), and must be able
+-- to act as shopper_migrate to give it functions in later migrations.
+DO $$
+BEGIN
+    IF (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
+        ALTER ROLE shopper_app NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    ELSIF current_user <> 'shopper_migrate' THEN
+        EXECUTE format('GRANT shopper_migrate TO %I', current_user);
+    END IF;
+END
+$$;
 ALTER ROLE shopper_migrate BYPASSRLS;
 
 -- ---------------------------------------------------------------------------

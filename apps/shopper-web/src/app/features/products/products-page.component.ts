@@ -9,7 +9,7 @@ import { isManager } from '../../core/nav/nav-items';
 
 import { LocaleService } from '../../core/i18n/locale.service';
 import { ProductEditComponent } from './product-edit.component';
-import { Product, ProductService, filterProducts, isLowStock } from './product.service';
+import { Brand, Product, ProductService, filterProducts, isLowStock } from './product.service';
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
@@ -57,6 +57,7 @@ export class ProductsPageComponent implements OnInit {
   variantSizes = '';
   variantColors = '';
   brand = '';
+  readonly brands = signal<Brand[]>([]);
   size = '';
   color = '';
 
@@ -68,6 +69,7 @@ export class ProductsPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.reload();
+    this.productsApi.brands().subscribe({ next: (rows) => this.brands.set(rows), error: () => {} });
   }
 
   reload(): void {

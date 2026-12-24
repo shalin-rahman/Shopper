@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Apply database/migrations/*.sql once each, recorded in platform.schema_migrations.
+Apply database/migrations/*.sql once each, recorded in platform.schema_migrations: first to the
+shared database, then to every shop's own database named in platform.tenants.
 
 Requires `psql` on PATH and MIGRATE_DATABASE_URL (or DATABASE_URL), e.g.:
   postgresql://shopper_migrate:SECRET@localhost:5432/shopper
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -49,6 +51,38 @@ def _dsn() -> str:
     if "+asyncpg" in dsn:
         dsn = dsn.replace("postgresql+asyncpg://", "postgresql://", 1)
     return dsn
+
+
+OWN_DATABASES = (
+    "SELECT DISTINCT dedicated_database_name FROM platform.tenants "
+    "WHERE dedicated_database_name IS NOT NULL ORDER BY 1"
+)
+
+
+def _with_database(dsn: str, name: str) -> str:
+    return urlunsplit(urlsplit(dsn)._replace(path=f"/{name}"))
+
+
+def _own_databases(dsn: str) -> list[str]:
+    if shutil.which("psql") is None:
+        return asyncio.run(_own_databases_with_asyncpg(dsn))
+    r = subprocess.run(
+        ["psql", dsn, "-v", "ON_ERROR_STOP=1", "-tAc", OWN_DATABASES], capture_output=True, text=True
+    )
+    if r.returncode != 0:
+        print(r.stderr, file=sys.stderr)
+        sys.exit(r.returncode)
+    return r.stdout.split()
+
+
+async def _own_databases_with_asyncpg(dsn: str) -> list[str]:
+    import asyncpg
+
+    conn = await asyncpg.connect(dsn)
+    try:
+        return [r[0] for r in await conn.fetch(OWN_DATABASES)]
+    finally:
+        await conn.close()
 
 
 def _psql(args: list[str]) -> None:
@@ -121,6 +155,13 @@ def main() -> None:
         print("No migrations in database/migrations/")
         return
 
+    _migrate(dsn, files)
+    for name in _own_databases(dsn):
+        print(f"database {name}")
+        _migrate(_with_database(dsn, name), files)
+
+
+def _migrate(dsn: str, files: list[Path]) -> None:
     if shutil.which("psql") is None:
         asyncio.run(_run_with_asyncpg(dsn, files))
         return

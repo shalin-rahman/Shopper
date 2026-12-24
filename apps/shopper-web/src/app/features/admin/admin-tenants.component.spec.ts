@@ -1,4 +1,4 @@
-import { canDeleteShop } from './admin-tenants.component';
+import { canDeleteShop, canMoveShop } from './admin-tenants.component';
 
 describe('canDeleteShop', () => {
   it('lets the owner delete a suspended shop', () => {
@@ -11,5 +11,14 @@ describe('canDeleteShop', () => {
 
   it('refuses anyone who signed in with the admin key only', () => {
     expect(canDeleteShop('suspended', false)).toBeFalse();
+  });
+});
+
+describe('canMoveShop', () => {
+  it('only moves the data of a shop that cannot sell', () => {
+    expect(canMoveShop('suspended')).toBeTrue();
+    for (const status of ['active', 'trialing', 'past_due']) {
+      expect(canMoveShop(status)).toBeFalse();
+    }
   });
 });

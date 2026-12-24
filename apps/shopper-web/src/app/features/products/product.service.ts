@@ -23,6 +23,7 @@ export interface Product {
   marketplace_enabled: boolean;
   stock_quantity: string;
   brand?: string | null;
+  manufacturer?: string | null;
   size?: string | null;
   color?: string | null;
   variant_group?: string | null;
@@ -56,6 +57,11 @@ export interface Category {
   name_bn: string;
 }
 
+export interface Brand {
+  name: string;
+  manufacturer: string | null;
+}
+
 /** Below the level the shop wants to reorder at. */
 export function isLowStock(p: Product): boolean {
   return p.reorder_level != null && Number(p.stock_quantity) <= Number(p.reorder_level);
@@ -66,7 +72,7 @@ export function filterProducts(items: Product[], q: string): Product[] {
   const needle = q.trim().toLowerCase();
   if (!needle) return items;
   return items.filter((p) =>
-    [p.sku, p.name_en, p.name_bn, p.barcode, p.brand, p.size, p.color].some((v) => v?.toLowerCase().includes(needle)),
+    [p.sku, p.name_en, p.name_bn, p.barcode, p.brand, p.manufacturer, p.size, p.color].some((v) => v?.toLowerCase().includes(needle)),
   );
 }
 
@@ -93,6 +99,10 @@ export class ProductService {
 
   createCategory(name: string): Observable<Category> {
     return this.http.post<Category>(`${this.base}/v1/tenant/products/categories`, { name_en: name });
+  }
+
+  brands(): Observable<Brand[]> {
+    return this.http.get<Brand[]>(`${this.base}/v1/tenant/products/brands`);
   }
 
   suppliers(): Observable<{ id: string; name_en: string }[]> {

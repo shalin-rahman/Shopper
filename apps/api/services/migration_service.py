@@ -1,19 +1,20 @@
 from __future__ import annotations
 
 import logging
+import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, AsyncIterator
 from uuid import UUID
 
 import asyncpg
 from yarl import URL
 
 from core.config import get_settings
-from core.db import get_tenant_pool
 
 logger = logging.getLogger(__name__)
 
-# Ordered to satisfy foreign key constraints during export and dedicated-DB migration.
+# What the export holds, parents first.
 TENANT_EXPORT_TABLES: tuple[str, ...] = (
     "branches",
     "staff",
@@ -22,7 +23,6 @@ TENANT_EXPORT_TABLES: tuple[str, ...] = (
     "products",
     "stock_levels",
     "stock_transactions",
-    "inventory_transfers",
     "cost_layers",
     "suppliers",
     "purchase_orders",
@@ -49,13 +49,11 @@ TENANT_EXPORT_TABLES: tuple[str, ...] = (
 
 
 def find_database_dir() -> Path | None:
-    candidates = [
-        Path(__file__).resolve().parents[3] / "database",
-        Path("/app/database"),
-        Path("/database"),
-    ]
-    for candidate in candidates:
-        if candidate.is_dir():
+    """The folder with init/ and migrations/: next to apps/ in the repository and the
+    Render image, /app/database (a mount) in the Compose image."""
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "database"
+        if (candidate / "init" / "01_schema_rls.sql").is_file():
             return candidate
     return None
 
@@ -136,6 +134,8 @@ async def bootstrap_dedicated_database(
         )
 
         if settings_row is not None:
+            # An earlier, failed try may have left older settings here.
+            await conn.execute("DELETE FROM platform.tenant_settings WHERE tenant_id = $1", tenant_row["id"])
             cols = list(settings_row.keys())
             col_names = ", ".join(cols)
             placeholders = ", ".join(f"${i + 1}" for i in range(len(cols)))
@@ -149,40 +149,87 @@ async def bootstrap_dedicated_database(
     return applied
 
 
-async def migrate_to_dedicated(
-    request,
-    tenant_id: UUID,
-    source_db_name: str | None,
-    target_db_name: str,
-):
+@asynccontextmanager
+async def admin_connection(db_name: str) -> AsyncIterator[asyncpg.Connection]:
+    conn = await asyncpg.connect(_target_admin_dsn(db_name))
+    try:
+        yield conn
+    finally:
+        await conn.close()
+
+
+class CopyRefused(Exception):
+    """The copy was stopped and the target database is unchanged."""
+
+
+async def _copy_table(source: asyncpg.Connection, target: asyncpg.Connection, table: str, tenant_id: UUID) -> int:
+    columns = [
+        r["attname"]
+        for r in await source.fetch(
+            """
+            SELECT attname FROM pg_attribute
+             WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
+             ORDER BY attnum
+            """,
+            f"tenant_data.{table}",
+        )
+    ]
+    names = ", ".join(f'"{c}"' for c in columns)
+    # PostgreSQL's own text format keeps every value exact, whatever its type.
+    with tempfile.SpooledTemporaryFile(max_size=16 * 1024 * 1024) as rows:
+        await source.copy_from_query(
+            f"SELECT {names} FROM tenant_data.{table} WHERE tenant_id = $1", tenant_id, output=rows
+        )
+        rows.seek(0)
+        await target.copy_to_table(table, schema_name="tenant_data", columns=columns, source=rows)
+    count = f"SELECT count(*) FROM tenant_data.{table} WHERE tenant_id = $1"
+    expected, copied = await source.fetchval(count, tenant_id), await target.fetchval(count, tenant_id)
+    if expected != copied:
+        raise CopyRefused(f"{table}: {copied} of {expected} rows were copied")
+    return copied
+
+
+async def copy_tenant_rows(source: asyncpg.Connection, tenant_id: UUID, target_db_name: str) -> dict[str, int]:
+    """Copy all of a shop's rows into its own, prepared database, in one transaction there.
+
+    The caller opens the source transaction and locks the tenant row. Both roles must see
+    past row-level security. Returns the number of rows per table.
     """
-    Moves all data for a specific tenant from one database to another.
-    """
-    source_pool = await get_tenant_pool(request, source_db_name)
-    target_pool = await get_tenant_pool(request, target_db_name)
+    from services.tenant_delete import child_first_tables
 
-    async with source_pool.acquire() as source_conn:
-        async with target_pool.acquire() as target_conn:
-            async with source_conn.transaction():
-                async with target_conn.transaction():
-                    for table in TENANT_EXPORT_TABLES:
-                        logger.info("Migrating table %s for tenant %s", table, tenant_id)
-                        rows = await source_conn.fetch(
-                            f"SELECT * FROM tenant_data.{table} WHERE tenant_id = $1",
-                            tenant_id,
-                        )
-                        if not rows:
-                            continue
+    # A role that row-level security would filter gets an error, not a false "no rows".
+    await source.execute("SET LOCAL row_security = off")
+    tables = [*reversed(await child_first_tables(source)), "audit_log"]
+    copied: dict[str, int] = {}
+    async with admin_connection(target_db_name) as target:
+        async with target.transaction():
+            await target.execute("SET LOCAL row_security = off")
+            for table in tables:
+                if await target.fetchval(
+                    f"SELECT EXISTS (SELECT 1 FROM tenant_data.{table} WHERE tenant_id = $1)", tenant_id
+                ):
+                    raise CopyRefused(f"{target_db_name} already has {table} rows of this shop")
+            # The rows already hold what the triggers would add (stock, ledger, audit chain).
+            for table in tables:
+                await target.execute(f"ALTER TABLE tenant_data.{table} DISABLE TRIGGER USER")
+            for table in tables:
+                copied[table] = await _copy_table(source, target, table, tenant_id)
+            for table in tables:
+                await target.execute(f"ALTER TABLE tenant_data.{table} ENABLE TRIGGER USER")
+            # New audit rows must sort after the copied ones.
+            await target.execute(
+                "SELECT setval('tenant_data.audit_log_chain_seq', "
+                "(SELECT COALESCE(max(chain_seq), 0) + 1 FROM tenant_data.audit_log), false)"
+            )
+    logger.info("Copied shop %s to %s: %s rows", tenant_id, target_db_name, sum(copied.values()))
+    return copied
 
-                        columns = list(rows[0].keys())
-                        col_names = ", ".join(columns)
-                        placeholders = ", ".join(f"${i + 1}" for i in range(len(columns)))
-                        insert_query = (
-                            f"INSERT INTO tenant_data.{table} ({col_names}) "
-                            f"VALUES ({placeholders}) ON CONFLICT DO NOTHING"
-                        )
-                        for row in rows:
-                            await target_conn.execute(insert_query, *row.values())
 
-    logger.info("Successfully migrated tenant %s to %s", tenant_id, target_db_name)
-    return True
+async def export_tenant_rows(conn: asyncpg.Connection, tenant_id: UUID) -> dict[str, list[dict[str, Any]]]:
+    return {
+        table: [
+            dict(r)
+            for r in await conn.fetch(f"SELECT * FROM tenant_data.{table} WHERE tenant_id = $1", tenant_id)
+        ]
+        for table in TENANT_EXPORT_TABLES
+    }

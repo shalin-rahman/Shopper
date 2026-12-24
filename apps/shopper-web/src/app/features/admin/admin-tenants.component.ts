@@ -23,6 +23,11 @@ export function canDeleteShop(status: string, owner: boolean): boolean {
   return owner && DELETABLE.includes(status);
 }
 
+/** A shop that can still sell must be suspended before its data moves. */
+export function canMoveShop(status: string): boolean {
+  return !['active', 'trialing', 'past_due'].includes(status);
+}
+
 @Component({
   selector: 'app-admin-tenants',
   standalone: true,
@@ -92,6 +97,8 @@ export class AdminTenantsComponent implements OnInit {
   }
 
   /** The user types the shop code to confirm. */
+  readonly canMove = canMoveShop;
+
   canDelete(row: PlatformTenantRow): boolean {
     return canDeleteShop(row.status, this.owner());
   }
@@ -193,7 +200,7 @@ export class AdminTenantsComponent implements OnInit {
       },
       error: () => {
         this.savingId.set(null);
-        this.loadError.set('admin.saveFailed');
+        this.loadError.set('admin.provisionFailed');
       },
     });
   }
