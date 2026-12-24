@@ -2,6 +2,7 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { Observable, Subscription } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
@@ -304,6 +305,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
   invoices = signal<InvoiceRow[]>([]);
@@ -361,6 +363,11 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   ];
 
   ngOnInit() {
+    // The sales report opens the list on one day.
+    const asked = this.route?.snapshot.queryParamMap;
+    const day = (name: string) => asked?.get(name)?.match(/^\d{4}-\d\d-\d\d$/)?.[0] ?? '';
+    this.filter = { ...NO_FILTER, date_from: day('date_from'), date_to: day('date_to') };
+    this.applied = { ...this.filter };
     this.loadInvoices();
   }
 

@@ -710,6 +710,13 @@
       "address": "Address"
     }
   },
+  "dateRange": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "thisWeek": "This week",
+    "thisMonth": "This month",
+    "lastMonth": "Last month"
+  },
   "reports": {
     "subtitle": "Inventory valuation, aging, Mushak 6.1/6.3/6.10 VAT registers, and business analytics.",
     "exportExcel": "Export Excel",
@@ -725,7 +732,21 @@
     "taxableTotal": "Total taxable value",
     "vatTotal": "Total VAT",
     "loadFailed": "Could not load report data.",
+    "sales": {
+      "hint": "Prices include VAT. VAT is what is left after returns. Choose a day to see its invoices. Still due is what is owed now on that day's sales.",
+      "total": "Total",
+      "sales_count": "Sales",
+      "sales_total": "Sold",
+      "returns_total": "Returned",
+      "net_total": "Net",
+      "vat_total": "VAT",
+      "received": "Received",
+      "refunded": "Refunded",
+      "due_created": "Still due",
+      "tooLong": "Choose at most 366 days."
+    },
     "tabs": {
+      "sales": "Sales",
       "valuation": "Stock valuation",
       "aging": "Inventory aging",
       "vat": "VAT register (6.3)",

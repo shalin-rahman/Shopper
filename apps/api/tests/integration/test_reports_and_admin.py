@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -9,6 +10,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import asyncpg
+import openpyxl
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -428,6 +430,93 @@ async def test_summary_equals_a_hand_worked_example(live_settings):
         backwards = await client.get(
             "/v1/tenant/reports/summary", params={"date_from": str(today), "date_to": str(before)})
         assert backwards.status_code == 422
+
+
+BY_DAY = "/v1/tenant/reports/sales-by-day"
+
+
+@pytest.mark.asyncio
+async def test_sales_by_day_equals_a_hand_worked_example(live_settings):
+    async with _seeded_app() as (app, shops, dsn), _client(app, shops[0]["subdomain"]) as client:
+        client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+        product = await _create_product(client, {}, stock=10)
+        today = shop_today()
+        first_day, sold_day = today - timedelta(days=3), today - timedelta(days=2)
+
+        # 2 x 100 with 15% VAT = 230, sold two days ago and paid today. One comes back today: 115, 15 of it VAT.
+        invoice = await _create_and_issue_invoice(client, {}, product, qty=2)
+        db = await asyncpg.connect(dsn)
+        try:
+            await db.execute(
+                "UPDATE tenant_data.invoices SET created_at = created_at - interval '2 days' WHERE id = $1::uuid",
+                invoice["id"])
+        finally:
+            await db.close()
+        assert (await _pay(client, invoice["id"], "230")).status_code == 201
+        await _give_back(client, invoice, product, refund="cash")
+        # A till sale of the same day, sent only now: 89.90 and 6.74 VAT, 90 of it paid.
+        late = {**_order(product, paid="90"), "createdAt": (shop_now() - timedelta(days=2)).isoformat()}
+        assert (await client.post("/v1/tenant/pos/offline-punch", json=[late])).json()["rejected"] == []
+        # Neither of these is a sale.
+        cancelled = await _sale(client, product)
+        assert (await client.post(f"{INVOICES}/{cancelled['id']}/cancel")).status_code == 200
+        await _sale(client, product, issue=False)
+
+        async def report(start, end):
+            got = await client.get(BY_DAY, params={"date_from": str(start), "date_to": str(end)})
+            assert got.status_code == 200, got.text
+            return got.json()
+
+        keys = ("sales_count", "sales_total", "returns_total", "net_total", "vat_total", "received", "refunded",
+                "due_created")
+
+        def values(row):
+            return [Decimal(row[key]) for key in keys]
+
+        body = await report(first_day, today)
+        assert [row["day"] for row in body["days"]] == [
+            f"{first_day + timedelta(days=n):%d-%m-%Y}" for n in range(4)]
+        none = [Decimal(0)] * 8
+        assert [values(row) for row in body["days"]] == [
+            none,
+            [Decimal(v) for v in ("2", "326.64", "0", "326.64", "36.74", "90", "0", "6.64")],
+            none,
+            [Decimal(v) for v in ("0", "0", "115", "-115", "-15", "230", "115", "0")],
+        ]
+        assert values(body["totals"]) == [
+            Decimal(v) for v in ("2", "326.64", "115", "211.64", "21.74", "320", "115", "6.64")]
+
+        for start, end in ((first_day, today), (sold_day, sold_day), (today, today)):
+            totals = (await report(start, end))["totals"]
+            summary = (await client.get(
+                "/v1/tenant/reports/summary", params={"date_from": str(start), "date_to": str(end)})).json()
+            for key in ("sales_count", "sales_total", "returns_total", "due_created"):
+                assert Decimal(totals[key]) == Decimal(summary[key]), key
+            for key in ("received", "refunded"):
+                assert Decimal(totals[key]) == sum(Decimal(m[key]) for m in summary["collected"]), key
+
+        got = await client.get(BY_DAY, params={
+            "date_from": str(first_day), "date_to": str(today), "format": "xlsx"})
+        assert got.status_code == 200 and f"sales_by_day_{first_day}_to_{today}.xlsx" in got.headers[
+            "content-disposition"]
+        sheet = list(openpyxl.load_workbook(io.BytesIO(got.content)).active.iter_rows(values_only=True))
+        assert len(sheet) == 6 and sheet[1][0].date() == first_day
+        assert sheet[-1][0] == "Total"
+        assert [Decimal(str(v)) for v in sheet[-1][1:]] == values(body["totals"])
+
+
+@pytest.mark.asyncio
+async def test_sales_by_day_takes_up_to_366_days(live_settings):
+    async with _seeded_app() as (app, shops, _dsn), _client(app, shops[0]["subdomain"]) as client:
+        client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+        today = shop_today()
+        for days, status in ((0, 422), (1, 200), (366, 200), (367, 422)):
+            got = await client.get(BY_DAY, params={
+                "date_from": str(today - timedelta(days=days - 1)), "date_to": str(today)})
+            assert got.status_code == status, got.text
+            if status == 200:
+                assert len(got.json()["days"]) == days
+                assert set(map(Decimal, map(str, got.json()["totals"].values()))) == {0}
 
 
 @pytest.mark.asyncio

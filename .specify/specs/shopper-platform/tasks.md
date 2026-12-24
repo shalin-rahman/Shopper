@@ -193,7 +193,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] The user agreed to D20 (cancel instead of overwrite, fees recorded by hand, platform reports with activity and, changed the same day, the monthly sales total of shops that agreed) and added D21 and D22 (2026-12-24).
 - [x] Fixed values that should be settings (D27, 2026-12-24): platform owner's login, shop addresses (`shopper.com`), default VAT on new and imported products, Redis off in Compose.
 - [ ] V15: server limits as settings, old owner accounts. V16: operator's details and the buyer-number limit from the server.
-- [ ] S13: sales by day for any date range, with quick ranges, after T3.
+- [x] S13: sales by day for any date range, with quick ranges and Excel (2026-12-24).
 - [x] The user decided D23 to D25 on 2026-12-24 (V8 to V12 before the pilot; error reports in our own database, sign-in limit by address; hosting on Render and Neon).
 - [x] Product edit, variant and tag controls checked with products in the list at 360 px in Bangla (K2).
 - [x] Fixed in K2 (not yet tried on a phone): "Theme" options and "Out of Stock" untranslated; first tab label and "Stock adj..." cut off; sync tooltip says "Syncing..." when idle; `database/seed_from_json.py` inserts a missing `suppliers.name` column.
@@ -204,6 +204,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
+- 2026-12-24 (S13, no migration; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 247 passed, 0 skipped; web 226 unit, 59 e2e, build ok; mobile not rerun (no change there). Next session: S14.
 - 2026-12-24 (T3, migration 051; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 241 passed, 0 skipped (migrations 002 to 051); web 208 unit, 58 e2e, build ok; mobile not rerun (no change there). The next free migration number is 052. Next session: S13.
 - 2026-12-24 (settings instead of fixed values, D27, no session; not committed): API unit 584 passed, 12 skipped without `tests/integration`; integration 232 passed, 0 skipped; web 204 unit, 57 e2e, build ok; mobile 128, analyze clean; Render image smoke test ok. No built-in platform owner any more: `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD_HASH` are required, and the published password is refused. Next session: T3.
 - 2026-12-24 (planning, no code): every open item now has a session or an entry under "Blocked and deferred". New: S14, V13, V14 and decision D26. No checks rerun. Next session: T3.

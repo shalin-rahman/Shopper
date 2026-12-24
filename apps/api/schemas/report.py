@@ -73,6 +73,28 @@ class SalesSummaryOut(BaseModel):
     # The stock held now, at what it cost.
     stock_value: Decimal
 
+class SalesTotalsOut(BaseModel):
+    sales_count: int
+    # What was sold, before returns.
+    sales_total: Decimal
+    returns_total: Decimal
+    net_total: Decimal
+    # The VAT in the net amount.
+    vat_total: Decimal
+    received: Decimal
+    refunded: Decimal
+    # What is still owed today on the sales of the day.
+    due_created: Decimal
+
+class SalesDayOut(SalesTotalsOut):
+    day: FormattedDate
+
+class SalesByDayOut(BaseModel):
+    date_from: FormattedDate
+    date_to: FormattedDate
+    days: list[SalesDayOut]
+    totals: SalesTotalsOut
+
 class BusinessAnalyticsOut(BaseModel):
     inventory_turnover_ratio: Decimal
     average_inventory_value: Decimal

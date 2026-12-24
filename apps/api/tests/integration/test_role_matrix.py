@@ -113,6 +113,9 @@ ROWS = {
     "cancel an issued invoice": (MANAGERS, [
         ("POST", f"{T}/invoices/{{id}}/cancel", {"id": "due"}, None, 200),
     ]),
+    "sales by day": (OFFICE, [
+        ("GET", f"{T}/reports/sales-by-day?date_from=2026-12-01&date_to=2026-12-31", {}, None, 200),
+    ]),
     "accounts list": (OFFICE, [("GET", f"{T}/accounts", {}, None, 200)]),
     "staff list": (MANAGERS, [("GET", f"{T}/staff", {}, None, 200)]),
 }

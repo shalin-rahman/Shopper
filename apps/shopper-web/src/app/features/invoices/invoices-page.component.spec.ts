@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { Subject, of, throwError } from 'rxjs';
 
@@ -16,7 +17,7 @@ const draft: InvoiceRow = {
 describe('InvoicesPageComponent', () => {
   let api: jasmine.SpyObj<InvoiceService>;
 
-  function make() {
+  function make(query: Record<string, string> = {}) {
     api = jasmine.createSpyObj<InvoiceService>('InvoiceService', ['list', 'get', 'issue', 'cancel', 'checkoutLink', 'salesReturn']);
     api.list.and.returnValue(of([draft]));
     TestBed.configureTestingModule({
@@ -25,7 +26,11 @@ describe('InvoicesPageComponent', () => {
         preloadLangs: true,
         translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
       })],
-      providers: [{ provide: InvoiceService, useValue: api }, provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        { provide: InvoiceService, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+        provideHttpClient(), provideHttpClientTesting(),
+      ],
     });
     const page = TestBed.createComponent(InvoicesPageComponent).componentInstance;
     page.ngOnInit();
@@ -107,6 +112,16 @@ describe('InvoicesPageComponent', () => {
     page.filter.q = 'half typed';
     page.loadPage(1);
     expect(api.list.calls.mostRecent().args).toEqual([sent, 1]);
+  });
+
+  it('opens on the day the sales report asked for, and on every day for anything else', () => {
+    const day = '2026-12-24';
+    const page = make({ date_from: day, date_to: day });
+    const sent = { q: '', status: '' as const, date_from: day, date_to: day };
+    expect(api.list.calls.mostRecent().args).toEqual([sent, 0]);
+    expect(page.filter).toEqual(sent);
+    TestBed.resetTestingModule();
+    expect(make({ date_from: 'x' }).filter.date_from).toBe('');
   });
 
   it('ignores a slow answer to an earlier search', () => {

@@ -1,20 +1,27 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { Subscription } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { shopToday } from '../../core/shop-date';
+import { DateRange, DateRangeComponent, quickRange } from '../../shared/components/date-range.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
+import { SalesByDayComponent } from './sales-by-day.component';
+import { saveBlob } from './save-blob';
 
-type ReportTab = 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610';
+type ReportTab = 'sales' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610';
 
 @Component({
   selector: 'app-reports-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperButtonComponent, ShopperDataGridComponent],
+  imports: [
+    CommonModule, FormsModule, TranslocoModule, DateRangeComponent, SalesByDayComponent, ShopperButtonComponent,
+    ShopperDataGridComponent,
+  ],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -51,20 +58,8 @@ type ReportTab = 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mus
         }
       </div>
 
-      @if (activeTab() === 'vat' || activeTab() === 'mushak61') {
-        <div class="flex flex-wrap items-end gap-4 rounded-2xl border border-shopper-border bg-shopper-surface p-4">
-          <div class="space-y-1">
-            <label class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.startDate' | transloco }}</label>
-            <input type="date" [(ngModel)]="startDate" class="field__control field__control--figures" />
-          </div>
-          <div class="space-y-1">
-            <label class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.endDate' | transloco }}</label>
-            <input type="date" [(ngModel)]="endDate" class="field__control field__control--figures" />
-          </div>
-          <app-shopper-button variant="secondary" (btnClick)="reloadActive()">
-            {{ 'reports.apply' | transloco }}
-          </app-shopper-button>
-        </div>
+      @if (activeTab() === 'sales' || activeTab() === 'vat' || activeTab() === 'mushak61') {
+        <app-date-range [range]="range()" (rangeChange)="setRange($event)" />
       } @else if (activeTab() === 'mushak610') {
         <div class="flex flex-wrap items-end gap-4 rounded-2xl border border-shopper-border bg-shopper-surface p-4">
           <div class="space-y-1">
@@ -86,7 +81,9 @@ type ReportTab = 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mus
       }
 
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm space-y-6">
-        @if (loading()) {
+        @if (activeTab() === 'sales') {
+          <app-sales-by-day [range]="range()" />
+        } @else if (loading()) {
           <div class="py-16 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
           </div>
@@ -149,12 +146,12 @@ type ReportTab = 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mus
     </div>
   `,
 })
-export class ReportsPageComponent implements OnInit {
+export class ReportsPageComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/reports`;
 
-  readonly activeTab = signal<ReportTab>('valuation');
+  readonly activeTab = signal<ReportTab>('sales');
   readonly loading = signal(false);
   readonly errorMsg = signal<string | null>(null);
 
@@ -171,12 +168,14 @@ export class ReportsPageComponent implements OnInit {
     eoq_recommendations: [],
   });
 
-  endDate = shopToday();
-  startDate = `${this.endDate.slice(0, 8)}01`;
-  month = Number(this.endDate.slice(5, 7));
-  year = Number(this.endDate.slice(0, 4));
+  /** The days of the sales, VAT and 6.1 tabs. */
+  readonly range = signal<DateRange>(quickRange('thisMonth'));
+  month = Number(shopToday().slice(5, 7));
+  year = Number(shopToday().slice(0, 4));
+  private request?: Subscription;
 
   readonly tabs: { id: ReportTab; label: string }[] = [
+    { id: 'sales', label: 'reports.tabs.sales' },
     { id: 'valuation', label: 'reports.tabs.valuation' },
     { id: 'aging', label: 'reports.tabs.aging' },
     { id: 'vat', label: 'reports.tabs.vat' },
@@ -205,9 +204,10 @@ export class ReportsPageComponent implements OnInit {
     { key: 'eoq', label: 'reports.cols.eoq', align: 'right' },
   ];
 
+  /** The API writes the date as DD-MM-YYYY, which the grid's date type cannot read. */
   readonly registerCols = [
     { key: 'invoice_no', label: 'invoices.cols.invoiceNo', bold: true },
-    { key: 'invoice_date', label: 'invoices.cols.date', type: 'date' },
+    { key: 'invoice_date', label: 'invoices.cols.date' },
     { key: 'buyer_name_en', label: 'invoices.cols.customer' },
     { key: 'taxable_value', label: 'reports.cols.taxable', type: 'currency', align: 'right' },
     { key: 'vat_amount', label: 'reports.cols.vat', type: 'currency', align: 'right' },
@@ -225,18 +225,36 @@ export class ReportsPageComponent implements OnInit {
     this.reloadActive();
   }
 
+  ngOnDestroy(): void {
+    this.request?.unsubscribe();
+  }
+
+  setRange(range: DateRange): void {
+    this.range.set(range);
+    if (this.activeTab() !== 'sales') this.reloadActive();
+  }
+
   selectTab(tab: ReportTab): void {
     this.activeTab.set(tab);
     this.reloadActive();
   }
 
   reloadActive(): void {
-    this.loading.set(true);
+    // A slow answer for another tab or range must not replace this one.
+    this.request?.unsubscribe();
     this.errorMsg.set(null);
     const tab = this.activeTab();
+    if (tab === 'sales') {
+      this.loading.set(false);
+      // A new object makes the sales table load again.
+      this.range.update((range) => ({ ...range }));
+      return;
+    }
+    this.loading.set(true);
+    const { from, to } = this.range();
 
     if (tab === 'valuation') {
-      this.http.get<any>(`${this.base}/stock-valuation`).subscribe({
+      this.request = this.http.get<any>(`${this.base}/stock-valuation`).subscribe({
         next: (res) => {
           this.valuationTotal.set(Number(res?.total_inventory_value ?? 0) || 0);
           this.valuationRows.set(Array.isArray(res?.items) ? res.items : []);
@@ -248,7 +266,7 @@ export class ReportsPageComponent implements OnInit {
     }
 
     if (tab === 'aging') {
-      this.http.get<any>(`${this.base}/inventory-aging`).subscribe({
+      this.request = this.http.get<any>(`${this.base}/inventory-aging`).subscribe({
         next: (res) => {
           this.agingSummary.set(res?.summary && typeof res.summary === 'object' ? res.summary : {});
           this.agingRows.set(Array.isArray(res?.items) ? res.items : []);
@@ -260,7 +278,7 @@ export class ReportsPageComponent implements OnInit {
     }
 
     if (tab === 'analytics') {
-      this.http.get<any>(`${this.base}/business-analytics`).subscribe({
+      this.request = this.http.get<any>(`${this.base}/business-analytics`).subscribe({
         next: (res) => {
           if (res && !Array.isArray(res)) {
             this.analytics.set(res);
@@ -274,12 +292,12 @@ export class ReportsPageComponent implements OnInit {
 
     const url =
       tab === 'vat'
-        ? `${this.base}/vat-register?start_date=${this.startDate}&end_date=${this.endDate}`
+        ? `${this.base}/vat-register?start_date=${from}&end_date=${to}`
         : tab === 'mushak61'
-          ? `${this.base}/mushak-6-1?start_date=${this.startDate}&end_date=${this.endDate}`
+          ? `${this.base}/mushak-6-1?start_date=${from}&end_date=${to}`
           : `${this.base}/mushak-6-10?month=${this.month}&year=${this.year}`;
 
-    this.http.get<any>(url).subscribe({
+    this.request = this.http.get<any>(url).subscribe({
       next: (res) => {
         const lines: any[] = Array.isArray(res?.lines) ? res.lines : [];
         this.registerRows.set(
@@ -298,16 +316,10 @@ export class ReportsPageComponent implements OnInit {
   }
 
   exportVatExcel(): void {
-    const url = `${this.base}/vat-register/export/excel?start_date=${this.startDate}&end_date=${this.endDate}`;
+    const { from, to } = this.range();
+    const url = `${this.base}/vat-register/export/excel?start_date=${from}&end_date=${to}`;
     this.http.get(url, { responseType: 'blob' }).subscribe({
-      next: (blob) => {
-        const href = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = href;
-        a.download = `mushak_6_3_${this.startDate}_to_${this.endDate}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(href);
-      },
+      next: (blob) => saveBlob(blob, `mushak_6_3_${from}_to_${to}.xlsx`),
       error: () => this.errorMsg.set(this.i18n.translate('reports.loadFailed')),
     });
   }

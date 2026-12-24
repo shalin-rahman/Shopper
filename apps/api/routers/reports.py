@@ -3,6 +3,7 @@ import calendar
 from collections import Counter
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -13,7 +14,8 @@ from schemas import (
     InventoryAgingItem, InventoryAgingReportOut, 
     StockValuationItem, StockValuationReportOut,
     VatRegisterLineOut, VatRegisterReportOut,
-    BusinessAnalyticsOut, MethodMoneyOut, SalesSummaryOut
+    BusinessAnalyticsOut, MethodMoneyOut, SalesSummaryOut,
+    SalesByDayOut, SalesTotalsOut
 )
 from core.clock import shop_today
 from core.tax_numbers import HIGH_VALUE
@@ -22,15 +24,14 @@ from core.dependencies import AccountantDep
 
 router = APIRouter(prefix="/v1/tenant/reports", tags=["reports"])
 
-# Drafts and cancelled invoices are not sales. A return lowers its invoice's total, so what was
-# sold is the total plus the credit notes.
-_SALES_SQL = """
-    SELECT s.*, r.*,
-           (SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0) FROM tenant_data.cost_layers) AS stock_value
-    FROM (
-        SELECT COUNT(*) AS sales_count,
-               COALESCE(SUM(i.total_amount + COALESCE(c.returned, 0)), 0) AS sales_total,
-               COALESCE(SUM(i.balance_due), 0) AS due_created
+# What the summary and the report by day are both made of, so they cannot differ. $1 and $2 are the
+# first and the last day.
+# Drafts and cancelled invoices are not sales. A return lowers its invoice's total but not its VAT, so
+# what was sold is the total plus the credit notes.
+_EVENTS_SQL = """
+    WITH sold AS (
+        SELECT i.created_at::date AS day, i.total_amount + COALESCE(c.returned, 0) AS total,
+               i.total_vat AS vat, i.balance_due AS due
         FROM tenant_data.invoices i
         LEFT JOIN (
             SELECT invoice_id, SUM(total_adjustment) AS returned
@@ -38,18 +39,15 @@ _SALES_SQL = """
         ) c ON c.invoice_id = i.id
         WHERE i.status NOT IN ('draft', 'cancelled')
           AND i.created_at >= $1::date AND i.created_at < $2::date + 1
-    ) s,
-    (
-        SELECT COUNT(*) AS returns_count, COALESCE(SUM(total_adjustment), 0) AS returns_total
+    ),
+    given_back AS (
+        SELECT created_at::date AS day, total_adjustment AS total, adjustment_amount_vat AS vat
         FROM tenant_data.credit_notes
         WHERE created_at >= $1::date AND created_at < $2::date + 1
-    ) r
-"""
-
-# Money on the day it changed hands. A till sale may arrive days later, so its payment takes the
-# sale's date. A collection counts by its own date and not again when it is tied to an invoice.
-_MONEY_SQL = """
-    WITH money AS (
+    ),
+    -- Money on the day it changed hands. A till sale may arrive days later, so its payment takes the
+    -- sale's date. A collection counts by its own date and not again when it is tied to an invoice.
+    all_money AS (
         SELECT s.payment_method, s.amount AS received, 0 AS refunded,
                CASE WHEN s.source = 'counter' THEN s.created_at ELSE i.created_at END AS at
         FROM tenant_data.invoice_settlements s
@@ -72,20 +70,64 @@ _MONEY_SQL = """
         JOIN tenant_data.payments p ON p.id = r.payment_id
         LEFT JOIN tenant_data.invoices i ON i.id = p.invoice_id
         WHERE p.status = 'completed' AND i.status IS DISTINCT FROM 'cancelled'
+    ),
+    money AS (
+        SELECT at::date AS day, payment_method, received, refunded
+        FROM all_money
+        WHERE at >= $1::date AND at < $2::date + 1
     )
+"""
+
+_SALES_SQL = _EVENTS_SQL + """
+    SELECT s.*, r.*,
+           (SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0) FROM tenant_data.cost_layers) AS stock_value
+    FROM (
+        SELECT COUNT(*) AS sales_count, COALESCE(SUM(total), 0) AS sales_total, COALESCE(SUM(due), 0) AS due_created
+        FROM sold
+    ) s,
+    (SELECT COUNT(*) AS returns_count, COALESCE(SUM(total), 0) AS returns_total FROM given_back) r
+"""
+
+_MONEY_SQL = _EVENTS_SQL + """
     SELECT payment_method, SUM(received) AS received, SUM(refunded) AS refunded
     FROM money
-    WHERE at >= $1::date AND at < $2::date + 1
     GROUP BY payment_method
     ORDER BY payment_method
 """
+
+_BY_DAY_SQL = _EVENTS_SQL + """
+    SELECT $1::date + n AS day,
+           COALESCE(s.count, 0) AS sales_count,
+           COALESCE(s.total, 0) AS sales_total,
+           COALESCE(r.total, 0) AS returns_total,
+           COALESCE(s.total, 0) - COALESCE(r.total, 0) AS net_total,
+           COALESCE(s.vat, 0) - COALESCE(r.vat, 0) AS vat_total,
+           COALESCE(m.received, 0) AS received,
+           COALESCE(m.refunded, 0) AS refunded,
+           COALESCE(s.due, 0) AS due_created
+    FROM generate_series(0, $2::date - $1::date) n
+    LEFT JOIN (
+        SELECT day, COUNT(*) AS count, SUM(total) AS total, SUM(vat) AS vat, SUM(due) AS due FROM sold GROUP BY day
+    ) s ON s.day = $1::date + n
+    LEFT JOIN (SELECT day, SUM(total) AS total, SUM(vat) AS vat FROM given_back GROUP BY day) r
+        ON r.day = $1::date + n
+    LEFT JOIN (SELECT day, SUM(received) AS received, SUM(refunded) AS refunded FROM money GROUP BY day) m
+        ON m.day = $1::date + n
+    ORDER BY n
+"""
+
+MAX_REPORT_DAYS = 366
+
+
+def _check_range(date_from: date, date_to: date) -> None:
+    if date_to < date_from:
+        raise HTTPException(status_code=422, detail="date_to is before date_from")
 
 
 @router.get("/summary", response_model=SalesSummaryOut)
 async def sales_summary(ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date):
     """Sales, returns and money of a range of days, and the stock held now."""
-    if date_to < date_from:
-        raise HTTPException(status_code=422, detail="date_to is before date_from")
+    _check_range(date_from, date_to)
     async with ctx.transaction() as conn:
         totals = await conn.fetchrow(_SALES_SQL, date_from, date_to)
         money = await conn.fetch(_MONEY_SQL, date_from, date_to)
@@ -93,6 +135,29 @@ async def sales_summary(ctx: TenantCtxDep, _auth: AccountantDep, date_from: date
         date_from=date_from, date_to=date_to, **dict(totals),
         collected=[MethodMoneyOut(**dict(row)) for row in money],
     )
+
+
+@router.get("/sales-by-day", response_model=SalesByDayOut)
+async def sales_by_day(
+    ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date,
+    format: Literal["json", "xlsx"] = "json",
+):
+    """One row for each day, days without sales included, and the totals. The totals equal /summary."""
+    _check_range(date_from, date_to)
+    if (date_to - date_from).days >= MAX_REPORT_DAYS:
+        raise HTTPException(status_code=422, detail=f"Choose at most {MAX_REPORT_DAYS} days")
+    async with ctx.transaction() as conn:
+        rows = [dict(row) for row in await conn.fetch(_BY_DAY_SQL, date_from, date_to)]
+    totals = {key: sum(row[key] for row in rows) for key in SalesTotalsOut.model_fields}
+    if format == "xlsx":
+        lines = [[row["day"], *(row[key] for key in totals)] for row in rows]
+        output = await run_in_threadpool(
+            _workbook, "Sales by day",
+            ["Date", "Sales", "Sold", "Returned", "Net", "VAT", "Received", "Refunded", "Still due"],
+            [*lines, ["Total", *totals.values()]],
+        )
+        return _xlsx(output, f"sales_by_day_{date_from}_to_{date_to}.xlsx")
+    return SalesByDayOut(date_from=date_from, date_to=date_to, days=rows, totals=totals)
 
 
 @router.get("/inventory-aging", response_model=InventoryAgingReportOut)
@@ -299,22 +364,13 @@ async def business_analytics_report(ctx: TenantCtxDep, _auth: AccountantDep):
         eoq_recommendations=eoq_list
     )
 
-def _vat_register_workbook(rows) -> io.BytesIO:
+def _workbook(title: str, headers: list[str], rows) -> io.BytesIO:
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = "Mushak 6.3 Register"
-
-    # Header
-    headers = ["Invoice No", "Date", "Buyer Name", "BIN / NID / TIN", "Description", "Qty", "Taxable Value", "VAT", "Discount", "Total"]
+    ws.title = title
     ws.append(headers)
-
-    # Data
-    for r in rows:
-        ws.append([
-            r['invoice_no'], r['invoice_date'], r['buyer_name_en'], r['tin'], 
-            r['description_en'], float(r['qty']), float(r['taxable_value']), 
-            float(r['vat_amount']), float(r['discount_amount']), float(r['total_amount'])
-        ])
+    for row in rows:
+        ws.append([float(value) if isinstance(value, Decimal) else value for value in row])
         # A name such as "=HYPERLINK(...)" is text, never a formula.
         for cell in ws[ws.max_row]:
             if cell.data_type == "f":
@@ -324,6 +380,25 @@ def _vat_register_workbook(rows) -> io.BytesIO:
     wb.save(output)
     output.seek(0)
     return output
+
+
+def _vat_register_workbook(rows) -> io.BytesIO:
+    keys = ("invoice_no", "invoice_date", "buyer_name_en", "tin", "description_en", "qty", "taxable_value",
+            "vat_amount", "discount_amount", "total_amount")
+    return _workbook(
+        "Mushak 6.3 Register",
+        ["Invoice No", "Date", "Buyer Name", "BIN / NID / TIN", "Description", "Qty", "Taxable Value", "VAT",
+         "Discount", "Total"],
+        ([r[key] for key in keys] for r in rows),
+    )
+
+
+def _xlsx(output: io.BytesIO, filename: str) -> StreamingResponse:
+    return StreamingResponse(
+        output,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 
 @router.get("/vat-register/export/excel")
@@ -345,12 +420,7 @@ async def vat_register_excel_export(
     # A year of sales takes seconds to write; other requests go on meanwhile.
     output = await run_in_threadpool(_vat_register_workbook, rows)
 
-    filename = f"mushak_6_3_register_{start_date}_to_{end_date}.xlsx"
-    return StreamingResponse(
-        output,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
-    )
+    return _xlsx(output, f"mushak_6_3_register_{start_date}_to_{end_date}.xlsx")
 
 
 @router.get("/mushak-6-10", response_model=VatRegisterReportOut)

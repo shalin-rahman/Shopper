@@ -1,9 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
 import { ReportsPageComponent } from './reports-page.component';
+import { shopToday } from '../../core/shop-date';
+import { quickRange } from '../../shared/components/date-range.component';
 import en from '../../../assets/i18n/en.json';
 
 describe('ReportsPageComponent', () => {
@@ -19,7 +22,7 @@ describe('ReportsPageComponent', () => {
           translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
         }),
       ],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     fixture = TestBed.createComponent(ReportsPageComponent);
     http = TestBed.inject(HttpTestingController);
@@ -27,8 +30,44 @@ describe('ReportsPageComponent', () => {
 
   afterEach(() => http.verify());
 
-  it('loads stock valuation initially and handles array mock safely', () => {
+  const sales = () => http.match((req) => req.url.endsWith('/reports/sales-by-day'));
+
+  /** Open the page and let its first tab, the sales, load. */
+  const open = () => {
     fixture.detectChanges();
+    const first = sales();
+    expect(first.length).toBe(1);
+    first[0].flush({ days: [], totals: {} });
+    return first[0].request;
+  };
+
+  it('starts with the sales of this month and reloads them on Refresh and on a new range', () => {
+    const { params } = open();
+    expect([params.get('date_from'), params.get('date_to')]).toEqual([quickRange('thisMonth').from, shopToday()]);
+    fixture.componentInstance.reloadActive();
+    fixture.detectChanges();
+    expect(sales().length).toBe(1);
+
+    fixture.componentInstance.setRange({ from: '2026-11-01', to: '2026-11-30' });
+    fixture.detectChanges();
+    expect(sales()[0].request.params.get('date_to')).toBe('2026-11-30');
+    fixture.componentInstance.selectTab('mushak61');
+    http.expectOne((req) => req.url.endsWith('/mushak-6-1?start_date=2026-11-01&end_date=2026-11-30')).flush({ lines: [] });
+  });
+
+  it('shows the dates of a register as the API writes them', () => {
+    open();
+    fixture.componentInstance.selectTab('vat');
+    http.expectOne((req) => req.url.includes('/vat-register')).flush({
+      lines: [{ invoice_no: 'A', invoice_date: '24-12-2026', taxable_value: '1', vat_amount: '0', total_amount: '1' }],
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('24-12-2026');
+  });
+
+  it('loads stock valuation and handles array mock safely', () => {
+    open();
+    fixture.componentInstance.selectTab('valuation');
     http.expectOne('/api/v1/tenant/reports/stock-valuation').flush({
       total_inventory_value: 25000,
       items: [{ sku: 'SKU-1', name_en: 'Test', stock_quantity: 5, wac_cost: 5000, total_value: 25000 }],
@@ -45,8 +84,7 @@ describe('ReportsPageComponent', () => {
   });
 
   it('says on Mushak 6.10 which buyers have no number', () => {
-    fixture.detectChanges();
-    http.expectOne('/api/v1/tenant/reports/stock-valuation').flush({ items: [] });
+    open();
     fixture.componentInstance.selectTab('mushak610');
     http.expectOne((req) => req.url.includes('/mushak-6-10')).flush({
       lines: [{ invoice_no: 'A', buyer_number: '0001234560101' }, { invoice_no: 'B', buyer_number: null }],
@@ -62,7 +100,7 @@ describe('ReportsPageComponent', () => {
     jasmine.clock().install().mockDate(new Date('2026-11-30T19:00:00Z'));
     try {
       const page = TestBed.createComponent(ReportsPageComponent).componentInstance;
-      expect([page.startDate, page.endDate]).toEqual(['2026-12-01', '2026-12-01']);
+      expect(page.range()).toEqual({ from: '2026-12-01', to: '2026-12-01' });
       expect([page.month, page.year]).toEqual([12, 2026]);
     } finally {
       jasmine.clock().uninstall();

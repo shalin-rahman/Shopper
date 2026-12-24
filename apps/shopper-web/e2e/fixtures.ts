@@ -74,6 +74,16 @@ const COLLECTIONS = [
   },
 ];
 
+const salesDay = (sales_count: number, net_total: string) => ({
+  sales_count, sales_total: net_total, returns_total: '0.0000', net_total, vat_total: '1234.5000', received: net_total,
+  refunded: '0.0000', due_created: '0.0000',
+});
+
+const SALES_BY_DAY = {
+  date_from: '01-12-2026', date_to: '02-12-2026', totals: salesDay(1204, '12345678.9000'),
+  days: [{ day: '01-12-2026', ...salesDay(1204, '12345678.9000') }, { day: '02-12-2026', ...salesDay(0, '0.0000') }],
+};
+
 /** Before the owner has entered the opening money. */
 const ACCOUNTS = [
   ['1000', 'Cash', 'নগদ', 'asset', '12345678.90'], ['1001', 'Bank', 'ব্যাংক', 'asset', '0.00'],
@@ -176,6 +186,9 @@ export const test = base.extend<Fixtures>({
       }
       if (pathname.endsWith('/v1/tenant/accounts')) {
         return route.fulfill({ json: { items: ACCOUNTS } });
+      }
+      if (pathname.endsWith('/v1/tenant/reports/sales-by-day')) {
+        return route.fulfill({ json: SALES_BY_DAY });
       }
       if (pathname.endsWith('/v1/tenant/reports/summary')) {
         return route.fulfill({ json: SUMMARY });

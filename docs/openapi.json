@@ -3563,6 +3563,89 @@
         "title": "ReturnRefund",
         "type": "object"
       },
+      "SalesByDayOut": {
+        "properties": {
+          "date_from": {
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "title": "Date To",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/SalesDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SalesTotalsOut"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "days",
+          "totals"
+        ],
+        "title": "SalesByDayOut",
+        "type": "object"
+      },
+      "SalesDayOut": {
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "due_created": {
+            "title": "Due Created",
+            "type": "string"
+          },
+          "net_total": {
+            "title": "Net Total",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "string"
+          },
+          "refunded": {
+            "title": "Refunded",
+            "type": "string"
+          },
+          "returns_total": {
+            "title": "Returns Total",
+            "type": "string"
+          },
+          "sales_count": {
+            "title": "Sales Count",
+            "type": "integer"
+          },
+          "sales_total": {
+            "title": "Sales Total",
+            "type": "string"
+          },
+          "vat_total": {
+            "title": "Vat Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sales_count",
+          "sales_total",
+          "returns_total",
+          "net_total",
+          "vat_total",
+          "received",
+          "refunded",
+          "due_created",
+          "day"
+        ],
+        "title": "SalesDayOut",
+        "type": "object"
+      },
       "SalesReturnCreate": {
         "properties": {
           "invoice_id": {
@@ -3694,6 +3777,54 @@
           "stock_value"
         ],
         "title": "SalesSummaryOut",
+        "type": "object"
+      },
+      "SalesTotalsOut": {
+        "properties": {
+          "due_created": {
+            "title": "Due Created",
+            "type": "string"
+          },
+          "net_total": {
+            "title": "Net Total",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "string"
+          },
+          "refunded": {
+            "title": "Refunded",
+            "type": "string"
+          },
+          "returns_total": {
+            "title": "Returns Total",
+            "type": "string"
+          },
+          "sales_count": {
+            "title": "Sales Count",
+            "type": "integer"
+          },
+          "sales_total": {
+            "title": "Sales Total",
+            "type": "string"
+          },
+          "vat_total": {
+            "title": "Vat Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sales_count",
+          "sales_total",
+          "returns_total",
+          "net_total",
+          "vat_total",
+          "received",
+          "refunded",
+          "due_created"
+        ],
+        "title": "SalesTotalsOut",
         "type": "object"
       },
       "StaffCreate": {
@@ -9986,6 +10117,79 @@
           }
         ],
         "summary": "Mushak 6 10 Report",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/reports/sales-by-day": {
+      "get": {
+        "description": "One row for each day, days without sales included, and the totals. The totals equal /summary.",
+        "operationId": "sales_by_day_v1_tenant_reports_sales_by_day_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesByDayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sales By Day",
         "tags": [
           "reports"
         ]

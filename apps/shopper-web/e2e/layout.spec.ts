@@ -183,6 +183,24 @@ test.describe('opening balances at 360 px, Bangla', () => {
   });
 });
 
+test.describe('sales by day at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('choose a range, then open the invoices of a day', async ({ page, pageErrors }) => {
+    await page.goto('/reports');
+    await expect(page.getByText('01-12-2026')).toBeVisible();
+    const asked = page.waitForRequest((r) => r.url().includes('/sales-by-day'));
+    await page.getByRole('button', { name: bn.dateRange.lastMonth }).click();
+    expect(new URL((await asked).url()).searchParams.get('date_from')).toMatch(/-01$/);
+
+    const listed = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith('/v1/tenant/invoices'));
+    await page.getByRole('link', { name: '01-12-2026' }).click();
+    expect((await listed).url()).toContain('date_from=2026-12-01&date_to=2026-12-01');
+    await expect(page.locator('input[name=dateFrom]')).toHaveValue('2026-12-01');
+    expect(pageErrors).toEqual([]);
+  });
+});
+
 test.describe('money forms at 360 px, Bangla', () => {
   test.use({ viewport: { width: 360, height: 800 }, authRole: 'accountant' });
 

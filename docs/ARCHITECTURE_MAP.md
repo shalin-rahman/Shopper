@@ -1349,6 +1349,7 @@ Routers access via:
 | `POST /v1/tenant/payments/ipn/{gw}` | *(server-to-server webhook)* | *(N/A)* |
 | `GET /v1/storefront/products` | *(not wired yet)* | *(not wired yet)* |
 | `GET /v1/tenant/reports/summary` | `HomeComponent` | *(home uses the phone's own data)* |
+| `GET /v1/tenant/reports/sales-by-day` | `SalesByDayComponent` (Reports page, first tab) | *(web only)* |
 | `GET /v1/tenant/reports/inventory-aging` | `ReportsPageComponent` (also stock-valuation, business-analytics, vat-register, mushak-6-1, mushak-6-10) | *(mobile reports read local data)* |
 | `GET /v1/tenant/suppliers` | `SuppliersPageComponent`, `ProcurementPageComponent` | *(not wired yet)* |
 | `POST /v1/tenant/expenses` | *(not wired yet)* | *(not wired yet)* |
