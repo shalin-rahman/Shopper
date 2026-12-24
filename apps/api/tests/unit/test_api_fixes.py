@@ -28,6 +28,7 @@ from schemas import (
     SupplierUpdate,
 )
 from services.migration_service import TENANT_EXPORT_TABLES
+from tests.unit.ledger_fake import LedgerFake
 
 ADMIN = {"uid": str(UUID(int=1)), "role": "admin", "tid": str(UUID(int=9))}
 CASHIER = {"uid": str(UUID(int=2)), "role": "cashier", "tid": str(UUID(int=9))}
@@ -141,8 +142,16 @@ async def test_update_customer_404_when_missing():
 
 
 @pytest.mark.asyncio
-async def test_collection_debits_cash_or_bank_for_double_entry():
+async def test_collection_debits_the_account_of_its_method():
+    ledger = LedgerFake()
+
     class CollectionConn(FakeConn):
+        async def fetch(self, sql, *args):
+            return await ledger.fetch(sql, *args)
+
+        async def execute(self, sql, *args):
+            return await ledger.execute(sql, *args)
+
         async def fetchrow(self, sql, *args):
             if "request_id = $1" in sql or "WHERE source = $1" in sql:
                 return None  # not recorded before
@@ -183,8 +192,8 @@ async def test_collection_debits_cash_or_bank_for_double_entry():
         BranchChoice(None),
     )
     assert out.amount == Decimal("500.00")
-    ledger_execs = [c[2] for c in conn.calls if c[0] == "execute" and "ledger_entries" in c[1]]
-    assert ledger_execs[0][1] == "1001"
+    branch = UUID(int=10)  # the invoice has none, so both lines take the main branch
+    assert ledger.lines() == [("1002", 500, 0, branch), ("1100", 0, 500, branch)]
 
 
 @pytest.mark.asyncio

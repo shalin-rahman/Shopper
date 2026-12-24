@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from core.dependencies import BranchChoice
 from routers.invoices import _split_discount, cancel_invoice, issue_invoice
+from tests.unit.ledger_fake import LedgerFake
 from tests.unit.stock_fake import MAIN_BRANCH, StockLevels
 
 TENANT = UUID("44444444-4444-4444-8444-444444444444")
@@ -72,6 +73,7 @@ class Conn:
         self.pending_payments = pending_payments
         self.executed = []
         self.locked = []
+        self.ledger = LedgerFake(cost="120")
 
     async def fetchrow(self, sql, *args):
         if "INSERT INTO tenant_data.stock_transactions" in sql:
@@ -87,6 +89,8 @@ class Conn:
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if self.ledger.handles(sql):
+            return await self.ledger.fetch(sql, *args)
         if self.stock.handles(sql):
             return await self.stock.fetch(sql, *args)
         if "FROM tenant_data.invoice_lines" in sql:
@@ -99,6 +103,8 @@ class Conn:
         raise AssertionError(sql)
 
     async def fetchval(self, sql, *args):
+        if self.ledger.handles(sql):
+            return await self.ledger.fetchval(sql, *args)
         if self.stock.handles(sql):
             return await self.stock.fetchval(sql, *args)
         if "SELECT branch_id FROM tenant_data.stock_transactions" in " ".join(sql.split()):
@@ -113,6 +119,8 @@ class Conn:
         raise AssertionError(sql)
 
     async def execute(self, sql, *args):
+        if self.ledger.handles(sql):
+            return await self.ledger.execute(sql, *args)
         if self.stock.handles(sql):
             return await self.stock.execute(sql, *args)
         self.executed.append((" ".join(sql.split()), args))
@@ -160,6 +168,10 @@ async def test_issue_draft_moves_stock_writes_vat_and_sets_issued():
     assert vat[0][6] == Decimal("200") and vat[0][7] == Decimal("20")
     assert vat[0][8] + vat[1][8] == Decimal("15")
     assert vat[0][9] == Decimal("220") - vat[0][8]
+    # 300 less 15 discount is income, 30 is VAT, and the goods cost 120.
+    assert conn.ledger.lines() == [
+        ("1100", 315, 0, MAIN_BRANCH), ("2200", 0, 30, MAIN_BRANCH), ("4000", 0, 285, MAIN_BRANCH),
+        ("5000", 120, 0, MAIN_BRANCH), ("1200", 0, 120, MAIN_BRANCH)]
     assert all("'6.3'" in sql for sql, _ in conn.executed if "vat_sales_register_lines" in sql)
 
 
@@ -231,6 +243,9 @@ async def test_cancel_issued_restores_stock_and_reverses_vat():
     assert len(vat) == 2
     assert vat[0][5] == Decimal("-2") and vat[0][6] == Decimal("-200") and vat[0][7] == Decimal("-20")
     assert vat[0][8] + vat[1][8] == Decimal("-15")
+    assert conn.ledger.lines() == [
+        ("1100", 0, 315, MAIN_BRANCH), ("2200", 30, 0, MAIN_BRANCH), ("4000", 285, 0, MAIN_BRANCH),
+        ("5000", 0, 120, MAIN_BRANCH), ("1200", 120, 0, MAIN_BRANCH)]
 
 
 @pytest.mark.asyncio

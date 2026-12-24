@@ -31,7 +31,9 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
             id="reg-subdomain"
             name="subdomain"
             required
-            pattern="^[a-z0-9-]+$"
+            maxlength="63"
+            autocapitalize="none"
+            spellcheck="false"
             [(ngModel)]="subdomain"
             placeholder="my-shop"
             class="field__control"
@@ -42,21 +44,21 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           <label for="reg-en" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'register.companyEn' | transloco }}
           </label>
-          <input id="reg-en" name="companyEn" required [(ngModel)]="companyNameEn" class="field__control" />
+          <input id="reg-en" name="companyEn" required maxlength="200" [(ngModel)]="companyNameEn" class="field__control" />
         </div>
 
         <div class="space-y-1.5">
           <label for="reg-bn" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'register.companyBn' | transloco }}
           </label>
-          <input id="reg-bn" name="companyBn" required [(ngModel)]="companyNameBn" class="field__control" />
+          <input id="reg-bn" name="companyBn" lang="bn" required maxlength="200" [(ngModel)]="companyNameBn" class="field__control" />
         </div>
 
         <div class="space-y-1.5">
           <label for="reg-user" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'register.adminUser' | transloco }}
           </label>
-          <input id="reg-user" name="adminUser" required [(ngModel)]="adminUsername" class="field__control" />
+          <input id="reg-user" name="adminUser" required maxlength="50" autocomplete="username" [(ngModel)]="adminUsername" class="field__control" />
         </div>
 
         <div class="space-y-1.5">
@@ -68,6 +70,8 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
             name="adminPass"
             type="password"
             minlength="8"
+            maxlength="128"
+            autocomplete="new-password"
             required
             [(ngModel)]="adminPassword"
             class="field__control"
@@ -112,8 +116,12 @@ export class RegisterPageComponent {
 
   submit(): void {
     const sub = this.subdomain.trim().toLowerCase();
-    if (!sub || !this.companyNameEn.trim() || !this.companyNameBn.trim() || !this.adminUsername.trim() || this.adminPassword.length < 8) {
+    if (!sub || !this.companyNameEn.trim() || !this.companyNameBn.trim() || this.adminUsername.trim().length < 3 || this.adminPassword.length < 8) {
       this.error.set(this.i18n.translate('register.validation'));
+      return;
+    }
+    if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(sub)) {
+      this.error.set(this.i18n.translate('register.subdomainInvalid'));
       return;
     }
 

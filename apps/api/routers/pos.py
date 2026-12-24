@@ -11,6 +11,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 from core.clock import sale_time
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchDep, StaffDep
+from services.ledger import RECEIVABLE, post_money, post_sale
 from services.stock import lock_levels, lock_products, record_movement
 
 logger = logging.getLogger(__name__)
@@ -270,12 +271,14 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         made_at,
                         auth["uid"],
                     )
+                    settlement_id = None
                     if order.collected_amount > 0:
-                        await conn.execute(
+                        settlement_id = await conn.fetchval(
                             """
                             INSERT INTO tenant_data.invoice_settlements (
                                 tenant_id, invoice_id, amount, payment_method, source, source_reference
                             ) VALUES ($1, $2, $3, $4, 'pos', $5)
+                            RETURNING id
                             """,
                             ctx.tenant_id,
                             invoice_id,
@@ -338,6 +341,20 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             line_discount,
                             item.line_total - line_discount,
                             item.product_id,
+                        )
+
+                    # The VAT of the lines, as in the VAT register: the order's own sum may be 0.01 away.
+                    await post_sale(
+                        conn, ctx, ref_type="sale", ref_id=invoice_id, total=order.total,
+                        vat=sum((item.vat_amount for item in order.items), Decimal("0")),
+                        entry_date=made_at.date(), movements="sale", text=f"Sale {invoice_no}",
+                        branch_id=branch_id, created_by=auth["uid"],
+                    )
+                    if settlement_id:
+                        await post_money(
+                            conn, ctx, ref_type="payment", ref_id=settlement_id, method=order.payment_method,
+                            amount=order.collected_amount, entry_date=made_at.date(), against=RECEIVABLE,
+                            branch_id=branch_id, created_by=auth["uid"],
                         )
 
             except _AlreadySyncedOrder:

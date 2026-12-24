@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from routers.payments import create_payment_refund, list_payment_refunds
 from schemas import PaymentRefundCreate
+from tests.unit.ledger_fake import LedgerFake
 
 TENANT = UUID(int=9)
 PAY = UUID(int=1)
@@ -28,11 +29,16 @@ class Conn:
         self.credit_note_found = credit_note_found
         self.sql = []
         self.inserted = None
+        self.ledger = LedgerFake()
 
     async def fetchrow(self, sql, *args):
         self.sql.append(_flat(sql))
         if "FROM tenant_data.payments" in sql:
             return self.payment
+        if "FROM tenant_data.invoices" in sql:
+            assert "FOR UPDATE" in sql and args == (INV,)
+            assert self.inserted is None, "the invoice is locked before the first audited write"
+            return {"status": "issued", "branch_id": None}
         if "INSERT INTO tenant_data.payment_refunds" in sql:
             self.inserted = args
             return {"id": UUID(int=77), "payment_id": args[1], "amount": args[3]}
@@ -48,7 +54,12 @@ class Conn:
         assert "FROM tenant_data.payment_refunds" in sql and args == (PAY,)
         return self.refunded
 
+    async def execute(self, sql, *args):
+        return await self.ledger.execute(sql, *args)
+
     async def fetch(self, sql, *args):
+        if self.ledger.handles(sql):
+            return await self.ledger.fetch(sql, *args)
         self.sql.append(_flat(sql))
         return [{"id": UUID(int=77), "amount": Decimal("5")}]
 
@@ -75,7 +86,7 @@ class Ctx:
 
 
 def _payment(status="completed", amount="100"):
-    return {"id": PAY, "invoice_id": INV, "amount": Decimal(amount), "status": status}
+    return {"id": PAY, "invoice_id": INV, "gateway": "sslcommerz", "currency": "BDT", "amount": Decimal(amount), "status": status}
 
 
 def _body(amount="40"):
@@ -94,6 +105,7 @@ async def test_refund_is_recorded_against_the_locked_payment():
     assert (tenant_id, payment_id, invoice_id, amount) == (TENANT, PAY, INV, Decimal("40"))
     assert reference == "BK-R1" and note is None and credit_note_id is None
     assert created_by == UUID(int=50)
+    assert conn.ledger.lines() == [("1003", 0, 40, None), ("1100", 40, 0, None)]
 
 
 @pytest.mark.asyncio

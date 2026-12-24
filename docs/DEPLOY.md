@@ -28,7 +28,7 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 048). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
+2. **Apply Migrations** (01 to 049). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
    - **Deploy the web app together with the API that needs 043.** Collections now name an invoice. A web build from before session S4 does not send one, so its collection form is refused (422).
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
@@ -47,6 +47,8 @@
    - 046 adds `request_id` to stock changes and credit notes, so one sent again counts once. Apply it before the new API: without it, every stock movement fails, sales included.
    - 047 adds tax numbers to suppliers and the buyer's details to invoices, and copies the customer's present details to invoices already issued. Apply it before the new API: without it, saving a supplier, issuing an invoice to a customer, and returns fail.
    - 048 adds `request_id` to expenses, supplier payments, returns to suppliers and account transfers, so one sent again counts once. Apply it before the new API: without it, saving any of these four fails.
+   - 049 prepares the ledger for whole journals (`journal_id`, `entry_date`, `branch_id`, `created_by`), adds eight accounts to every shop and drops the trigger that posted collections. **Do not release this version yet: sessions T1, T2 and T3 of the master plan go out together.** With T1 alone, sales are posted but purchases and opening balances are not, so stock and dues in the accounts are wrong. A push to `dev` deploys to Render by itself once the checks pass (`autoDeployTrigger: checksPass`): turn automatic deploys off in the Render dashboard, or do not push, until T3 is done. When all three go out: back up, stop the old API, apply 049, start the new API. The old API with 049 would post only one side of a collection; the new API without 049 cannot sell.
+   - Online payments are taken in BDT only since this version. Before the release, look for unfinished ones in another currency: `SELECT id, amount, currency FROM tenant_data.payments WHERE status = 'pending' AND upper(currency) <> 'BDT';`. One that completes later is recorded but not posted to the ledger; the API log names it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
    docker compose exec -e MIGRATE_DATABASE_URL=postgresql://<SHOPPER_POSTGRES_USER>:<SHOPPER_POSTGRES_PASSWORD>@postgres:5432/<SHOPPER_POSTGRES_DB> \
@@ -60,7 +62,7 @@
 ## Render and Neon
 An alternative to the VPS stack. `render.yaml` describes one web service (the web app and the API in one container, `infra/render/Dockerfile`) and a small Redis. The database is on Neon. Render provides TLS, so OpenResty is not used.
 
-1. In Neon, create a **new, empty** project in Singapore (`aws-ap-southeast-1`), next to the Render region. Copy the connection string of the owner (`neondb_owner`). Do not add `shopper_app` or `shopper_migrate` in the Neon console: roles made there get extra rights, and the start refuses them.
+1. In Neon, create a **new, empty** project in Singapore (`aws-ap-southeast-1`), next to the Render region. Use its default database, or add one owned by `neondb_owner` (for example `shopper_preprod`); the start does not create it. Copy the connection string of the owner (`neondb_owner`) for that database. Do not add `shopper_app` or `shopper_migrate` in the Neon console: roles made there get extra rights, and the start refuses them.
 2. In Render, choose New > Blueprint and pick this repository. Render asks for:
    - `OWNER_DATABASE_URL`: the Neon connection string. It is used only to create the schema and apply migrations at start; the API itself gets the limited roles. A pooled URL is changed to the direct one.
    - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: set your own. The built-in hash is in this public repository. Make one with `python -c "import bcrypt; print(bcrypt.hashpw(b'<password>', bcrypt.gensalt()).decode())"`.
@@ -72,6 +74,13 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
 5. Optional settings from the list above (`SSLCOMMERZ_*`, `PRINTED_CHECKOUT_LINK_DAYS`) are added in the Render dashboard. Keep a filled-in copy of the settings in `.env.preprod` in the project root if you want one; git ignores every `.env.*` file except `.env.example`.
 
 - If a deploy fails with `failed to read dockerfile: open Dockerfile`, the service is probably not using `render.yaml` (made with New > Web Service instead of Blueprint): there is no Dockerfile in the project root. Create it as a Blueprint, or set Root Directory empty, Dockerfile Path `./infra/render/Dockerfile` and Docker Build Context `.` in the service settings, and add the settings from `render.yaml` and a Redis yourself.
+- If a deploy stops with `Set <NAME> in the Render dashboard`, that setting is missing in the service: add it under Environment and deploy again. Render does not read `.env.preprod`.
+- **Redis** is a free Render Key Value instance. The Blueprint creates it as `shopper-redis` and fills in `REDIS_URL`. For a service made by hand:
+  1. Choose New > Key Value, name `shopper-redis`, the same region as the web service (Singapore), plan Free.
+  2. Copy its **internal** URL (`redis://red-xxxx:6379`) and add it to the web service as `REDIS_URL`. The internal URL works only inside Render, in the same region. Do not open external access.
+  3. Deploy, then open `/api/health` on a shop's address: `redis` must be `up`.
+
+  Redis only remembers handled payment notifications (IPN), so that a repeat is ignored. The app also runs without it: set `REDIS_URL` to an empty value. The free plan keeps nothing after a restart; shop data is in Neon.
 - Render deploys the `dev` branch after its GitHub checks pass (`autoDeployTrigger: checksPass`).
 - The free plan sleeps after 15 minutes without visitors and takes about a minute to wake, which includes payment callbacks. Use a paid plan for a real shop. It also has little memory (512 MB; not yet tried with this image) and allows one free Redis (Key Value) per workspace.
 - Render checks `/healthz`, which runs no query so that Neon can sleep. For the database status open `/api/health` on a shop's address.

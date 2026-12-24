@@ -51,12 +51,12 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
       @if (formMode() === 'po') {
         <form (ngSubmit)="submitPo()" class="grid grid-cols-1 md:grid-cols-5 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poNo' | transloco }}</label>
-            <input [(ngModel)]="poNo" name="poNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="procurement-poNo" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poNo' | transloco }}</label>
+            <input id="procurement-poNo" [(ngModel)]="poNo" name="poNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
-            <select [(ngModel)]="poSupplierId" name="poSupplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="procurement-poSupplierId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
+            <select id="procurement-poSupplierId" [(ngModel)]="poSupplierId" name="poSupplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (s of suppliers(); track s.id) {
                 <option [value]="s.id">{{ s.name_en }}</option>
@@ -64,8 +64,8 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
-            <select [(ngModel)]="poProductId" name="poProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="procurement-poProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
+            <select id="procurement-poProductId" [(ngModel)]="poProductId" name="poProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (p of products(); track p.id) {
                 <option [value]="p.id">{{ p.sku }} · {{ p.name_en }}</option>
@@ -73,12 +73,12 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input [(ngModel)]="poQty" name="poQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="procurement-poQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input id="procurement-poQty" [(ngModel)]="poQty" name="poQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.unitCost' | transloco }}</label>
-            <input [(ngModel)]="poUnitCost" name="poUnitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="procurement-poUnitCost" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.unitCost' | transloco }}</label>
+            <input id="procurement-poUnitCost" [(ngModel)]="poUnitCost" name="poUnitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div class="md:col-span-5 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
@@ -94,8 +94,8 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
       @if (formMode() === 'return') {
         <form (ngSubmit)="submitReturn()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poRef' | transloco }}</label>
-            <select [(ngModel)]="retPoId" name="retPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="procurement-retPoId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poRef' | transloco }}</label>
+            <select id="procurement-retPoId" [(ngModel)]="retPoId" name="retPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (p of pos(); track p.id) {
                 <option [value]="p.id">{{ p.po_no }} ({{ p.status }})</option>
@@ -103,8 +103,8 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
-            <select [(ngModel)]="retProductId" name="retProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="procurement-retProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
+            <select id="procurement-retProductId" [(ngModel)]="retProductId" name="retProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (p of products(); track p.id) {
                 <option [value]="p.id">{{ p.sku }} · {{ p.name_en }}</option>
@@ -112,12 +112,12 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input [(ngModel)]="retQty" name="retQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="procurement-retQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input id="procurement-retQty" [(ngModel)]="retQty" name="retQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
-            <input [(ngModel)]="retReason" name="retReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="procurement-retReason" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
+            <input id="procurement-retReason" [(ngModel)]="retReason" name="retReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
@@ -133,12 +133,12 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
       @if (formMode() === 'payment') {
         <form (ngSubmit)="submitPayment()" class="grid grid-cols-1 md:grid-cols-5 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.paymentNo' | transloco }}</label>
-            <input [(ngModel)]="payNo" name="payNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="procurement-payNo" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.paymentNo' | transloco }}</label>
+            <input id="procurement-payNo" [(ngModel)]="payNo" name="payNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
-            <select [(ngModel)]="paySupplierId" name="paySupplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="procurement-paySupplierId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
+            <select id="procurement-paySupplierId" [(ngModel)]="paySupplierId" name="paySupplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (s of suppliers(); track s.id) {
                 <option [value]="s.id">{{ s.name_en }}</option>
@@ -146,8 +146,8 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poRef' | transloco }}</label>
-            <select [(ngModel)]="payPoId" name="payPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="procurement-payPoId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poRef' | transloco }}</label>
+            <select id="procurement-payPoId" [(ngModel)]="payPoId" name="payPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (p of pos(); track p.id) {
                 <option [value]="p.id">{{ p.po_no }}</option>
@@ -155,12 +155,12 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.amount' | transloco }}</label>
-            <input [(ngModel)]="payAmount" name="payAmount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="procurement-payAmount" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.amount' | transloco }}</label>
+            <input id="procurement-payAmount" [(ngModel)]="payAmount" name="payAmount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.method' | transloco }}</label>
-            <select [(ngModel)]="payMethod" name="payMethod" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="procurement-payMethod" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.method' | transloco }}</label>
+            <select id="procurement-payMethod" [(ngModel)]="payMethod" name="payMethod" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="cash">Cash</option>
               <option value="bank">Bank</option>
               <option value="check">Check</option>

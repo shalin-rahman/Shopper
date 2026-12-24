@@ -158,6 +158,10 @@
     "trendLive": "Live"
   },
   "common": {
+    "wrong": {
+      "phone": "Enter a valid phone number, or leave it empty.",
+      "email": "Enter a valid email address, or leave it empty."
+    },
     "actions": "Actions",
     "noResults": "Nothing to show yet.",
     "previous": "Previous",
@@ -369,6 +373,7 @@
     "logout": "Sign out"
   },
   "register": {
+    "subdomainInvalid": "Use only small letters a-z, digits and hyphens in the subdomain. It must start and end with a letter or digit.",
     "link": "Register your shop",
     "title": "Create a shop account",
     "subtitle": "Set up a new Shopper ERP workspace and admin user.",
@@ -379,7 +384,7 @@
     "adminPass": "Admin password",
     "submit": "Create shop",
     "backToLogin": "Back to sign in",
-    "validation": "Fill in subdomain, company name, username and password (min 8 chars).",
+    "validation": "Fill in subdomain, company name, username (min 3 chars) and password (min 8 chars).",
     "failed": "Could not register shop.",
     "created": "Shop {{subdomain}} created. You can now sign in."
   },

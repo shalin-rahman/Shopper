@@ -91,7 +91,7 @@ async def test_a_shop_with_sales_moves_whole_and_keeps_working(live_settings):  
                 assert credit.status_code == 201, credit.text
                 credit_id = credit.json()["id"]
                 assert (await client.post(f"/v1/tenant/invoices/{credit_id}/issue")).status_code == 200
-                # A trigger posts this to the ledger; the copy must not post it a second time.
+                # A trigger adds its ledger lines to the account balances; the copy must not add them a second time.
                 collected = await _collect(client, customer, credit_id, "40.00")
                 assert collected.status_code == 201, collected.text
 

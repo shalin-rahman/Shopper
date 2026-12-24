@@ -57,8 +57,8 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
       @if (formMode() !== 'none') {
         <form (ngSubmit)="submitStockForm()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.sku' | transloco }}</label>
-            <input [(ngModel)]="sku" name="sku" list="inv-skus" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="inventory-sku" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.sku' | transloco }}</label>
+            <input id="inventory-sku" [(ngModel)]="sku" name="sku" list="inv-skus" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             <datalist id="inv-skus">
               @for (p of products(); track p.id) {
                 <option [value]="p.sku">{{ p.name_en }}</option>
@@ -66,14 +66,14 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
             </datalist>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input [(ngModel)]="qty" name="qty" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="inventory-qty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input id="inventory-qty" [(ngModel)]="qty" name="qty" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
 
           @if (formMode() === 'adjust') {
             <div>
-              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.type' | transloco }}</label>
-              <select [(ngModel)]="adjustType" name="adjustType" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <label for="inventory-adjustType" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.type' | transloco }}</label>
+              <select id="inventory-adjustType" [(ngModel)]="adjustType" name="adjustType" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
                 <option value="damage">damage</option>
                 <option value="expired">expired</option>
                 <option value="gift_out">gift_out</option>
@@ -85,8 +85,8 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 
           @if (formMode() === 'receive') {
             <div>
-              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.type' | transloco }}</label>
-              <select [(ngModel)]="receiveType" name="receiveType" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <label for="inventory-receiveType" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.type' | transloco }}</label>
+              <select id="inventory-receiveType" [(ngModel)]="receiveType" name="receiveType" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
                 <option value="receive">receive</option>
                 <option value="gift_in">gift_in</option>
                 <option value="return_in">return_in</option>
@@ -94,26 +94,26 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.unitCost' | transloco }}</label>
-              <input [(ngModel)]="unitCost" name="unitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+              <label for="inventory-unitCost" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.unitCost' | transloco }}</label>
+              <input id="inventory-unitCost" [(ngModel)]="unitCost" name="unitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             </div>
           }
 
           @if (formMode() === 'receive') {
             <div>
-              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.expiry.batch' | transloco }}</label>
-              <input [(ngModel)]="batchNo" name="batchNo" maxlength="64" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+              <label for="inventory-batchNo" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.expiry.batch' | transloco }}</label>
+              <input id="inventory-batchNo" [(ngModel)]="batchNo" name="batchNo" maxlength="64" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             </div>
             <div>
-              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.expiry.date' | transloco }}</label>
-              <input [(ngModel)]="expiryDate" name="expiryDate" type="date" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+              <label for="inventory-expiryDate" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.expiry.date' | transloco }}</label>
+              <input id="inventory-expiryDate" [(ngModel)]="expiryDate" name="expiryDate" type="date" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             </div>
           }
 
           @if (formMode() === 'transfer') {
             <div>
-              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.fromBranch' | transloco }}</label>
-              <select [(ngModel)]="fromBranchId" name="fromBranchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <label for="inventory-fromBranchId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.fromBranch' | transloco }}</label>
+              <select id="inventory-fromBranchId" [(ngModel)]="fromBranchId" name="fromBranchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
                 <option value="">Main</option>
                 @for (b of branches(); track b.id) {
                   <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>
@@ -121,8 +121,8 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.toBranch' | transloco }}</label>
-              <select [(ngModel)]="toBranchId" name="toBranchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <label for="inventory-toBranchId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.toBranch' | transloco }}</label>
+              <select id="inventory-toBranchId" [(ngModel)]="toBranchId" name="toBranchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
                 <option value="">—</option>
                 @for (b of branches(); track b.id) {
                   <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>
@@ -132,8 +132,8 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
           }
 
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.notes' | transloco }}</label>
-            <input [(ngModel)]="notes" name="notes" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="inventory-notes" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.notes' | transloco }}</label>
+            <input id="inventory-notes" [(ngModel)]="notes" name="notes" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
 
           <div class="md:col-span-4 flex flex-wrap justify-end gap-2">

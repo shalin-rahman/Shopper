@@ -14,7 +14,7 @@ ADMIN_PASSWORD = "password-e2e"
 
 
 async def seed_demo(migrate_dsn: str) -> dict:
-    """Create an active tenant with settings, a main branch and an admin user."""
+    """Create an active tenant with settings, a main branch, an admin user and the accounts."""
     subdomain = f"e2e{uuid.uuid4().hex[:6]}"
     conn = await asyncpg.connect(migrate_dsn)
     try:
@@ -47,6 +47,7 @@ async def seed_demo(migrate_dsn: str) -> dict:
                 pwd_context.hash(ADMIN_PASSWORD),
                 branch_id,
             )
+            await conn.execute("SELECT tenant_data.provision_system_accounts($1)", tenant_id)
     finally:
         await conn.close()
     return {

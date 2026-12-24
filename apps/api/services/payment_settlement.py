@@ -105,6 +105,16 @@ async def lock_invoice(conn: asyncpg.Connection, branch, invoice_id: UUID) -> as
     return invoice
 
 
+async def drawer_branch(conn: asyncpg.Connection, branch, invoice) -> UUID:
+    """The branch whose drawer takes or gives money for this locked invoice.
+
+    Cashiers and accountants work only at the invoice's own branch, which lock_invoice checked.
+    """
+    if branch.staff_uid is not None and invoice["branch_id"]:
+        return invoice["branch_id"]
+    return await branch.resolve(conn)
+
+
 async def settle_invoice(
     conn: asyncpg.Connection,
     invoice_id: UUID,
@@ -115,8 +125,9 @@ async def settle_invoice(
     received_by: UUID,
     reference_no: str | None = None,
     collection_id: UUID | None = None,
-) -> bool:
-    """Record money received on a locked invoice. False when this request was already recorded.
+) -> UUID | None:
+    """Record money received on a locked invoice. Returns the settlement's id, or None when this
+    request was already recorded. The caller posts it to the ledger.
 
     The balance and status follow by trigger.
     """
@@ -131,14 +142,15 @@ async def settle_invoice(
     if earlier:
         if earlier["invoice_id"] != invoice_id or earlier["collection_id"] != collection_id:
             raise request_id_used()
-        return False
+        return None
     await reserve_invoice_payment(conn, invoice_id, amount, "BDT")
-    await conn.execute(
+    return await conn.fetchval(
         """
         INSERT INTO tenant_data.invoice_settlements (
             tenant_id, invoice_id, amount, payment_method, source, source_reference,
             collection_id, received_by, reference_no
         ) VALUES (tenant_data.app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING id
         """,
         invoice_id,
         amount,
@@ -149,7 +161,6 @@ async def settle_invoice(
         received_by,
         reference_no,
     )
-    return True
 
 
 def request_id_used() -> HTTPException:

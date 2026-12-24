@@ -162,6 +162,8 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Tax numbers for customers and suppliers, the buyer kept on the invoice, and a list of big till sales without a buyer number (V1, migration 047).
 - [x] An expense, a supplier return or an account transfer sent again counted twice (S12, migration 048).
 - [x] A manager can correct a buyer number stored on an invoice (left over from V1).
+- [x] Sales, payments, refunds and returns were missing from the ledger; only collections were posted (T1, migration 049). Not to be released before T2 and T3.
+- [x] Starting an online payment, and every payment notification, failed on a real database: `module_access` was read as a dict but asyncpg returns text (found and fixed in T1).
 - [x] Product page English text ("Manage your catalog...", "Quick Actions", "Active", "Deactivate") translated (04345cb).
 - [x] Fixed English on the mobile VAT report, Business Analytics and Inventory Summary screens (8b3e9e2).
 - [x] Mobile: common error messages and product names show in Bangla; unused `Order.validate()` removed (8b3e9e2).
@@ -176,6 +178,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 
 ### Handoff notes
 - 2026-12-24 (mobile packages, no session): Dependabot pull request #32 failed in `flutter pub get`; four of its ten updates do not fit Flutter 3.41.5 and are now ignored in `.github/dependabot.yml`. With the other six, on the code of f0fd719: 122 tests passed, analyze clean, release APK built with a debug key (SQLite library present for all three processor types). They are not merged and not tried on a phone. A first Render deploy failed with `open Dockerfile: no such file or directory`; the probable cause and fix are in `docs/DEPLOY.md`, "Render and Neon".
+- 2026-12-24 (T1, migration 049; not committed): API unit 563 passed, 198 skipped; integration 192 passed, 0 skipped (migrations 002 to 049); web and mobile not rerun (no change there). Not to be released before T2 and T3. The next free migration number is 050. Next session: T2.
 - 2026-12-24 (S12, migration 048; committed in 1a8c495): API unit 534 passed, 179 skipped; integration 173 passed, 0 skipped (migrations 002 to 048); web 185 unit, 53 e2e, build ok; mobile not rerun (no change there). The next free migration number is 049. Next session: T1.
 - 2026-12-24 (V1, migration 047; committed in f0fd719): API unit 529 passed, 153 skipped; integration 147 passed, 0 skipped (migrations 002 to 047); web 179 unit, 52 e2e, build ok; mobile 122 passed, analyze clean. The next free migration number is 048. Not tried on a phone. Next session: S12.
 - 2026-12-24 (V7; committed in da4d5bb): mobile 121 passed, analyze clean; APK built and signed with a throwaway key in a container. Waits for the user's real key. Next session: V1.

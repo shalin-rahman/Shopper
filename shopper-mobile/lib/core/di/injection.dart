@@ -186,6 +186,8 @@ Future<void> setupDependencyInjection() async {
       searchProductsUseCase: getIt<SearchProductsUseCase>(),
       adjustStockUseCase: getIt<AdjustStockUseCase>(),
       syncAdjustmentsUseCase: getIt<SyncAdjustmentsUseCase>(),
+      savedProducts: () async =>
+          (await getIt<ProductRepository>().getLocalProducts()).getOrElse(() => const []),
     ),
   );
 

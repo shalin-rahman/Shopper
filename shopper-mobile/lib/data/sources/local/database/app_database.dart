@@ -232,6 +232,25 @@ class AppDatabase extends _$AppDatabase {
   // Order operations
   Future<List<Order>> getAllOrders() => select(orders).get();
 
+  /// Newest first. [to] is included, [before] is not.
+  Future<List<Order>> findOrders({
+    int? limit,
+    int? offset,
+    String? status,
+    DateTime? from,
+    DateTime? to,
+    DateTime? before,
+  }) {
+    final query = select(orders)..orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
+    if (status != null) query.where((t) => t.status.equals(status));
+    if (from != null) query.where((t) => t.createdAt.isBiggerOrEqualValue(from));
+    if (to != null) query.where((t) => t.createdAt.isSmallerOrEqualValue(to));
+    if (before != null) query.where((t) => t.createdAt.isSmallerThanValue(before));
+    // SQLite reads a limit of -1 as "no limit".
+    if (limit != null || offset != null) query.limit(limit ?? -1, offset: offset);
+    return query.get();
+  }
+
   Future<Order?> getOrderById(String id) =>
       (select(orders)..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
 
@@ -249,6 +268,18 @@ class AppDatabase extends _$AppDatabase {
   // Order items operations
   Future<List<OrderItem>> getOrderItems(String orderId) =>
       (select(orderItems)..where((tbl) => tbl.orderId.equals(orderId))).get();
+
+  /// The items of many orders, by order id. In parts, since SQLite limits the values in one query.
+  Future<Map<String, List<OrderItem>>> getItemsOfOrders(List<String> orderIds) async {
+    final result = <String, List<OrderItem>>{};
+    for (var i = 0; i < orderIds.length; i += 500) {
+      final part = orderIds.skip(i).take(500);
+      for (final item in await (select(orderItems)..where((t) => t.orderId.isIn(part))).get()) {
+        (result[item.orderId] ??= []).add(item);
+      }
+    }
+    return result;
+  }
 
   Future<void> insertOrderItem(OrderItemsCompanion orderItem) =>
       into(orderItems).insert(orderItem);

@@ -7,6 +7,7 @@ import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/tax-numbers.component';
+import { wrongContact } from '../../shared/contact';
 
 @Component({
   selector: 'app-suppliers-page',
@@ -43,28 +44,28 @@ import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/t
       @if (showForm()) {
         <form (ngSubmit)="saveSupplier()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.code' | transloco }}</label>
-            <input [(ngModel)]="formCode" name="code" [disabled]="!!editingId()" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text disabled:opacity-60" />
+            <label for="suppliers-code" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.code' | transloco }}</label>
+            <input id="suppliers-code" [(ngModel)]="formCode" name="code" maxlength="32" [disabled]="!!editingId()" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text disabled:opacity-60" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.nameEn' | transloco }}</label>
-            <input [(ngModel)]="formNameEn" name="nameEn" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="suppliers-nameEn" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.nameEn' | transloco }}</label>
+            <input id="suppliers-nameEn" [(ngModel)]="formNameEn" name="nameEn" maxlength="200" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.nameBn' | transloco }}</label>
-            <input [(ngModel)]="formNameBn" name="nameBn" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="suppliers-nameBn" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.nameBn' | transloco }}</label>
+            <input id="suppliers-nameBn" [(ngModel)]="formNameBn" name="nameBn" maxlength="200" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.phone' | transloco }}</label>
-            <input [(ngModel)]="formPhone" name="phone" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="suppliers-phone" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.phone' | transloco }}</label>
+            <input id="suppliers-phone" [(ngModel)]="formPhone" name="phone" type="tel" maxlength="40" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.email' | transloco }}</label>
-            <input [(ngModel)]="formEmail" name="email" type="email" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="suppliers-email" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.email' | transloco }}</label>
+            <input id="suppliers-email" [(ngModel)]="formEmail" name="email" maxlength="254" type="email" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.address' | transloco }}</label>
-            <input [(ngModel)]="formAddress" name="address" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="suppliers-address" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.address' | transloco }}</label>
+            <input id="suppliers-address" [(ngModel)]="formAddress" name="address" maxlength="500" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <app-tax-numbers [numbers]="formTax" />
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
@@ -178,6 +179,11 @@ export class SuppliersPageComponent implements OnInit {
     const id = this.editingId();
     if (!nameEn || (!id && !code)) {
       this.notice.set({ text: this.i18n.translate('suppliers.formRequired'), error: true });
+      return;
+    }
+    const wrong = wrongContact(this.formPhone, this.formEmail);
+    if (wrong) {
+      this.notice.set({ text: this.i18n.translate(`common.wrong.${wrong}`), error: true });
       return;
     }
     const tax = readTax(this.formTax);

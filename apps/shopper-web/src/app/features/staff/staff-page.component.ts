@@ -46,21 +46,21 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
         <form (ngSubmit)="saveStaff()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           @if (!editingId()) {
             <div>
-              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.cols.username' | transloco }}</label>
-              <input [(ngModel)]="formUsername" name="username" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+              <label for="staff-username" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.cols.username' | transloco }}</label>
+              <input id="staff-username" [(ngModel)]="formUsername" name="username" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             </div>
             <div>
-              <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'login.password' | transloco }}</label>
-              <input [(ngModel)]="formPassword" name="password" type="password" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+              <label for="staff-password" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'login.password' | transloco }}</label>
+              <input id="staff-password" [(ngModel)]="formPassword" name="password" type="password" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             </div>
           }
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.cols.fullName' | transloco }}</label>
-            <input [(ngModel)]="formFullName" name="fullName" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="staff-fullName" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.cols.fullName' | transloco }}</label>
+            <input id="staff-fullName" [(ngModel)]="formFullName" name="fullName" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.role' | transloco }}</label>
-            <select [(ngModel)]="formRole" name="role" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="staff-role" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.role' | transloco }}</label>
+            <select id="staff-role" [(ngModel)]="formRole" name="role" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="cashier">{{ 'staff.roles.cashier' | transloco }}</option>
               <option value="accountant">{{ 'staff.roles.accountant' | transloco }}</option>
               <option value="manager">{{ 'staff.roles.manager' | transloco }}</option>
@@ -68,8 +68,8 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.branch' | transloco }}</label>
-            <select [(ngModel)]="formBranchId" name="branchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="staff-branchId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.branch' | transloco }}</label>
+            <select id="staff-branchId" [(ngModel)]="formBranchId" name="branchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">{{ 'staff.mainBranch' | transloco }}</option>
               @for (b of branches(); track b.id) {
                 <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>

@@ -167,7 +167,7 @@ graph TB
 | `POST` | `` | `create_customer` |
 | `PATCH` | `/{customer_id}` | `update_customer` |
 | `GET` | `/collections` | `list_collections` (with `unapplied_amount`) |
-| `POST` | `/collections` | `create_collection` on one chosen invoice (`invoice_id`, `request_id` required); lowers its due and links a till sale without a customer. Debits Cash `1000` or Bank `1001`; the trigger credits AR `1100` |
+| `POST` | `/collections` | `create_collection` on one chosen invoice (`invoice_id`, `request_id` required); lowers its due and links a till sale without a customer. Posts the money account against AR `1100` |
 | `POST` | `/collections/{collection_id}/apply` | `apply_collection`: tie an old collection to an invoice (`AccountantDep`) |
 
 #### `payments_router.py` — prefix `/v1/tenant/payments`
@@ -374,7 +374,8 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
-| `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
+| `services/ledger.py` | `post`, `post_sale`, `post_money`, `money_account`, `LedgerError` | One balanced journal per event, posted last in the transaction. When money is taken at another branch than the invoice's, `1900` balances each branch |
+| `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `drawer_branch`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
 | `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
 
 #### `core/storefront_url.py` & `scripts/export_openapi.py`
@@ -1148,6 +1149,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `046_stock_request_id.sql` | `stock_transactions.request_id` and `credit_notes.request_id`, unique per shop |
 | `047_party_tax.sql` | `suppliers.bin`, `nid`, `tin`; the buyer's details on `invoices`, filled for invoices already issued |
 | `048_money_request_id.sql` | `request_id` on `expenses`, `supplier_payments`, `debit_notes` and `account_transfers`, unique per shop |
+| `049_ledger_posting.sql` | `ledger_entries.journal_id`, `entry_date`, `branch_id`, `created_by`; accounts `1002`, `1003`, `1200`, `1300`, `1900`, `2200`, `2300`, `5002`; collection trigger dropped |
 
 ### 5.4 RLS Policies
 
@@ -1183,6 +1185,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_commerce_flows.py` | Product, invoice branch, return, refund, cost layer flows | Integration (needs PostgreSQL) |
 | `test_repeated_requests.py` | A stock change or return sent again, one after the other or at once; an id used for something else | Integration (needs PostgreSQL) |
 | `test_invoice_money.py` | Counter payments, collections, refunds, retries, simultaneous payments, branch and shop limits | Integration (needs PostgreSQL) |
+| `test_ledger_sales.py` | One journal per sales event, retries, rejected till orders, two branches, gateway payments; `1100` equals what customers owe | Integration (needs PostgreSQL) |
+| `test_ledger.py` | The posting service refuses unbalanced journals and missing accounts | Unit |
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
 | `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
 | `test_api_fixes.py` | Health breakdown, customer/supplier/staff updates, collection and expense double entry, Bangla PDF receipt, export tables | Unit |

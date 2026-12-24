@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 import io
 import openpyxl
+from starlette.concurrency import run_in_threadpool
 from schemas import (
     InventoryAgingItem, InventoryAgingReportOut, 
     StockValuationItem, StockValuationReportOut,
@@ -298,22 +299,7 @@ async def business_analytics_report(ctx: TenantCtxDep, _auth: AccountantDep):
         eoq_recommendations=eoq_list
     )
 
-@router.get("/vat-register/export/excel")
-async def vat_register_excel_export(
-    ctx: TenantCtxDep, 
-    _auth: AccountantDep,
-    start_date: date = Query(...),
-    end_date: date = Query(...)
-):
-    """
-    Exports Mushak 6.3 Register to Excel.
-    """
-    async with ctx.transaction() as conn:
-        rows = await conn.fetch(
-            "SELECT * FROM tenant_data.vat_sales_register_lines WHERE invoice_date BETWEEN $1 AND $2 ORDER BY invoice_date",
-            start_date, end_date
-        )
-
+def _vat_register_workbook(rows) -> io.BytesIO:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Mushak 6.3 Register"
@@ -333,6 +319,27 @@ async def vat_register_excel_export(
     output = io.BytesIO()
     wb.save(output)
     output.seek(0)
+    return output
+
+
+@router.get("/vat-register/export/excel")
+async def vat_register_excel_export(
+    ctx: TenantCtxDep, 
+    _auth: AccountantDep,
+    start_date: date = Query(...),
+    end_date: date = Query(...)
+):
+    """
+    Exports Mushak 6.3 Register to Excel.
+    """
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            "SELECT * FROM tenant_data.vat_sales_register_lines WHERE invoice_date BETWEEN $1 AND $2 ORDER BY invoice_date",
+            start_date, end_date
+        )
+
+    # A year of sales takes seconds to write; other requests go on meanwhile.
+    output = await run_in_threadpool(_vat_register_workbook, rows)
 
     filename = f"mushak_6_3_register_{start_date}_to_{end_date}.xlsx"
     return StreamingResponse(

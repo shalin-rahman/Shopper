@@ -43,8 +43,10 @@ from services.buyer import (
     store_late_buyer,
 )
 from services.checkout_link import new_checkout_link
+from services.ledger import ADVANCES, RECEIVABLE, post_money, post_sale
 from services.payment_settlement import (
     PENDING_PAYMENT_HOLD,
+    drawer_branch,
     lock_invoice,
     refund_due,
     request_id_used,
@@ -73,6 +75,10 @@ def _money(value: Decimal) -> Decimal:
 def _line_subtotal(line) -> Decimal:
     """The line's amount before VAT, as stored when it was sold."""
     return Decimal(str(line["line_total"])) - Decimal(str(line["vat_amount"]))
+
+
+def _lines_vat(lines) -> Decimal:
+    return sum((Decimal(str(line["vat_amount"])) for line in lines), Decimal("0"))
 
 
 def _calculate_invoice_totals(
@@ -447,6 +453,11 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             )
 
         await _write_credit_note_vat_lines(conn, ctx, note_no, invoice, allocations)
+        await post_sale(
+            conn, ctx, ref_type="credit_note", ref_id=cn_row["id"], total=total_adjustment, vat=total_vat,
+            entry_date=shop_today(), movements="return", text=f"Return {note_no}",
+            branch_id=invoice["branch_id"], created_by=_auth.get("uid"), back=True,
+        )
 
         await conn.execute(
             """
@@ -472,7 +483,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             # Goods on an unpaid invoice only lower what is due: there is nothing to give back.
             if refund_due(after) > 0:
                 await _insert_refund(
-                    conn, ctx, body.invoice_id, refund_due(after), body.refund, _auth, credit_note_id=cn_row["id"]
+                    conn, ctx, invoice, refund_due(after), body.refund, _auth, branch, credit_note_id=cn_row["id"]
                 )
 
     return CreditNoteOut(**dict(cn_row))
@@ -850,6 +861,11 @@ async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: Br
                 "UPDATE tenant_data.invoices SET branch_id = $2 WHERE id = $1", id, branch_id
             )
         updated = await _set_invoice_status(conn, id, "issued")
+        await post_sale(
+            conn, ctx, ref_type="sale", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
+            entry_date=shop_today(), movements="sale", text=f"Sale {invoice['invoice_no']}",
+            branch_id=branch_id, created_by=_auth.get("uid"),
+        )
 
     return _row_to_out(updated, lines)
 
@@ -904,6 +920,11 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
                     branch_id=invoice.get("branch_id"),
                 )
             await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("-1"))
+            await post_sale(
+                conn, ctx, ref_type="sale_cancel", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
+                entry_date=shop_today(), movements="sale_cancel", text=f"Cancelled {invoice['invoice_no']}",
+                branch_id=invoice.get("branch_id"), created_by=_auth.get("uid"), back=True,
+            )
 
         updated = await _set_invoice_status(conn, id, "cancelled")
 
@@ -946,11 +967,17 @@ async def take_payment(
     """Record money taken at the counter for an invoice."""
     try:
         async with ctx.transaction() as conn:
-            await lock_invoice(conn, branch, id)
-            await settle_invoice(
-                conn, id, body.amount, body.payment_method, "counter", body.request_id,
-                UUID(str(auth["uid"])), body.reference_no,
+            invoice = await lock_invoice(conn, branch, id)
+            uid = UUID(str(auth["uid"]))
+            settlement_id = await settle_invoice(
+                conn, id, body.amount, body.payment_method, "counter", body.request_id, uid, body.reference_no,
             )
+            if settlement_id:
+                await post_money(
+                    conn, ctx, ref_type="payment", ref_id=settlement_id, method=body.payment_method,
+                    amount=body.amount, entry_date=shop_today(), against=RECEIVABLE, branch_id=invoice["branch_id"],
+                    money_branch_id=await drawer_branch(conn, branch, invoice), created_by=uid,
+                )
             return await _read_invoice(conn, id)
     except asyncpg.exceptions.UniqueViolationError:
         # Two invoices sent the same request id at the same moment.
@@ -968,7 +995,7 @@ async def refund_invoice(
             if not await _earlier_refund(conn, body.request_id, id):
                 if body.amount > refund_due(invoice):
                     raise HTTPException(status_code=400, detail="Refund exceeds what is due back to the customer")
-                await _insert_refund(conn, ctx, id, body.amount, body, auth, note=body.note)
+                await _insert_refund(conn, ctx, invoice, body.amount, body, auth, branch, note=body.note)
             return await _read_invoice(conn, id)
     except asyncpg.exceptions.UniqueViolationError:
         raise request_id_used()
@@ -1027,26 +1054,34 @@ async def _earlier_return(conn, body: SalesReturnCreate, invoice):
 
 
 async def _insert_refund(
-    conn, ctx, invoice_id: UUID, amount: Decimal, refund: ReturnRefund, auth,
+    conn, ctx, invoice, amount: Decimal, refund: ReturnRefund, auth, branch,
     credit_note_id: UUID | None = None, note: str | None = None,
 ) -> None:
+    uid = UUID(str(auth["uid"]))
+    drawer = await drawer_branch(conn, branch, invoice)
     # The invoice's paid amount follows by trigger.
-    await conn.execute(
+    refund_id = await conn.fetchval(
         """
         INSERT INTO tenant_data.invoice_refunds (
             tenant_id, invoice_id, credit_note_id, amount, payment_method, reference_no,
             note, request_id, created_by
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING id
         """,
         ctx.tenant_id,
-        invoice_id,
+        invoice["id"],
         credit_note_id,
         amount,
         refund.payment_method,
         refund.reference_no,
         note,
         refund.request_id,
-        UUID(str(auth["uid"])),
+        uid,
+    )
+    await post_money(
+        conn, ctx, ref_type="refund", ref_id=refund_id, method=refund.payment_method, amount=amount,
+        entry_date=shop_today(), against=ADVANCES if invoice["status"] == "cancelled" else RECEIVABLE,
+        branch_id=invoice["branch_id"], money_branch_id=drawer, created_by=uid, refund=True,
     )
 
 

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import json
 from abc import ABC, abstractmethod
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -196,7 +197,7 @@ async def get_tenant_settings(request: Request, tenant_id: UUID) -> TenantSettin
     if not row: raise HTTPException(status_code=404, detail="Tenant settings not found")
     d = dict(row)
     if d.get("default_vat_rate_pct") is not None: d["default_vat_rate_pct"] = Decimal(str(d["default_vat_rate_pct"]))
-    if d.get("module_access") is not None and not isinstance(d["module_access"], dict): d["module_access"] = dict(d["module_access"])
+    if isinstance(d.get("module_access"), str): d["module_access"] = json.loads(d["module_access"])
     return TenantSettingsInternalOut(**d)
 
 def payment_row_to_out(row: asyncpg.Record) -> PaymentOut:

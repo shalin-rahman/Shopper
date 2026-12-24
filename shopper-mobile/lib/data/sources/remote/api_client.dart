@@ -11,6 +11,12 @@ import '../../../domain/entities/owner_shop.dart';
 import '../../../domain/entities/product.dart';
 import '../local/preferences/app_preferences.dart';
 
+/// A request without an answer fails after this long, so no screen waits forever.
+const kRequestTimeout = Duration(seconds: 20);
+
+/// For sign-in and sending sales: a sleeping server needs about a minute to wake.
+const kSlowRequestTimeout = Duration(seconds: 75);
+
 class ApiClient {
   final http.Client client;
   final AppPreferences preferences;
@@ -169,7 +175,7 @@ class ApiClient {
           'username': username.trim(),
           'password': password,
         }),
-      );
+      ).timeout(kSlowRequestTimeout);
 
       final parsed = await _handleResponse(
         response,
@@ -217,7 +223,7 @@ class ApiClient {
         Uri.parse('$base/login'),
         headers: jsonHeaders,
         body: json.encode({'username': username.trim(), 'password': password}),
-      );
+      ).timeout(kSlowRequestTimeout);
       final token = await _handleResponse(
         login,
         (data) => data['access_token'] as String,
@@ -229,7 +235,7 @@ class ApiClient {
           final list = await client.get(
             Uri.parse('$base/tenants'),
             headers: {...jsonHeaders, 'Authorization': 'Bearer $accessToken'},
-          );
+          ).timeout(kRequestTimeout);
           return _handleResponse(
             list,
             (data) => [
@@ -264,7 +270,7 @@ class ApiClient {
       final response = await client.get(
         Uri.parse('${await _base()}/tenant/pos/sync'),
         headers: headers,
-      );
+      ).timeout(kRequestTimeout);
 
       final parsed = await _handleResponse<Map<String, dynamic>>(
         response,
@@ -342,7 +348,7 @@ class ApiClient {
       final response = await client.get(
         Uri.parse('${await _base()}/tenant/settings'),
         headers: headers,
-      );
+      ).timeout(kRequestTimeout);
       final parsed = await _handleResponse<Map<String, dynamic>>(
         response,
         (data) => data,
@@ -384,7 +390,7 @@ class ApiClient {
         Uri.parse('${await _base()}/tenant/pos/offline-punch'),
         headers: headers,
         body: json.encode(orders),
-      );
+      ).timeout(kSlowRequestTimeout);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return Right(
@@ -419,7 +425,7 @@ class ApiClient {
         Uri.parse('${await _base()}/tenant/inventory/adjust'),
         headers: headers,
         body: json.encode(adjustmentData),
-      );
+      ).timeout(kRequestTimeout);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return const Right(null);

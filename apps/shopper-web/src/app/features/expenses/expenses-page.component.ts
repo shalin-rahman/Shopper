@@ -43,8 +43,8 @@ import { newRequestId } from '../invoices/invoice.service';
       @if (showForm()) {
         <form (ngSubmit)="submitExpense()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.category' | transloco }}</label>
-            <select [(ngModel)]="categoryId" name="categoryId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="expenses-categoryId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.category' | transloco }}</label>
+            <select id="expenses-categoryId" [(ngModel)]="categoryId" name="categoryId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (cat of categories(); track cat.id) {
                 <option [value]="cat.id">{{ cat.name_en }}</option>
@@ -52,12 +52,12 @@ import { newRequestId } from '../invoices/invoice.service';
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.amount' | transloco }}</label>
-            <input [(ngModel)]="amount" name="amount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="expenses-amount" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.amount' | transloco }}</label>
+            <input id="expenses-amount" [(ngModel)]="amount" name="amount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
-            <input [(ngModel)]="description" name="description" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="expenses-description" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
+            <input id="expenses-description" [(ngModel)]="description" name="description" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="showForm.set(false)">

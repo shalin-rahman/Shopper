@@ -3,6 +3,8 @@ import contextvars
 import logging
 import json
 
+import asyncio
+
 import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from routers.admin import router as admin_router
 from core.config import get_settings
+from core.db import QUERY_TIMEOUT
 from redis_client import close_redis, connect_redis
 from routers.customers import router as customers_router
 from core.host_tenant import subdomain_from_host as host_subdomain
@@ -77,7 +80,7 @@ async def lifespan(app: FastAPI):
 
     settings.assert_safe_for_runtime()
     dsn = settings.normalize_dsn(settings.database_url)
-    pool = await asyncpg.create_pool(dsn, min_size=1, max_size=10)
+    pool = await asyncpg.create_pool(dsn, min_size=1, max_size=10, command_timeout=QUERY_TIMEOUT)
     app.state.db_pool = pool
 
     mig = settings.migrate_database_url
@@ -116,6 +119,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(TimeoutError)
+async def timed_out(request: Request, exc: TimeoutError):
+    logging.getLogger(__name__).error("Timed out: %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=503, content={"detail": "The server is busy. Please try again."})
 
 
 @app.middleware("http")
@@ -169,7 +178,7 @@ async def health(request: Request):
         degraded = True
     else:
         try:
-            async with pool.acquire() as conn:
+            async with asyncio.timeout(5), pool.acquire() as conn:
                 await conn.fetchval("SELECT 1")
             services["database"] = "up"
         except Exception:

@@ -51,12 +51,12 @@ import {
       @if (showCreate()) {
         <form (ngSubmit)="submitInvoice()" class="grid grid-cols-1 md:grid-cols-6 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'invoices.cols.invoiceNo' | transloco }}</label>
-            <input [(ngModel)]="newInvoiceNo" name="invoiceNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="invoices-invoiceNo" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'invoices.cols.invoiceNo' | transloco }}</label>
+            <input id="invoices-invoiceNo" [(ngModel)]="newInvoiceNo" name="invoiceNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'invoices.cols.customer' | transloco }}</label>
-            <select [(ngModel)]="newCustomerId" name="customerId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="invoices-customerId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'invoices.cols.customer' | transloco }}</label>
+            <select id="invoices-customerId" [(ngModel)]="newCustomerId" name="customerId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">Walk-in</option>
               @for (c of customers(); track c.id) {
                 <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
@@ -64,8 +64,8 @@ import {
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
-            <select [(ngModel)]="newProductId" name="productId" (ngModelChange)="onProductSelect($event)" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="invoices-productId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
+            <select id="invoices-productId" [(ngModel)]="newProductId" name="productId" (ngModelChange)="onProductSelect($event)" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">Custom item</option>
               @for (p of products(); track p.id) {
                 <option [value]="p.id">{{ p.sku }} · {{ p.name_en }}</option>
@@ -73,16 +73,16 @@ import {
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
-            <input [(ngModel)]="newLineDesc" name="lineDesc" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="invoices-lineDesc" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
+            <input id="invoices-lineDesc" [(ngModel)]="newLineDesc" name="lineDesc" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input [(ngModel)]="newQty" name="qty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="invoices-qty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input id="invoices-qty" [(ngModel)]="newQty" name="qty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'products.sellPrice' | transloco }}</label>
-            <input [(ngModel)]="newUnitPrice" name="unitPrice" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="invoices-unitPrice" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'products.sellPrice' | transloco }}</label>
+            <input id="invoices-unitPrice" [(ngModel)]="newUnitPrice" name="unitPrice" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div class="md:col-span-6 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="showCreate.set(false)">
@@ -125,8 +125,8 @@ import {
             </app-shopper-button>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
-            <select [(ngModel)]="returnProductId" name="returnProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="invoices-returnProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
+            <select id="invoices-returnProductId" [(ngModel)]="returnProductId" name="returnProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (l of returnLines(); track l.id) {
                 @if (l.product_id) {
@@ -136,12 +136,12 @@ import {
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input [(ngModel)]="returnQty" name="returnQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="invoices-returnQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input id="invoices-returnQty" [(ngModel)]="returnQty" name="returnQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
-            <input [(ngModel)]="returnReason" name="returnReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="invoices-returnReason" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
+            <input id="invoices-returnReason" [(ngModel)]="returnReason" name="returnReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           @if (target.status === 'paid') {
             <label class="field">
@@ -439,7 +439,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
 
   submitInvoice() {
     this.notice.set(null);
-    if (!this.newInvoiceNo.trim() || !this.newLineDesc.trim() || this.newQty <= 0 || this.newUnitPrice < 0) {
+    if (!this.newInvoiceNo.trim() || !this.newLineDesc.trim() || !(this.newQty > 0) || this.newUnitPrice === null || this.newUnitPrice < 0) {
       this.notice.set({ text: this.i18n.translate('invoices.createValidation'), error: true });
       return;
     }

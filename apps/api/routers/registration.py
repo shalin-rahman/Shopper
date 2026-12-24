@@ -1,8 +1,11 @@
 from __future__ import annotations
+from typing import Annotated
+
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from passlib.context import CryptContext
 import asyncpg
+from starlette.concurrency import run_in_threadpool
 from uuid import uuid4
 
 from core.config import get_settings
@@ -12,11 +15,15 @@ router = APIRouter(prefix="/v1/register", tags=["onboarding"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 class RegisterTenantBody(BaseModel):
-    subdomain: str = Field(..., pattern="^[a-z0-9-]+$")
-    company_name_en: str
-    company_name_bn: str
-    admin_username: str
-    admin_password: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    # The same rule as tenants_subdomain_format in the database.
+    subdomain: str = Field(..., pattern="^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+    company_name_en: str = Field(..., min_length=1, max_length=200)
+    company_name_bn: str = Field(..., min_length=1, max_length=200)
+    admin_username: str = Field(..., min_length=3, max_length=50)
+    # Kept exactly as typed: sign-in does not strip it either.
+    admin_password: Annotated[str, StringConstraints(strip_whitespace=False, min_length=8, max_length=128)]
 
 @router.post("", status_code=201)
 async def register_tenant(request: Request, body: RegisterTenantBody):
@@ -31,6 +38,9 @@ async def register_tenant(request: Request, body: RegisterTenantBody):
     pool = getattr(request.app.state, "migrate_pool", None)
     if pool is None:
         raise HTTPException(status_code=503, detail="Registration unavailable")
+
+    # Hashing takes about a quarter of a second: off the event loop, and before a connection is taken.
+    pwd_hash = await run_in_threadpool(pwd_context.hash, body.admin_password)
 
     async with pool.acquire() as conn:
         async with conn.transaction():
@@ -70,7 +80,6 @@ async def register_tenant(request: Request, body: RegisterTenantBody):
             # Note: We need to set the tenant context to bypass RLS during setup or use shopper_migrate role.
             # For simplicity in this self-service, we insert into tenant_data.staff.
             
-            pwd_hash = pwd_context.hash(body.admin_password)
             await conn.execute(
                 """
                 INSERT INTO tenant_data.staff (tenant_id, username, password_hash, full_name, role, is_active)

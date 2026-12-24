@@ -77,6 +77,7 @@ Acceptance criteria:
 - Counter payments and collections never exceed the balance, also when two arrive at once. A collection always names its invoice.
 - After a return the invoice shows what is owed back, and refunds never exceed it.
 - A repeated payment, collection, refund or return request is recorded once. So is a repeated expense, supplier payment, supplier return or account transfer (S12, migration 048, `test_repeated_requests.py`, tested on PostgreSQL 2026-12-24).
+- Every sale, payment, collection, refund, return and cancellation posts one balanced ledger journal, once, and Accounts Receivable equals what customers owe (T1, migration 049, `test_ledger_sales.py`, tested on PostgreSQL 2026-12-24). Purchases, stock and expenses follow in T2, opening balances in T3; the three are released together.
 - Staff see the buyer's name and phone on a till sale; the public payment link does not show them.
 - An issued invoice keeps the buyer's name, address and BIN, NID or TIN; a sale of 200,000 or more without a number is refused on the web and listed for completion from the till (V1, migration 047, `test_party_tax.py`, tested on PostgreSQL 2026-12-24).
 - Each new sale records the staff member who made it (for a till sale, the one who synced it, until master plan U3).

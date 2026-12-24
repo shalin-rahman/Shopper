@@ -11,6 +11,7 @@ from core.dependencies import BranchChoice
 from routers.invoices import _restock_at_sale_cost, _write_credit_note_vat_lines, create_sales_return
 from routers.reports import business_analytics_report
 from schemas import SalesReturnCreate
+from tests.unit.ledger_fake import LedgerFake
 from tests.unit.stock_fake import MAIN_BRANCH, StockLevels
 
 TENANT = UUID("44444444-4444-4444-8444-444444444444")
@@ -176,6 +177,7 @@ class ReturnConn:
         self.executed = []
         self.locked = []
         self.stock = StockLevels()
+        self.ledger = LedgerFake(cost="40")
 
     async def fetchrow(self, sql, *args):
         if "INSERT INTO tenant_data.stock_transactions" in sql:
@@ -196,6 +198,8 @@ class ReturnConn:
         raise AssertionError(sql)
 
     async def fetchval(self, sql, *args):
+        if self.ledger.handles(sql):
+            return await self.ledger.fetchval(sql, *args)
         if self.stock.handles(sql):
             return await self.stock.fetchval(sql, *args)
         if _sale_branch_query(sql):
@@ -205,6 +209,8 @@ class ReturnConn:
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if self.ledger.handles(sql):
+            return await self.ledger.fetch(sql, *args)
         if "FROM tenant_data.credit_note_lines" in sql:
             return []
         if "FROM tenant_data.invoice_lines" in sql:
@@ -228,6 +234,8 @@ class ReturnConn:
         raise AssertionError(sql)
 
     async def execute(self, sql, *args):
+        if self.ledger.handles(sql):
+            return await self.ledger.execute(sql, *args)
         if self.stock.handles(sql):
             return await self.stock.execute(sql, *args)
         self.executed.append((" ".join(sql.split()), args))

@@ -42,7 +42,7 @@ $ python -m pytest -q
 502 passed, 143 skipped
 ```
 
-The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 173 passed, 0 skipped.
+The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 192 passed, 0 skipped.
 
 ## What works today
 

@@ -4,6 +4,9 @@ from fastapi import Request, HTTPException
 from yarl import URL
 from core.config import get_settings
 
+# No single query of a request may run or wait for a lock longer than this (seconds).
+QUERY_TIMEOUT = 30
+
 DEDICATED_POOLS: dict[str, asyncpg.Pool] = {}
 
 def get_main_pool(request: Request) -> asyncpg.Pool:
@@ -26,7 +29,7 @@ async def get_tenant_pool(request: Request, db_name: str | None) -> asyncpg.Pool
     url = URL(base_dsn)
     dedicated_url = url.with_path(f"/{db_name}")
     
-    new_pool = await asyncpg.create_pool(str(dedicated_url), min_size=1, max_size=10)
+    new_pool = await asyncpg.create_pool(str(dedicated_url), min_size=1, max_size=10, command_timeout=QUERY_TIMEOUT)
     if db_name in DEDICATED_POOLS:  # another request was faster
         await new_pool.close()
         return DEDICATED_POOLS[db_name]

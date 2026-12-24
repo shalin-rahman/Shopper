@@ -7,6 +7,7 @@ import pytest
 
 from core.dependencies import BranchChoice
 from routers.pos import parse_offline_punch_orders, pos_offline_punch
+from tests.unit.ledger_fake import LedgerFake
 from tests.unit.stock_fake import StockLevels
 
 PRODUCT = UUID("11111111-1111-4111-8111-111111111111")
@@ -214,6 +215,7 @@ class _FakeConnection:
             "active": True,
             "stock": StockLevels({PRODUCT: 10}),
             "fail_on_vat_insert": False,
+            "ledger": LedgerFake(cost="100"),
         }
 
     @property
@@ -237,6 +239,8 @@ class _FakeConnection:
         raise AssertionError(f"Unexpected fetchrow query: {query}")
 
     async def fetch(self, query, *args):
+        if self.state["ledger"].handles(query):
+            return await self.state["ledger"].fetch(query, *args)
         if self.stock.handles(query):
             return await self.stock.fetch(query, *args)
         if "FROM tenant_data.products" in query:
@@ -244,6 +248,11 @@ class _FakeConnection:
         raise AssertionError(f"Unexpected fetch query: {query}")
 
     async def fetchval(self, query, *args):
+        if self.state["ledger"].handles(query):
+            return await self.state["ledger"].fetchval(query, *args)
+        if "INSERT INTO tenant_data.invoice_settlements" in query:
+            self.state["effects"].append(("settlement", args))
+            return UUID(int=8)
         if self.stock.handles(query):
             return await self.stock.fetchval(query, *args)
         if "INSERT INTO tenant_data.invoices" in query:
@@ -267,8 +276,9 @@ class _FakeConnection:
             raise RuntimeError("simulated register failure")
         if self.stock.handles(query):
             return await self.stock.execute(query, *args)
-        effect = "settlement" if "invoice_settlements" in query else query.strip().split()[0]
-        self.state["effects"].append((effect, args))
+        if self.state["ledger"].handles(query):
+            return await self.state["ledger"].execute(query, *args)
+        self.state["effects"].append((query.strip().split()[0], args))
 
 
 class _FakeTenantContext:
@@ -314,6 +324,7 @@ async def test_offline_sync_is_replay_safe_and_reduces_stock_once():
     assert len([effect for effect in connection.state["effects"] if effect[0] == "settlement"]) == 1
     settlement = next(effect for effect in connection.state["effects"] if effect[0] == "settlement")
     assert settlement[1][2] == Decimal("100.00")
+    assert [j["ref_type"] for j in connection.state["ledger"].journals] == ["sale", "payment"]
     assert connection.stock.at(PRODUCT) == Decimal("9")
 
 

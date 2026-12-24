@@ -47,8 +47,12 @@ class ProductRepositoryImpl implements ProductRepository {
     try {
       // Send waiting stock changes first, such as those a manager's sign-in now allows.
       // The catalog then already counts them. A failure leaves them queued.
-      await syncAdjustments();
-      final remoteResult = await apiClient.fetchPosCatalog();
+      final sent = await syncAdjustments();
+      final offline = sent.fold<Failure?>((f) => f is NetworkFailure ? f : null, (_) => null);
+      // The server just did not answer: use the saved products instead of waiting a second time.
+      final remoteResult = offline != null
+          ? Left<Failure, List<Product>>(offline)
+          : await apiClient.fetchPosCatalog();
 
       return await remoteResult.fold(
         (failure) async {

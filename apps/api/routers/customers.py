@@ -13,10 +13,12 @@ from schemas import (
     CustomerOut,
     CustomerUpdate,
 )
+from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchDep, StaffDep
 from services.buyer import link_customer
-from services.payment_settlement import lock_invoice, request_id_used, settle_invoice
+from services.ledger import RECEIVABLE, post_money
+from services.payment_settlement import drawer_branch, lock_invoice, request_id_used, settle_invoice
 
 router = APIRouter(prefix="/v1/tenant/customers", tags=["customers"])
 
@@ -199,19 +201,10 @@ async def create_collection(
             ):
                 raise request_id_used()
 
-            # Debit Cash (1000) or Bank (1001) to balance the AR credit posted by trg_customer_collection_ledger
-            asset_account = "1000" if body.payment_method == "cash" else "1001"
-            await conn.execute(
-                """
-                INSERT INTO tenant_data.ledger_entries (
-                    tenant_id, account_code, debit, description, reference_type, reference_id
-                ) VALUES ($1, $2, $3, $4, 'collection', $5)
-                """,
-                ctx.tenant_id,
-                asset_account,
-                body.amount,
-                f"Collection ({body.payment_method})",
-                collection_id,
+            await post_money(
+                conn, ctx, ref_type="collection", ref_id=collection_id, method=body.payment_method,
+                amount=body.amount, entry_date=shop_today(), against=RECEIVABLE, branch_id=invoice["branch_id"],
+                money_branch_id=await drawer_branch(conn, branch, invoice), created_by=uid,
             )
             return await _read_collection(conn, collection_id)
     except asyncpg.exceptions.UniqueViolationError:

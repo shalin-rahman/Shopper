@@ -8,12 +8,14 @@ from uuid import UUID, uuid4
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from core.clock import shop_today
 from core.config import Settings
 from core.dependencies import ManagerDep, SettingsDep, StaffDep
 from schemas import (
     PaymentCreate, PaymentGateway, PaymentOut, PaymentRefundCreate, PaymentReviewOut, PaymentReviewResolve,
 )
-from core.tenant_context import TenantCtxDep, resolve_tenant_id, tenant_transaction
+from core.tenant_context import TenantCtx, TenantCtxDep, resolve_tenant_id, tenant_transaction
+from services.ledger import ADVANCES, RECEIVABLE, post_money
 from services.payment_gateway import get_gateway, get_tenant_settings, payment_row_to_out
 from services.payment_settlement import late_settlement_problem, reserve_invoice_payment
 
@@ -71,8 +73,34 @@ def _ipn_refs(gateway: PaymentGateway, data: dict[str, Any]) -> tuple[str, str]:
     )
 
 
+async def _post_gateway_money(conn, ctx, payment, invoice, *, ref_type, ref_id, amount, created_by=None) -> None:
+    """Post a gateway payment or refund. Without a live invoice to settle, the money is an advance."""
+    if payment["currency"].upper() != "BDT":
+        # Only payments started before other currencies were refused. The books hold taka only.
+        logger.error("%s %s is in %s and was not posted to the ledger", ref_type, ref_id, payment["currency"])
+        return
+    owed = invoice is not None and invoice["status"] != "cancelled"
+    await post_money(
+        conn, ctx, ref_type=ref_type, ref_id=ref_id, method=payment["gateway"], amount=amount,
+        entry_date=shop_today(), against=RECEIVABLE if owed else ADVANCES,
+        branch_id=invoice["branch_id"] if invoice else None, created_by=created_by,
+        refund=ref_type == "gateway_refund",
+    )
+
+
+async def _lock_payment_invoice(conn, payment):
+    """The payment's invoice. Its lock comes before the first audited write, as in every money write."""
+    if not payment["invoice_id"]:
+        return None
+    return await conn.fetchrow(
+        "SELECT status, branch_id FROM tenant_data.invoices WHERE id = $1 FOR UPDATE", payment["invoice_id"]
+    )
+
+
 @router.post("", response_model=PaymentOut, status_code=201)
 async def create_payment(ctx: TenantCtxDep, body: PaymentCreate, settings: SettingsDep, _auth: StaffDep):
+    if body.currency != "BDT":
+        raise HTTPException(status_code=400, detail="Payments must use BDT")
     tenant_settings = await get_tenant_settings(ctx.request, ctx.tenant_id)
     gateway = get_gateway(body.gateway, settings)
     order_id = body.order_id or str(uuid4())
@@ -162,7 +190,7 @@ async def handle_ipn(
     async with tenant_transaction(request, tenant_id, tenant_info["dedicated_database_name"]) as conn:
         row = await conn.fetchrow(
             """
-            SELECT id, amount, currency, status, gateway_transaction_id, order_id, invoice_id
+            SELECT id, gateway, amount, currency, status, gateway_transaction_id, order_id, invoice_id
             FROM tenant_data.payments
             WHERE gateway = $1::text
               AND (
@@ -211,7 +239,8 @@ async def handle_ipn(
             return {"status": "ok", "idempotent": True, "payment_id": str(row["id"])}
 
         problem = None
-        if row["invoice_id"]:
+        invoice = await _lock_payment_invoice(conn, row)
+        if invoice:
             problem = await late_settlement_problem(conn, row["invoice_id"], row["amount"])
             if problem:
                 logger.error(
@@ -233,6 +262,10 @@ async def handle_ipn(
             new_status,
             gw_txn_id,
             problem,
+        )
+        await _post_gateway_money(
+            conn, TenantCtx(tenant_id, sub, tenant_info["dedicated_database_name"], request), row, invoice,
+            ref_type="gateway_payment", ref_id=row["id"], amount=row["amount"],
         )
 
     result = {"status": "ok", "payment_id": str(row["id"]), "payment_status": new_status}
@@ -292,7 +325,7 @@ async def create_payment_refund(
     async with ctx.transaction() as conn:
         # The lock makes two refunds on one payment take turns, so their sum is checked one at a time.
         payment = await conn.fetchrow(
-            "SELECT id, invoice_id, amount, status FROM tenant_data.payments WHERE id = $1 FOR UPDATE",
+            "SELECT id, invoice_id, gateway, currency, amount, status FROM tenant_data.payments WHERE id = $1 FOR UPDATE",
             payment_id,
         )
         if not payment:
@@ -314,6 +347,7 @@ async def create_payment_refund(
             )
             if not found:
                 raise HTTPException(status_code=400, detail="Credit note does not belong to this invoice")
+        invoice = await _lock_payment_invoice(conn, payment)
         row = await conn.fetchrow(
             """
             INSERT INTO tenant_data.payment_refunds (
@@ -329,6 +363,10 @@ async def create_payment_refund(
             body.note,
             body.credit_note_id,
             UUID(str(_auth["uid"])),
+        )
+        await _post_gateway_money(
+            conn, ctx, payment, invoice, ref_type="gateway_refund", ref_id=row["id"], amount=body.amount,
+            created_by=UUID(str(_auth["uid"])),
         )
     return dict(row)
 

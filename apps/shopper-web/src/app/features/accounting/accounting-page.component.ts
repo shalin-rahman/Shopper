@@ -46,8 +46,8 @@ import { newRequestId } from '../invoices/invoice.service';
       @if (showJournal()) {
         <form (ngSubmit)="submitTransfer()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.fromAccount' | transloco }}</label>
-            <select [(ngModel)]="fromCode" name="fromCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="accounting-fromCode" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.fromAccount' | transloco }}</label>
+            <select id="accounting-fromCode" [(ngModel)]="fromCode" name="fromCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (a of accounts(); track a.code) {
                 <option [value]="a.code">{{ a.code }} · {{ a.name_en }}</option>
@@ -55,8 +55,8 @@ import { newRequestId } from '../invoices/invoice.service';
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.toAccount' | transloco }}</label>
-            <select [(ngModel)]="toCode" name="toCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <label for="accounting-toCode" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.toAccount' | transloco }}</label>
+            <select id="accounting-toCode" [(ngModel)]="toCode" name="toCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (a of accounts(); track a.code) {
                 <option [value]="a.code">{{ a.code }} · {{ a.name_en }}</option>
@@ -64,12 +64,12 @@ import { newRequestId } from '../invoices/invoice.service';
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.cols.balance' | transloco }}</label>
-            <input [(ngModel)]="transferAmount" name="transferAmount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="accounting-transferAmount" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.cols.balance' | transloco }}</label>
+            <input id="accounting-transferAmount" [(ngModel)]="transferAmount" name="transferAmount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
-            <input [(ngModel)]="transferDesc" name="transferDesc" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <label for="accounting-transferDesc" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
+            <input id="accounting-transferDesc" [(ngModel)]="transferDesc" name="transferDesc" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="showJournal.set(false)">

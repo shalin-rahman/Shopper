@@ -106,11 +106,18 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
   final AdjustStockUseCase adjustStockUseCase;
   final SyncAdjustmentsUseCase syncAdjustmentsUseCase;
 
+  /// The products on this phone, shown while the server is asked for newer ones.
+  final Future<List<Product>> Function()? savedProducts;
+
+  // A slow answer must not replace what a later search or refresh shows.
+  int _latest = 0;
+
   ProductsBloc({
     required this.getProductsUseCase,
     required this.searchProductsUseCase,
     required this.adjustStockUseCase,
     required this.syncAdjustmentsUseCase,
+    this.savedProducts,
   }) : super(ProductsInitial()) {
     on<ProductsLoaded>(_onProductsLoaded);
     on<ProductsSearched>(_onProductsSearched);
@@ -123,7 +130,14 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
     ProductsLoaded event,
     Emitter<ProductsState> emit,
   ) async {
+    final request = ++_latest;
     emit(ProductsLoading());
+
+    if (savedProducts != null && event == const ProductsLoaded()) {
+      final saved = await savedProducts!();
+      if (request != _latest) return;
+      if (saved.isNotEmpty) emit(ProductsLoadSuccess(products: saved));
+    }
 
     final result = await getProductsUseCase(
       GetProductsParams(
@@ -134,6 +148,7 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
       ),
     );
 
+    if (request != _latest) return;
     result.fold(
       (failure) {
         if (failure is ValidationFailure) {
@@ -155,12 +170,14 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
       return;
     }
 
+    final request = ++_latest;
     emit(ProductsLoading());
 
     final result = await searchProductsUseCase(
       SearchProductsParams(event.query),
     );
 
+    if (request != _latest) return;
     result.fold(
       (failure) {
         if (failure is ValidationFailure) {
@@ -177,12 +194,14 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
     ProductsRefreshed event,
     Emitter<ProductsState> emit,
   ) async {
+    final request = ++_latest;
     emit(ProductsLoading());
 
     final result = await getProductsUseCase(
       const GetProductsParams(),
     );
 
+    if (request != _latest) return;
     result.fold(
       (failure) {
         if (failure is ValidationFailure) {

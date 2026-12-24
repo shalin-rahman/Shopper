@@ -9,6 +9,9 @@ import '../../domain/repositories/order_repository.dart';
 import '../sources/local/database/app_database.dart';
 import '../sources/remote/api_client.dart';
 
+/// Sales sent to the server in one request.
+const kSyncBatchSize = 50;
+
 final _random = Random.secure();
 
 String _randomBase36(int length) =>
@@ -217,29 +220,19 @@ class OrderRepositoryImpl implements OrderRepository {
     DateTime? startDate,
     DateTime? endDate,
   }) async {
-    final rows = await database.getAllOrders();
-    rows.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-
-    Iterable<Order> paged = rows.where((order) {
-      if (status != null && entity.OrderStatus.fromString(order.status) != status) {
-        return false;
-      }
-      if (startDate != null && order.createdAt.isBefore(startDate)) return false;
-      if (endDate != null && order.createdAt.isAfter(endDate)) return false;
-      return true;
-    });
-    if (offset != null && offset > 0) {
-      paged = paged.skip(offset);
-    }
-    if (limit != null && limit >= 0) {
-      paged = paged.take(limit);
-    }
+    final rows = await database.findOrders(
+      limit: limit,
+      offset: offset,
+      status: status?.value,
+      from: startDate,
+      to: endDate,
+    );
+    final itemsByOrder = await database.getItemsOfOrders([for (final o in rows) o.id]);
 
     final result = <entity.Order>[];
-    for (final order in paged) {
+    for (final order in rows) {
       final orderStatus = entity.OrderStatus.fromString(order.status);
-      final dbItems = await database.getOrderItems(order.id);
-      final items = dbItems
+      final items = (itemsByOrder[order.id] ?? const <OrderItem>[])
           .map(
             (i) => entity.OrderItem(
               id: i.id,
@@ -324,12 +317,9 @@ class OrderRepositoryImpl implements OrderRepository {
   @override
   Future<Either<Failure, entity.OrderSummary>> getOrderSummary(DateTime date) async {
     try {
-      final rows = await database.getAllOrders();
-      final dayOrders = rows.where(
-        (order) =>
-            order.createdAt.year == date.year &&
-            order.createdAt.month == date.month &&
-            order.createdAt.day == date.day,
+      final dayOrders = await database.findOrders(
+        from: DateTime(date.year, date.month, date.day),
+        before: DateTime(date.year, date.month, date.day + 1),
       );
 
       var totalOrders = 0;
@@ -366,80 +356,88 @@ class OrderRepositoryImpl implements OrderRepository {
     }
   }
 
-  @override
-  Future<Either<Failure, SyncResult>> syncOrders({bool automatic = false}) async {
-    try {
-      // 1. Get all un-synced orders
-      final unSyncedOrders = await (database.select(database.orders)
-            ..where((t) => t.isSynced.equals(false)))
-          .get();
+  Future<Either<Failure, SyncResult>> _syncBatch(List<Order> batch, {required bool automatic}) async {
+    final itemsByOrder = await database.getItemsOfOrders([for (final o in batch) o.id]);
+    final payloads = <Map<String, dynamic>>[];
+    for (final order in batch) {
+      final method = order.paymentMethod.trim().toLowerCase();
+      payloads.add({
+        'id': order.id,
+        'orderNumber': order.orderNumber,
+        'total': _money(order.total),
+        'subtotal': _money(order.subtotal),
+        'discount': _money(order.discount),
+        'taxAmount': _money(order.taxAmount),
+        'customerName': order.customerName,
+        'customerPhone': order.customerPhone,
+        'notes': order.notes,
+        'payment_method': method,
+        'amount_paid': _money(_collected(method, order.amountPaid, order.total)),
+        'items': [
+          for (final item in itemsByOrder[order.id] ?? const <OrderItem>[])
+            {
+              'productId': item.productId,
+              'productName': item.productName,
+              'quantity': item.quantity,
+              'unitPrice': _money(item.unitPrice),
+              'discount': _money(item.discount),
+              'taxAmount': _money(item.taxAmount),
+              'vatRatePct': item.vatRatePct,
+              'vatAmount': _money(item.vatAmount),
+            },
+        ],
+        'createdAt': order.createdAt.toIso8601String(),
+      });
+    }
 
-      if (unSyncedOrders.isEmpty) {
-        return const Right(SyncResult());
-      }
-
-      // 2. Prepare items for each order
-      final List<Map<String, dynamic>> orderPayloads = [];
-      
-      for (final order in unSyncedOrders) {
-        final method = order.paymentMethod.trim().toLowerCase();
-        final items = await (database.select(database.orderItems)
-              ..where((t) => t.orderId.equals(order.id)))
-            .get();
-
-        orderPayloads.add({
-          'id': order.id,
-          'orderNumber': order.orderNumber,
-          'total': _money(order.total),
-          'subtotal': _money(order.subtotal),
-          'discount': _money(order.discount),
-          'taxAmount': _money(order.taxAmount),
-          'customerName': order.customerName,
-          'customerPhone': order.customerPhone,
-          'notes': order.notes,
-          'payment_method': method,
-          'amount_paid': _money(_collected(method, order.amountPaid, order.total)),
-          'items': items.map((item) => {
-            'productId': item.productId,
-            'productName': item.productName,
-            'quantity': item.quantity,
-            'unitPrice': _money(item.unitPrice),
-            'discount': _money(item.discount),
-            'taxAmount': _money(item.taxAmount),
-            'vatRatePct': item.vatRatePct,
-            'vatAmount': _money(item.vatAmount),
-          }).toList(),
-          'createdAt': order.createdAt.toIso8601String(),
-        });
-      }
-
-      // 3. Push to server
-      final result = await remoteDataSource.offlinePunchOrders(orderPayloads, keepSession: automatic);
-
-      return result.fold(
-        (failure) => Left(failure),
-        (response) async {
-          final syncedLocalIds = List<String>.from(response['synced_local_ids'] ?? []);
-          
-          if (syncedLocalIds.isNotEmpty) {
-            // 4. Mark success sync in local DB
-            await (database.update(database.orders)
-                  ..where((t) => t.id.isIn(syncedLocalIds)))
-                .write(const OrdersCompanion(isSynced: Value(true)));
-          }
-
-          final numbers = {for (final o in unSyncedOrders) o.id: o.orderNumber};
-          final rejected = [
+    final result = await remoteDataSource.offlinePunchOrders(payloads, keepSession: automatic);
+    return result.fold(
+      (failure) async => Left(failure),
+      (response) async {
+        final syncedIds = List<String>.from(response['synced_local_ids'] ?? []);
+        if (syncedIds.isNotEmpty) {
+          await (database.update(database.orders)..where((t) => t.id.isIn(syncedIds)))
+              .write(const OrdersCompanion(isSynced: Value(true)));
+        }
+        final numbers = {for (final o in batch) o.id: o.orderNumber};
+        return Right(SyncResult(
+          synced: syncedIds.length,
+          rejected: [
             for (final r in (response['rejected'] as List? ?? const []).whereType<Map>())
               SyncRejection(
                 localId: r['local_id']?.toString() ?? '',
                 orderNumber: numbers[r['local_id']] ?? '',
                 message: _rejectionMessage(r['error']),
               ),
-          ];
-          return Right(SyncResult(synced: syncedLocalIds.length, rejected: rejected));
-        },
-      );
+          ],
+        ));
+      },
+    );
+  }
+
+  @override
+  Future<Either<Failure, SyncResult>> syncOrders({bool automatic = false}) async {
+    try {
+      final unsynced = await (database.select(database.orders)
+            ..where((t) => t.isSynced.equals(false))
+            ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
+          .get();
+
+      // In small batches, so a long time offline does not end in one request too big to finish.
+      // Each batch is saved as sent before the next one goes.
+      var synced = 0;
+      final rejected = <SyncRejection>[];
+      for (var start = 0; start < unsynced.length; start += kSyncBatchSize) {
+        final batch = unsynced.sublist(start, min(start + kSyncBatchSize, unsynced.length));
+        final result = await _syncBatch(batch, automatic: automatic);
+        final failure = result.fold<Failure?>((f) => f, (_) => null);
+        if (failure != null) return Left(failure);
+        result.forEach((r) {
+          synced += r.synced;
+          rejected.addAll(r.rejected);
+        });
+      }
+      return Right(SyncResult(synced: synced, rejected: rejected));
     } catch (e) {
       return Left(DatabaseFailure('Sync failed: ${e.toString()}'));
     }
