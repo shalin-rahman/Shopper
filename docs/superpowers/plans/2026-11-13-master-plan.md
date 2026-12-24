@@ -2386,9 +2386,10 @@ These sessions fix every decision (files, SQL, routes, amounts, rules, tests) bu
 
 - `<MIG>` is the next free migration number in `AGENTS.md` at the time of the session. Every migration gets `test_migration_<MIG>.py`, is applied twice on `shopper_verify`, and forces RLS, tenant-qualified foreign keys and grants on each new table (copy the style of 031 and 032).
 - A new `tenant_data` table with a `tenant_id` is also added to `TENANT_EXPORT_TABLES` in `services/migration_service.py`, parents first. Shop delete finds tables by itself.
-- Lock order in one transaction: invoice or purchase order, then **all** products the whole request will touch (`lock_products`, once), then `lock_levels`, then the ledger. The first audited insert takes a lock for the whole shop until commit, so locking another product after it can deadlock (reproduced 2026-12-23, see S10).
+- Lock order in one transaction: invoice or purchase order, then its customer or supplier (`FOR NO KEY UPDATE`, T5), then **all** products the whole request will touch (`lock_products`, once), then `lock_levels`, then the ledger. The first audited insert takes a lock for the whole shop until commit, so locking another product after it can deadlock (reproduced 2026-12-23, see S10).
 - What a customer owes on invoices (used by T1, T3, T5, T6): sum of `total_amount - amount_paid` over invoices that are not draft or cancelled, less the unapplied part of `customer_collections`. Do not sum `balance_due`: it is never negative, and a cancelled invoice keeps its old value.
 - What the shop owes suppliers (T2, T3, T5, T6): sum of `total_amount` over received purchase orders, less all `supplier_payments`. Do not sum the orders' `balance_due`: it stops at 0 when paid goods are sent back.
+- Both are read in `services/party.py` (T5), per customer or supplier. Opening dues (`is_opening`) count in what is owed, and in no sales, purchase or VAT figure.
 - Every money write takes a client `request_id` (UUID) with a unique key per tenant. A repeat returns the first result, not a second row and not an error.
 - Business dates are Bangladesh dates: use `core/clock.py` (S1), never `date.today()` or `datetime.now().date()`. In SQL, `CURRENT_DATE` is right inside a shop transaction (S1), but not in migrations.
 - Any API route or schema change: `python apps/api/scripts/export_openapi.py`. Any web text: same key in `en.json` and `bn.json`. Any mobile text: both `.arb` files, then `flutter gen-l10n`.
@@ -2784,9 +2785,55 @@ Sales income is always total less VAT: the till may send a total 0.01 away from 
 
 ## T6. Gate: the books always balance
 
-**Needs:** T5. **Files:** `apps/api/tests/integration/test_shop_day.py`; new `apps/api/scripts/check_books.py`; docs as in S9.
+**Needs:** T5. **Files:** new `apps/api/scripts/check_books.py`; new `apps/api/tests/integration/test_check_books.py`; `apps/api/tests/integration/test_shop_day.py`, `test_own_database.py`; docs: `docs/DEPLOY.md`, `docs/ARCHITECTURE_MAP.md`, `docs/ShopperRequirements.md` section 11, `spec.md`, `tasks.md`, `README.md`, `docs/README.landing.md`, the recorded counts in `AGENTS.md`. No migration, no route, no web or mobile change.
 
-`check_books.py` (read only, all shops, exit 1 on a difference) checks: every journal balances; `1100`, `1200`, `2100` match their sources ("Shared rules", and T2's allowance for `1200`); `2200` matches the VAT register since the opening date. Extend the shop day with a purchase, supplier payment, damage and expense, then run the same checks. Add a randomised run of 200 mixed events with a fixed seed.
+**Facts (read from the code 2026-12-24, after T5)**
+- The checks exist only inside tests: `_check_books` and `_owed` (`test_ledger_sales.py`), `_check_sources` (`test_ledger_purchases.py`). Migration 051 holds the same sources in SQL, for `2300` too.
+- Lines from before 049 have no `journal_id`. 051 gave them their other side (type `legacy`), so together they balance per shop, not one by one.
+- `reference_type = 'opening'` is written by 051 and also by `POST /accounts/opening` (every shop, any day). So it does not tell when the books of a shop began.
+- `2200` was not opened by 051: VAT on sales from before 049 is in the register (`vat_sales_register_lines`) but not in the books. The register is only added to: an issue, a cancel (negative) and a credit note (6.7, negative) write their lines in the same transaction as their journal, so both have the same `created_at`.
+- A shop that moved to its own database (`platform.tenants.dedicated_database_name`) keeps its old rows in the shared one, where they no longer change.
+- `ledger_entries` forces row-level security: a role that may not bypass it sees no rows, and an empty shop always balances.
+- The shop day already has a damage. A purchase order, a supplier payment and an expense are missing.
+- `POST /maintenance/ledger-reconcile` rewrites the stored account balances from the ledger. It can hide a fault, so the tests must not call it.
+- The API images contain `apps/api/scripts`; `services/migration_service.py` has `_target_admin_dsn(db_name)`.
+
+**The script**
+1. `python scripts/check_books.py [--shop <subdomain>]`, from `apps/api`, with `MIGRATE_DATABASE_URL`. It never falls back to `DATABASE_URL`. Missing setting, no connection, unknown shop: exit 2. A difference: exit 1. All equal: exit 0.
+2. It only reads and never repairs: per database one transaction, `REPEATABLE READ, READ ONLY`, with `SET LOCAL row_security = off`, so a role that would be filtered gets an error (exit 2) and not a false "all equal". One snapshot, so it may run while shops sell.
+3. Every shop of `platform.tenants`, whatever its status. A shop with its own database is checked there and only there. One database that cannot be opened is reported, the others are still checked, and the exit code is 2.
+4. `async def check_shop(conn, tenant_id) -> list[str]` returns one line of text per difference: the check, the account, the amount in the books, the amount it should be, and the journal ids when it is about journals (at most 10, then the number left). The tests import it. The output shows shop codes, accounts, ids and amounts, never a customer's or supplier's name or phone, and never a connection string.
+
+| Check | Must equal |
+|---|---|
+| Each journal (`journal_id` set), and each branch inside it | debits = credits |
+| Lines without `journal_id` plus type `legacy` | debits = credits per shop |
+| `accounts.current_balance` | the sum of its lines |
+| `1100` | what customers owe ("Shared rules"; opening dues count) |
+| `2100` | minus what the shop owes suppliers ("Shared rules"; opening dues count) |
+| `1200` | sum of `quantity_remaining * unit_cost` over `cost_layers`, give or take 0.00005 per unit moved `out` plus 0.0001 (T2) |
+| `2300` | minus the money held as advances: the three `2300` sources of 051 |
+| `2200` | minus the register's VAT, from the lines with `created_at` not before the shop's first line with a `journal_id`; skip a shop without journals |
+| `1900` over all branches | 0 |
+
+All amounts but `1200` are compared exactly, with 4 decimals. A payment in another currency from before T1 is not in the books: the script reports it as a difference, it does not hide it.
+
+**The shop day** (`test_shop_day.py`): add a third product `OIL` that is only bought, never sold, so the amounts worked out by hand for the sales stay as they are. The manager orders and receives 10 at 120, pays the supplier 700 of the 1,200 by bank, sends 1 back, books an expense of 250 in cash, and damages 1 `OIL`. By hand afterwards: 8 `OIL` in stock, `2100` is -380, `5001` is 250, `5002` is 240 (2 `RICE` at 60 and 1 `OIL` at 120), and the stock value on the home page rises by 960. No opening due here: it is an invoice without a VAT line, and `_check_invoices` counts six. Then `check_shop` returns nothing.
+
+**The random run** (`test_check_books.py`): 200 events through the API with `random.Random(20261224)`, at two branches, with VAT and discounts, some with dates of the last 5 days. Kinds: till sale (paid, part paid, credit), web invoice issued with and without a payment (D29), payment, collection, return, refund, cancel, purchase order received, supplier payment and advance, return to supplier, stock received with each `paid_by`, damage, gift, branch transfer, expense, account transfer, opening due set and corrected for a customer and a supplier. An event that is not possible now (nothing in stock, nothing due) is replaced by another, so 200 really happen, and each kind at least once: the test counts them. `check_shop` runs after every 25 events. A failure names the seed, the event's number and the last events. Use costs such as 33.3333, so the allowance on `1200` is really tested. It should take about a minute; it is a part of its own when the suite is split.
+
+**Tests**
+- A shop with sales from before 049 (made with the helpers of `test_opening_balances.py`), then 051, then a return of an old invoice and a new sale: no difference.
+- `/accounts/opening` after sales with VAT: no difference on `2200`.
+- Each check finds its fault, one at a time, in a transaction that is rolled back: a changed debit, a journal line at another branch, a stored balance, an invoice's `amount_paid`, a purchase order's total, a cost layer, a register line, a cancelled invoice's `amount_paid`. A fault that the database refuses to store is put in as the superuser with `session_replication_role = replica`.
+- The script itself, as a subprocess: 0 for a sound shop, 1 for a faulty one, 2 for a role with row-level security and for an unknown shop; no name, phone or password in its output; every table has the same rows before and after.
+- `test_own_database.py`: after the move and one more sale, the script checks the shop in its own database, and a fault put into its old rows in the shared one is not reported.
+
+**If a check finds a real fault in the API:** that is what the gate is for. A fix inside one function goes into this session, with its own test, and the file is named in the Tracker row. Anything larger: set the row to `blocked` and describe it. Never widen an allowance to make the run pass.
+
+**Docs:** `DEPLOY.md` gets the command (Compose and the Render shell), when to run it (after 049 to 052 are applied and the owner's opening money is entered, after restoring a backup, after moving a shop to its own database, then weekly) and what to do on exit 1: change nothing by hand, keep the output, look for the first journal of that day. Later sessions add their own sources here: U13 voids, V2 input VAT (`1300`), R3 salaries, R8 bank accounts.
+
+**Verify:** API unit not below 614 passed; integration not below 309 passed, 0 skipped. Web and mobile are not rerun (no change there).
 
 ---
 
