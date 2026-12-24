@@ -450,6 +450,13 @@ class AppLocalizationsBn extends AppLocalizations {
       'পাওয়া টাকা মোটের চেয়ে কম। বাকিটা বাকি হিসেবে লেখা হবে।';
 
   @override
+  String get buyerNumberTitle => 'ক্রেতার নম্বর নিন';
+
+  @override
+  String get buyerNumberBody =>
+      '৳২,০০,০০০ বা তার বেশি বিক্রিতে ক্রেতার নাম এবং বিআইএন, এনআইডি বা টিআইএন লাগে। এখনই লিখে রাখুন। অফিস থেকে ওয়েবে নম্বরটি যোগ করা হবে।';
+
+  @override
   String syncRejected(int count) {
     return 'সার্ভার যে বিক্রি নেয়নি: $countটি';
   }

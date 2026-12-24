@@ -6,11 +6,12 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/tax-numbers.component';
 
 @Component({
   selector: 'app-suppliers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -65,6 +66,7 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
             <label class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.address' | transloco }}</label>
             <input [(ngModel)]="formAddress" name="address" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
+          <app-tax-numbers [numbers]="formTax" />
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="cancelForm()">
               {{ 'branches.cancel' | transloco }}
@@ -114,6 +116,7 @@ export class SuppliersPageComponent implements OnInit {
   formPhone = '';
   formEmail = '';
   formAddress = '';
+  formTax = taxForm();
 
   columns = [
     { key: 'code', label: 'suppliers.cols.code', bold: true },
@@ -147,6 +150,7 @@ export class SuppliersPageComponent implements OnInit {
     this.formPhone = '';
     this.formEmail = '';
     this.formAddress = '';
+    this.formTax = taxForm();
     this.showForm.set(!this.showForm());
   }
 
@@ -158,6 +162,7 @@ export class SuppliersPageComponent implements OnInit {
     this.formPhone = row.phone ?? '';
     this.formEmail = row.email ?? '';
     this.formAddress = row.address ?? '';
+    this.formTax = taxForm(row);
     this.showForm.set(true);
   }
 
@@ -175,6 +180,11 @@ export class SuppliersPageComponent implements OnInit {
       this.notice.set({ text: this.i18n.translate('suppliers.formRequired'), error: true });
       return;
     }
+    const tax = readTax(this.formTax);
+    if (tax.wrong) {
+      this.notice.set({ text: this.i18n.translate(`tax.wrong.${tax.wrong}`), error: true });
+      return;
+    }
     this.saving.set(true);
     const call = id
       ? this.http.patch(`${this.base}/${id}`, {
@@ -183,6 +193,7 @@ export class SuppliersPageComponent implements OnInit {
           phone: this.formPhone.trim() || null,
           email: this.formEmail.trim() || null,
           address: this.formAddress.trim() || null,
+          ...tax.numbers,
         })
       : this.http.post(this.base, {
           code,
@@ -191,6 +202,7 @@ export class SuppliersPageComponent implements OnInit {
           phone: this.formPhone.trim() || null,
           email: this.formEmail.trim() || null,
           address: this.formAddress.trim() || null,
+          ...tax.numbers,
         });
 
     call.subscribe({

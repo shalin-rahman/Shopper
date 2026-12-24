@@ -24,6 +24,9 @@ export interface InvoiceRow {
   /** What the till took down; a till sale may have no customer record. */
   buyer_name_en?: string | null;
   phone?: string | null;
+  buyer_address_en?: string | null;
+  /** A sale of 200,000 or more without the buyer's BIN, NID or TIN. */
+  buyer_number_missing?: boolean;
   total_amount: string | number;
   amount_paid: string | number;
   balance_due: string | number;
@@ -87,6 +90,15 @@ export interface InvoiceFilter {
   status: (typeof INVOICE_STATUSES)[number] | '';
   date_from: string;
   date_to: string;
+  buyer_missing?: boolean;
+}
+
+export interface BuyerPayload {
+  name: string;
+  address: string | null;
+  bin: string | null;
+  nid: string | null;
+  tin: string | null;
 }
 
 export const NO_FILTER: InvoiceFilter = { q: '', status: '', date_from: '', date_to: '' };
@@ -121,6 +133,10 @@ export class InvoiceService {
 
   refund(id: string, body: MoneyPayload): Observable<InvoiceRow> {
     return this.http.post<InvoiceRow>(`${this.base}/${id}/refunds`, body);
+  }
+
+  setBuyer(id: string, body: BuyerPayload): Observable<InvoiceRow> {
+    return this.http.post<InvoiceRow>(`${this.base}/${id}/buyer`, body);
   }
 
   get(id: string): Observable<InvoiceRow> {

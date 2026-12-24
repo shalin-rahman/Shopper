@@ -12,6 +12,9 @@ import '../core/bloc/printer/printer_bloc.dart';
 import '../domain/entities/order.dart';
 import '../widgets/index.dart';
 
+// From this total on, Mushak 6.10 needs the buyer's BIN, NID or TIN.
+const _buyerNumberFrom = 200000;
+
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
 
@@ -66,13 +69,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   double get _change => math.max(0, ((_received - _total) * 100).round() / 100);
   double get _due => math.max(0, ((_total - _received) * 100).round() / 100);
 
-  Future<bool> _confirmDue(double due) async {
+  Future<bool> _confirm(String title, String body) async {
     final l10n = AppLocalizations.of(context)!;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.dueConfirmTitle('৳${due.toStringAsFixed(2)}')),
-        content: Text(l10n.dueConfirmBody),
+        title: Text(title),
+        content: Text(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -97,7 +100,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
     final loaded = context.read<CartBloc>().state;
     if (loaded is CartLoadSuccess) _total = loaded.cart.total;
-    if (!_onCredit && _due > 0 && !await _confirmDue(_due)) return;
+    final l10n = AppLocalizations.of(context)!;
+    if (!_onCredit && _due > 0) {
+      final due = '৳${_due.toStringAsFixed(2)}';
+      if (!await _confirm(l10n.dueConfirmTitle(due), l10n.dueConfirmBody)) return;
+    }
+    if (_total >= _buyerNumberFrom) {
+      if (!mounted || !await _confirm(l10n.buyerNumberTitle, l10n.buyerNumberBody)) return;
+    }
     if (!mounted || _placing) return;
     final cartState = context.read<CartBloc>().state;
     if (cartState is CartLoadSuccess) {

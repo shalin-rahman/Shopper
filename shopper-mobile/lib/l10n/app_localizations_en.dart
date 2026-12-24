@@ -447,6 +447,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'The money received is less than the total. The rest is recorded as due.';
 
   @override
+  String get buyerNumberTitle => 'Take the buyer\'s number';
+
+  @override
+  String get buyerNumberBody =>
+      'A sale of ৳200,000 or more needs the buyer\'s name and BIN, NID or TIN. Write them down now. The office adds the number on the web.';
+
+  @override
   String syncRejected(int count) {
     return 'Sales the server did not accept: $count';
   }

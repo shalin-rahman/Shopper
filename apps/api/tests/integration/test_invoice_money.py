@@ -272,7 +272,7 @@ async def test_a_till_sale_lists_its_buyer(shop):  # noqa: F811
         f"/v1/storefront/checkout/{till['id']}", params={"t": link["token"], "e": link["expires"]})
     assert public.status_code == 200, public.text
     assert public.json()["invoice_no"] == row["invoice_no"]
-    assert not {"buyer_name_en", "phone"} & public.json().keys()
+    assert not [key for key in public.json() if key == "phone" or key.startswith("buyer_")]
 
 
 async def test_other_shops_and_other_branches_are_refused(shop):  # noqa: F811

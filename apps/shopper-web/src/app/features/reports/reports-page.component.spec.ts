@@ -43,4 +43,17 @@ describe('ReportsPageComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.registerRows()).toEqual([]);
   });
+
+  it('says on Mushak 6.10 which buyers have no number', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/tenant/reports/stock-valuation').flush({ items: [] });
+    fixture.componentInstance.selectTab('mushak610');
+    http.expectOne((req) => req.url.includes('/mushak-6-10')).flush({
+      lines: [{ invoice_no: 'A', buyer_number: '0001234560101' }, { invoice_no: 'B', buyer_number: null }],
+    });
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('0001234560101');
+    expect(text).toContain('Buyer number missing');
+  });
 });

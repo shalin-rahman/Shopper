@@ -15,6 +15,7 @@ from schemas import (
     BusinessAnalyticsOut, MethodMoneyOut, SalesSummaryOut
 )
 from core.clock import shop_today
+from core.tax_numbers import HIGH_VALUE
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep
 
@@ -318,7 +319,7 @@ async def vat_register_excel_export(
     ws.title = "Mushak 6.3 Register"
 
     # Header
-    headers = ["Invoice No", "Date", "Buyer Name", "TIN", "Description", "Qty", "Taxable Value", "VAT", "Discount", "Total"]
+    headers = ["Invoice No", "Date", "Buyer Name", "BIN / NID / TIN", "Description", "Qty", "Taxable Value", "VAT", "Discount", "Total"]
     ws.append(headers)
 
     # Data
@@ -355,7 +356,9 @@ async def mushak_6_10_report(
         rows = await conn.fetch(
             """
             SELECT i.invoice_no, i.created_at::date as invoice_date, 
-                    COALESCE(c.name_en, i.buyer_name_en) as buyer_name_en,
+                    COALESCE(i.buyer_name_en, c.name_en) as buyer_name_en,
+                    i.buyer_address_en as buyer_address,
+                    COALESCE(i.buyer_bin, i.buyer_nid, i.buyer_tin) as buyer_number,
                     SUM(l.qty) as total_qty,
                     i.subtotal as total_taxable, 
                     i.total_vat as total_vat, 
@@ -366,12 +369,12 @@ async def mushak_6_10_report(
             JOIN tenant_data.invoice_lines l ON l.invoice_id = i.id
             WHERE EXTRACT(MONTH FROM i.created_at) = $1
                 AND EXTRACT(YEAR FROM i.created_at) = $2
-                AND i.total_amount >= 200000
+                AND i.total_amount >= $3
                 AND i.status NOT IN ('draft', 'cancelled')
-            GROUP BY i.id, i.invoice_no, i.created_at, c.name_en, i.buyer_name_en, i.subtotal, i.total_vat, i.discount, i.total_amount
+            GROUP BY i.id, i.invoice_no, i.created_at, c.name_en, i.subtotal, i.total_vat, i.discount, i.total_amount
             ORDER BY i.created_at DESC
             """,
-            month, year
+            month, year, HIGH_VALUE
         )
 
     lines = [
@@ -379,6 +382,8 @@ async def mushak_6_10_report(
             invoice_no=r['invoice_no'],
             invoice_date=r['invoice_date'],
             buyer_name_en=r['buyer_name_en'],
+            buyer_address=r['buyer_address'],
+            buyer_number=r['buyer_number'],
             qty=Decimal(str(r['total_qty'])),
             taxable_value=Decimal(str(r['total_taxable'])),
             vat_amount=Decimal(str(r['total_vat'])),

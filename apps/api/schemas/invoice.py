@@ -2,7 +2,9 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 from datetime import datetime
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field, model_validator
+
+from core.tax_numbers import HIGH_VALUE, Bin, Nid, Tin
 from schemas.customer import CounterMethod, CustomerCreate
 
 class InvoiceLineBase(BaseModel):
@@ -36,9 +38,13 @@ class InvoiceOut(BaseModel):
     branch_id: UUID | None = None
     customer_id: UUID | None
     invoice_no: str
-    # What the till took down about the buyer; the sale may have no customer record.
+    # The buyer as printed: copied from the customer at issue, or what the till took down.
     buyer_name_en: str | None = None
     phone: str | None = None
+    buyer_address_en: str | None = None
+    buyer_bin: str | None = None
+    buyer_nid: str | None = None
+    buyer_tin: str | None = None
     subtotal: Decimal
     discount: Decimal = Decimal("0")
     total_vat: Decimal
@@ -59,6 +65,30 @@ class InvoiceOut(BaseModel):
         """Money the shop holds above the invoice total, after a return or an overpayment."""
         over = (self.amount_paid - self.total_amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         return max(Decimal("0.00"), over)
+
+    @computed_field
+    @property
+    def buyer_number_missing(self) -> bool:
+        """A sale that Mushak 6.10 lists, without the buyer's number (services/buyer.py has the SQL)."""
+        return (
+            self.total_amount >= HIGH_VALUE
+            and self.status not in ("draft", "cancelled")
+            and not (self.buyer_bin or self.buyer_nid or self.buyer_tin)
+        )
+
+class InvoiceBuyerUpdate(BaseModel):
+    """The buyer of a sale made without a number. An empty name or address keeps the stored one."""
+    name: str | None = Field(default=None, max_length=200)
+    address: str | None = Field(default=None, max_length=500)
+    bin: Bin = None
+    nid: Nid = None
+    tin: Tin = None
+
+    @model_validator(mode="after")
+    def has_a_number(self):
+        if not (self.bin or self.nid or self.tin):
+            raise ValueError("Enter a BIN, NID or TIN")
+        return self
 
 class InvoicePaymentCreate(BaseModel):
     amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)

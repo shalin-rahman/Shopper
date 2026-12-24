@@ -132,4 +132,19 @@ describe('CustomersPageComponent collections', () => {
     expect(fixture.nativeElement.textContent).toContain('customers.notApplied');
     expect(fixture.nativeElement.textContent).not.toContain('customers.applyToInvoice');
   });
+
+  it('sends clean tax numbers, null for an empty one, and nothing for a wrong one', () => {
+    make();
+    page.openEdit({ id: 'c1', code: 'C1', name_en: 'Rahim', nid: '1234567890' });
+    page.formTax.bin = '123';
+    page.saveCustomer();
+    http.expectNone(`${BASE}/c1`);
+    expect(page.notice()?.error).toBeTrue();
+
+    page.formTax.bin = '০০০১২৩৪৫৬-০১০১';
+    page.formTax.nid = '';
+    page.saveCustomer();
+    const sent = http.expectOne(`${BASE}/c1`).request.body;
+    expect([sent.bin, sent.nid, sent.tin]).toEqual(['0001234560101', null, null]);
+  });
 });

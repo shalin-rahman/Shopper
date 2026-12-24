@@ -950,6 +950,18 @@ abstract class AppLocalizations {
   /// **'The money received is less than the total. The rest is recorded as due.'**
   String get dueConfirmBody;
 
+  /// No description provided for @buyerNumberTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Take the buyer\'s number'**
+  String get buyerNumberTitle;
+
+  /// No description provided for @buyerNumberBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A sale of ৳200,000 or more needs the buyer\'s name and BIN, NID or TIN. Write them down now. The office adds the number on the web.'**
+  String get buyerNumberBody;
+
   /// No description provided for @syncRejected.
   ///
   /// In en, this message translates to:

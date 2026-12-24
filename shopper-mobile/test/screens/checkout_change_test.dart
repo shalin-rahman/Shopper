@@ -124,6 +124,33 @@ void main() {
     expect(placed().single.amountPaid, 300);
   });
 
+  testWidgets('a sale of 200,000 asks for the buyer number first, also on credit', (tester) async {
+    when(() => cart.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c1',
+      items: [
+        CartItem(id: 'i1', product: DemoData.sampleProduct2, quantity: 2000, unitPrice: 100, addedAt: now),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    )));
+    final l10n = await pump(tester, const CheckoutScreen(), lang: 'bn');
+    await tester.tap(find.text(l10n.payCredit));
+    await tester.pump();
+    await tester.tap(find.text(l10n.placeOrder));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.buyerNumberBody), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text(l10n.cancel));
+    await tester.pumpAndSettle();
+    verifyNever(() => orders.add(any()));
+
+    await tester.tap(find.text(l10n.placeOrder));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.confirm));
+    await tester.pump(const Duration(seconds: 1));
+    expect(placed().single.cart.total, 200000);
+  });
+
   testWidgets('credit does not ask and collects 0', (tester) async {
     final l10n = await pump(tester, const CheckoutScreen());
     await tester.tap(find.text(l10n.payCredit));

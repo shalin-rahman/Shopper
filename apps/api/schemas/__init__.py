@@ -8,7 +8,7 @@ from schemas.customer import (
 from schemas.invoice import (
     InvoiceLineBase, InvoiceLineCreate, InvoiceLineOut,
     InvoiceCreate, InvoiceOut, SalesReturnCreate, SalesReturnLineCreate, CreditNoteOut,
-    InvoicePaymentCreate, InvoiceRefundCreate, ReturnRefund,
+    InvoiceBuyerUpdate, InvoicePaymentCreate, InvoiceRefundCreate, ReturnRefund,
     CheckoutLinkOut,
 )
 from schemas.payment import PaymentGateway, PaymentCreate, PaymentOut, PaymentRefundCreate, PaymentReviewOut, PaymentReviewResolve
@@ -35,7 +35,7 @@ __all__ = [
     "CustomerCollectionCreate", "CustomerCollectionOut", "CollectionApply",
     "InvoiceLineBase", "InvoiceLineCreate", "InvoiceLineOut",
     "InvoiceCreate", "InvoiceOut", "SalesReturnCreate", "SalesReturnLineCreate", "CreditNoteOut",
-    "InvoicePaymentCreate", "InvoiceRefundCreate", "ReturnRefund",
+    "InvoiceBuyerUpdate", "InvoicePaymentCreate", "InvoiceRefundCreate", "ReturnRefund",
     "CheckoutLinkOut",
     "PaymentGateway", "PaymentCreate", "PaymentOut", "PaymentRefundCreate", "PaymentReviewOut", "PaymentReviewResolve",
     "InventoryAgingBucket", "InventoryAgingItem", "InventoryAgingReportOut",

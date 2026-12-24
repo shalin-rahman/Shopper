@@ -28,7 +28,7 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 046). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
+2. **Apply Migrations** (01 to 047). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
    - **Deploy the web app together with the API that needs 043.** Collections now name an invoice. A web build from before session S4 does not send one, so its collection form is refused (422).
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
@@ -45,6 +45,7 @@
    - 044 grants every tenant table to `shopper_migrate`. Without it, registering a shop fails when `MIGRATE_DATABASE_URL` uses that role.
    - 045 adds `products.manufacturer`. Apply it before the new API: without it, listing, adding and importing products fails, and so does the till's product sync. Phones with the older app keep working; the manufacturer shows after the app is updated and has synced.
    - 046 adds `request_id` to stock changes and credit notes, so one sent again counts once. Apply it before the new API: without it, every stock movement fails, sales included.
+   - 047 adds tax numbers to suppliers and the buyer's details to invoices, and copies the customer's present details to invoices already issued. Apply it before the new API: without it, saving a supplier, issuing an invoice to a customer, and returns fail.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
    docker compose exec -e MIGRATE_DATABASE_URL=postgresql://<SHOPPER_POSTGRES_USER>:<SHOPPER_POSTGRES_PASSWORD>@postgres:5432/<SHOPPER_POSTGRES_DB> \

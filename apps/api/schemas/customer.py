@@ -5,6 +5,8 @@ from uuid import UUID
 from datetime import datetime
 from pydantic import BaseModel, Field
 
+from core.tax_numbers import Bin, Nid, Tin
+
 # How money is taken or given back at the counter.
 CounterMethod = Literal["cash", "bkash", "nagad", "rocket", "bank", "card"]
 
@@ -16,6 +18,9 @@ class CustomerBase(BaseModel):
     email: str | None = None
     billing_address_en: str | None = None
     billing_address_bn: str | None = None
+    bin: Bin = None
+    nid: Nid = None
+    tin: Tin = None
 
 class CustomerCreate(CustomerBase):
     pass
@@ -27,6 +32,10 @@ class CustomerUpdate(BaseModel):
     email: str | None = None
     billing_address_en: str | None = None
     billing_address_bn: str | None = None
+    # Sent as null or empty, a number is removed; left out, it stays.
+    bin: Bin = None
+    nid: Nid = None
+    tin: Tin = None
 
 class CustomerOut(BaseModel):
     id: UUID
@@ -38,6 +47,9 @@ class CustomerOut(BaseModel):
     email: str | None
     billing_address_en: str | None
     billing_address_bn: str | None
+    bin: str | None = None
+    nid: str | None = None
+    tin: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

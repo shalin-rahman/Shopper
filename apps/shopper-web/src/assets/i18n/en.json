@@ -391,7 +391,29 @@
     "searchBtn": "Search",
     "empty": "No matching marketplace products found."
   },
+  "tax": {
+    "bin": "BIN",
+    "nid": "NID",
+    "tin": "TIN",
+    "hint": {
+      "bin": "13 digits",
+      "nid": "10, 13 or 17 digits",
+      "tin": "12 digits"
+    },
+    "wrong": {
+      "bin": "A BIN has 13 digits.",
+      "nid": "An NID has 10, 13 or 17 digits.",
+      "tin": "A TIN has 12 digits."
+    }
+  },
   "invoices": {
+    "buyerAdd": "Add buyer number",
+    "buyerName": "Buyer's name",
+    "buyerMissing": "Buyer number missing",
+    "buyerMissingFilter": "Buyer number missing",
+    "buyerHint": "Mushak 6.10 needs the BIN, NID or TIN of the buyer for sales of ৳200,000 or more. Check it before saving: it cannot be changed afterwards.",
+    "buyerRequired": "Enter the buyer's name and a BIN, NID or TIN.",
+    "buyerSaved": "Buyer number saved.",
     "search": "Search",
     "searchLabel": "Number, name or phone",
     "clearFilters": "Clear",
@@ -584,6 +606,7 @@
       "mushak610": "Mushak 6.10"
     },
     "cols": {
+      "buyerNumber": "BIN / NID / TIN",
       "wac": "WAC cost",
       "value": "Total value",
       "daysIdle": "Days idle",

@@ -640,6 +640,17 @@
             ],
             "title": "Billing Address En"
           },
+          "bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin"
+          },
           "code": {
             "maxLength": 32,
             "minLength": 1,
@@ -673,6 +684,17 @@
             "title": "Name En",
             "type": "string"
           },
+          "nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nid"
+          },
           "phone": {
             "anyOf": [
               {
@@ -683,6 +705,17 @@
               }
             ],
             "title": "Phone"
+          },
+          "tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
           }
         },
         "required": [
@@ -715,6 +748,17 @@
               }
             ],
             "title": "Billing Address En"
+          },
+          "bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin"
           },
           "code": {
             "title": "Code",
@@ -749,6 +793,17 @@
             "title": "Name En",
             "type": "string"
           },
+          "nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nid"
+          },
           "phone": {
             "anyOf": [
               {
@@ -764,6 +819,17 @@
             "format": "uuid",
             "title": "Tenant Id",
             "type": "string"
+          },
+          "tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
           }
         },
         "required": [
@@ -805,6 +871,17 @@
             ],
             "title": "Billing Address En"
           },
+          "bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin"
+          },
           "email": {
             "anyOf": [
               {
@@ -840,6 +917,17 @@
             ],
             "title": "Name En"
           },
+          "nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nid"
+          },
           "phone": {
             "anyOf": [
               {
@@ -850,6 +938,17 @@
               }
             ],
             "title": "Phone"
+          },
+          "tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
           }
         },
         "title": "CustomerUpdate",
@@ -1062,6 +1161,70 @@
           "summary"
         ],
         "title": "InventoryAgingReportOut",
+        "type": "object"
+      },
+      "InvoiceBuyerUpdate": {
+        "description": "The buyer of a sale made without a number. An empty name or address keeps the stored one.",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nid"
+          },
+          "tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
+          }
+        },
+        "title": "InvoiceBuyerUpdate",
         "type": "object"
       },
       "InvoiceCreate": {
@@ -1278,6 +1441,28 @@
             ],
             "title": "Branch Id"
           },
+          "buyer_address_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Address En"
+          },
+          "buyer_bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Bin"
+          },
           "buyer_name_en": {
             "anyOf": [
               {
@@ -1288,6 +1473,34 @@
               }
             ],
             "title": "Buyer Name En"
+          },
+          "buyer_nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Nid"
+          },
+          "buyer_number_missing": {
+            "description": "A sale that Mushak 6.10 lists, without the buyer's number (services/buyer.py has the SQL).",
+            "readOnly": true,
+            "title": "Buyer Number Missing",
+            "type": "boolean"
+          },
+          "buyer_tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Tin"
           },
           "created_at": {
             "format": "date-time",
@@ -1397,7 +1610,8 @@
           "notes",
           "created_at",
           "updated_at",
-          "refund_due"
+          "refund_due",
+          "buyer_number_missing"
         ],
         "title": "InvoiceOut",
         "type": "object"
@@ -3950,6 +4164,17 @@
             ],
             "title": "Address"
           },
+          "bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin"
+          },
           "code": {
             "maxLength": 32,
             "minLength": 1,
@@ -3994,6 +4219,17 @@
             "title": "Name En",
             "type": "string"
           },
+          "nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nid"
+          },
           "phone": {
             "anyOf": [
               {
@@ -4004,6 +4240,17 @@
               }
             ],
             "title": "Phone"
+          },
+          "tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
           }
         },
         "required": [
@@ -4165,6 +4412,17 @@
             ],
             "title": "Address"
           },
+          "bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin"
+          },
           "contact_person": {
             "anyOf": [
               {
@@ -4211,6 +4469,17 @@
             ],
             "title": "Name En"
           },
+          "nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nid"
+          },
           "phone": {
             "anyOf": [
               {
@@ -4221,6 +4490,17 @@
               }
             ],
             "title": "Phone"
+          },
+          "tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
           }
         },
         "title": "SupplierUpdate",
@@ -4945,6 +5225,17 @@
       },
       "VatRegisterLineOut": {
         "properties": {
+          "buyer_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Address"
+          },
           "buyer_name_en": {
             "anyOf": [
               {
@@ -4955,6 +5246,17 @@
               }
             ],
             "title": "Buyer Name En"
+          },
+          "buyer_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Number"
           },
           "discount_amount": {
             "default": "0",
@@ -7080,6 +7382,18 @@
             }
           },
           {
+            "description": "Only sales of 200,000 or more without the buyer's BIN, NID or TIN",
+            "in": "query",
+            "name": "buyer_missing",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only sales of 200,000 or more without the buyer's BIN, NID or TIN",
+              "title": "Buyer Missing",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Part of the number, buyer or customer name, or phone",
             "in": "query",
             "name": "q",
@@ -7363,6 +7677,81 @@
           }
         ],
         "summary": "Get Invoice",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/buyer": {
+      "post": {
+        "description": "Fill in who bought, on a sale made without a BIN, NID or TIN. A stored number is not changed.",
+        "operationId": "set_missing_buyer_v1_tenant_invoices__id__buyer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceBuyerUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Missing Buyer",
         "tags": [
           "invoices"
         ]

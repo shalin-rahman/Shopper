@@ -78,6 +78,7 @@ Acceptance criteria:
 - After a return the invoice shows what is owed back, and refunds never exceed it.
 - A repeated payment, collection, refund or return request is recorded once.
 - Staff see the buyer's name and phone on a till sale; the public payment link does not show them.
+- An issued invoice keeps the buyer's name, address and BIN, NID or TIN; a sale of 200,000 or more without a number is refused on the web and listed for completion from the till (V1, migration 047, `test_party_tax.py`, tested on PostgreSQL 2026-12-24).
 - Each new sale records the staff member who made it (for a till sale, the one who synced it, until master plan U3).
 - Printed invoices and receipts show the shop's own details: address, contacts, tax numbers, payment details and, on A4 papers, the logo.
 

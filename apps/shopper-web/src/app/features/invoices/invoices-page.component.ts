@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -8,6 +8,8 @@ import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { OFFICE_ROLES } from '../../core/nav/nav-items';
+import { InvoiceBuyerComponent } from './invoice-buyer.component';
 import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
 import {
   INVOICE_PAGE, INVOICE_STATUSES, InvoiceFilter, InvoiceLineOut, InvoiceRow, InvoiceService, NO_FILTER, PAY_METHODS,
@@ -17,7 +19,7 @@ import {
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceMoneyComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceMoneyComponent, InvoiceBuyerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -100,6 +102,15 @@ import {
           (busy)="busyId.set($event ? m.invoice.id : null)"
           (saved)="moneySaved($event)"
           (closed)="money.set(null)"
+        />
+      }
+
+      @if (buyerOf(); as target) {
+        <app-invoice-buyer
+          [invoice]="target"
+          [customer]="customerOf(target)"
+          (saved)="buyerSaved($event)"
+          (closed)="buyerOf.set(null)"
         />
       }
 
@@ -193,6 +204,12 @@ import {
           <span class="field__label">{{ 'reports.endDate' | transloco }}</span>
           <input [(ngModel)]="filter.date_to" name="dateTo" type="date" class="field__control" />
         </label>
+        @if (office()) {
+          <label class="flex items-center gap-2 py-2 text-sm font-semibold text-shopper-text">
+            <input [(ngModel)]="filter.buyer_missing" name="buyerMissing" type="checkbox" class="h-5 w-5" />
+            {{ 'invoices.buyerMissingFilter' | transloco }}
+          </label>
+        }
         <div class="flex gap-2">
           <app-shopper-button type="submit" variant="primary">{{ 'invoices.search' | transloco }}</app-shopper-button>
           <app-shopper-button variant="ghost" (btnClick)="clearSearch()">{{ 'invoices.clearFilters' | transloco }}</app-shopper-button>
@@ -228,6 +245,11 @@ import {
                     {{ 'invoices.refund' | transloco }}
                   </app-shopper-button>
                 }
+                @if (row.buyer_number_missing && office()) {
+                  <app-shopper-button variant="secondary" size="sm" [disabled]="!!busyId()" (btnClick)="openBuyer(row)">
+                    {{ 'invoices.buyerAdd' | transloco }}
+                  </app-shopper-button>
+                }
                 @if (can(row).payLink) {
                   <app-shopper-button variant="secondary" [disabled]="!!busyId()" (btnClick)="payLink(row)">
                     {{ 'invoices.payLink' | transloco }}
@@ -247,6 +269,9 @@ import {
                   </app-shopper-button>
                 }
               </div>
+              @if (row.buyer_number_missing) {
+                <p class="mt-2 text-right text-xs font-semibold text-shopper-danger">{{ 'invoices.buyerMissing' | transloco }}</p>
+              }
               @if (rowMessage()[row.id]; as msg) {
                 <p class="mt-2 max-w-xs break-all text-right text-xs font-semibold" [class.text-shopper-danger]="msg.error" [class.text-shopper-primary]="!msg.error">
                   {{ msg.text }}
@@ -287,6 +312,10 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   qrPreview = signal<{ invoiceNo: string; url: string } | null>(null);
   notice = signal<{ text: string; error: boolean } | null>(null);
   money = signal<{ mode: MoneyMode; invoice: InvoiceRow } | null>(null);
+  /** The sale whose buyer is being filled in. */
+  buyerOf = signal<InvoiceRow | null>(null);
+  /** The API lets these roles fill in a buyer. */
+  readonly office = computed(() => (OFFICE_ROLES as string[]).includes(this.auth.role() ?? ''));
   readonly methods = PAY_METHODS;
   readonly statuses = INVOICE_STATUSES;
 
@@ -437,9 +466,28 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
 
   openMoney(mode: MoneyMode, invoice: InvoiceRow) {
     this.showCreate.set(false);
+    this.buyerOf.set(null);
     this.closeReturn();
     this.notice.set(null);
     this.money.set({ mode, invoice });
+  }
+
+  openBuyer(row: InvoiceRow) {
+    this.showCreate.set(false);
+    this.money.set(null);
+    this.closeReturn();
+    this.notice.set(null);
+    this.buyerOf.set(row);
+  }
+
+  customerOf(row: InvoiceRow): any {
+    return this.customers().find((c) => c.id === row.customer_id) ?? null;
+  }
+
+  buyerSaved(updated: InvoiceRow) {
+    this.buyerOf.set(null);
+    this.notice.set({ text: this.i18n.translate('invoices.buyerSaved'), error: false });
+    this.replaceRow(this.withCustomerName(updated));
   }
 
   moneySaved(updated: InvoiceRow) {
@@ -452,6 +500,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   openReturn(row: InvoiceRow) {
     this.showCreate.set(false);
     this.money.set(null);
+    this.buyerOf.set(null);
     this.closeReturn();
     this.notice.set(null);
     this.returnRequestId = newRequestId();

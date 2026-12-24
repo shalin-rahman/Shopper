@@ -17,6 +17,7 @@ from reportlab.lib.units import inch
 from schemas import (
     CheckoutLinkOut,
     CreditNoteOut,
+    InvoiceBuyerUpdate,
     InvoiceCreate,
     InvoiceLineCreate,
     InvoiceLineOut,
@@ -30,7 +31,17 @@ from schemas import (
 from core.clock import shop_now, shop_today
 from core.storefront_url import tenant_storefront_url
 from core.tenant_context import TenantCtxDep
-from core.dependencies import MANAGER_ROLES, BranchDep, SettingsDep, StaffDep
+from core.dependencies import MANAGER_ROLES, AccountantDep, BranchDep, SettingsDep, StaffDep
+from services.buyer import (
+    NUMBER_MISSING_SQL,
+    buyer_number,
+    buyer_on_paper,
+    customer_as_buyer,
+    number_line,
+    require_number,
+    store_buyer,
+    store_late_buyer,
+)
 from services.checkout_link import new_checkout_link
 from services.payment_settlement import (
     PENDING_PAYMENT_HOLD,
@@ -193,18 +204,23 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 customer_row = await conn.fetchrow(
                     """
                     INSERT INTO tenant_data.customers (
-                        tenant_id, code, name_en, name_bn, phone, email, billing_address_en
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                        tenant_id, code, name_en, name_bn, phone, email,
+                        billing_address_en, billing_address_bn, bin, nid, tin
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                     ON CONFLICT (tenant_id, code) DO NOTHING
                     RETURNING id
                     """,
                     ctx.tenant_id,
                     body.customer_data.code,
                     body.customer_data.name_en,
-                    body.customer_data.name_bn,
+                    body.customer_data.name_bn or body.customer_data.name_en,
                     body.customer_data.phone,
                     body.customer_data.email,
                     body.customer_data.billing_address_en,
+                    body.customer_data.billing_address_bn,
+                    body.customer_data.bin,
+                    body.customer_data.nid,
+                    body.customer_data.tin,
                 )
                 if customer_row:
                     customer_id = customer_row["id"]
@@ -214,26 +230,10 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                         body.customer_data.code,
                     )
 
-            customer = None
-            if customer_id:
-                customer = await conn.fetchrow(
-                    "SELECT id, tin, nid, bin FROM tenant_data.customers WHERE id = $1",
-                    customer_id,
-                )
-                if not customer:
-                    raise HTTPException(status_code=404, detail="Customer not found")
-
-            if total_amount >= Decimal("200000"):
-                if not customer_id:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="Customer ID is required for high-value invoices (>= 200,000 BDT) for Mushak 6.10 compliance.",
-                    )
-                if not (customer["tin"] or customer["nid"] or customer["bin"]):
-                    raise HTTPException(
-                        status_code=400,
-                        detail="Customer must have a valid TIN, NID, or BIN for high-value invoices per Mushak 6.10 requirements.",
-                    )
+            customer = await customer_as_buyer(conn, customer_id)
+            if customer_id and not customer:
+                raise HTTPException(status_code=404, detail="Customer not found")
+            require_number(total_amount, customer)
 
             for line in body.lines:
                 if line.product_id:
@@ -305,7 +305,8 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
     async with request_id_conflicts(), ctx.transaction() as conn:
         invoice = await conn.fetchrow(
             """
-            SELECT id, branch_id, invoice_no, buyer_name_en, total_amount, amount_paid, discount, status
+            SELECT id, branch_id, invoice_no, buyer_name_en, buyer_name_bn, buyer_bin, buyer_nid, buyer_tin,
+                   total_amount, amount_paid, discount, status
             FROM tenant_data.invoices WHERE id = $1 FOR UPDATE
             """,
             body.invoice_id,
@@ -486,6 +487,9 @@ async def list_invoices(
     customer_id: UUID | None = None,
     no_customer: bool = Query(False, description="Only invoices without a customer, such as till sales"),
     unpaid: bool = Query(False, description="Only issued invoices with a balance due"),
+    buyer_missing: bool = Query(
+        False, description="Only sales of 200,000 or more without the buyer's BIN, NID or TIN"
+    ),
     q: str | None = Query(None, max_length=128, description="Part of the number, buyer or customer name, or phone"),
     status: Literal["draft", "issued", "partially_paid", "paid", "cancelled"] | None = None,
     date_from: date | None = None,
@@ -567,6 +571,8 @@ async def list_invoices(
         where.append("customer_id IS NULL")
     if unpaid:
         where.append("balance_due > 0 AND status NOT IN ('draft', 'cancelled')")
+    if buyer_missing:
+        where.append(NUMBER_MISSING_SQL)
     if q and q.strip():
         # strpos, not LIKE: a % or _ in the search is an ordinary character.
         text = arg(q.strip())
@@ -681,9 +687,9 @@ async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal) -> No
             INSERT INTO tenant_data.vat_sales_register_lines (
                 tenant_id, mushak_form, invoice_no, invoice_date,
                 buyer_name_en, description_en, qty, taxable_value, vat_amount,
-                discount_amount, total_amount, hs_code
+                discount_amount, total_amount, hs_code, buyer_name_bn, tin
             ) VALUES ($1, '6.3', $2, $3, $4, $5, $6, $7, $8, $9, $10,
-                (SELECT hs_code FROM tenant_data.products WHERE id = $11))
+                (SELECT hs_code FROM tenant_data.products WHERE id = $11), $12, $13)
             """,
             ctx.tenant_id,
             invoice["invoice_no"],
@@ -696,6 +702,8 @@ async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal) -> No
             sign * discount,
             sign * (Decimal(str(line["line_total"])) - discount),
             line["product_id"],
+            invoice.get("buyer_name_bn"),
+            buyer_number(invoice),
         )
 
 
@@ -707,8 +715,8 @@ async def _write_credit_note_vat_lines(conn, ctx, note_no: str, invoice, allocat
             INSERT INTO tenant_data.vat_sales_register_lines (
                 tenant_id, mushak_form, invoice_no, invoice_date,
                 buyer_name_en, description_en, qty, taxable_value, vat_amount,
-                discount_amount, total_amount
-            ) VALUES ($1, '6.7', $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                discount_amount, total_amount, buyer_name_bn, tin
+            ) VALUES ($1, '6.7', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             """,
             ctx.tenant_id,
             note_no,
@@ -720,6 +728,8 @@ async def _write_credit_note_vat_lines(conn, ctx, note_no: str, invoice, allocat
             -Decimal(str(allocation["vat_amount"])),
             -Decimal(str(allocation["discount_amount"])),
             -Decimal(str(allocation["total_amount"])),
+            invoice.get("buyer_name_bn"),
+            buyer_number(invoice),
         )
 
 
@@ -784,6 +794,9 @@ async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: Br
         invoice = await _lock_invoice(conn, id)
         if invoice["status"] != "draft":
             raise HTTPException(status_code=409, detail="Only draft invoices can be issued")
+        # Again, as on creation: the customer may have changed since.
+        customer = await customer_as_buyer(conn, invoice["customer_id"])
+        require_number(Decimal(str(invoice["total_amount"])), customer)
 
         # Drafts made before migration 034 have no branch: they take the issuer's branch, as before.
         if invoice.get("branch_id"):
@@ -828,6 +841,8 @@ async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: Br
                 "sale", id, f"Invoice issued: {invoice['invoice_no']}",
             )
 
+        if customer:
+            invoice = await store_buyer(conn, invoice, customer)
         await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("1"))
         if not invoice.get("branch_id"):
             # Store it so a later cancel or return restocks the branch the goods left.
@@ -893,6 +908,35 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
         updated = await _set_invoice_status(conn, id, "cancelled")
 
     return _row_to_out(updated, lines)
+
+
+@router.post("/{id}/buyer", response_model=InvoiceOut)
+async def set_missing_buyer(
+    ctx: TenantCtxDep, id: UUID, body: InvoiceBuyerUpdate, _auth: AccountantDep, branch: BranchDep
+):
+    """Fill in who bought, on a sale made without a BIN, NID or TIN. A stored number is not changed."""
+    async with ctx.transaction() as conn:
+        invoice = await lock_invoice(conn, branch, id)
+        if invoice["status"] in ("draft", "cancelled"):
+            raise HTTPException(status_code=409, detail=f"A {invoice['status']} invoice takes no buyer number")
+        numbers = {"buyer_bin": body.bin, "buyer_nid": body.nid, "buyer_tin": body.tin}
+        if buyer_number(invoice):
+            if any(invoice[key] != value for key, value in numbers.items()):
+                raise HTTPException(status_code=409, detail="This invoice already has a buyer number")
+            return await _read_invoice(conn, id)  # The same request again.
+
+        name = (body.name or "").strip()
+        address = (body.address or "").strip()
+        if not (name or invoice["buyer_name_en"]):
+            raise HTTPException(status_code=400, detail="Enter the buyer's name")
+        buyer = {**dict(invoice), **numbers}
+        # A new name or address replaces both languages, so the two never name different people.
+        if name:
+            buyer |= {"buyer_name_en": name, "buyer_name_bn": None}
+        if address:
+            buyer |= {"buyer_address_en": address, "buyer_address_bn": None}
+        await store_late_buyer(conn, invoice, buyer)
+        return await _read_invoice(conn, id)
 
 
 @router.post("/{id}/payments", response_model=InvoiceOut, status_code=201)
@@ -1068,11 +1112,12 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
         )
         if not invoice_row:
             raise HTTPException(status_code=404, detail="Invoice not found")
-            
+        buyer = await buyer_on_paper(conn, invoice_row)
+
         line_rows = await conn.fetch(
             "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1", id
         )
-        
+
         tenant_settings = await conn.fetchrow(
             "SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id
         )
@@ -1097,9 +1142,20 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     c.drawCentredString(width / 2.0, top, "Mushak 6.3 - Tax Invoice")
     c.setFont("Helvetica", 12)
     c.drawString(1 * inch, top - 0.4 * inch, f"Invoice No: {invoice_row['invoice_no']}")
-    
+
+    c.setFont("Helvetica", 10)
+    y = top - 0.6 * inch
+    for text in (
+        buyer["buyer_name_en"] and f"Buyer: {buyer['buyer_name_en']}",
+        buyer["buyer_address_en"] and f"Address: {buyer['buyer_address_en']}",
+        number_line(buyer),
+    ):
+        if text:
+            c.drawString(1 * inch, y, text[:95])
+            y -= 0.18 * inch
+
     # Lines
-    y = top - 0.9 * inch
+    y -= 0.3 * inch
     c.setFont("Helvetica-Bold", 10)
     c.drawString(1 * inch, y, "Description")
     c.drawString(4 * inch, y, "Qty")

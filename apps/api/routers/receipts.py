@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Response, Query
 from core.clock import SHOP_TZ
 from core.tenant_context import TenantCtxDep
 from core.dependencies import StaffDep
+from services.buyer import buyer_on_paper, number_line
 from services.shop_print import draw_logo, footer_text, header_lines, payment_lines
 
 router = APIRouter(prefix="/v1/tenant/receipts", tags=["pos"])
@@ -21,15 +22,13 @@ async def get_thermal_receipt(
     async with ctx.transaction() as conn:
         inv = await conn.fetchrow(
             """
-            SELECT i.*, c.name_en as cust_en, c.name_bn as cust_bn, c.phone as cust_phone
-            FROM tenant_data.invoices i
-            LEFT JOIN tenant_data.customers c ON i.customer_id = c.id
-            WHERE i.id = $1
+            SELECT * FROM tenant_data.invoices WHERE id = $1
             """, 
             invoice_id
         )
         if not inv:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        buyer = await buyer_on_paper(conn, inv)
             
         lines = await conn.fetch(
             """
@@ -63,9 +62,11 @@ async def get_thermal_receipt(
     res.append(f"{inv_label} {inv['invoice_no']}")
     res.append(f"{date_label} {inv['created_at'].astimezone(SHOP_TZ).strftime('%Y-%m-%d %H:%M')}")
     
-    if inv.get('cust_en') or inv.get('cust_bn'):
-        cust_name = inv['cust_bn'] if is_bn and inv['cust_bn'] else inv['cust_en']
+    if buyer["buyer_name_en"] or buyer["buyer_name_bn"]:
+        cust_name = (buyer["buyer_name_bn"] if is_bn else None) or buyer["buyer_name_en"] or buyer["buyer_name_bn"]
         res.append(f"{'গ্রাহক' if is_bn else 'Cust'}: {cust_name}")
+    if number_line(buyer):
+        res.append(number_line(buyer, is_bn))
 
     res.append("-" * cols)
     
@@ -147,16 +148,13 @@ async def get_pdf_receipt(
     async with ctx.transaction() as conn:
         inv = await conn.fetchrow(
             """
-            SELECT i.*, c.name_en as cust_en, c.name_bn as cust_bn, c.phone as cust_phone,
-                   c.billing_address_en as cust_addr
-            FROM tenant_data.invoices i
-            LEFT JOIN tenant_data.customers c ON i.customer_id = c.id
-            WHERE i.id = $1
+            SELECT * FROM tenant_data.invoices WHERE id = $1
             """, 
             invoice_id
         )
         if not inv:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        buyer = await buyer_on_paper(conn, inv)
         
         lines = await conn.fetch(
             "SELECT l.*, p.name_en, p.name_bn, p.sku FROM tenant_data.invoice_lines l "
@@ -201,7 +199,7 @@ async def get_pdf_receipt(
         settings['legal_title_bn'] if settings else None,
         settings['legal_title_en'] if settings else ctx.subdomain,
     ) or ctx.subdomain
-    cust_name = _txt(inv.get('cust_bn'), inv.get('cust_en')) or ('নগদ' if use_unicode_bn else 'Cash')
+    cust_name = _txt(buyer['buyer_name_bn'], buyer['buyer_name_en']) or ('নগদ' if use_unicode_bn else 'Cash')
 
     # PDF Header
     draw_logo(c, settings, 1*inch, height - 1.2*inch, 1*inch, 0.7*inch)
@@ -224,7 +222,13 @@ async def get_pdf_receipt(
     c.drawString(1*inch, top - 0.6*inch, f"{'তারিখ' if use_unicode_bn else 'Date'}: {inv['created_at'].astimezone(SHOP_TZ).strftime('%Y-%m-%d %H:%M')}")
     
     c.drawString(width - 3*inch, top - 0.4*inch, f"{'গ্রাহক' if use_unicode_bn else 'Customer'}: {cust_name}")
-    c.drawString(width - 3*inch, top - 0.6*inch, f"{'ফোন' if use_unicode_bn else 'Phone'}: {inv['cust_phone'] or '-'}")
+    c.drawString(width - 3*inch, top - 0.6*inch, f"{'ফোন' if use_unicode_bn else 'Phone'}: {buyer['phone'] or '-'}")
+    y = top - 0.8*inch
+    address = _txt(buyer['buyer_address_bn'], buyer['buyer_address_en'])
+    for text in (address and f"{'ঠিকানা' if use_unicode_bn else 'Address'}: {address}", number_line(buyer, use_unicode_bn)):
+        if text:
+            c.drawString(1*inch, y, text[:95])
+            y -= 0.2*inch
     
     # Table Header
     y = top - 1.4*inch

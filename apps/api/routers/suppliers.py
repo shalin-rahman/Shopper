@@ -32,8 +32,9 @@ async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: Accoun
             row = await conn.fetchrow(
                 """
                 INSERT INTO tenant_data.suppliers (
-                    tenant_id, code, name_en, name_bn, contact_person, phone, email, address
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    tenant_id, code, name_en, name_bn, contact_person, phone, email, address,
+                    bin, nid, tin
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                 RETURNING *
                 """,
                 ctx.tenant_id,
@@ -44,6 +45,9 @@ async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: Accoun
                 body.phone,
                 body.email,
                 body.address,
+                body.bin,
+                body.nid,
+                body.tin,
             )
         except asyncpg.exceptions.UniqueViolationError:
             raise HTTPException(status_code=409, detail="Supplier code already exists")
@@ -69,6 +73,9 @@ async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUp
                 phone = COALESCE($5, phone),
                 email = COALESCE($6, email),
                 address = COALESCE($7, address),
+                bin = CASE WHEN 'bin' = ANY($11::text[]) THEN $8 ELSE bin END,
+                nid = CASE WHEN 'nid' = ANY($11::text[]) THEN $9 ELSE nid END,
+                tin = CASE WHEN 'tin' = ANY($11::text[]) THEN $10 ELSE tin END,
                 updated_at = now()
             WHERE id = $1
             RETURNING *
@@ -80,6 +87,10 @@ async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUp
             body.phone,
             body.email,
             body.address,
+            body.bin,
+            body.nid,
+            body.tin,
+            list(body.model_fields_set),
         )
     return dict(row)
 

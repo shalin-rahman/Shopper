@@ -129,6 +129,7 @@ EXCEPTIONS = {
     ("POST", f"{T}/procurement/payments"): "accountant (D2)",
     ("POST", f"{T}/customers/collections/{{collection_id}}/apply"): "accountant (S3)",
     ("POST", f"{T}/maintenance/ledger-reconcile"): "manager",
+    ("POST", f"{T}/invoices/{{id}}/buyer"): "accountant (V1, test_party_tax.py)",
     ("POST", f"{T}/invoices/{{id}}/checkout-link"): "everyone, part of selling",
     ("POST", f"{T}/payments"): "everyone, part of selling",
     ("POST", f"{T}/payments/ipn/{{gateway}}"): "the payment gateway",

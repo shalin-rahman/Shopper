@@ -46,6 +46,10 @@ export const INVOICES = [
   invoice('i3', 'INV-20261223-103', {
     customer_id: 'c1', status: 'paid', total_amount: '1000.00', amount_paid: '1558.75', balance_due: '0.00', refund_due: '558.75',
   }),
+  invoice('i4', 'POS-20261223-0A1B2C3E', {
+    buyer_name_en: 'মোহাম্মদ আব্দুল করিম', status: 'paid', total_amount: '250000.00', amount_paid: '250000.00',
+    balance_due: '0.00', buyer_number_missing: true,
+  }),
 ];
 
 /** Large sums, to test the width of the home cards. */
@@ -158,6 +162,7 @@ export const test = base.extend<Fixtures>({
           json: INVOICES.filter((i) =>
             (!query.has('unpaid') || Number(i.balance_due) > 0) &&
             (!query.has('no_customer') || !i.customer_id) &&
+            (!query.has('buyer_missing') || 'buyer_number_missing' in i) &&
             (!customer || i.customer_id === customer)),
         });
       }

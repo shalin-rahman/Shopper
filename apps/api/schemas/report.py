@@ -37,6 +37,9 @@ class VatRegisterLineOut(BaseModel):
     invoice_no: str
     invoice_date: FormattedDate
     buyer_name_en: str | None
+    # Only the 6.10 report fills these. No number there means it is still missing.
+    buyer_address: str | None = None
+    buyer_number: str | None = None
     qty: Decimal
     taxable_value: Decimal
     vat_amount: Decimal

@@ -142,7 +142,7 @@ type ReportTab = 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mus
               <span class="text-lg font-black text-shopper-primary">৳ {{ registerTotals().vat | number:'1.2-2' }}</span>
             </div>
           </div>
-          <app-shopper-data-grid [data]="registerRows()" [columns]="registerCols" />
+          <app-shopper-data-grid [data]="registerRows()" [columns]="activeTab() === 'mushak610' ? bigSaleCols : registerCols" />
         }
       </div>
     </div>
@@ -213,6 +213,13 @@ export class ReportsPageComponent implements OnInit {
     { key: 'total_amount', label: 'invoices.cols.total', type: 'currency', align: 'right' },
   ];
 
+  readonly bigSaleCols = [
+    ...this.registerCols.slice(0, 3),
+    { key: 'buyer_address', label: 'customers.address' },
+    { key: 'buyer_number', label: 'reports.cols.buyerNumber' },
+    ...this.registerCols.slice(3),
+  ];
+
   ngOnInit(): void {
     this.reloadActive();
   }
@@ -273,7 +280,12 @@ export class ReportsPageComponent implements OnInit {
 
     this.http.get<any>(url).subscribe({
       next: (res) => {
-        this.registerRows.set(Array.isArray(res?.lines) ? res.lines : []);
+        const lines: any[] = Array.isArray(res?.lines) ? res.lines : [];
+        this.registerRows.set(
+          tab === 'mushak610'
+            ? lines.map((l) => ({ ...l, buyer_number: l.buyer_number || this.i18n.translate('invoices.buyerMissing') }))
+            : lines,
+        );
         this.registerTotals.set({
           taxable: Number(res?.total_taxable_value ?? 0) || 0,
           vat: Number(res?.total_vat_amount ?? 0) || 0,

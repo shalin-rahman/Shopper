@@ -113,14 +113,14 @@ graph TB
 | `ProductCreate` | `ProductBase` | *(inherits all)* | `POST /products` |
 | `ProductUpdate` | `BaseModel` | all optional: `name_en/bn`, `unit`, prices, `is_active` | `PATCH /products/{id}` |
 | `ProductOut` | `BaseModel` | `id`, `tenant_id` + all product fields + `barcode`, `qr_payload`, timestamps | Response |
-| `CustomerBase` | `BaseModel` | `code`, `name_en/bn`, `phone`, `email`, `billing_address_en/bn` | Create |
+| `CustomerBase` | `BaseModel` | `code`, `name_en/bn`, `phone`, `email`, `billing_address_en/bn`, `bin`, `nid`, `tin` | Create |
 | `CustomerCreate` | `CustomerBase` | *(inherits all)* | `POST /customers` |
 | `CustomerUpdate` | `BaseModel` | all optional customer fields | Update |
 | `CustomerOut` | `BaseModel` | `id`, `tenant_id` + customer fields + `created_at` | Response |
 | `TenantSettingsOut` | `BaseModel` | `tenant_id`, `theme_id`, `default_language`, `logo_url`, `legal_title_en/bn`, `bin`, `default_vat_rate_pct`, `module_access`, timestamps | Response |
 | `PaymentCreate` | `BaseModel` | `gateway` (enum), `amount`, `currency`, `description`, `order_id` | `POST /payments` |
 | `PaymentOut` | `BaseModel` | `id`, `gateway`, `amount`, `currency`, `status`, `gateway_transaction_id`, timestamps | Response |
-| `InvoiceOut` | `BaseModel` | `id`, `tenant_id`, `branch_id`, `invoice_no`, `buyer_name_en`, `phone`, `buyer_tin`, `grand_total`, `balance_due`, `refund_due`, `status` | Response; the public checkout route leaves out `buyer_name_en` and `phone` |
+| `InvoiceOut` | `BaseModel` | `id`, `tenant_id`, `branch_id`, `invoice_no`, `buyer_name_en`, `phone`, `buyer_address_en`, `buyer_bin`, `buyer_nid`, `buyer_tin`, `buyer_number_missing`, `grand_total`, `balance_due`, `refund_due`, `status` | Response; the public checkout route leaves out `phone` and every `buyer_` field |
 | `InvoiceLineOut` | `BaseModel` | `id`, `description`, `qty`, `unit_price`, `vat_rate_pct`, `line_vat` | Response |
 | `BranchCreate` / `BranchUpdate` / `BranchOut` | `BaseModel` | `id`, `name`, `code`, `is_main`, `is_active`, `created_at` | `/v1/tenant/branches` |
 | `StockValuationOut` | `BaseModel` | `sku`, `name_en`, `qty`, `wac_cost`, `total_valuation` | Report |
@@ -309,7 +309,8 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `GET` | `` | `list_invoices` | Includes `branch_id` |
 | `GET` | `/{id}` | `get_invoice` | Includes `branch_id` and lines |
 | `POST` | `` | `create_invoice` | `BranchDep` stored in `branch_id` |
-| `POST` | `/{id}/issue` | `issue_invoice` | Deducts stock from `invoice.branch_id` |
+| `POST` | `/{id}/issue` | `issue_invoice` | Deducts stock from `invoice.branch_id`; stores the buyer; from 200,000 the customer needs a BIN, NID or TIN |
+| `POST` | `/{id}/buyer` | `set_missing_buyer` | Fills in the buyer of a sale without a number (accountant or above) |
 | `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id`; an issued invoice needs a manager |
 | `POST` | `/returns` | `create_sales_return` | Mushak 6.7 + restock to `invoice.branch_id`; optional `request_id`, so a repeat returns the first credit note |
 | `POST` | `/{id}/checkout-link` | `create_checkout_link` | Signed pay link |
@@ -372,6 +373,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `core/dependencies.py` | `StaffDep`, `AccountantDep`, `ManagerDep`, `AdminDep`, `BranchDep` | Role & branch enforcement (`X-Shopper-Branch`) |
 | `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
+| `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
 | `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `settle_invoice`, `refund_due` | Payment reservations, counter settlements, refund limit |
 | `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
 
@@ -1109,7 +1111,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `tenant_id` | `UUID` | FK->tenants |
 | `branch_id` | `UUID` | nullable composite FK->`branches (tenant_id, id)` (`034`) |
 | `invoice_no` | `TEXT` | UNIQUE(tenant_id, invoice_no) |
-| `buyer_tin` | `TEXT` | nullable |
+| `buyer_name_en/bn`, `phone`, `buyer_address_en/bn`, `buyer_bin`, `buyer_nid`, `buyer_tin` | `TEXT` | nullable; copied from the customer at issue (`047`) |
 | `grand_total`, `balance_due` | `NUMERIC(18,4)` | NOT NULL |
 | `status` | `TEXT` | `draft/issued/partially_paid/paid/cancelled` |
 
@@ -1144,6 +1146,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `044_migrate_role_grants.sql` | All tenant tables, present and later, granted to `shopper_migrate` |
 | `045_product_manufacturer.sql` | `products.manufacturer` |
 | `046_stock_request_id.sql` | `stock_transactions.request_id` and `credit_notes.request_id`, unique per shop |
+| `047_party_tax.sql` | `suppliers.bin`, `nid`, `tin`; the buyer's details on `invoices`, filled for invoices already issued |
 
 ### 5.4 RLS Policies
 

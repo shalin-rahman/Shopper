@@ -37,7 +37,7 @@ async def test_mushak_6_10_sql_includes_walk_in_and_excludes_drafts():
 
     sql = conn.sql[0]
     assert "LEFT JOIN tenant_data.customers" in sql
-    assert "COALESCE(c.name_en, i.buyer_name_en)" in sql
+    assert "COALESCE(i.buyer_name_en, c.name_en)" in sql
     assert "i.status NOT IN ('draft', 'cancelled')" in sql
 
 

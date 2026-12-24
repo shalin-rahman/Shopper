@@ -181,6 +181,36 @@ test.describe('money forms at 360 px, Bangla', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('fill in the buyer number of a big till sale', async ({ page, pageErrors }) => {
+    const sent: Record<string, unknown>[] = [];
+    await page.route('**/v1/tenant/invoices/i4/buyer', (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: { ...INVOICES[3], buyer_number_missing: false } });
+    });
+    await page.goto('/invoices');
+    await page.getByLabel(bn.invoices.buyerMissingFilter).check();
+    await page.getByRole('button', { name: bn.invoices.search, exact: true }).click();
+    const add = page.getByRole('button', { name: bn.invoices.buyerAdd });
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await fits(page, 'buyer-list');
+    await add.click();
+    const form = page.locator('app-invoice-buyer');
+    await expect(form.getByLabel(bn.invoices.buyerName)).toHaveValue('মোহাম্মদ আব্দুল করিম');
+    await form.getByLabel(bn.tax.nid).fill('১২৩৪৫৬৭৮৯০');
+    await fits(page, 'buyer');
+    await form.getByRole('button', { name: bn.products.save }).click();
+    await expect(form).toHaveCount(0);
+    await expect(add).toHaveCount(0);
+    expect(sent).toEqual([{ name: 'মোহাম্মদ আব্দুল করিম', address: null, bin: null, nid: '1234567890', tin: null }]);
+    for (const path of ['/customers', '/suppliers']) {
+      await page.goto(path);
+      await page.getByRole('button', { name: path === '/customers' ? bn.customers.addTitle : bn.suppliers.addTitle }).click();
+      await expect(page.getByLabel(bn.tax.bin)).toBeVisible();
+      await fits(page, `tax-${path.slice(1)}`);
+    }
+    expect(pageErrors).toEqual([]);
+  });
+
   test('take payment and refund', async ({ page, pageErrors }) => {
     const sent: Record<string, unknown>[] = [];
     await page.route('**/v1/tenant/invoices/i1/payments', (route) => {

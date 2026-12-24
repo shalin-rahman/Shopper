@@ -15,6 +15,7 @@ from schemas import (
 )
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchDep, StaffDep
+from services.buyer import link_customer
 from services.payment_settlement import lock_invoice, request_id_used, settle_invoice
 
 router = APIRouter(prefix="/v1/tenant/customers", tags=["customers"])
@@ -38,6 +39,7 @@ async def list_customers(ctx: TenantCtxDep, _auth: StaffDep):
                 email=c["email"],
                 billing_address_en=c["billing_address_en"],
                 billing_address_bn=c["billing_address_bn"],
+                tin=c.get("tin"),
                 created_at=c["created_at"],
             )
             for c in seed_customers(ctx.subdomain or "demo")
@@ -47,7 +49,7 @@ async def list_customers(ctx: TenantCtxDep, _auth: StaffDep):
         rows = await conn.fetch(
             """
             SELECT id, tenant_id, code, name_en, name_bn, phone, email,
-                   billing_address_en, billing_address_bn, created_at
+                   billing_address_en, billing_address_bn, bin, nid, tin, created_at
             FROM tenant_data.customers
             ORDER BY code
             """
@@ -65,10 +67,10 @@ async def create_customer(ctx: TenantCtxDep, body: CustomerCreate, _auth: StaffD
                 """
                 INSERT INTO tenant_data.customers (
                     tenant_id, code, name_en, name_bn, phone, email,
-                    billing_address_en, billing_address_bn
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    billing_address_en, billing_address_bn, bin, nid, tin
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                 RETURNING id, tenant_id, code, name_en, name_bn, phone, email,
-                          billing_address_en, billing_address_bn, created_at
+                          billing_address_en, billing_address_bn, bin, nid, tin, created_at
                 """,
                 ctx.tenant_id,
                 body.code.strip(),
@@ -78,6 +80,9 @@ async def create_customer(ctx: TenantCtxDep, body: CustomerCreate, _auth: StaffD
                 body.email,
                 body.billing_address_en,
                 body.billing_address_bn,
+                body.bin,
+                body.nid,
+                body.tin,
             )
         except asyncpg.exceptions.UniqueViolationError:
             raise HTTPException(status_code=409, detail="Customer code already exists")
@@ -103,10 +108,13 @@ async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUp
                 email = COALESCE($5, email),
                 billing_address_en = COALESCE($6, billing_address_en),
                 billing_address_bn = COALESCE($7, billing_address_bn),
+                bin = CASE WHEN 'bin' = ANY($11::text[]) THEN $8 ELSE bin END,
+                nid = CASE WHEN 'nid' = ANY($11::text[]) THEN $9 ELSE nid END,
+                tin = CASE WHEN 'tin' = ANY($11::text[]) THEN $10 ELSE tin END,
                 updated_at = now()
             WHERE id = $1
             RETURNING id, tenant_id, code, name_en, name_bn, phone, email,
-                      billing_address_en, billing_address_bn, created_at
+                      billing_address_en, billing_address_bn, bin, nid, tin, created_at
             """,
             customer_id,
             body.name_en.strip() if body.name_en is not None else None,
@@ -115,6 +123,10 @@ async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUp
             body.email,
             body.billing_address_en,
             body.billing_address_bn,
+            body.bin,
+            body.nid,
+            body.tin,
+            list(body.model_fields_set),
         )
     return _row_to_out(row)
 
@@ -137,11 +149,7 @@ async def _read_collection(conn, collection_id: UUID) -> CustomerCollectionOut:
 async def _claim_invoice(conn, invoice, customer_id: UUID) -> None:
     """The invoice must be this customer's. One without a customer (a till sale) becomes theirs."""
     if invoice["customer_id"] is None:
-        await conn.execute(
-            "UPDATE tenant_data.invoices SET customer_id = $2, updated_at = now() WHERE id = $1",
-            invoice["id"],
-            customer_id,
-        )
+        await link_customer(conn, invoice, customer_id)
     elif invoice["customer_id"] != customer_id:
         raise HTTPException(status_code=400, detail="This invoice belongs to another customer")
 

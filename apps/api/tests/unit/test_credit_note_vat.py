@@ -79,7 +79,7 @@ class Ctx:
 @pytest.mark.asyncio
 async def test_credit_note_writes_negative_6_7_lines():
     conn = Conn()
-    invoice = {"invoice_no": "INV-1", "buyer_name_en": "Rahim"}
+    invoice = {"invoice_no": "INV-1", "buyer_name_en": "Rahim", "buyer_name_bn": "রহিম", "buyer_nid": "1234567890"}
     allocations = [{
         "product_id": P1,
         "qty": Decimal("2"),
@@ -93,10 +93,11 @@ async def test_credit_note_writes_negative_6_7_lines():
 
     (sql, args), = conn.executed
     assert "INSERT INTO tenant_data.vat_sales_register_lines" in sql and "'6.7'" in sql
-    # args: tenant, note_no, date, buyer, description, qty, taxable, vat, discount, total
+    # args: tenant, note_no, date, buyer, description, qty, taxable, vat, discount, total, buyer in Bangla, buyer number
     assert args[1] == "CN-1" and args[3] == "Rahim"
     assert "INV-1" in args[4]
-    assert args[5:] == (Decimal("-2"), Decimal("-200"), Decimal("-20"), Decimal("-5"), Decimal("-215"))
+    assert args[5:] == (Decimal("-2"), Decimal("-200"), Decimal("-20"), Decimal("-5"), Decimal("-215"),
+                        "রহিম", "1234567890")
 
 
 @pytest.mark.asyncio

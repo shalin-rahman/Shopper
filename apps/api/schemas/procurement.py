@@ -5,6 +5,8 @@ from uuid import UUID
 from datetime import datetime
 from pydantic import BaseModel, Field
 
+from core.tax_numbers import Bin, Nid, Tin
+
 class DebitNoteOut(BaseModel):
     id: UUID
     note_no: str
@@ -28,6 +30,9 @@ class SupplierBase(BaseModel):
     phone: str | None = None
     email: str | None = None
     address: str | None = None
+    bin: Bin = None
+    nid: Nid = None
+    tin: Tin = None
 
 class SupplierCreate(SupplierBase):
     pass
@@ -39,6 +44,10 @@ class SupplierUpdate(BaseModel):
     phone: str | None = None
     email: str | None = None
     address: str | None = None
+    # Sent as null or empty, a number is removed; left out, it stays.
+    bin: Bin = None
+    nid: Nid = None
+    tin: Tin = None
 
 class SupplierOut(SupplierBase):
     id: UUID
