@@ -22,8 +22,8 @@ This specification resolves contradictions between multiple planning documents a
 - apps/api/main.py: defines global platform-level and tenant-scoped routes, health checks, and request-level tenant context.
 - apps/api/core/tenant_context.py: resolves tenant subdomain and injects TenantCtxDep for per-tenant access.
 - apps/api/routers/pos.py: implements POS sync and offline order punch processing.
-- docs/AI_PROJECT_STATUS.md: states the project is “in progress” and names remaining work.
-- docs/TODO.md: lists high-priority gaps and document contradictions.
+- docs/archive/AI_PROJECT_STATUS.md: states the project is “in progress” and names remaining work.
+- docs/archive/TODO.md: lists high-priority gaps and document contradictions.
 - README.md: previously claimed production-ready status, which is not supported by the current repository evidence.
 
 **Business decision taken:**
@@ -296,7 +296,7 @@ This specification resolves contradictions between multiple planning documents a
 
 **Repository evidence:**
 
-- docs/TODO.md flags redaction of payment credentials and config hardening as required.
+- docs/archive/TODO.md flags redaction of payment credentials and config hardening as required.
 - README and planning docs mention secret extraction and security hardening.
 
 **Implementation status:** PARTIALLY_IMPLEMENTED
@@ -372,7 +372,7 @@ This section aligns business requirements with verification methods and current 
 
 - The README states the project is production-ready, but repository evidence and planning docs classify the work as in progress.
 - Some docs describe a single-tenant silo model, while code and architecture review docs describe hybrid multi-tenancy with RLS and optional dedicated DBs.
-- docs/TODO.md cites pending work in auth guards, POS validation, mobile DI, and web alignment.
+- docs/archive/TODO.md cites pending work in auth guards, POS validation, mobile DI, and web alignment.
 
 **Priority 2 unresolved items:**
 

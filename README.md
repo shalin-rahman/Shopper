@@ -74,7 +74,7 @@ Database-backed API tests need the environment described in the [deployment guid
 
 - Tenant-aware routing is implemented in [apps/api/main.py](apps/api/main.py) and [apps/api/core/tenant_context.py](apps/api/core/tenant_context.py).
 - POS sync and offline punch flows are implemented in [apps/api/routers/pos.py](apps/api/routers/pos.py).
-- Open work and its order are in the [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). [tasks.md](.specify/specs/shopper-platform/tasks.md) keeps the history and the evidence.
+- Open work and its order are in the [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). [tasks.md](.specify/specs/shopper-platform/tasks.md) lists the requirement status and open items; older evidence is in the [task history](docs/archive/2026-12-24-tasks-history.md).
 
 ## Verification status
 

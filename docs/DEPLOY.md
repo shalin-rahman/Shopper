@@ -156,4 +156,4 @@ A copy from S3 is opened with `gpg -d -o <file>.dump <file>.dump.gpg`, which ask
 Done: A2 (gateway URLs), A3 (money endpoint roles), C1 and C2 (tenant-qualified foreign keys), D1 to D3 (DB-backed tests, marketplace status), E1 to E4 (mobile POS talks to this API), I1 (shop deletion, 036). M2 (037 applied and tested on a scratch database) H2 (first CI run) and V5 (backups) are done too. V7 (signed Android app) waits for the owner's key. Still needed from the [master plan](superpowers/plans/2026-11-13-master-plan.md): stages S to V, and the live checks in X4 (wildcard DNS and TLS, one SSLCommerz sandbox payment end to end, printed QR opens the right tenant).
 
 ---
-**Status:** not yet production ready. Open work: [master plan](superpowers/plans/2026-11-13-master-plan.md). History and evidence: [tasks.md](../.specify/specs/shopper-platform/tasks.md).
+**Status:** not yet production ready. Open work: [master plan](superpowers/plans/2026-11-13-master-plan.md). Requirement status: [tasks.md](../.specify/specs/shopper-platform/tasks.md); evidence: [task history](archive/2026-12-24-tasks-history.md).

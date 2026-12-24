@@ -6,8 +6,8 @@ Read this first. It is short on purpose. Claude, Cursor, Codex, Copilot and Gemi
 Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL RLS (`apps/api`), Angular 17 web (`apps/shopper-web`), Flutter POS (`shopper-mobile`), SQL migrations (`database/migrations`), OpenResty (`infra/openresty`), Render and Neon (`render.yaml`, `infra/render`). Requirements: `docs/ShopperRequirements.md` (authoritative), traced in `.specify/specs/shopper-platform/spec.md`.
 
 ## Where the work is
-- **Plan for all remaining work:** `docs/superpowers/plans/2026-11-13-master-plan.md`. Take the first `todo` row in its Tracker whose Needs are done. Sessions are written step by step: follow them exactly, and set the row to `blocked` if the tree does not match a step. Sessions S1 to V17 and R1 to R8 (complete business operations) use the plan's contract form: read its "Stages S to V" rules first. Emulator checks for I2–I4 have not run.
-- `tasks.md` holds history and evidence. Older plans in `docs/superpowers/plans/2026-10-23-*` are finished. `docs/TODO.md`, `docs/AI_*`, `docs/Shopper-Refactor-Plan.md` are historical.
+- **Plan for all remaining work:** `docs/superpowers/plans/2026-11-13-master-plan.md`. Take the first `todo` row in its Tracker whose Needs are done, and read only that session's section and the rules it names. Sessions are written step by step: follow them exactly, and set the row to `blocked` if the tree does not match a step. Sessions S1 to V17 and R1 to R8 (complete business operations) use the plan's contract form: read its "Stages S to V" rules first. Emulator checks for I2–I4 have not run.
+- `tasks.md` holds the status of each requirement and the open items: remove an item when it is done. Its history is in `docs/archive/`. Finished sessions of the plan are in `docs/superpowers/plans/2026-11-13-master-plan-done.md`: search it by session ID, do not read it whole. `docs/archive/` holds older plans, reviews and task lists: history only.
 
 ## Commands
 - API: `cd apps/api && python -m pytest -q` (recorded 2026-12-24: 614 passed without `tests/integration`).

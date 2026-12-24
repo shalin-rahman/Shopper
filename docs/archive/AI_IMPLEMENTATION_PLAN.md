@@ -1,6 +1,6 @@
 # Shopper Platform — Historical Implementation & Refactoring Plan (Superseded)
 
-> Historical plan: the current requirements and task sequence live in [`.specify/specs/shopper-platform`](../.specify/specs/shopper-platform). Provider and settlement status is updated below; unverified integrations are not considered complete.
+> Historical plan: the current requirements and task sequence live in [`.specify/specs/shopper-platform`](../../.specify/specs/shopper-platform). Provider and settlement status is updated below; unverified integrations are not considered complete.
 
 ## Goal Description
 

@@ -2,7 +2,7 @@
 
 > **Generated:** 2026-08-26
 >
-> This snapshot is outdated and is not a current status source. The current requirements, plan, tasks, and verified release status are maintained in [the platform SDD](../.specify/specs/shopper-platform) and [README.md](../README.md).
+> This snapshot is outdated and is not a current status source. The current requirements, plan, tasks, and verified release status are maintained in [the platform SDD](../../.specify/specs/shopper-platform) and [README.md](../../README.md).
 
 ---
 

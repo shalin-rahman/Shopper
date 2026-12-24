@@ -1,11 +1,11 @@
-> Historical (superseded). Current plan: [master plan](superpowers/plans/2026-11-13-master-plan.md).
+> Historical (superseded). Current plan: [master plan](../superpowers/plans/2026-11-13-master-plan.md).
 
 # Shopper — Comprehensive Architecture, Security & QA Review (Current Status)
 
 **Last updated:** 2026-10-20
 **Status:** **IN PROGRESS — NOT PRODUCTION READY**
 
-> This document replaces the former unsupported “100% complete” and production-ready claims. Use [ShopperRequirements.md](ShopperRequirements.md) and [the platform tasks](../.specify/specs/shopper-platform/tasks.md) as current sources.
+> This document replaces the former unsupported “100% complete” and production-ready claims. Use [ShopperRequirements.md](../ShopperRequirements.md) and [the platform tasks](../../.specify/specs/shopper-platform/tasks.md) as current sources.
 
 ## 1. Executive Summary
 

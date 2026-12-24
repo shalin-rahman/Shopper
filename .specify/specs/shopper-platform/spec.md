@@ -181,4 +181,4 @@ Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspend
 - Source requirement file: [docs/ShopperRequirements.md](../../../docs/ShopperRequirements.md)
 - Implementation evidence: [apps/api](../../../apps/api)
 - Status tracking: [tasks.md](tasks.md); open work: [master plan](../../../docs/superpowers/plans/2026-11-13-master-plan.md)
-- Verification status: automated evidence in apps/api/tests (unit and integration) and the web and mobile suites; see tasks.md
+- Verification status: automated evidence in apps/api/tests (unit and integration) and the web and mobile suites; see tasks.md and the [task history](../../../docs/archive/2026-12-24-tasks-history.md)

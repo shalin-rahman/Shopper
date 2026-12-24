@@ -1,6 +1,6 @@
 # Shopper Platform — Historical Task List (Superseded)
 
-> This is an outdated backlog snapshot, not the active task list. Use [the platform SDD tasks](../.specify/specs/shopper-platform/tasks.md), which tracks current implementation and verification evidence against the authoritative requirements.
+> This is an outdated backlog snapshot, not the active task list. Use [the platform SDD tasks](../../.specify/specs/shopper-platform/tasks.md), which tracks current implementation and verification evidence against the authoritative requirements.
 
 ### Priority 1: Critical (Immediate Fixes)
 - [ ] **API:** Extract duplicated JWT `SECRET_KEY` from `deps.py` and `auth_router.py` into `config.py` as `Settings.jwt_secret_key`. (Phase 0)
