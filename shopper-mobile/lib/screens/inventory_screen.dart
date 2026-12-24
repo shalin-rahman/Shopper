@@ -6,8 +6,10 @@ import '../core/bloc/products/products_bloc.dart';
 import '../core/design_system.dart';
 import '../core/di/injection.dart';
 import '../core/localized_text.dart';
+import '../core/money.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/sources/local/preferences/app_preferences.dart';
+import '../domain/entities/product.dart';
 import '../widgets/index.dart';
 import 'home_screen.dart' show RefusedAdjustmentsNotice;
 
@@ -47,7 +49,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     context.read<ProductsBloc>().add(ProductsSearched(query));
   }
 
-  void _showAdjustmentDialog(BuildContext context, dynamic product, AppLocalizations l10n) {
+  void _showAdjustmentDialog(BuildContext context, Product product, AppLocalizations l10n) {
     double quantity = 1.0;
     String type = 'damage';
     String notes = '';
@@ -137,19 +139,33 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
-                          onPressed: quantity > 1 ? () => setState(() => quantity--) : null,
+                          onPressed: quantity > 1 ? () => setState(() => quantity = roundQty(quantity - 1)) : null,
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          decoration: BoxDecoration(
-                            border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
-                            borderRadius: BorderRadius.circular(8),
+                        InkWell(
+                          onTap: product.allowDecimal
+                              ? () async {
+                                  final given =
+                                      await askQuantity(modalContext, product, initial: quantity, byMoney: false);
+                                  if (given != null && modalContext.mounted) setState(() => quantity = given);
+                                }
+                              : null,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              product.allowDecimal
+                                  ? '${formatQty(quantity)} ${product.unit ?? ''}'
+                                  : formatQty(quantity),
+                              style: kHeadline6,
+                            ),
                           ),
-                          child: Text(quantity.toInt().toString(), style: kHeadline6),
                         ),
                         IconButton(
                           icon: const Icon(Icons.add_circle_outline, color: Colors.green),
-                          onPressed: () => setState(() => quantity++),
+                          onPressed: () => setState(() => quantity = roundQty(quantity + 1)),
                         ),
                       ],
                     ),
@@ -167,7 +183,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 ShopperPrimaryButton(
                   text: l10n.confirmAdjustment,
                   onPressed: () {
-                    final sku = product.sku?.toString().trim() ?? '';
+                    final sku = product.sku?.trim() ?? '';
                     if (sku.isEmpty) {
                       Navigator.pop(modalContext);
                       return;
@@ -256,7 +272,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                   Text('SKU: ${product.sku}', style: kBodySmall.copyWith(color: Colors.grey)),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '${l10n.stockLabel}: ${product.stockQuantity.toInt()}',
+                                    '${l10n.stockLabel}: ${formatQty(product.stockQuantity)}',
                                     style: TextStyle(
                                       color: product.stockQuantity < 5 ? Colors.red : Colors.green,
                                       fontWeight: FontWeight.bold,

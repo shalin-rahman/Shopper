@@ -4,6 +4,8 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
 import '../core/bloc/cart/cart_bloc.dart';
+import '../core/money.dart';
+import '../domain/entities/cart.dart';
 import '../navigation/app_router.dart';
 import '../widgets/index.dart';
 
@@ -56,43 +58,7 @@ class _CartScreenState extends State<CartScreen> {
                         child: ShopperCard(
                           child: Padding(
                             padding: const EdgeInsets.all(kSpacing12),
-                            child: Row(
-                              children: [
-                                // Thumbnail placeholder
-                                Container(
-                                  width: 60,
-                                  height: 60,
-                                  decoration: BoxDecoration(
-                                    color: Colors.grey[200],
-                                    borderRadius: BorderRadius.circular(kBorderRadiusSmall),
-                                  ),
-                                  child: const Icon(Icons.image_outlined, color: Colors.grey),
-                                ),
-                                const SizedBox(width: kSpacing16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(productName(l10n, item.product),
-                                          style: kBodyLarge.copyWith(fontWeight: FontWeight.bold)),
-                                      Text('${l10n.pricePrefix} ${item.unitPrice.toStringAsFixed(2)}',
-                                          style: kBodySmall),
-                                    ],
-                                  ),
-                                ),
-                                ShopperQuantitySelector(
-                                  quantity: item.quantity,
-                                  minQuantity: 0,
-                                  onChanged: (val) {
-                                    if (val == 0) {
-                                      context.read<CartBloc>().add(ItemRemovedFromCart(item.id));
-                                    } else {
-                                      context.read<CartBloc>().add(CartItemUpdated(cartItemId: item.id, quantity: val));
-                                    }
-                                  },
-                                ),
-                              ],
-                            ),
+                            child: _CartLine(item: item),
                           ),
                         ),
                       );
@@ -146,6 +112,83 @@ class _CartScreenState extends State<CartScreen> {
           return const SizedBox.shrink();
         },
       ),
+    );
+  }
+}
+
+class _CartLine extends StatelessWidget {
+  const _CartLine({required this.item});
+
+  final CartItem item;
+
+  void _setCount(BuildContext context, double count) =>
+      context.read<CartBloc>().add(CartItemUpdated(cartItemId: item.id, quantity: count));
+
+  Future<void> _askQuantity(BuildContext context) async {
+    final quantity =
+        await askQuantity(context, item.product, initial: item.quantity, vatRatePct: item.vatRatePct);
+    if (quantity != null && context.mounted) _setCount(context, quantity);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final bloc = context.read<CartBloc>();
+    final product = item.product;
+    final pack = item.pack;
+    final weighed = pack == null && product.allowDecimal;
+    // A pack that the shop has switched off since stays on this line.
+    final packs = [
+      ...product.packs,
+      if (pack != null && !product.packs.any((p) => p.id == pack.id)) pack,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(productName(l10n, product), style: kBodyLarge.copyWith(fontWeight: FontWeight.bold)),
+                  Text('${l10n.pricePrefix} ${item.countPrice.toStringAsFixed(2)}', style: kBodySmall),
+                  Text('= ৳${item.amount.toStringAsFixed(2)}', style: kBodySmall),
+                ],
+              ),
+            ),
+            if (weighed) ...[
+              OutlinedButton(
+                onPressed: () => _askQuantity(context),
+                child: Text('${formatQty(item.quantity)} ${product.unit ?? ''}'),
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: l10n.removeLine,
+                onPressed: () => bloc.add(ItemRemovedFromCart(item.id)),
+              ),
+            ] else
+              ShopperQuantitySelector(
+                quantity: item.count.round(),
+                minQuantity: 0,
+                onChanged: (val) =>
+                    val == 0 ? bloc.add(ItemRemovedFromCart(item.id)) : _setCount(context, val.toDouble()),
+              ),
+          ],
+        ),
+        if (packs.isNotEmpty)
+          DropdownButton<String>(
+            isExpanded: true,
+            value: pack?.id ?? '',
+            items: [
+              DropdownMenuItem(value: '', child: Text(product.unit ?? l10n.unitPiece)),
+              for (final p in packs)
+                DropdownMenuItem(value: p.id, child: Text(packLabel(l10n, p, product.unit))),
+            ],
+            onChanged: (id) =>
+                bloc.add(CartItemPackChanged(cartItemId: item.id, packId: id == null || id.isEmpty ? null : id)),
+          ),
+      ],
     );
   }
 }

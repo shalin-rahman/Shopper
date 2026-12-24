@@ -14,6 +14,7 @@ import 'package:shopper_mobile/data/repositories/product_repository_impl.dart';
 import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
 import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
 import 'package:shopper_mobile/data/sources/remote/api_client.dart';
+import 'package:shopper_mobile/domain/entities/product.dart' show ProductPack;
 import 'package:shopper_mobile/domain/repositories/auth_repository.dart';
 
 import '../../../helpers/test_database.dart';
@@ -608,7 +609,12 @@ void main() {
                   'manufacturer': 'Ispahani',
                   'vat_rate_pct': '15.0',
                   'barcode': '89012345',
-                  'stock_quantity': '12.0000',
+                  'stock_quantity': '12.5000',
+                  'unit': 'kg',
+                  'allow_decimal': true,
+                  'packs': [
+                    {'id': 'k1', 'name_en': 'sack', 'name_bn': 'বস্তা', 'factor': '50.0000', 'sell_price': null, 'barcode': 'SACK50'},
+                  ],
                 },
                 {
                   'id': 'prod-2',
@@ -649,7 +655,11 @@ void main() {
       expect(products[0].sellPrice, 125.50);
       expect(products[0].taxRate, 15.0);
       expect(products[0].isTaxable, isTrue);
-      expect(products[0].stockQuantity, 12);
+      expect(products[0].stockQuantity, 12.5);
+      expect((products[0].unit, products[0].allowDecimal), ('kg', true));
+      expect(products[0].packs.single, const ProductPack(id: 'k1', nameEn: 'sack', nameBn: 'বস্তা', factor: 50, barcode: 'SACK50'));
+      expect(products[0].packs.single.pricedFor(products[0]).sellPrice, 6275);
+      expect((products[1].allowDecimal, products[1].packs), (false, isEmpty));
 
       expect(products[1].category, isNull);
       expect(products[1].price, 20.0);

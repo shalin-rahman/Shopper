@@ -1,19 +1,19 @@
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/drift.dart';
 import '../../core/error/failures.dart';
+import '../../core/money.dart';
 import '../../domain/entities/cart.dart';
 import '../../domain/entities/product.dart';
 import '../../domain/repositories/cart_repository.dart';
 import '../../data/sources/local/database/app_database.dart' as db;
 
+import '../sources/local/pack_json.dart';
 import '../sources/local/preferences/app_preferences.dart';
 
 class CartRepositoryImpl implements CartRepository {
   final db.AppDatabase database;
   final AppPreferences? preferences;
   CartRepositoryImpl(this.database, [this.preferences]);
-
-  double _round2(double value) => (value * 100).roundToDouble() / 100.0;
 
   Product _mapProduct(db.Product row) {
     return Product(
@@ -34,6 +34,9 @@ class CartRepositoryImpl implements CartRepository {
       isActive: row.isActive,
       isTaxable: row.isTaxable,
       taxRate: row.taxRate,
+      unit: row.unit,
+      allowDecimal: row.allowDecimal,
+      packs: packsFromText(row.packs),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     );
@@ -48,6 +51,8 @@ class CartRepositoryImpl implements CartRepository {
     final productById = {for (final p in products) p.id: p};
     final tenantDefaultVat = preferences != null ? await preferences!.getDefaultVatRate() : 0.0;
 
+    // Changing the pack of a line saves it anew; it keeps its place.
+    rows = [...rows]..sort((a, b) => a.addedAt.compareTo(b.addedAt));
     final items = <CartItem>[];
     var createdAt = rows.first.addedAt;
     var updatedAt = rows.first.addedAt;
@@ -72,23 +77,18 @@ class CartRepositoryImpl implements CartRepository {
             );
 
       final vatRatePct = product.taxRate ?? tenantDefaultVat;
-      final taxable = row.unitPrice * row.quantity;
-      final vatAmount = _round2(taxable * vatRatePct / 100.0);
-
-      items.add(
-        CartItem(
-          id: row.id,
-          product: product,
-          quantity: row.quantity,
-          unitPrice: row.unitPrice,
-          discount: row.discount,
-          notes: row.notes,
-          addedAt: row.addedAt,
-          taxAmount: vatAmount,
-          vatRatePct: vatRatePct,
-          vatAmount: vatAmount,
-        ),
+      final item = CartItem(
+        id: row.id,
+        product: product,
+        quantity: row.quantity,
+        unitPrice: row.unitPrice,
+        pack: packFromText(row.pack),
+        discount: row.discount,
+        notes: row.notes,
+        addedAt: row.addedAt,
       );
+      final vatAmount = vatOf(item.amount, vatRatePct);
+      items.add(item.copyWith(taxAmount: vatAmount, vatRatePct: vatRatePct, vatAmount: vatAmount));
     }
 
     return Cart(
@@ -109,10 +109,14 @@ class CartRepositoryImpl implements CartRepository {
     }
   }
 
+  String _lineId(String productId, String? packId) =>
+      packId == null ? 'cart_$productId' : 'cart_${productId}_$packId';
+
   @override
   Future<Either<Failure, Cart>> addToCart({
     required String productId,
-    required int quantity,
+    required double quantity,
+    String? packId,
     double? discount,
     String? notes,
   }) async {
@@ -120,61 +124,66 @@ class CartRepositoryImpl implements CartRepository {
       if (quantity <= 0) {
         return Left(ValidationFailure(const ['Quantity must be greater than 0']));
       }
-
-      final product = await database.getProductById(productId);
-      if (product == null) {
-        return const Left(CacheFailure('Product not found in local catalog'));
-      }
-
-      final existingRows = await database.getAllCartItems();
-      db.CartItem? existing;
-      for (final row in existingRows) {
-        if (row.productId == productId) {
-          existing = row;
-          break;
-        }
-      }
-
-      final unitPrice = product.sellPrice ?? product.price;
-      final now = DateTime.now();
-
-      if (existing != null) {
-        await database.updateCartItem(
-          existing.toCompanion(false).copyWith(
-            productName: Value(product.nameEn),
-            productImageUrl: Value(product.imageUrl),
-            quantity: Value(existing.quantity + quantity),
-            unitPrice: Value(unitPrice),
-            discount: discount != null ? Value(discount) : Value(existing.discount),
-            notes: notes != null ? Value(notes) : Value(existing.notes),
-          ),
-        );
-      } else {
-        await database.insertCartItem(
-          db.CartItemsCompanion.insert(
-            id: 'cart_$productId',
-            productId: productId,
-            productName: product.nameEn,
-            productImageUrl: Value(product.imageUrl),
-            quantity: quantity,
-            unitPrice: unitPrice,
-            discount: Value(discount),
-            notes: Value(notes),
-            addedAt: now,
-          ),
-        );
-      }
-
+      final added = await _add(
+        productId: productId,
+        packId: packId,
+        count: quantity,
+        discount: discount,
+        notes: notes,
+        addedAt: DateTime.now(),
+      );
+      if (!added) return const Left(CacheFailure('Product not found in local catalog'));
       return getCart();
     } catch (e) {
       return Left(DatabaseFailure('Failed to add item to cart: ${e.toString()}'));
     }
   }
 
+  /// Adds to the line of this product and pack, at the price of today. False when the catalog has
+  /// no such product or pack.
+  Future<bool> _add({
+    required String productId,
+    String? packId,
+    required double count,
+    double? discount,
+    String? notes,
+    required DateTime addedAt,
+  }) async {
+    final row = await database.getProductById(productId);
+    if (row == null) return false;
+    final product = _mapProduct(row);
+    ProductPack? pack;
+    if (packId != null) {
+      final found = product.packs.where((p) => p.id == packId);
+      if (found.isEmpty) return false;
+      pack = found.first.pricedFor(product);
+    }
+
+    final id = _lineId(productId, packId);
+    final existing = await database.getCartItemById(id);
+    await database.insertCartItem(
+      db.CartItemsCompanion.insert(
+        id: id,
+        productId: productId,
+        productName: product.nameEn,
+        productImageUrl: Value(product.imageUrl),
+        quantity: roundQty((existing?.quantity ?? 0) + count * (pack?.factor ?? 1)),
+        unitPrice: pack == null
+            ? product.effectivePrice
+            : (pack.sellPrice! / pack.factor * 10000).round() / 10000,
+        pack: Value(packToText(pack)),
+        discount: Value(discount ?? existing?.discount),
+        notes: Value(notes ?? existing?.notes),
+        addedAt: existing?.addedAt ?? addedAt,
+      ),
+    );
+    return true;
+  }
+
   @override
   Future<Either<Failure, Cart>> updateCartItem({
     required String cartItemId,
-    int? quantity,
+    double? quantity,
     double? discount,
     String? notes,
   }) async {
@@ -189,14 +198,43 @@ class CartRepositoryImpl implements CartRepository {
         return getCart();
       }
 
+      final factor = packFromText(existing.pack)?.factor ?? 1;
       await database.updateCartItem(
         existing.toCompanion(false).copyWith(
-          quantity: quantity != null ? Value(quantity) : Value(existing.quantity),
+          quantity: Value(quantity != null ? roundQty(quantity * factor) : existing.quantity),
           discount: discount != null ? Value(discount) : Value(existing.discount),
           notes: notes != null ? Value(notes) : Value(existing.notes),
         ),
       );
 
+      return getCart();
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to update cart item: ${e.toString()}'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, Cart>> changePack({required String cartItemId, String? packId}) async {
+    try {
+      final done = await database.transaction(() async {
+        final existing = await database.getCartItemById(cartItemId);
+        if (existing == null) return false;
+        final old = packFromText(existing.pack);
+        if (old?.id == packId) return true;
+        // The number stays: 3 pieces become 3 boxes. A part, such as 1.5 kg, becomes 1.
+        final count = existing.quantity / (old?.factor ?? 1);
+        final added = await _add(
+          productId: existing.productId,
+          packId: packId,
+          count: count == count.roundToDouble() ? count : 1,
+          discount: existing.discount,
+          notes: existing.notes,
+          addedAt: existing.addedAt,
+        );
+        if (added) await database.deleteCartItem(cartItemId);
+        return added;
+      });
+      if (!done) return const Left(CacheFailure('Product not found in local catalog'));
       return getCart();
     } catch (e) {
       return Left(DatabaseFailure('Failed to update cart item: ${e.toString()}'));
@@ -231,9 +269,7 @@ class CartRepositoryImpl implements CartRepository {
   @override
   Future<Either<Failure, int>> getCartItemCount() async {
     try {
-      final rows = await database.getAllCartItems();
-      final count = rows.fold<int>(0, (sum, row) => sum + row.quantity);
-      return Right(count);
+      return Right((await _buildCartFromRows(await database.getAllCartItems())).totalItems);
     } catch (e) {
       return Left(DatabaseFailure('Failed to count cart items: ${e.toString()}'));
     }

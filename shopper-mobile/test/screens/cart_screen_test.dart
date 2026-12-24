@@ -1,0 +1,71 @@
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
+import 'package:shopper_mobile/domain/entities/cart.dart';
+import 'package:shopper_mobile/domain/entities/product.dart';
+import 'package:shopper_mobile/l10n/app_localizations.dart';
+import 'package:shopper_mobile/screens/cart_screen.dart';
+
+class _MockCartBloc extends MockBloc<CartEvent, CartState> implements CartBloc {}
+
+void main() {
+  testWidgets('kilos, pieces and boxes fit at 360 px in Bangla, and each is changed its own way', (tester) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final now = DateTime(2026);
+    const box = ProductPack(id: 'k1', nameEn: 'box', nameBn: 'বক্স', factor: 24, sellPrice: 130, unit: 'pcs');
+    Product product(String id, String name, {bool weighed = false, List<ProductPack> packs = const []}) => Product(
+          id: id, nameEn: name, nameBn: 'অতিরিক্ত লম্বা নামের পণ্য $id', price: 89.5, stockQuantity: 9, isActive: true,
+          isTaxable: false, unit: weighed ? 'kg' : 'pcs', allowDecimal: weighed, packs: packs,
+          createdAt: now, updatedAt: now,
+        );
+    CartItem line(String id, Product p, double quantity, [ProductPack? pack]) =>
+        CartItem(id: id, product: p, quantity: quantity, unitPrice: 89.5, pack: pack, vatRatePct: 0, addedAt: now);
+    final bloc = _MockCartBloc();
+    when(() => bloc.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c',
+      items: [
+        line('kg', product('p1', 'Lentils', weighed: true), 0.333),
+        line('box', product('p2', 'Soap', packs: const [box]), 48, box),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    )));
+    await tester.pumpWidget(BlocProvider<CartBloc>.value(
+      value: bloc,
+      child: const MaterialApp(
+        locale: Locale('bn'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: CartScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('= ৳29.80'), findsOneWidget);
+    expect(find.text('= ৳260.00'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.text('0.333 kg'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.enterText(find.byKey(const Key('quantity-pad')), '১.২৫৫');
+    await tester.pump();
+    await tester.tap(find.text('নিশ্চিত করুন'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('বক্স (24 pcs)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('pcs').last);
+    await tester.pumpAndSettle();
+    verify(() => bloc.add(const CartItemUpdated(cartItemId: 'box', quantity: 3))).called(1);
+    verify(() => bloc.add(const CartItemUpdated(cartItemId: 'kg', quantity: 1.255))).called(1);
+    verify(() => bloc.add(const CartItemPackChanged(cartItemId: 'box'))).called(1);
+  });
+}

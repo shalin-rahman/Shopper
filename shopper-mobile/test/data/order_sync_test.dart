@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dartz/dartz.dart' hide Order;
@@ -10,12 +11,15 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shopper_mobile/core/bloc/orders/orders_bloc.dart';
 import 'package:shopper_mobile/core/error/failures.dart';
+import 'package:shopper_mobile/data/repositories/cart_repository_impl.dart';
 import 'package:shopper_mobile/data/repositories/order_repository_impl.dart';
 import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
+import 'package:shopper_mobile/data/sources/local/pack_json.dart';
 import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
 import 'package:shopper_mobile/data/sources/remote/api_client.dart';
 import 'package:shopper_mobile/domain/entities/auth_token.dart';
 import 'package:shopper_mobile/domain/entities/cart.dart' as cart_entity;
+import 'package:shopper_mobile/domain/entities/product.dart' show ProductPack;
 import 'package:shopper_mobile/domain/usecases/orders/create_order_usecase.dart';
 import 'package:shopper_mobile/domain/usecases/orders/get_orders_usecase.dart';
 import 'package:shopper_mobile/domain/usecases/orders/sync_orders_usecase.dart';
@@ -294,6 +298,44 @@ void main() {
     expect(await preferences.getAuthToken(), isNull);
     await sub.cancel();
     await expired.close();
+  });
+
+  test('a sale by weight and by pack is sent with its seller, also when another cashier syncs', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final preferences = AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage());
+    Future<void> signIn(String uid) => preferences.saveAuthToken(AuthToken(
+          accessToken: 'x.${base64Url.encode(utf8.encode('{"uid":"$uid"}'))}.x',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        ));
+    final carts = CartRepositoryImpl(database);
+    final orders = OrderRepositoryImpl(database, api, preferences);
+    const box = ProductPack(id: 'k1', nameEn: 'box', factor: 24, sellPrice: 130, barcode: 'BOX24');
+    for (final (id, price, stock, unit) in [('dal', 89.5, 7.25, 'kg'), ('soap', 6.0, 100.0, 'pcs')]) {
+      await database.insertProduct(ProductsCompanion.insert(
+        id: id, nameEn: id, price: price, stockQuantity: stock, unit: Value(unit),
+        allowDecimal: Value(unit == 'kg'), packs: Value(packsToText([if (id == 'soap') box])),
+        createdAt: DateTime.now(), updatedAt: DateTime.now(),
+      ));
+    }
+    expect((await database.searchProducts('BOX24')).single.id, 'soap');
+
+    await signIn('cashier-1');
+    await carts.addToCart(productId: 'dal', quantity: 0.333);
+    final cart = (await carts.addToCart(productId: 'soap', quantity: 2, packId: 'k1')).getOrElse(() => fail('cart'));
+    final sale = await CreateOrderUseCase(orders)(CreateOrderParams(cart: cart, amountPaid: cart.total));
+    expect(sale.getOrElse(() => fail('$sale')).total, 289.8);
+    expect((await database.getProductById('dal'))!.stockQuantity, 6.917);
+    expect((await database.getProductById('soap'))!.stockQuantity, 52);
+
+    await signIn('cashier-2');
+    answer({'synced_local_ids': [], 'rejected': []});
+    await orders.syncOrders();
+    final order = sent().single;
+    expect((order['soldBy'], order['subtotal']), ('cashier-1', '289.80'));
+    final [weighed as Map, packed as Map] = order['items'] as List;
+    expect((weighed['quantity'], weighed['unitPrice'], weighed.containsKey('packId')), ('0.333', '89.50', false));
+    expect((packed['quantity'], packed['packId'], packed['packQty'], packed['packPrice']), ('48', 'k1', '2', '130.00'));
   });
 
   test('1000 local ids made at once are unique', () {

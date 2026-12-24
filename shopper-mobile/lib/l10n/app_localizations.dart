@@ -870,7 +870,7 @@ abstract class AppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'In stock: {count}'**
-  String scanStock(int count);
+  String scanStock(String count);
 
   /// No description provided for @theme.
   ///
@@ -1032,7 +1032,7 @@ abstract class AppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'{count} sold'**
-  String soldCount(int count);
+  String soldCount(String count);
 
   /// No description provided for @reorderSoon.
   ///
@@ -1050,7 +1050,7 @@ abstract class AppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'{count} left'**
-  String leftCount(int count);
+  String leftCount(String count);
 
   /// No description provided for @unitsInStock.
   ///
@@ -1062,7 +1062,7 @@ abstract class AppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'{units} ({products} products)'**
-  String unitsOfProducts(int units, int products);
+  String unitsOfProducts(String units, int products);
 
   /// No description provided for @lowOrOut.
   ///
@@ -1231,6 +1231,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stock changes waiting on this phone: {count}. A manager must sign in to send them.'**
   String adjustmentsNeedManager(int count);
+
+  /// No description provided for @quantityIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantity {unit}'**
+  String quantityIn(String unit);
+
+  /// No description provided for @quantityByMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Taka'**
+  String get quantityByMoney;
+
+  /// No description provided for @quantityMoneyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Money to spend, with VAT (৳)'**
+  String get quantityMoneyLabel;
+
+  /// No description provided for @removeLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from the cart'**
+  String get removeLine;
 }
 
 class _AppLocalizationsDelegate

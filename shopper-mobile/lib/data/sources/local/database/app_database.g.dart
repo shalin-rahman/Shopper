@@ -94,9 +94,9 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
   static const VerificationMeta _stockQuantityMeta =
       const VerificationMeta('stockQuantity');
   @override
-  late final GeneratedColumn<int> stockQuantity = GeneratedColumn<int>(
+  late final GeneratedColumn<double> stockQuantity = GeneratedColumn<double>(
       'stock_quantity', aliasedName, false,
-      type: DriftSqlType.int, requiredDuringInsert: true);
+      type: DriftSqlType.double, requiredDuringInsert: true);
   static const VerificationMeta _minStockLevelMeta =
       const VerificationMeta('minStockLevel');
   @override
@@ -133,6 +133,21 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
   @override
   late final GeneratedColumn<String> unit = GeneratedColumn<String>(
       'unit', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _allowDecimalMeta =
+      const VerificationMeta('allowDecimal');
+  @override
+  late final GeneratedColumn<bool> allowDecimal = GeneratedColumn<bool>(
+      'allow_decimal', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("allow_decimal" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  static const VerificationMeta _packsMeta = const VerificationMeta('packs');
+  @override
+  late final GeneratedColumn<String> packs = GeneratedColumn<String>(
+      'packs', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _colorMeta = const VerificationMeta('color');
   @override
@@ -197,6 +212,8 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         isTaxable,
         taxRate,
         unit,
+        allowDecimal,
+        packs,
         color,
         size,
         attributes,
@@ -316,6 +333,16 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
       context.handle(
           _unitMeta, unit.isAcceptableOrUnknown(data['unit']!, _unitMeta));
     }
+    if (data.containsKey('allow_decimal')) {
+      context.handle(
+          _allowDecimalMeta,
+          allowDecimal.isAcceptableOrUnknown(
+              data['allow_decimal']!, _allowDecimalMeta));
+    }
+    if (data.containsKey('packs')) {
+      context.handle(
+          _packsMeta, packs.isAcceptableOrUnknown(data['packs']!, _packsMeta));
+    }
     if (data.containsKey('color')) {
       context.handle(
           _colorMeta, color.isAcceptableOrUnknown(data['color']!, _colorMeta));
@@ -392,7 +419,7 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
       images: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}images']),
       stockQuantity: attachedDatabase.typeMapping
-          .read(DriftSqlType.int, data['${effectivePrefix}stock_quantity'])!,
+          .read(DriftSqlType.double, data['${effectivePrefix}stock_quantity'])!,
       minStockLevel: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}min_stock_level']),
       isActive: attachedDatabase.typeMapping
@@ -403,6 +430,10 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
           .read(DriftSqlType.double, data['${effectivePrefix}tax_rate']),
       unit: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}unit']),
+      allowDecimal: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}allow_decimal'])!,
+      packs: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}packs']),
       color: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}color']),
       size: attachedDatabase.typeMapping
@@ -442,12 +473,14 @@ class Product extends DataClass implements Insertable<Product> {
   final String? manufacturer;
   final String? imageUrl;
   final String? images;
-  final int stockQuantity;
+  final double stockQuantity;
   final int? minStockLevel;
   final bool isActive;
   final bool isTaxable;
   final double? taxRate;
   final String? unit;
+  final bool allowDecimal;
+  final String? packs;
   final String? color;
   final String? size;
   final String? attributes;
@@ -477,6 +510,8 @@ class Product extends DataClass implements Insertable<Product> {
       required this.isTaxable,
       this.taxRate,
       this.unit,
+      required this.allowDecimal,
+      this.packs,
       this.color,
       this.size,
       this.attributes,
@@ -526,7 +561,7 @@ class Product extends DataClass implements Insertable<Product> {
     if (!nullToAbsent || images != null) {
       map['images'] = Variable<String>(images);
     }
-    map['stock_quantity'] = Variable<int>(stockQuantity);
+    map['stock_quantity'] = Variable<double>(stockQuantity);
     if (!nullToAbsent || minStockLevel != null) {
       map['min_stock_level'] = Variable<int>(minStockLevel);
     }
@@ -537,6 +572,10 @@ class Product extends DataClass implements Insertable<Product> {
     }
     if (!nullToAbsent || unit != null) {
       map['unit'] = Variable<String>(unit);
+    }
+    map['allow_decimal'] = Variable<bool>(allowDecimal);
+    if (!nullToAbsent || packs != null) {
+      map['packs'] = Variable<String>(packs);
     }
     if (!nullToAbsent || color != null) {
       map['color'] = Variable<String>(color);
@@ -604,6 +643,9 @@ class Product extends DataClass implements Insertable<Product> {
           ? const Value.absent()
           : Value(taxRate),
       unit: unit == null && nullToAbsent ? const Value.absent() : Value(unit),
+      allowDecimal: Value(allowDecimal),
+      packs:
+          packs == null && nullToAbsent ? const Value.absent() : Value(packs),
       color:
           color == null && nullToAbsent ? const Value.absent() : Value(color),
       size: size == null && nullToAbsent ? const Value.absent() : Value(size),
@@ -640,12 +682,14 @@ class Product extends DataClass implements Insertable<Product> {
       manufacturer: serializer.fromJson<String?>(json['manufacturer']),
       imageUrl: serializer.fromJson<String?>(json['imageUrl']),
       images: serializer.fromJson<String?>(json['images']),
-      stockQuantity: serializer.fromJson<int>(json['stockQuantity']),
+      stockQuantity: serializer.fromJson<double>(json['stockQuantity']),
       minStockLevel: serializer.fromJson<int?>(json['minStockLevel']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       isTaxable: serializer.fromJson<bool>(json['isTaxable']),
       taxRate: serializer.fromJson<double?>(json['taxRate']),
       unit: serializer.fromJson<String?>(json['unit']),
+      allowDecimal: serializer.fromJson<bool>(json['allowDecimal']),
+      packs: serializer.fromJson<String?>(json['packs']),
       color: serializer.fromJson<String?>(json['color']),
       size: serializer.fromJson<String?>(json['size']),
       attributes: serializer.fromJson<String?>(json['attributes']),
@@ -674,12 +718,14 @@ class Product extends DataClass implements Insertable<Product> {
       'manufacturer': serializer.toJson<String?>(manufacturer),
       'imageUrl': serializer.toJson<String?>(imageUrl),
       'images': serializer.toJson<String?>(images),
-      'stockQuantity': serializer.toJson<int>(stockQuantity),
+      'stockQuantity': serializer.toJson<double>(stockQuantity),
       'minStockLevel': serializer.toJson<int?>(minStockLevel),
       'isActive': serializer.toJson<bool>(isActive),
       'isTaxable': serializer.toJson<bool>(isTaxable),
       'taxRate': serializer.toJson<double?>(taxRate),
       'unit': serializer.toJson<String?>(unit),
+      'allowDecimal': serializer.toJson<bool>(allowDecimal),
+      'packs': serializer.toJson<String?>(packs),
       'color': serializer.toJson<String?>(color),
       'size': serializer.toJson<String?>(size),
       'attributes': serializer.toJson<String?>(attributes),
@@ -706,12 +752,14 @@ class Product extends DataClass implements Insertable<Product> {
           Value<String?> manufacturer = const Value.absent(),
           Value<String?> imageUrl = const Value.absent(),
           Value<String?> images = const Value.absent(),
-          int? stockQuantity,
+          double? stockQuantity,
           Value<int?> minStockLevel = const Value.absent(),
           bool? isActive,
           bool? isTaxable,
           Value<double?> taxRate = const Value.absent(),
           Value<String?> unit = const Value.absent(),
+          bool? allowDecimal,
+          Value<String?> packs = const Value.absent(),
           Value<String?> color = const Value.absent(),
           Value<String?> size = const Value.absent(),
           Value<String?> attributes = const Value.absent(),
@@ -745,6 +793,8 @@ class Product extends DataClass implements Insertable<Product> {
         isTaxable: isTaxable ?? this.isTaxable,
         taxRate: taxRate.present ? taxRate.value : this.taxRate,
         unit: unit.present ? unit.value : this.unit,
+        allowDecimal: allowDecimal ?? this.allowDecimal,
+        packs: packs.present ? packs.value : this.packs,
         color: color.present ? color.value : this.color,
         size: size.present ? size.value : this.size,
         attributes: attributes.present ? attributes.value : this.attributes,
@@ -787,6 +837,10 @@ class Product extends DataClass implements Insertable<Product> {
       isTaxable: data.isTaxable.present ? data.isTaxable.value : this.isTaxable,
       taxRate: data.taxRate.present ? data.taxRate.value : this.taxRate,
       unit: data.unit.present ? data.unit.value : this.unit,
+      allowDecimal: data.allowDecimal.present
+          ? data.allowDecimal.value
+          : this.allowDecimal,
+      packs: data.packs.present ? data.packs.value : this.packs,
       color: data.color.present ? data.color.value : this.color,
       size: data.size.present ? data.size.value : this.size,
       attributes:
@@ -824,6 +878,8 @@ class Product extends DataClass implements Insertable<Product> {
           ..write('isTaxable: $isTaxable, ')
           ..write('taxRate: $taxRate, ')
           ..write('unit: $unit, ')
+          ..write('allowDecimal: $allowDecimal, ')
+          ..write('packs: $packs, ')
           ..write('color: $color, ')
           ..write('size: $size, ')
           ..write('attributes: $attributes, ')
@@ -858,6 +914,8 @@ class Product extends DataClass implements Insertable<Product> {
         isTaxable,
         taxRate,
         unit,
+        allowDecimal,
+        packs,
         color,
         size,
         attributes,
@@ -891,6 +949,8 @@ class Product extends DataClass implements Insertable<Product> {
           other.isTaxable == this.isTaxable &&
           other.taxRate == this.taxRate &&
           other.unit == this.unit &&
+          other.allowDecimal == this.allowDecimal &&
+          other.packs == this.packs &&
           other.color == this.color &&
           other.size == this.size &&
           other.attributes == this.attributes &&
@@ -916,12 +976,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<String?> manufacturer;
   final Value<String?> imageUrl;
   final Value<String?> images;
-  final Value<int> stockQuantity;
+  final Value<double> stockQuantity;
   final Value<int?> minStockLevel;
   final Value<bool> isActive;
   final Value<bool> isTaxable;
   final Value<double?> taxRate;
   final Value<String?> unit;
+  final Value<bool> allowDecimal;
+  final Value<String?> packs;
   final Value<String?> color;
   final Value<String?> size;
   final Value<String?> attributes;
@@ -952,6 +1014,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.isTaxable = const Value.absent(),
     this.taxRate = const Value.absent(),
     this.unit = const Value.absent(),
+    this.allowDecimal = const Value.absent(),
+    this.packs = const Value.absent(),
     this.color = const Value.absent(),
     this.size = const Value.absent(),
     this.attributes = const Value.absent(),
@@ -977,12 +1041,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.manufacturer = const Value.absent(),
     this.imageUrl = const Value.absent(),
     this.images = const Value.absent(),
-    required int stockQuantity,
+    required double stockQuantity,
     this.minStockLevel = const Value.absent(),
     this.isActive = const Value.absent(),
     this.isTaxable = const Value.absent(),
     this.taxRate = const Value.absent(),
     this.unit = const Value.absent(),
+    this.allowDecimal = const Value.absent(),
+    this.packs = const Value.absent(),
     this.color = const Value.absent(),
     this.size = const Value.absent(),
     this.attributes = const Value.absent(),
@@ -1013,12 +1079,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<String>? manufacturer,
     Expression<String>? imageUrl,
     Expression<String>? images,
-    Expression<int>? stockQuantity,
+    Expression<double>? stockQuantity,
     Expression<int>? minStockLevel,
     Expression<bool>? isActive,
     Expression<bool>? isTaxable,
     Expression<double>? taxRate,
     Expression<String>? unit,
+    Expression<bool>? allowDecimal,
+    Expression<String>? packs,
     Expression<String>? color,
     Expression<String>? size,
     Expression<String>? attributes,
@@ -1050,6 +1118,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       if (isTaxable != null) 'is_taxable': isTaxable,
       if (taxRate != null) 'tax_rate': taxRate,
       if (unit != null) 'unit': unit,
+      if (allowDecimal != null) 'allow_decimal': allowDecimal,
+      if (packs != null) 'packs': packs,
       if (color != null) 'color': color,
       if (size != null) 'size': size,
       if (attributes != null) 'attributes': attributes,
@@ -1077,12 +1147,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       Value<String?>? manufacturer,
       Value<String?>? imageUrl,
       Value<String?>? images,
-      Value<int>? stockQuantity,
+      Value<double>? stockQuantity,
       Value<int?>? minStockLevel,
       Value<bool>? isActive,
       Value<bool>? isTaxable,
       Value<double?>? taxRate,
       Value<String?>? unit,
+      Value<bool>? allowDecimal,
+      Value<String?>? packs,
       Value<String?>? color,
       Value<String?>? size,
       Value<String?>? attributes,
@@ -1113,6 +1185,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       isTaxable: isTaxable ?? this.isTaxable,
       taxRate: taxRate ?? this.taxRate,
       unit: unit ?? this.unit,
+      allowDecimal: allowDecimal ?? this.allowDecimal,
+      packs: packs ?? this.packs,
       color: color ?? this.color,
       size: size ?? this.size,
       attributes: attributes ?? this.attributes,
@@ -1173,7 +1247,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       map['images'] = Variable<String>(images.value);
     }
     if (stockQuantity.present) {
-      map['stock_quantity'] = Variable<int>(stockQuantity.value);
+      map['stock_quantity'] = Variable<double>(stockQuantity.value);
     }
     if (minStockLevel.present) {
       map['min_stock_level'] = Variable<int>(minStockLevel.value);
@@ -1189,6 +1263,12 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     }
     if (unit.present) {
       map['unit'] = Variable<String>(unit.value);
+    }
+    if (allowDecimal.present) {
+      map['allow_decimal'] = Variable<bool>(allowDecimal.value);
+    }
+    if (packs.present) {
+      map['packs'] = Variable<String>(packs.value);
     }
     if (color.present) {
       map['color'] = Variable<String>(color.value);
@@ -1241,6 +1321,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
           ..write('isTaxable: $isTaxable, ')
           ..write('taxRate: $taxRate, ')
           ..write('unit: $unit, ')
+          ..write('allowDecimal: $allowDecimal, ')
+          ..write('packs: $packs, ')
           ..write('color: $color, ')
           ..write('size: $size, ')
           ..write('attributes: $attributes, ')
@@ -1286,15 +1368,20 @@ class $CartItemsTable extends CartItems
   static const VerificationMeta _quantityMeta =
       const VerificationMeta('quantity');
   @override
-  late final GeneratedColumn<int> quantity = GeneratedColumn<int>(
+  late final GeneratedColumn<double> quantity = GeneratedColumn<double>(
       'quantity', aliasedName, false,
-      type: DriftSqlType.int, requiredDuringInsert: true);
+      type: DriftSqlType.double, requiredDuringInsert: true);
   static const VerificationMeta _unitPriceMeta =
       const VerificationMeta('unitPrice');
   @override
   late final GeneratedColumn<double> unitPrice = GeneratedColumn<double>(
       'unit_price', aliasedName, false,
       type: DriftSqlType.double, requiredDuringInsert: true);
+  static const VerificationMeta _packMeta = const VerificationMeta('pack');
+  @override
+  late final GeneratedColumn<String> pack = GeneratedColumn<String>(
+      'pack', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _discountMeta =
       const VerificationMeta('discount');
   @override
@@ -1320,6 +1407,7 @@ class $CartItemsTable extends CartItems
         productImageUrl,
         quantity,
         unitPrice,
+        pack,
         discount,
         notes,
         addedAt
@@ -1371,6 +1459,10 @@ class $CartItemsTable extends CartItems
     } else if (isInserting) {
       context.missing(_unitPriceMeta);
     }
+    if (data.containsKey('pack')) {
+      context.handle(
+          _packMeta, pack.isAcceptableOrUnknown(data['pack']!, _packMeta));
+    }
     if (data.containsKey('discount')) {
       context.handle(_discountMeta,
           discount.isAcceptableOrUnknown(data['discount']!, _discountMeta));
@@ -1403,9 +1495,11 @@ class $CartItemsTable extends CartItems
       productImageUrl: attachedDatabase.typeMapping.read(
           DriftSqlType.string, data['${effectivePrefix}product_image_url']),
       quantity: attachedDatabase.typeMapping
-          .read(DriftSqlType.int, data['${effectivePrefix}quantity'])!,
+          .read(DriftSqlType.double, data['${effectivePrefix}quantity'])!,
       unitPrice: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}unit_price'])!,
+      pack: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}pack']),
       discount: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}discount']),
       notes: attachedDatabase.typeMapping
@@ -1426,8 +1520,9 @@ class CartItem extends DataClass implements Insertable<CartItem> {
   final String productId;
   final String productName;
   final String? productImageUrl;
-  final int quantity;
+  final double quantity;
   final double unitPrice;
+  final String? pack;
   final double? discount;
   final String? notes;
   final DateTime addedAt;
@@ -1438,6 +1533,7 @@ class CartItem extends DataClass implements Insertable<CartItem> {
       this.productImageUrl,
       required this.quantity,
       required this.unitPrice,
+      this.pack,
       this.discount,
       this.notes,
       required this.addedAt});
@@ -1450,8 +1546,11 @@ class CartItem extends DataClass implements Insertable<CartItem> {
     if (!nullToAbsent || productImageUrl != null) {
       map['product_image_url'] = Variable<String>(productImageUrl);
     }
-    map['quantity'] = Variable<int>(quantity);
+    map['quantity'] = Variable<double>(quantity);
     map['unit_price'] = Variable<double>(unitPrice);
+    if (!nullToAbsent || pack != null) {
+      map['pack'] = Variable<String>(pack);
+    }
     if (!nullToAbsent || discount != null) {
       map['discount'] = Variable<double>(discount);
     }
@@ -1472,6 +1571,7 @@ class CartItem extends DataClass implements Insertable<CartItem> {
           : Value(productImageUrl),
       quantity: Value(quantity),
       unitPrice: Value(unitPrice),
+      pack: pack == null && nullToAbsent ? const Value.absent() : Value(pack),
       discount: discount == null && nullToAbsent
           ? const Value.absent()
           : Value(discount),
@@ -1489,8 +1589,9 @@ class CartItem extends DataClass implements Insertable<CartItem> {
       productId: serializer.fromJson<String>(json['productId']),
       productName: serializer.fromJson<String>(json['productName']),
       productImageUrl: serializer.fromJson<String?>(json['productImageUrl']),
-      quantity: serializer.fromJson<int>(json['quantity']),
+      quantity: serializer.fromJson<double>(json['quantity']),
       unitPrice: serializer.fromJson<double>(json['unitPrice']),
+      pack: serializer.fromJson<String?>(json['pack']),
       discount: serializer.fromJson<double?>(json['discount']),
       notes: serializer.fromJson<String?>(json['notes']),
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
@@ -1504,8 +1605,9 @@ class CartItem extends DataClass implements Insertable<CartItem> {
       'productId': serializer.toJson<String>(productId),
       'productName': serializer.toJson<String>(productName),
       'productImageUrl': serializer.toJson<String?>(productImageUrl),
-      'quantity': serializer.toJson<int>(quantity),
+      'quantity': serializer.toJson<double>(quantity),
       'unitPrice': serializer.toJson<double>(unitPrice),
+      'pack': serializer.toJson<String?>(pack),
       'discount': serializer.toJson<double?>(discount),
       'notes': serializer.toJson<String?>(notes),
       'addedAt': serializer.toJson<DateTime>(addedAt),
@@ -1517,8 +1619,9 @@ class CartItem extends DataClass implements Insertable<CartItem> {
           String? productId,
           String? productName,
           Value<String?> productImageUrl = const Value.absent(),
-          int? quantity,
+          double? quantity,
           double? unitPrice,
+          Value<String?> pack = const Value.absent(),
           Value<double?> discount = const Value.absent(),
           Value<String?> notes = const Value.absent(),
           DateTime? addedAt}) =>
@@ -1531,6 +1634,7 @@ class CartItem extends DataClass implements Insertable<CartItem> {
             : this.productImageUrl,
         quantity: quantity ?? this.quantity,
         unitPrice: unitPrice ?? this.unitPrice,
+        pack: pack.present ? pack.value : this.pack,
         discount: discount.present ? discount.value : this.discount,
         notes: notes.present ? notes.value : this.notes,
         addedAt: addedAt ?? this.addedAt,
@@ -1546,6 +1650,7 @@ class CartItem extends DataClass implements Insertable<CartItem> {
           : this.productImageUrl,
       quantity: data.quantity.present ? data.quantity.value : this.quantity,
       unitPrice: data.unitPrice.present ? data.unitPrice.value : this.unitPrice,
+      pack: data.pack.present ? data.pack.value : this.pack,
       discount: data.discount.present ? data.discount.value : this.discount,
       notes: data.notes.present ? data.notes.value : this.notes,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
@@ -1561,6 +1666,7 @@ class CartItem extends DataClass implements Insertable<CartItem> {
           ..write('productImageUrl: $productImageUrl, ')
           ..write('quantity: $quantity, ')
           ..write('unitPrice: $unitPrice, ')
+          ..write('pack: $pack, ')
           ..write('discount: $discount, ')
           ..write('notes: $notes, ')
           ..write('addedAt: $addedAt')
@@ -1570,7 +1676,7 @@ class CartItem extends DataClass implements Insertable<CartItem> {
 
   @override
   int get hashCode => Object.hash(id, productId, productName, productImageUrl,
-      quantity, unitPrice, discount, notes, addedAt);
+      quantity, unitPrice, pack, discount, notes, addedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1581,6 +1687,7 @@ class CartItem extends DataClass implements Insertable<CartItem> {
           other.productImageUrl == this.productImageUrl &&
           other.quantity == this.quantity &&
           other.unitPrice == this.unitPrice &&
+          other.pack == this.pack &&
           other.discount == this.discount &&
           other.notes == this.notes &&
           other.addedAt == this.addedAt);
@@ -1591,8 +1698,9 @@ class CartItemsCompanion extends UpdateCompanion<CartItem> {
   final Value<String> productId;
   final Value<String> productName;
   final Value<String?> productImageUrl;
-  final Value<int> quantity;
+  final Value<double> quantity;
   final Value<double> unitPrice;
+  final Value<String?> pack;
   final Value<double?> discount;
   final Value<String?> notes;
   final Value<DateTime> addedAt;
@@ -1604,6 +1712,7 @@ class CartItemsCompanion extends UpdateCompanion<CartItem> {
     this.productImageUrl = const Value.absent(),
     this.quantity = const Value.absent(),
     this.unitPrice = const Value.absent(),
+    this.pack = const Value.absent(),
     this.discount = const Value.absent(),
     this.notes = const Value.absent(),
     this.addedAt = const Value.absent(),
@@ -1614,8 +1723,9 @@ class CartItemsCompanion extends UpdateCompanion<CartItem> {
     required String productId,
     required String productName,
     this.productImageUrl = const Value.absent(),
-    required int quantity,
+    required double quantity,
     required double unitPrice,
+    this.pack = const Value.absent(),
     this.discount = const Value.absent(),
     this.notes = const Value.absent(),
     required DateTime addedAt,
@@ -1631,8 +1741,9 @@ class CartItemsCompanion extends UpdateCompanion<CartItem> {
     Expression<String>? productId,
     Expression<String>? productName,
     Expression<String>? productImageUrl,
-    Expression<int>? quantity,
+    Expression<double>? quantity,
     Expression<double>? unitPrice,
+    Expression<String>? pack,
     Expression<double>? discount,
     Expression<String>? notes,
     Expression<DateTime>? addedAt,
@@ -1645,6 +1756,7 @@ class CartItemsCompanion extends UpdateCompanion<CartItem> {
       if (productImageUrl != null) 'product_image_url': productImageUrl,
       if (quantity != null) 'quantity': quantity,
       if (unitPrice != null) 'unit_price': unitPrice,
+      if (pack != null) 'pack': pack,
       if (discount != null) 'discount': discount,
       if (notes != null) 'notes': notes,
       if (addedAt != null) 'added_at': addedAt,
@@ -1657,8 +1769,9 @@ class CartItemsCompanion extends UpdateCompanion<CartItem> {
       Value<String>? productId,
       Value<String>? productName,
       Value<String?>? productImageUrl,
-      Value<int>? quantity,
+      Value<double>? quantity,
       Value<double>? unitPrice,
+      Value<String?>? pack,
       Value<double?>? discount,
       Value<String?>? notes,
       Value<DateTime>? addedAt,
@@ -1670,6 +1783,7 @@ class CartItemsCompanion extends UpdateCompanion<CartItem> {
       productImageUrl: productImageUrl ?? this.productImageUrl,
       quantity: quantity ?? this.quantity,
       unitPrice: unitPrice ?? this.unitPrice,
+      pack: pack ?? this.pack,
       discount: discount ?? this.discount,
       notes: notes ?? this.notes,
       addedAt: addedAt ?? this.addedAt,
@@ -1693,10 +1807,13 @@ class CartItemsCompanion extends UpdateCompanion<CartItem> {
       map['product_image_url'] = Variable<String>(productImageUrl.value);
     }
     if (quantity.present) {
-      map['quantity'] = Variable<int>(quantity.value);
+      map['quantity'] = Variable<double>(quantity.value);
     }
     if (unitPrice.present) {
       map['unit_price'] = Variable<double>(unitPrice.value);
+    }
+    if (pack.present) {
+      map['pack'] = Variable<String>(pack.value);
     }
     if (discount.present) {
       map['discount'] = Variable<double>(discount.value);
@@ -1722,6 +1839,7 @@ class CartItemsCompanion extends UpdateCompanion<CartItem> {
           ..write('productImageUrl: $productImageUrl, ')
           ..write('quantity: $quantity, ')
           ..write('unitPrice: $unitPrice, ')
+          ..write('pack: $pack, ')
           ..write('discount: $discount, ')
           ..write('notes: $notes, ')
           ..write('addedAt: $addedAt, ')
@@ -1830,6 +1948,11 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
       type: DriftSqlType.double,
       requiredDuringInsert: false,
       defaultValue: const Constant(0.0));
+  static const VerificationMeta _soldByMeta = const VerificationMeta('soldBy');
+  @override
+  late final GeneratedColumn<String> soldBy = GeneratedColumn<String>(
+      'sold_by', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _createdAtMeta =
       const VerificationMeta('createdAt');
   @override
@@ -1859,6 +1982,7 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         serverInvoiceId,
         paymentMethod,
         amountPaid,
+        soldBy,
         createdAt,
         updatedAt
       ];
@@ -1957,6 +2081,10 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
           amountPaid.isAcceptableOrUnknown(
               data['amount_paid']!, _amountPaidMeta));
     }
+    if (data.containsKey('sold_by')) {
+      context.handle(_soldByMeta,
+          soldBy.isAcceptableOrUnknown(data['sold_by']!, _soldByMeta));
+    }
     if (data.containsKey('created_at')) {
       context.handle(_createdAtMeta,
           createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
@@ -2008,6 +2136,8 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
           .read(DriftSqlType.string, data['${effectivePrefix}payment_method'])!,
       amountPaid: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}amount_paid'])!,
+      soldBy: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}sold_by']),
       createdAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
       updatedAt: attachedDatabase.typeMapping
@@ -2037,6 +2167,7 @@ class Order extends DataClass implements Insertable<Order> {
   final String? serverInvoiceId;
   final String paymentMethod;
   final double amountPaid;
+  final String? soldBy;
   final DateTime createdAt;
   final DateTime updatedAt;
   const Order(
@@ -2055,6 +2186,7 @@ class Order extends DataClass implements Insertable<Order> {
       this.serverInvoiceId,
       required this.paymentMethod,
       required this.amountPaid,
+      this.soldBy,
       required this.createdAt,
       required this.updatedAt});
   @override
@@ -2087,6 +2219,9 @@ class Order extends DataClass implements Insertable<Order> {
     }
     map['payment_method'] = Variable<String>(paymentMethod);
     map['amount_paid'] = Variable<double>(amountPaid);
+    if (!nullToAbsent || soldBy != null) {
+      map['sold_by'] = Variable<String>(soldBy);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -2120,6 +2255,8 @@ class Order extends DataClass implements Insertable<Order> {
           : Value(serverInvoiceId),
       paymentMethod: Value(paymentMethod),
       amountPaid: Value(amountPaid),
+      soldBy:
+          soldBy == null && nullToAbsent ? const Value.absent() : Value(soldBy),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -2144,6 +2281,7 @@ class Order extends DataClass implements Insertable<Order> {
       serverInvoiceId: serializer.fromJson<String?>(json['serverInvoiceId']),
       paymentMethod: serializer.fromJson<String>(json['paymentMethod']),
       amountPaid: serializer.fromJson<double>(json['amountPaid']),
+      soldBy: serializer.fromJson<String?>(json['soldBy']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -2167,6 +2305,7 @@ class Order extends DataClass implements Insertable<Order> {
       'serverInvoiceId': serializer.toJson<String?>(serverInvoiceId),
       'paymentMethod': serializer.toJson<String>(paymentMethod),
       'amountPaid': serializer.toJson<double>(amountPaid),
+      'soldBy': serializer.toJson<String?>(soldBy),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -2188,6 +2327,7 @@ class Order extends DataClass implements Insertable<Order> {
           Value<String?> serverInvoiceId = const Value.absent(),
           String? paymentMethod,
           double? amountPaid,
+          Value<String?> soldBy = const Value.absent(),
           DateTime? createdAt,
           DateTime? updatedAt}) =>
       Order(
@@ -2210,6 +2350,7 @@ class Order extends DataClass implements Insertable<Order> {
             : this.serverInvoiceId,
         paymentMethod: paymentMethod ?? this.paymentMethod,
         amountPaid: amountPaid ?? this.amountPaid,
+        soldBy: soldBy.present ? soldBy.value : this.soldBy,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
       );
@@ -2242,6 +2383,7 @@ class Order extends DataClass implements Insertable<Order> {
           : this.paymentMethod,
       amountPaid:
           data.amountPaid.present ? data.amountPaid.value : this.amountPaid,
+      soldBy: data.soldBy.present ? data.soldBy.value : this.soldBy,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -2265,6 +2407,7 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('serverInvoiceId: $serverInvoiceId, ')
           ..write('paymentMethod: $paymentMethod, ')
           ..write('amountPaid: $amountPaid, ')
+          ..write('soldBy: $soldBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -2288,6 +2431,7 @@ class Order extends DataClass implements Insertable<Order> {
       serverInvoiceId,
       paymentMethod,
       amountPaid,
+      soldBy,
       createdAt,
       updatedAt);
   @override
@@ -2309,6 +2453,7 @@ class Order extends DataClass implements Insertable<Order> {
           other.serverInvoiceId == this.serverInvoiceId &&
           other.paymentMethod == this.paymentMethod &&
           other.amountPaid == this.amountPaid &&
+          other.soldBy == this.soldBy &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -2329,6 +2474,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<String?> serverInvoiceId;
   final Value<String> paymentMethod;
   final Value<double> amountPaid;
+  final Value<String?> soldBy;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -2348,6 +2494,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.serverInvoiceId = const Value.absent(),
     this.paymentMethod = const Value.absent(),
     this.amountPaid = const Value.absent(),
+    this.soldBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2368,6 +2515,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.serverInvoiceId = const Value.absent(),
     this.paymentMethod = const Value.absent(),
     this.amountPaid = const Value.absent(),
+    this.soldBy = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -2395,6 +2543,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<String>? serverInvoiceId,
     Expression<String>? paymentMethod,
     Expression<double>? amountPaid,
+    Expression<String>? soldBy,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -2415,6 +2564,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (serverInvoiceId != null) 'server_invoice_id': serverInvoiceId,
       if (paymentMethod != null) 'payment_method': paymentMethod,
       if (amountPaid != null) 'amount_paid': amountPaid,
+      if (soldBy != null) 'sold_by': soldBy,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -2437,6 +2587,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       Value<String?>? serverInvoiceId,
       Value<String>? paymentMethod,
       Value<double>? amountPaid,
+      Value<String?>? soldBy,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
       Value<int>? rowid}) {
@@ -2456,6 +2607,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       serverInvoiceId: serverInvoiceId ?? this.serverInvoiceId,
       paymentMethod: paymentMethod ?? this.paymentMethod,
       amountPaid: amountPaid ?? this.amountPaid,
+      soldBy: soldBy ?? this.soldBy,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -2510,6 +2662,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     if (amountPaid.present) {
       map['amount_paid'] = Variable<double>(amountPaid.value);
     }
+    if (soldBy.present) {
+      map['sold_by'] = Variable<String>(soldBy.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2540,6 +2695,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('serverInvoiceId: $serverInvoiceId, ')
           ..write('paymentMethod: $paymentMethod, ')
           ..write('amountPaid: $amountPaid, ')
+          ..write('soldBy: $soldBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -2583,15 +2739,20 @@ class $OrderItemsTable extends OrderItems
   static const VerificationMeta _quantityMeta =
       const VerificationMeta('quantity');
   @override
-  late final GeneratedColumn<int> quantity = GeneratedColumn<int>(
+  late final GeneratedColumn<double> quantity = GeneratedColumn<double>(
       'quantity', aliasedName, false,
-      type: DriftSqlType.int, requiredDuringInsert: true);
+      type: DriftSqlType.double, requiredDuringInsert: true);
   static const VerificationMeta _unitPriceMeta =
       const VerificationMeta('unitPrice');
   @override
   late final GeneratedColumn<double> unitPrice = GeneratedColumn<double>(
       'unit_price', aliasedName, false,
       type: DriftSqlType.double, requiredDuringInsert: true);
+  static const VerificationMeta _packMeta = const VerificationMeta('pack');
+  @override
+  late final GeneratedColumn<String> pack = GeneratedColumn<String>(
+      'pack', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _discountMeta =
       const VerificationMeta('discount');
   @override
@@ -2633,6 +2794,7 @@ class $OrderItemsTable extends OrderItems
         productName,
         quantity,
         unitPrice,
+        pack,
         discount,
         taxAmount,
         vatRatePct,
@@ -2686,6 +2848,10 @@ class $OrderItemsTable extends OrderItems
     } else if (isInserting) {
       context.missing(_unitPriceMeta);
     }
+    if (data.containsKey('pack')) {
+      context.handle(
+          _packMeta, pack.isAcceptableOrUnknown(data['pack']!, _packMeta));
+    }
     if (data.containsKey('discount')) {
       context.handle(_discountMeta,
           discount.isAcceptableOrUnknown(data['discount']!, _discountMeta));
@@ -2726,9 +2892,11 @@ class $OrderItemsTable extends OrderItems
       productName: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}product_name'])!,
       quantity: attachedDatabase.typeMapping
-          .read(DriftSqlType.int, data['${effectivePrefix}quantity'])!,
+          .read(DriftSqlType.double, data['${effectivePrefix}quantity'])!,
       unitPrice: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}unit_price'])!,
+      pack: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}pack']),
       discount: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}discount']),
       taxAmount: attachedDatabase.typeMapping
@@ -2753,8 +2921,9 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
   final String orderId;
   final String productId;
   final String productName;
-  final int quantity;
+  final double quantity;
   final double unitPrice;
+  final String? pack;
   final double? discount;
   final double? taxAmount;
   final double vatRatePct;
@@ -2767,6 +2936,7 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       required this.productName,
       required this.quantity,
       required this.unitPrice,
+      this.pack,
       this.discount,
       this.taxAmount,
       required this.vatRatePct,
@@ -2779,8 +2949,11 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
     map['order_id'] = Variable<String>(orderId);
     map['product_id'] = Variable<String>(productId);
     map['product_name'] = Variable<String>(productName);
-    map['quantity'] = Variable<int>(quantity);
+    map['quantity'] = Variable<double>(quantity);
     map['unit_price'] = Variable<double>(unitPrice);
+    if (!nullToAbsent || pack != null) {
+      map['pack'] = Variable<String>(pack);
+    }
     if (!nullToAbsent || discount != null) {
       map['discount'] = Variable<double>(discount);
     }
@@ -2803,6 +2976,7 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       productName: Value(productName),
       quantity: Value(quantity),
       unitPrice: Value(unitPrice),
+      pack: pack == null && nullToAbsent ? const Value.absent() : Value(pack),
       discount: discount == null && nullToAbsent
           ? const Value.absent()
           : Value(discount),
@@ -2824,8 +2998,9 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       orderId: serializer.fromJson<String>(json['orderId']),
       productId: serializer.fromJson<String>(json['productId']),
       productName: serializer.fromJson<String>(json['productName']),
-      quantity: serializer.fromJson<int>(json['quantity']),
+      quantity: serializer.fromJson<double>(json['quantity']),
       unitPrice: serializer.fromJson<double>(json['unitPrice']),
+      pack: serializer.fromJson<String?>(json['pack']),
       discount: serializer.fromJson<double?>(json['discount']),
       taxAmount: serializer.fromJson<double?>(json['taxAmount']),
       vatRatePct: serializer.fromJson<double>(json['vatRatePct']),
@@ -2841,8 +3016,9 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
       'orderId': serializer.toJson<String>(orderId),
       'productId': serializer.toJson<String>(productId),
       'productName': serializer.toJson<String>(productName),
-      'quantity': serializer.toJson<int>(quantity),
+      'quantity': serializer.toJson<double>(quantity),
       'unitPrice': serializer.toJson<double>(unitPrice),
+      'pack': serializer.toJson<String?>(pack),
       'discount': serializer.toJson<double?>(discount),
       'taxAmount': serializer.toJson<double?>(taxAmount),
       'vatRatePct': serializer.toJson<double>(vatRatePct),
@@ -2856,8 +3032,9 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
           String? orderId,
           String? productId,
           String? productName,
-          int? quantity,
+          double? quantity,
           double? unitPrice,
+          Value<String?> pack = const Value.absent(),
           Value<double?> discount = const Value.absent(),
           Value<double?> taxAmount = const Value.absent(),
           double? vatRatePct,
@@ -2870,6 +3047,7 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
         productName: productName ?? this.productName,
         quantity: quantity ?? this.quantity,
         unitPrice: unitPrice ?? this.unitPrice,
+        pack: pack.present ? pack.value : this.pack,
         discount: discount.present ? discount.value : this.discount,
         taxAmount: taxAmount.present ? taxAmount.value : this.taxAmount,
         vatRatePct: vatRatePct ?? this.vatRatePct,
@@ -2885,6 +3063,7 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
           data.productName.present ? data.productName.value : this.productName,
       quantity: data.quantity.present ? data.quantity.value : this.quantity,
       unitPrice: data.unitPrice.present ? data.unitPrice.value : this.unitPrice,
+      pack: data.pack.present ? data.pack.value : this.pack,
       discount: data.discount.present ? data.discount.value : this.discount,
       taxAmount: data.taxAmount.present ? data.taxAmount.value : this.taxAmount,
       vatRatePct:
@@ -2903,6 +3082,7 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
           ..write('productName: $productName, ')
           ..write('quantity: $quantity, ')
           ..write('unitPrice: $unitPrice, ')
+          ..write('pack: $pack, ')
           ..write('discount: $discount, ')
           ..write('taxAmount: $taxAmount, ')
           ..write('vatRatePct: $vatRatePct, ')
@@ -2914,7 +3094,7 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
 
   @override
   int get hashCode => Object.hash(id, orderId, productId, productName, quantity,
-      unitPrice, discount, taxAmount, vatRatePct, vatAmount, notes);
+      unitPrice, pack, discount, taxAmount, vatRatePct, vatAmount, notes);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2925,6 +3105,7 @@ class OrderItem extends DataClass implements Insertable<OrderItem> {
           other.productName == this.productName &&
           other.quantity == this.quantity &&
           other.unitPrice == this.unitPrice &&
+          other.pack == this.pack &&
           other.discount == this.discount &&
           other.taxAmount == this.taxAmount &&
           other.vatRatePct == this.vatRatePct &&
@@ -2937,8 +3118,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
   final Value<String> orderId;
   final Value<String> productId;
   final Value<String> productName;
-  final Value<int> quantity;
+  final Value<double> quantity;
   final Value<double> unitPrice;
+  final Value<String?> pack;
   final Value<double?> discount;
   final Value<double?> taxAmount;
   final Value<double> vatRatePct;
@@ -2952,6 +3134,7 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
     this.productName = const Value.absent(),
     this.quantity = const Value.absent(),
     this.unitPrice = const Value.absent(),
+    this.pack = const Value.absent(),
     this.discount = const Value.absent(),
     this.taxAmount = const Value.absent(),
     this.vatRatePct = const Value.absent(),
@@ -2964,8 +3147,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
     required String orderId,
     required String productId,
     required String productName,
-    required int quantity,
+    required double quantity,
     required double unitPrice,
+    this.pack = const Value.absent(),
     this.discount = const Value.absent(),
     this.taxAmount = const Value.absent(),
     this.vatRatePct = const Value.absent(),
@@ -2983,8 +3167,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
     Expression<String>? orderId,
     Expression<String>? productId,
     Expression<String>? productName,
-    Expression<int>? quantity,
+    Expression<double>? quantity,
     Expression<double>? unitPrice,
+    Expression<String>? pack,
     Expression<double>? discount,
     Expression<double>? taxAmount,
     Expression<double>? vatRatePct,
@@ -2999,6 +3184,7 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
       if (productName != null) 'product_name': productName,
       if (quantity != null) 'quantity': quantity,
       if (unitPrice != null) 'unit_price': unitPrice,
+      if (pack != null) 'pack': pack,
       if (discount != null) 'discount': discount,
       if (taxAmount != null) 'tax_amount': taxAmount,
       if (vatRatePct != null) 'vat_rate_pct': vatRatePct,
@@ -3013,8 +3199,9 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
       Value<String>? orderId,
       Value<String>? productId,
       Value<String>? productName,
-      Value<int>? quantity,
+      Value<double>? quantity,
       Value<double>? unitPrice,
+      Value<String?>? pack,
       Value<double?>? discount,
       Value<double?>? taxAmount,
       Value<double>? vatRatePct,
@@ -3028,6 +3215,7 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
       productName: productName ?? this.productName,
       quantity: quantity ?? this.quantity,
       unitPrice: unitPrice ?? this.unitPrice,
+      pack: pack ?? this.pack,
       discount: discount ?? this.discount,
       taxAmount: taxAmount ?? this.taxAmount,
       vatRatePct: vatRatePct ?? this.vatRatePct,
@@ -3053,10 +3241,13 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
       map['product_name'] = Variable<String>(productName.value);
     }
     if (quantity.present) {
-      map['quantity'] = Variable<int>(quantity.value);
+      map['quantity'] = Variable<double>(quantity.value);
     }
     if (unitPrice.present) {
       map['unit_price'] = Variable<double>(unitPrice.value);
+    }
+    if (pack.present) {
+      map['pack'] = Variable<String>(pack.value);
     }
     if (discount.present) {
       map['discount'] = Variable<double>(discount.value);
@@ -3088,6 +3279,7 @@ class OrderItemsCompanion extends UpdateCompanion<OrderItem> {
           ..write('productName: $productName, ')
           ..write('quantity: $quantity, ')
           ..write('unitPrice: $unitPrice, ')
+          ..write('pack: $pack, ')
           ..write('discount: $discount, ')
           ..write('taxAmount: $taxAmount, ')
           ..write('vatRatePct: $vatRatePct, ')
@@ -3567,12 +3759,14 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   Value<String?> manufacturer,
   Value<String?> imageUrl,
   Value<String?> images,
-  required int stockQuantity,
+  required double stockQuantity,
   Value<int?> minStockLevel,
   Value<bool> isActive,
   Value<bool> isTaxable,
   Value<double?> taxRate,
   Value<String?> unit,
+  Value<bool> allowDecimal,
+  Value<String?> packs,
   Value<String?> color,
   Value<String?> size,
   Value<String?> attributes,
@@ -3598,12 +3792,14 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<String?> manufacturer,
   Value<String?> imageUrl,
   Value<String?> images,
-  Value<int> stockQuantity,
+  Value<double> stockQuantity,
   Value<int?> minStockLevel,
   Value<bool> isActive,
   Value<bool> isTaxable,
   Value<double?> taxRate,
   Value<String?> unit,
+  Value<bool> allowDecimal,
+  Value<String?> packs,
   Value<String?> color,
   Value<String?> size,
   Value<String?> attributes,
@@ -3668,7 +3864,7 @@ class $$ProductsTableFilterComposer
   ColumnFilters<String> get images => $composableBuilder(
       column: $table.images, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get stockQuantity => $composableBuilder(
+  ColumnFilters<double> get stockQuantity => $composableBuilder(
       column: $table.stockQuantity, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<int> get minStockLevel => $composableBuilder(
@@ -3685,6 +3881,12 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<String> get unit => $composableBuilder(
       column: $table.unit, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get allowDecimal => $composableBuilder(
+      column: $table.allowDecimal, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get packs => $composableBuilder(
+      column: $table.packs, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get color => $composableBuilder(
       column: $table.color, builder: (column) => ColumnFilters(column));
@@ -3766,7 +3968,7 @@ class $$ProductsTableOrderingComposer
   ColumnOrderings<String> get images => $composableBuilder(
       column: $table.images, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get stockQuantity => $composableBuilder(
+  ColumnOrderings<double> get stockQuantity => $composableBuilder(
       column: $table.stockQuantity,
       builder: (column) => ColumnOrderings(column));
 
@@ -3785,6 +3987,13 @@ class $$ProductsTableOrderingComposer
 
   ColumnOrderings<String> get unit => $composableBuilder(
       column: $table.unit, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get allowDecimal => $composableBuilder(
+      column: $table.allowDecimal,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get packs => $composableBuilder(
+      column: $table.packs, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<String> get color => $composableBuilder(
       column: $table.color, builder: (column) => ColumnOrderings(column));
@@ -3863,7 +4072,7 @@ class $$ProductsTableAnnotationComposer
   GeneratedColumn<String> get images =>
       $composableBuilder(column: $table.images, builder: (column) => column);
 
-  GeneratedColumn<int> get stockQuantity => $composableBuilder(
+  GeneratedColumn<double> get stockQuantity => $composableBuilder(
       column: $table.stockQuantity, builder: (column) => column);
 
   GeneratedColumn<int> get minStockLevel => $composableBuilder(
@@ -3880,6 +4089,12 @@ class $$ProductsTableAnnotationComposer
 
   GeneratedColumn<String> get unit =>
       $composableBuilder(column: $table.unit, builder: (column) => column);
+
+  GeneratedColumn<bool> get allowDecimal => $composableBuilder(
+      column: $table.allowDecimal, builder: (column) => column);
+
+  GeneratedColumn<String> get packs =>
+      $composableBuilder(column: $table.packs, builder: (column) => column);
 
   GeneratedColumn<String> get color =>
       $composableBuilder(column: $table.color, builder: (column) => column);
@@ -3941,12 +4156,14 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<String?> manufacturer = const Value.absent(),
             Value<String?> imageUrl = const Value.absent(),
             Value<String?> images = const Value.absent(),
-            Value<int> stockQuantity = const Value.absent(),
+            Value<double> stockQuantity = const Value.absent(),
             Value<int?> minStockLevel = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
             Value<bool> isTaxable = const Value.absent(),
             Value<double?> taxRate = const Value.absent(),
             Value<String?> unit = const Value.absent(),
+            Value<bool> allowDecimal = const Value.absent(),
+            Value<String?> packs = const Value.absent(),
             Value<String?> color = const Value.absent(),
             Value<String?> size = const Value.absent(),
             Value<String?> attributes = const Value.absent(),
@@ -3978,6 +4195,8 @@ class $$ProductsTableTableManager extends RootTableManager<
             isTaxable: isTaxable,
             taxRate: taxRate,
             unit: unit,
+            allowDecimal: allowDecimal,
+            packs: packs,
             color: color,
             size: size,
             attributes: attributes,
@@ -4003,12 +4222,14 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<String?> manufacturer = const Value.absent(),
             Value<String?> imageUrl = const Value.absent(),
             Value<String?> images = const Value.absent(),
-            required int stockQuantity,
+            required double stockQuantity,
             Value<int?> minStockLevel = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
             Value<bool> isTaxable = const Value.absent(),
             Value<double?> taxRate = const Value.absent(),
             Value<String?> unit = const Value.absent(),
+            Value<bool> allowDecimal = const Value.absent(),
+            Value<String?> packs = const Value.absent(),
             Value<String?> color = const Value.absent(),
             Value<String?> size = const Value.absent(),
             Value<String?> attributes = const Value.absent(),
@@ -4040,6 +4261,8 @@ class $$ProductsTableTableManager extends RootTableManager<
             isTaxable: isTaxable,
             taxRate: taxRate,
             unit: unit,
+            allowDecimal: allowDecimal,
+            packs: packs,
             color: color,
             size: size,
             attributes: attributes,
@@ -4073,8 +4296,9 @@ typedef $$CartItemsTableCreateCompanionBuilder = CartItemsCompanion Function({
   required String productId,
   required String productName,
   Value<String?> productImageUrl,
-  required int quantity,
+  required double quantity,
   required double unitPrice,
+  Value<String?> pack,
   Value<double?> discount,
   Value<String?> notes,
   required DateTime addedAt,
@@ -4085,8 +4309,9 @@ typedef $$CartItemsTableUpdateCompanionBuilder = CartItemsCompanion Function({
   Value<String> productId,
   Value<String> productName,
   Value<String?> productImageUrl,
-  Value<int> quantity,
+  Value<double> quantity,
   Value<double> unitPrice,
+  Value<String?> pack,
   Value<double?> discount,
   Value<String?> notes,
   Value<DateTime> addedAt,
@@ -4115,11 +4340,14 @@ class $$CartItemsTableFilterComposer
       column: $table.productImageUrl,
       builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get quantity => $composableBuilder(
+  ColumnFilters<double> get quantity => $composableBuilder(
       column: $table.quantity, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<double> get unitPrice => $composableBuilder(
       column: $table.unitPrice, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get pack => $composableBuilder(
+      column: $table.pack, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<double> get discount => $composableBuilder(
       column: $table.discount, builder: (column) => ColumnFilters(column));
@@ -4153,11 +4381,14 @@ class $$CartItemsTableOrderingComposer
       column: $table.productImageUrl,
       builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get quantity => $composableBuilder(
+  ColumnOrderings<double> get quantity => $composableBuilder(
       column: $table.quantity, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<double> get unitPrice => $composableBuilder(
       column: $table.unitPrice, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get pack => $composableBuilder(
+      column: $table.pack, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<double> get discount => $composableBuilder(
       column: $table.discount, builder: (column) => ColumnOrderings(column));
@@ -4190,11 +4421,14 @@ class $$CartItemsTableAnnotationComposer
   GeneratedColumn<String> get productImageUrl => $composableBuilder(
       column: $table.productImageUrl, builder: (column) => column);
 
-  GeneratedColumn<int> get quantity =>
+  GeneratedColumn<double> get quantity =>
       $composableBuilder(column: $table.quantity, builder: (column) => column);
 
   GeneratedColumn<double> get unitPrice =>
       $composableBuilder(column: $table.unitPrice, builder: (column) => column);
+
+  GeneratedColumn<String> get pack =>
+      $composableBuilder(column: $table.pack, builder: (column) => column);
 
   GeneratedColumn<double> get discount =>
       $composableBuilder(column: $table.discount, builder: (column) => column);
@@ -4233,8 +4467,9 @@ class $$CartItemsTableTableManager extends RootTableManager<
             Value<String> productId = const Value.absent(),
             Value<String> productName = const Value.absent(),
             Value<String?> productImageUrl = const Value.absent(),
-            Value<int> quantity = const Value.absent(),
+            Value<double> quantity = const Value.absent(),
             Value<double> unitPrice = const Value.absent(),
+            Value<String?> pack = const Value.absent(),
             Value<double?> discount = const Value.absent(),
             Value<String?> notes = const Value.absent(),
             Value<DateTime> addedAt = const Value.absent(),
@@ -4247,6 +4482,7 @@ class $$CartItemsTableTableManager extends RootTableManager<
             productImageUrl: productImageUrl,
             quantity: quantity,
             unitPrice: unitPrice,
+            pack: pack,
             discount: discount,
             notes: notes,
             addedAt: addedAt,
@@ -4257,8 +4493,9 @@ class $$CartItemsTableTableManager extends RootTableManager<
             required String productId,
             required String productName,
             Value<String?> productImageUrl = const Value.absent(),
-            required int quantity,
+            required double quantity,
             required double unitPrice,
+            Value<String?> pack = const Value.absent(),
             Value<double?> discount = const Value.absent(),
             Value<String?> notes = const Value.absent(),
             required DateTime addedAt,
@@ -4271,6 +4508,7 @@ class $$CartItemsTableTableManager extends RootTableManager<
             productImageUrl: productImageUrl,
             quantity: quantity,
             unitPrice: unitPrice,
+            pack: pack,
             discount: discount,
             notes: notes,
             addedAt: addedAt,
@@ -4311,6 +4549,7 @@ typedef $$OrdersTableCreateCompanionBuilder = OrdersCompanion Function({
   Value<String?> serverInvoiceId,
   Value<String> paymentMethod,
   Value<double> amountPaid,
+  Value<String?> soldBy,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -4331,6 +4570,7 @@ typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<String?> serverInvoiceId,
   Value<String> paymentMethod,
   Value<double> amountPaid,
+  Value<String?> soldBy,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -4409,6 +4649,9 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<double> get amountPaid => $composableBuilder(
       column: $table.amountPaid, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get soldBy => $composableBuilder(
+      column: $table.soldBy, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnFilters(column));
@@ -4497,6 +4740,9 @@ class $$OrdersTableOrderingComposer
   ColumnOrderings<double> get amountPaid => $composableBuilder(
       column: $table.amountPaid, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get soldBy => $composableBuilder(
+      column: $table.soldBy, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 
@@ -4557,6 +4803,9 @@ class $$OrdersTableAnnotationComposer
 
   GeneratedColumn<double> get amountPaid => $composableBuilder(
       column: $table.amountPaid, builder: (column) => column);
+
+  GeneratedColumn<String> get soldBy =>
+      $composableBuilder(column: $table.soldBy, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -4624,6 +4873,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<String?> serverInvoiceId = const Value.absent(),
             Value<String> paymentMethod = const Value.absent(),
             Value<double> amountPaid = const Value.absent(),
+            Value<String?> soldBy = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
@@ -4644,6 +4894,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             serverInvoiceId: serverInvoiceId,
             paymentMethod: paymentMethod,
             amountPaid: amountPaid,
+            soldBy: soldBy,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -4664,6 +4915,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<String?> serverInvoiceId = const Value.absent(),
             Value<String> paymentMethod = const Value.absent(),
             Value<double> amountPaid = const Value.absent(),
+            Value<String?> soldBy = const Value.absent(),
             required DateTime createdAt,
             required DateTime updatedAt,
             Value<int> rowid = const Value.absent(),
@@ -4684,6 +4936,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             serverInvoiceId: serverInvoiceId,
             paymentMethod: paymentMethod,
             amountPaid: amountPaid,
+            soldBy: soldBy,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -4735,8 +4988,9 @@ typedef $$OrderItemsTableCreateCompanionBuilder = OrderItemsCompanion Function({
   required String orderId,
   required String productId,
   required String productName,
-  required int quantity,
+  required double quantity,
   required double unitPrice,
+  Value<String?> pack,
   Value<double?> discount,
   Value<double?> taxAmount,
   Value<double> vatRatePct,
@@ -4749,8 +5003,9 @@ typedef $$OrderItemsTableUpdateCompanionBuilder = OrderItemsCompanion Function({
   Value<String> orderId,
   Value<String> productId,
   Value<String> productName,
-  Value<int> quantity,
+  Value<double> quantity,
   Value<double> unitPrice,
+  Value<String?> pack,
   Value<double?> discount,
   Value<double?> taxAmount,
   Value<double> vatRatePct,
@@ -4796,11 +5051,14 @@ class $$OrderItemsTableFilterComposer
   ColumnFilters<String> get productName => $composableBuilder(
       column: $table.productName, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get quantity => $composableBuilder(
+  ColumnFilters<double> get quantity => $composableBuilder(
       column: $table.quantity, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<double> get unitPrice => $composableBuilder(
       column: $table.unitPrice, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get pack => $composableBuilder(
+      column: $table.pack, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<double> get discount => $composableBuilder(
       column: $table.discount, builder: (column) => ColumnFilters(column));
@@ -4856,11 +5114,14 @@ class $$OrderItemsTableOrderingComposer
   ColumnOrderings<String> get productName => $composableBuilder(
       column: $table.productName, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get quantity => $composableBuilder(
+  ColumnOrderings<double> get quantity => $composableBuilder(
       column: $table.quantity, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<double> get unitPrice => $composableBuilder(
       column: $table.unitPrice, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get pack => $composableBuilder(
+      column: $table.pack, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<double> get discount => $composableBuilder(
       column: $table.discount, builder: (column) => ColumnOrderings(column));
@@ -4916,11 +5177,14 @@ class $$OrderItemsTableAnnotationComposer
   GeneratedColumn<String> get productName => $composableBuilder(
       column: $table.productName, builder: (column) => column);
 
-  GeneratedColumn<int> get quantity =>
+  GeneratedColumn<double> get quantity =>
       $composableBuilder(column: $table.quantity, builder: (column) => column);
 
   GeneratedColumn<double> get unitPrice =>
       $composableBuilder(column: $table.unitPrice, builder: (column) => column);
+
+  GeneratedColumn<String> get pack =>
+      $composableBuilder(column: $table.pack, builder: (column) => column);
 
   GeneratedColumn<double> get discount =>
       $composableBuilder(column: $table.discount, builder: (column) => column);
@@ -4985,8 +5249,9 @@ class $$OrderItemsTableTableManager extends RootTableManager<
             Value<String> orderId = const Value.absent(),
             Value<String> productId = const Value.absent(),
             Value<String> productName = const Value.absent(),
-            Value<int> quantity = const Value.absent(),
+            Value<double> quantity = const Value.absent(),
             Value<double> unitPrice = const Value.absent(),
+            Value<String?> pack = const Value.absent(),
             Value<double?> discount = const Value.absent(),
             Value<double?> taxAmount = const Value.absent(),
             Value<double> vatRatePct = const Value.absent(),
@@ -5001,6 +5266,7 @@ class $$OrderItemsTableTableManager extends RootTableManager<
             productName: productName,
             quantity: quantity,
             unitPrice: unitPrice,
+            pack: pack,
             discount: discount,
             taxAmount: taxAmount,
             vatRatePct: vatRatePct,
@@ -5013,8 +5279,9 @@ class $$OrderItemsTableTableManager extends RootTableManager<
             required String orderId,
             required String productId,
             required String productName,
-            required int quantity,
+            required double quantity,
             required double unitPrice,
+            Value<String?> pack = const Value.absent(),
             Value<double?> discount = const Value.absent(),
             Value<double?> taxAmount = const Value.absent(),
             Value<double> vatRatePct = const Value.absent(),
@@ -5029,6 +5296,7 @@ class $$OrderItemsTableTableManager extends RootTableManager<
             productName: productName,
             quantity: quantity,
             unitPrice: unitPrice,
+            pack: pack,
             discount: discount,
             taxAmount: taxAmount,
             vatRatePct: vatRatePct,

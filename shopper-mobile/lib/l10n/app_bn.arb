@@ -187,5 +187,9 @@
   "errorAdjustment": "সার্ভার স্টকের পরিবর্তন নেয়নি।",
   "errorPrinterConnect": "প্রিন্টারে সংযোগ করা যায়নি।",
   "errorPrint": "রসিদ প্রিন্ট করা যায়নি।",
-  "adjustmentsNeedManager": "এই ফোনে স্টকের পরিবর্তন অপেক্ষায় আছে: {count}টি। পাঠাতে একজন ম্যানেজারকে সাইন ইন করতে হবে।"
+  "adjustmentsNeedManager": "এই ফোনে স্টকের পরিবর্তন অপেক্ষায় আছে: {count}টি। পাঠাতে একজন ম্যানেজারকে সাইন ইন করতে হবে।",
+  "quantityIn": "পরিমাণ {unit}",
+  "quantityByMoney": "টাকা",
+  "quantityMoneyLabel": "কত টাকার, ভ্যাটসহ (৳)",
+  "removeLine": "কার্ট থেকে বাদ দিন"
 }

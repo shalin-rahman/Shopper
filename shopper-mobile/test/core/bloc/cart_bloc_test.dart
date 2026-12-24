@@ -14,6 +14,8 @@ import 'package:shopper_mobile/domain/usecases/cart/clear_cart_usecase.dart';
 class MockAddToCartUseCase extends Mock implements AddToCartUseCase {}
 class MockGetCartUseCase extends Mock implements GetCartUseCase {}
 class MockUpdateCartItemUseCase extends Mock implements UpdateCartItemUseCase {}
+
+class MockChangePackUseCase extends Mock implements ChangePackUseCase {}
 class MockRemoveFromCartUseCase extends Mock implements RemoveFromCartUseCase {}
 class MockClearCartUseCase extends Mock implements ClearCartUseCase {}
 
@@ -44,6 +46,7 @@ void main() {
       addToCartUseCase: mockAddToCart,
       getCartUseCase: mockGetCart,
       updateCartItemUseCase: mockUpdateCartItem,
+      changePackUseCase: MockChangePackUseCase(),
       removeFromCartUseCase: mockRemoveFromCart,
       clearCartUseCase: mockClearCart,
     );

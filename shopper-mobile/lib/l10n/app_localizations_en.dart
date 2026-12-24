@@ -400,7 +400,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String scanStock(int count) {
+  String scanStock(String count) {
     return 'In stock: $count';
   }
 
@@ -492,7 +492,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get topProducts => 'Top selling products';
 
   @override
-  String soldCount(int count) {
+  String soldCount(String count) {
     return '$count sold';
   }
 
@@ -503,7 +503,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reorderNone => 'No product is running low.';
 
   @override
-  String leftCount(int count) {
+  String leftCount(String count) {
     return '$count left';
   }
 
@@ -511,7 +511,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unitsInStock => 'Units in stock';
 
   @override
-  String unitsOfProducts(int units, int products) {
+  String unitsOfProducts(String units, int products) {
     return '$units ($products products)';
   }
 
@@ -606,4 +606,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String adjustmentsNeedManager(int count) {
     return 'Stock changes waiting on this phone: $count. A manager must sign in to send them.';
   }
+
+  @override
+  String quantityIn(String unit) {
+    return 'Quantity $unit';
+  }
+
+  @override
+  String get quantityByMoney => 'Taka';
+
+  @override
+  String get quantityMoneyLabel => 'Money to spend, with VAT (৳)';
+
+  @override
+  String get removeLine => 'Remove from the cart';
 }

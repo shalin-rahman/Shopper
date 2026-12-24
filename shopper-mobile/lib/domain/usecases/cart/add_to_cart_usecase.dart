@@ -8,13 +8,15 @@ import '../../repositories/cart_repository.dart';
 
 class AddToCartParams extends Equatable {
   final String productId;
-  final int quantity;
+  final double quantity;
+  final String? packId;
   final double? discount;
   final String? notes;
 
   const AddToCartParams({
     required this.productId,
     required this.quantity,
+    this.packId,
     this.discount,
     this.notes,
   });
@@ -31,8 +33,9 @@ class AddToCartParams extends Equatable {
     if (quantity <= 0) {
       validations.add(ValidationResult.invalid(['Quantity must be greater than 0']));
     }
-    if (quantity > 9999) {
-      validations.add(ValidationResult.invalid(['Quantity cannot exceed 9999']));
+    // The cart has the closer limit for goods sold by the piece.
+    if (quantity > 999999) {
+      validations.add(ValidationResult.invalid(['Quantity cannot exceed 999999']));
     }
 
     // Discount validation
@@ -60,7 +63,7 @@ class AddToCartParams extends Equatable {
   }
 
   @override
-  List<Object?> get props => [productId, quantity, discount, notes];
+  List<Object?> get props => [productId, quantity, packId, discount, notes];
 }
 
 class AddToCartUseCase implements UseCase<Cart, AddToCartParams> {
@@ -79,6 +82,7 @@ class AddToCartUseCase implements UseCase<Cart, AddToCartParams> {
     return await repository.addToCart(
       productId: params.productId,
       quantity: params.quantity,
+      packId: params.packId,
       discount: params.discount,
       notes: params.notes,
     );

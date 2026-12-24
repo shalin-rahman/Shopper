@@ -29,7 +29,7 @@ void main() {
     await order('o3', 999, 'cancelled', today, false);
     await order('o4', 70, 'completed', yesterday, true);
 
-    Future<void> product(String id, int stock, int? min, bool active) =>
+    Future<void> product(String id, double stock, int? min, bool active) =>
         db.into(db.products).insert(ProductsCompanion.insert(
               id: id,
               nameEn: id,

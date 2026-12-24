@@ -6,6 +6,7 @@ import '../core/bloc/orders/orders_bloc.dart';
 import '../core/bloc/products/products_bloc.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
+import '../core/money.dart';
 import '../domain/entities/order.dart';
 import '../domain/entities/product.dart';
 import '../widgets/index.dart';
@@ -86,7 +87,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
               };
 
               final names = {for (final p in products) p.id: productName(l10n, p)};
-              final soldUnitsByName = <String, int>{};
+              final soldUnitsByName = <String, double>{};
               var estimatedCogs = 0.0;
               for (final order in orders) {
                 for (final item in order.items) {
@@ -162,7 +163,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                                     ),
                                   ),
                                   Text(
-                                    l10n.soldCount(entry.value),
+                                    l10n.soldCount(formatQty(entry.value)),
                                     style: kBodyMedium.copyWith(
                                       fontWeight: FontWeight.w900,
                                       color: kPrimaryColor,
@@ -200,7 +201,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                                     ),
                                   ),
                                   Text(
-                                    l10n.leftCount(product.stockQuantity),
+                                    l10n.leftCount(formatQty(product.stockQuantity)),
                                     style: kBodyMedium.copyWith(
                                       fontWeight: FontWeight.w900,
                                       color: Colors.orange,

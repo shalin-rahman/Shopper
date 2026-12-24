@@ -2,11 +2,19 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../domain/entities/product.dart';
 import 'error/failures.dart';
+import 'money.dart';
 
 /// The product's name in the app's language.
 String productName(AppLocalizations l10n, Product product) {
   final bangla = product.nameBn?.trim() ?? '';
   return l10n.localeName == 'bn' && bangla.isNotEmpty ? bangla : product.nameEn;
+}
+
+/// `box (24 pcs)`, in the app's language.
+String packLabel(AppLocalizations l10n, ProductPack pack, String? unit) {
+  final bangla = pack.nameBn?.trim() ?? '';
+  final name = l10n.localeName == 'bn' && bangla.isNotEmpty ? bangla : pack.nameEn;
+  return '$name (${formatQty(pack.factor)} ${unit ?? l10n.unitPiece})';
 }
 
 // "Failed to load cart: <exception>" and the like. The exception is no use to a shopkeeper.

@@ -1,7 +1,12 @@
+import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/drift.dart' hide isNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shopper_mobile/data/repositories/cart_repository_impl.dart';
-import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
+import 'package:shopper_mobile/core/error/failures.dart';
+import 'package:shopper_mobile/data/sources/local/database/app_database.dart' hide CartItem;
+import 'package:shopper_mobile/data/sources/local/pack_json.dart';
+import 'package:shopper_mobile/domain/entities/cart.dart';
+import 'package:shopper_mobile/domain/entities/product.dart' show ProductPack;
 
 import '../../helpers/test_database.dart';
 
@@ -66,6 +71,35 @@ void main() {
 
       final removed = await repository.updateCartItem(cartItemId: itemId, quantity: 0);
       expect(removed.getOrElse(() => throw AssertionError()).items, isEmpty);
+    });
+
+    test('a box and loose pieces are two lines, and a line changes from one to the other', () async {
+      const box = ProductPack(id: 'k1', nameEn: 'box', factor: 24);
+      const carton = ProductPack(id: 'k2', nameEn: 'carton', factor: 7, sellPrice: 100);
+      await database.insertProduct(ProductsCompanion.insert(
+        id: 'soap', nameEn: 'Soap', price: 6.1, stockQuantity: 100, unit: const Value('pcs'),
+        packs: Value(packsToText(const [box, carton])),
+        createdAt: DateTime.utc(2026, 12, 1), updatedAt: DateTime.utc(2026, 12, 1),
+      ));
+      Cart cart(Either<Failure, Cart> result) => result.getOrElse(() => fail('$result'));
+
+      await repository.addToCart(productId: 'soap', quantity: 3);
+      var now = cart(await repository.addToCart(productId: 'soap', quantity: 2, packId: 'k1'));
+      expect(now.validate().errors.where((e) => e.contains('duplicate')), isEmpty);
+      // The box has no price of its own: 24 x 6.10.
+      expect([for (final i in now.items) (i.count, i.quantity, i.amount)], [(3, 3, 18.3), (2, 48, 292.8)]);
+      expect(now.items.last.quantityText, '2 box (48 pcs)');
+      expect(now.totalItems, 5);
+
+      // Seven for 100: the piece price does not divide, the money does.
+      now = cart(await repository.changePack(cartItemId: now.items.last.id, packId: 'k2'));
+      expect((now.items.last.count, now.items.last.quantity, now.items.last.amount), (2, 14, 200));
+      expect(now.items.last.unitPrice, 14.2857);
+
+      // Back to pieces: they join the pieces already there.
+      now = cart(await repository.changePack(cartItemId: now.items.last.id));
+      expect((now.items.single.count, now.items.single.pack), (5, null));
+      expect((await repository.addToCart(productId: 'soap', quantity: 1, packId: 'gone')).isLeft(), isTrue);
     });
 
     test('removeFromCart and clearCart empty persisted cart items', () async {

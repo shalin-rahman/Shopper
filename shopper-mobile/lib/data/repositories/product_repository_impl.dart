@@ -6,6 +6,7 @@ import '../../core/error/failures.dart';
 import '../../domain/entities/product.dart';
 import '../../domain/repositories/product_repository.dart';
 import '../sources/local/database/app_database.dart' as db;
+import '../sources/local/pack_json.dart';
 import '../sources/remote/api_client.dart';
 
 final _random = Random.secure();
@@ -106,7 +107,8 @@ class ProductRepositoryImpl implements ProductRepository {
           (p.brand ?? '').toLowerCase().contains(q) ||
           (p.manufacturer ?? '').toLowerCase().contains(q) ||
           (p.sku ?? '').toLowerCase().contains(q) ||
-          (p.barcode ?? '').toLowerCase().contains(q));
+          (p.barcode ?? '').toLowerCase().contains(q) ||
+          p.packs.any((pack) => pack.barcode?.toLowerCase() == q));
     }
     if (offset != null && offset > 0) {
       filtered = filtered.skip(offset);
@@ -197,6 +199,9 @@ class ProductRepositoryImpl implements ProductRepository {
                 isActive: Value(p.isActive),
                 isTaxable: Value(p.isTaxable),
                 taxRate: Value(p.taxRate),
+                unit: Value(p.unit),
+                allowDecimal: Value(p.allowDecimal),
+                packs: Value(packsToText(p.packs)),
                 createdAt: Value(p.createdAt),
                 updatedAt: Value(p.updatedAt),
               ),
@@ -321,6 +326,9 @@ class ProductRepositoryImpl implements ProductRepository {
       isActive: row.isActive,
       isTaxable: row.isTaxable,
       taxRate: row.taxRate,
+      unit: row.unit,
+      allowDecimal: row.allowDecimal,
+      packs: packsFromText(row.packs),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     );

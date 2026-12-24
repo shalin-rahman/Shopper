@@ -5,6 +5,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/products/products_bloc.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
+import '../core/money.dart';
 import '../domain/entities/product.dart';
 import '../widgets/index.dart';
 
@@ -56,7 +57,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
               );
             }
 
-            final totalUnits = products.fold<int>(0, (sum, p) => sum + p.stockQuantity);
+            final totalUnits = products.fold<double>(0, (sum, p) => sum + p.stockQuantity);
             final retailValuation = products.fold<double>(
               0.0,
               (sum, p) => sum + (p.stockQuantity * p.effectivePrice),
@@ -88,7 +89,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                   children: [
                     _summaryTile(l10n.stockValueCost, '৳${costValuation.toStringAsFixed(2)}', Colors.indigo),
                     _summaryTile(l10n.stockValueRetail, '৳${retailValuation.toStringAsFixed(2)}', Colors.green),
-                    _summaryTile(l10n.unitsInStock, l10n.unitsOfProducts(totalUnits, products.length), kPrimaryColor),
+                    _summaryTile(l10n.unitsInStock, l10n.unitsOfProducts(formatQty(totalUnits), products.length), kPrimaryColor),
                     _summaryTile(l10n.lowOrOut, '$lowOrOutCount ${l10n.itemsCount}', lowOrOutCount > 0 ? Colors.orange : Colors.teal),
                   ],
                 ),
@@ -121,7 +122,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${product.sku ?? '—'} • ${l10n.stockLabel}: ${product.stockQuantity} ${product.unit ?? l10n.unitPiece}',
+                                  '${product.sku ?? '—'} • ${l10n.stockLabel}: ${formatQty(product.stockQuantity)} ${product.unit ?? l10n.unitPiece}',
                                   style: kBodySmall.copyWith(color: Colors.grey),
                                 ),
                                 Text(

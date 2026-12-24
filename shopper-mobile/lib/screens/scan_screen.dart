@@ -6,17 +6,21 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/cart/cart_bloc.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
+import '../core/money.dart';
 import '../core/di/injection.dart';
 import '../domain/entities/product.dart';
 import '../domain/repositories/product_repository.dart';
 import '../widgets/index.dart';
 
-/// The product whose barcode or SKU is exactly [code], or null.
-Product? productForCode(Iterable<Product> products, String code) {
+/// The product whose barcode or SKU is exactly [code], and its pack when the code is on the box.
+({Product product, ProductPack? pack})? productForCode(Iterable<Product> products, String code) {
   final wanted = code.trim().toLowerCase();
   if (wanted.isEmpty) return null;
   for (final p in products) {
-    if (p.barcode?.toLowerCase() == wanted || p.sku?.toLowerCase() == wanted) return p;
+    if (p.barcode?.toLowerCase() == wanted || p.sku?.toLowerCase() == wanted) return (product: p, pack: null);
+    for (final pack in p.packs) {
+      if (pack.barcode?.toLowerCase() == wanted) return (product: p, pack: pack);
+    }
   }
   return null;
 }
@@ -36,6 +40,7 @@ class ScanScreen extends StatefulWidget {
 class _ScanScreenState extends State<ScanScreen> {
   final _code = TextEditingController();
   Product? _product;
+  ProductPack? _pack;
   String? _missing;
   String _last = '';
 
@@ -54,7 +59,8 @@ class _ScanScreenState extends State<ScanScreen> {
     final found = productForCode(await (widget.findProducts ?? _search)(code.trim()), code);
     if (!mounted) return;
     setState(() {
-      _product = found;
+      _product = found?.product;
+      _pack = found?.pack;
       _missing = found == null ? code.trim() : null;
     });
   }
@@ -67,8 +73,12 @@ class _ScanScreenState extends State<ScanScreen> {
     _lookUp(value);
   }
 
-  void _add(AppLocalizations l10n, Product product) {
-    context.read<CartBloc>().add(ItemAddedToCart(productId: product.id, quantity: 1));
+  Future<void> _add(AppLocalizations l10n, Product product) async {
+    final pack = _pack;
+    final weighed = pack == null && product.allowDecimal;
+    final quantity = weighed ? await askQuantity(context, product) : 1.0;
+    if (quantity == null || !mounted) return;
+    context.read<CartBloc>().add(ItemAddedToCart(productId: product.id, quantity: quantity, packId: pack?.id));
     // Forget the code, so the same tag can be scanned again for a second piece.
     _last = '';
     _code.clear();
@@ -115,8 +125,27 @@ class _ScanScreenState extends State<ScanScreen> {
                   if (maker.isNotEmpty) Text(maker, style: kBodySmall),
                   Text('${product.sku ?? ''}  ${product.category ?? ''}', style: kBodySmall),
                   const SizedBox(height: kSpacing8),
-                  Text('৳${product.effectivePrice.toStringAsFixed(2)}', style: kHeadline3),
-                  Text(l10n.scanStock(product.stockQuantity)),
+                  Text(
+                    '৳${(_pack?.pricedFor(product).sellPrice ?? product.effectivePrice).toStringAsFixed(2)}',
+                    style: kHeadline3,
+                  ),
+                  Text(l10n.scanStock('${formatQty(product.stockQuantity)} ${product.unit ?? ''}'.trim())),
+                  if (product.packs.isNotEmpty) ...[
+                    const SizedBox(height: kSpacing8),
+                    Wrap(
+                      spacing: kSpacing8,
+                      children: [
+                        for (final pack in [null, ...product.packs])
+                          ChoiceChip(
+                            label: Text(pack == null
+                                ? product.unit ?? l10n.unitPiece
+                                : packLabel(l10n, pack, product.unit)),
+                            selected: _pack?.id == pack?.id,
+                            onSelected: (_) => setState(() => _pack = pack),
+                          ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: kSpacing12),
                   ShopperPrimaryButton(text: l10n.scanAdd, onPressed: () => _add(l10n, product)),
                 ],

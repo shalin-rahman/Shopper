@@ -92,7 +92,7 @@ Future<void> setupDependencyInjection() async {
   );
 
   getIt.registerLazySingleton<OrderRepository>(
-    () => OrderRepositoryImpl(getIt<AppDatabase>(), getIt<ApiClient>()),
+    () => OrderRepositoryImpl(getIt<AppDatabase>(), getIt<ApiClient>(), getIt<AppPreferences>()),
   );
 
   getIt.registerLazySingleton<SettingsRepository>(
@@ -139,6 +139,10 @@ Future<void> setupDependencyInjection() async {
 
   getIt.registerLazySingleton<UpdateCartItemUseCase>(
     () => UpdateCartItemUseCase(getIt<CartRepository>()),
+  );
+
+  getIt.registerLazySingleton<ChangePackUseCase>(
+    () => ChangePackUseCase(getIt<CartRepository>()),
   );
 
   getIt.registerLazySingleton<RemoveFromCartUseCase>(
@@ -196,6 +200,7 @@ Future<void> setupDependencyInjection() async {
       addToCartUseCase: getIt<AddToCartUseCase>(),
       getCartUseCase: getIt<GetCartUseCase>(),
       updateCartItemUseCase: getIt<UpdateCartItemUseCase>(),
+      changePackUseCase: getIt<ChangePackUseCase>(),
       removeFromCartUseCase: getIt<RemoveFromCartUseCase>(),
       clearCartUseCase: getIt<ClearCartUseCase>(),
     ),

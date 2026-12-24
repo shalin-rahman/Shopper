@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/cart/cart_bloc.dart';
 import '../core/bloc/products/products_bloc.dart';
+import '../domain/entities/product.dart';
 import '../navigation/app_router.dart';
 import '../widgets/index.dart';
 import '../core/design_system.dart';
@@ -36,13 +37,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
     context.read<ProductsBloc>().add(ProductsSearched(query));
   }
 
-  void _addToCart(BuildContext context, AppLocalizations l10n, String productId, String name) {
+  Future<void> _addToCart(BuildContext context, AppLocalizations l10n, Product product) async {
+    final quantity = product.allowDecimal ? await askQuantity(context, product) : 1.0;
+    if (quantity == null || !context.mounted) return;
     context.read<CartBloc>().add(
-          ItemAddedToCart(productId: productId, quantity: 1),
+          ItemAddedToCart(productId: product.id, quantity: quantity),
         );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$name — ${l10n.cart}'),
+        content: Text('${productName(l10n, product)} — ${l10n.cart}'),
         duration: const Duration(seconds: 2),
         // A bar with an action stays until dismissed unless told otherwise, and it covers the buttons below.
         persist: false,
@@ -111,7 +114,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             price: '৳${product.effectivePrice.toStringAsFixed(2)}',
                             imageUrl: product.imageUrl,
                             isOutOfStock: product.isOutOfStock,
-                            onTap: () => _addToCart(context, l10n, product.id, productName(l10n, product)),
+                            onTap: () => _addToCart(context, l10n, product),
                           );
                         }).toList(),
                       ),

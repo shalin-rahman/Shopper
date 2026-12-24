@@ -20,12 +20,14 @@ class Products extends Table {
   TextColumn get manufacturer => text().nullable()();
   TextColumn get imageUrl => text().nullable()();
   TextColumn get images => text().nullable()(); // JSON string of image URLs
-  IntColumn get stockQuantity => integer()();
+  RealColumn get stockQuantity => real()();
   IntColumn get minStockLevel => integer().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   BoolColumn get isTaxable => boolean().withDefault(const Constant(false))();
   RealColumn get taxRate => real().nullable()();
   TextColumn get unit => text().nullable()();
+  BoolColumn get allowDecimal => boolean().withDefault(const Constant(false))();
+  TextColumn get packs => text().nullable()(); // JSON list of the packs it is sold in
   TextColumn get color => text().nullable()();
   TextColumn get size => text().nullable()();
   TextColumn get attributes => text().nullable()(); // JSON string of attributes
@@ -46,8 +48,9 @@ class CartItems extends Table {
   TextColumn get productId => text()();
   TextColumn get productName => text()();
   TextColumn get productImageUrl => text().nullable()();
-  IntColumn get quantity => integer()();
+  RealColumn get quantity => real()(); // In the product's own unit, also when sold by pack
   RealColumn get unitPrice => real()();
+  TextColumn get pack => text().nullable()(); // JSON of the pack, with the price it is sold at
   RealColumn get discount => real().nullable()();
   TextColumn get notes => text().nullable()();
   DateTimeColumn get addedAt => dateTime()();
@@ -72,6 +75,7 @@ class Orders extends Table {
   TextColumn get serverInvoiceId => text().nullable()();
   TextColumn get paymentMethod => text().withDefault(const Constant('cash'))();
   RealColumn get amountPaid => real().withDefault(const Constant(0.0))();
+  TextColumn get soldBy => text().nullable()(); // Staff id: another cashier may do the sync
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -84,8 +88,9 @@ class OrderItems extends Table {
   TextColumn get orderId => text().references(Orders, #id, onDelete: KeyAction.cascade)();
   TextColumn get productId => text()();
   TextColumn get productName => text()();
-  IntColumn get quantity => integer()();
+  RealColumn get quantity => real()(); // In the product's own unit, also when sold by pack
   RealColumn get unitPrice => real()();
+  TextColumn get pack => text().nullable()(); // JSON of the pack, with the price it is sold at
   RealColumn get discount => real().nullable()();
   RealColumn get taxAmount => real().nullable()();
   RealColumn get vatRatePct => real().withDefault(const Constant(0.0))();
@@ -116,7 +121,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -155,6 +160,15 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         // Version 6: Who makes the product
         await m.addColumn(products, products.manufacturer);
+      }
+      if (from < 7) {
+        // Version 7: Decimal quantities, packs, and who made the sale. The tables are copied, since
+        // SQLite cannot change the type of a column.
+        // ignore_for_file: experimental_member_use
+        await m.alterTable(TableMigration(products, newColumns: [products.allowDecimal, products.packs]));
+        await m.alterTable(TableMigration(cartItems, newColumns: [cartItems.pack]));
+        await m.alterTable(TableMigration(orderItems, newColumns: [orderItems.pack]));
+        await m.addColumn(orders, orders.soldBy);
       }
     },
   );
@@ -207,6 +221,7 @@ class AppDatabase extends _$AppDatabase {
         tbl.brand.like(likeQuery) |
         tbl.manufacturer.like(likeQuery) |
         tbl.barcode.equals(query) | 
+        tbl.packs.like('%"barcode":"$query"%') |
         tbl.sku.equals(query)
       )
     ).get();

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+import asyncpg
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -342,3 +343,46 @@ async def test_every_route_with_a_quantity_follows_the_unit(live_settings):
                 "sku": "P8", "name_en": "x", "name_bn": "x", "stock_quantity": "0.5"})).status_code == 422
     finally:
         await drop_tenant(dsn, seeded["tenant_id"])
+
+
+async def test_a_sale_belongs_to_the_one_who_made_it(live_settings):
+    """Another cashier may sync the till. An unknown or malformed seller falls back to whoever syncs."""
+    from main import app
+
+    dsn = _migrate_dsn()
+    seeded, other = await seed_demo(dsn), await seed_demo(dsn)
+    conn = await asyncpg.connect(dsn)
+    try:
+        async with app.router.lifespan_context(app):
+            async with _signed_in(app, seeded) as client:
+                product_id = await _new_product(client, "SOLD", "pcs", 10)
+                find = "SELECT id FROM tenant_data.staff WHERE tenant_id = $1"
+                me = await conn.fetchval(find, seeded["tenant_id"])
+                stranger = await conn.fetchval(find, other["tenant_id"])
+                seller = await conn.fetchval(
+                    """
+                    INSERT INTO tenant_data.staff (tenant_id, username, password_hash, full_name, role)
+                    VALUES ($1, 'till2', 'x', 'Till 2', 'cashier') RETURNING id
+                    """,
+                    seeded["tenant_id"],
+                )
+                batch = [
+                    {**_weighed_order(product_id, 1, "89.50", "13.43"), "soldBy": sold_by, "amountPaid": "102.93"}
+                    for sold_by in (str(seller), str(stranger), "cashier-1", None)
+                ]
+                punch = await _ok(await client.post("/v1/tenant/pos/offline-punch", json=batch))
+                assert punch["rejected"] == []
+                saved = []
+                for order in batch:
+                    invoice = await conn.fetchrow(
+                        "SELECT id, created_by FROM tenant_data.invoices WHERE source_order_id = $1", order["id"])
+                    booked = await conn.fetch(
+                        "SELECT DISTINCT created_by FROM tenant_data.ledger_entries WHERE reference_id = $1",
+                        invoice["id"])
+                    assert [row["created_by"] for row in booked] == [invoice["created_by"]]
+                    saved.append(invoice["created_by"])
+                assert saved == [seller, me, me, me]
+    finally:
+        await conn.close()
+        await drop_tenant(dsn, seeded["tenant_id"])
+        await drop_tenant(dsn, other["tenant_id"])

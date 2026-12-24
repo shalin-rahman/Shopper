@@ -322,7 +322,13 @@ class ApiClient {
               sellPrice: price,
               taxRate: taxRate,
               isTaxable: (taxRate ?? 0) > 0,
-              stockQuantity: toDouble(p['stock_quantity']).round(),
+              stockQuantity: toDouble(p['stock_quantity']),
+              unit: p['unit']?.toString(),
+              allowDecimal: p['allow_decimal'] == true,
+              packs: [
+                for (final pack in ((p['packs'] as List?) ?? const []).whereType<Map<String, dynamic>>())
+                  ProductPack.fromJson(pack),
+              ],
               category: categoryId != null ? categoryMap[categoryId] : null,
               brand: p['brand']?.toString(),
               manufacturer: p['manufacturer']?.toString(),

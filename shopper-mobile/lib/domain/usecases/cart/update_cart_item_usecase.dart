@@ -7,7 +7,7 @@ import '../../repositories/cart_repository.dart';
 
 class UpdateCartItemParams extends Equatable {
   final String cartItemId;
-  final int? quantity;
+  final double? quantity;
   final double? discount;
   final String? notes;
 
@@ -20,6 +20,26 @@ class UpdateCartItemParams extends Equatable {
 
   @override
   List<Object?> get props => [cartItemId, quantity, discount, notes];
+}
+
+class ChangePackParams extends Equatable {
+  final String cartItemId;
+  final String? packId;
+
+  const ChangePackParams({required this.cartItemId, this.packId});
+
+  @override
+  List<Object?> get props => [cartItemId, packId];
+}
+
+class ChangePackUseCase implements UseCase<Cart, ChangePackParams> {
+  final CartRepository repository;
+
+  ChangePackUseCase(this.repository);
+
+  @override
+  Future<Either<Failure, Cart>> call(ChangePackParams params) =>
+      repository.changePack(cartItemId: params.cartItemId, packId: params.packId);
 }
 
 class UpdateCartItemUseCase implements UseCase<Cart, UpdateCartItemParams> {

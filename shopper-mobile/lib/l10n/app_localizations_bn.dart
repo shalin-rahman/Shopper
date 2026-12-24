@@ -403,7 +403,7 @@ class AppLocalizationsBn extends AppLocalizations {
   }
 
   @override
-  String scanStock(int count) {
+  String scanStock(String count) {
     return 'স্টকে আছে: $count';
   }
 
@@ -494,7 +494,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get topProducts => 'বেশি বিক্রি হওয়া পণ্য';
 
   @override
-  String soldCount(int count) {
+  String soldCount(String count) {
     return '$countটি বিক্রি';
   }
 
@@ -505,7 +505,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get reorderNone => 'কোনো পণ্যের স্টক কম নেই।';
 
   @override
-  String leftCount(int count) {
+  String leftCount(String count) {
     return '$countটি আছে';
   }
 
@@ -513,7 +513,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get unitsInStock => 'স্টকে মোট একক';
 
   @override
-  String unitsOfProducts(int units, int products) {
+  String unitsOfProducts(String units, int products) {
     return '$units ($productsটি পণ্য)';
   }
 
@@ -608,4 +608,18 @@ class AppLocalizationsBn extends AppLocalizations {
   String adjustmentsNeedManager(int count) {
     return 'এই ফোনে স্টকের পরিবর্তন অপেক্ষায় আছে: $countটি। পাঠাতে একজন ম্যানেজারকে সাইন ইন করতে হবে।';
   }
+
+  @override
+  String quantityIn(String unit) {
+    return 'পরিমাণ $unit';
+  }
+
+  @override
+  String get quantityByMoney => 'টাকা';
+
+  @override
+  String get quantityMoneyLabel => 'কত টাকার, ভ্যাটসহ (৳)';
+
+  @override
+  String get removeLine => 'কার্ট থেকে বাদ দিন';
 }

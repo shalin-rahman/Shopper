@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
+import '../core/money.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -55,13 +56,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool get _onCredit => _paymentMethod == 'credit';
 
   // Null when the text is not an amount. Bangla digits count.
-  double? get _amount {
-    final text = _amountPaidController.text
-        .trim()
-        .replaceAllMapped(RegExp('[০-৯]'), (m) => '${m[0]!.codeUnitAt(0) - 0x09E6}');
-    final value = double.tryParse(text);
-    return value != null && value.isFinite && value >= 0 ? value : null;
-  }
+  double? get _amount => parseNumber(_amountPaidController.text);
 
   double get _received => _onCredit ? 0 : _amount ?? 0;
 
@@ -134,7 +129,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     for (final item in order.items) {
       buffer.writeln(item.productName);
       buffer.writeln(
-        '  ${item.quantity} x ${item.unitPrice.toStringAsFixed(2)} = ${item.total.toStringAsFixed(2)}',
+        '  ${item.quantityText} x ${item.countPrice.toStringAsFixed(2)} = ${item.total.toStringAsFixed(2)}',
       );
     }
     buffer.writeln('--------------------------------');

@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
+import '../../core/money.dart';
 import '../../core/validation/validation.dart';
+import 'product.dart';
 
 enum OrderStatus {
   pending('pending'),
@@ -38,13 +40,17 @@ enum PaymentStatus {
   }
 }
 
-class OrderItem extends Equatable {
+class OrderItem extends Equatable with SaleLine {
   final String id;
   final String productId;
   final String productName;
   final String? nameBn;
-  final int quantity;
+  @override
+  final double quantity;
+  @override
   final double unitPrice;
+  @override
+  final ProductPack? pack;
   final double? discount;
   final double? taxAmount;
   final double vatRatePct;
@@ -58,6 +64,7 @@ class OrderItem extends Equatable {
     this.nameBn,
     required this.quantity,
     required this.unitPrice,
+    this.pack,
     this.discount,
     this.taxAmount,
     this.vatRatePct = 0.0,
@@ -65,7 +72,7 @@ class OrderItem extends Equatable {
     this.notes,
   });
 
-  double get subtotal => (unitPrice * quantity) - (discount ?? 0);
+  double get subtotal => amount - (discount ?? 0);
 
   double get totalDiscount => (discount ?? 0) * quantity;
 
@@ -78,6 +85,7 @@ class OrderItem extends Equatable {
         productName,
         quantity,
         unitPrice,
+        pack,
         discount,
         taxAmount,
         notes,
@@ -120,8 +128,6 @@ class Order extends Equatable {
     required this.createdAt,
     required this.updatedAt,
   });
-
-  int get totalItems => items.fold(0, (sum, item) => sum + item.quantity);
 
   bool get isCompleted => status == OrderStatus.completed;
 

@@ -35,7 +35,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
     for (final item in order.items) {
       buffer.writeln(item.productName);
       buffer.writeln(
-        '  ${item.quantity} x ${item.unitPrice.toStringAsFixed(2)} = ${item.total.toStringAsFixed(2)}',
+        '  ${item.quantityText} x ${item.countPrice.toStringAsFixed(2)} = ${item.total.toStringAsFixed(2)}',
       );
     }
     buffer.writeln('--------------------------------');

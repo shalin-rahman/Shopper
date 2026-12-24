@@ -3,10 +3,13 @@ import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../core/error/failures.dart';
+import '../../core/money.dart';
 import '../../domain/entities/cart.dart';
 import '../../domain/entities/order.dart' as entity;
 import '../../domain/repositories/order_repository.dart';
 import '../sources/local/database/app_database.dart';
+import '../sources/local/pack_json.dart';
+import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
 
 /// Sales sent to the server in one request.
@@ -45,10 +48,39 @@ class OrderRepositoryImpl implements OrderRepository {
   final AppDatabase database;
   final ApiClient remoteDataSource;
 
-  OrderRepositoryImpl(this.database, this.remoteDataSource);
+  final AppPreferences? preferences;
+
+  OrderRepositoryImpl(this.database, this.remoteDataSource, [this.preferences]);
+
+  /// The signed-in staff member. A sale is never stopped for want of it.
+  Future<String?> _seller() async {
+    try {
+      final token = await preferences?.getAuthToken();
+      return token == null ? null : ApiClient.decodeJwtPayload(token.accessToken)['uid']?.toString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  entity.OrderItem _item(OrderItem i) => entity.OrderItem(
+        id: i.id,
+        productId: i.productId,
+        productName: i.productName,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        pack: packFromText(i.pack),
+        discount: i.discount,
+        taxAmount: i.taxAmount,
+        vatRatePct: i.vatRatePct,
+        vatAmount: i.vatAmount,
+        notes: i.notes,
+      );
 
   // The server takes money with at most 2 decimals; raw doubles carry float noise.
   String? _money(double? v) => v?.toStringAsFixed(2);
+
+  // Prices may have 4. The line money was worked out with all of them.
+  String _price(double v) => v.toStringAsFixed(4).replaceFirst(RegExp(r'0{1,2}$'), '');
 
   // What the shop keeps: never more than the total, and nothing on credit.
   double _collected(String method, double paid, double total) =>
@@ -73,6 +105,7 @@ class OrderRepositoryImpl implements OrderRepository {
     double? amountPaid,
   }) async {
     try {
+      final seller = await _seller();
       final result = await database.transaction(() async {
         final orderId = newLocalId();
         final now = DateTime.now();
@@ -94,6 +127,7 @@ class OrderRepositoryImpl implements OrderRepository {
           notes: Value(notes),
           paymentMethod: Value(method),
           amountPaid: Value(_collected(method, amountPaid ?? 0, cart.total)),
+          soldBy: Value(seller),
           isSynced: const Value(false),
           createdAt: now,
           updatedAt: now,
@@ -112,6 +146,7 @@ class OrderRepositoryImpl implements OrderRepository {
             productName: item.productName,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
+            pack: Value(packToText(item.pack)),
             discount: Value(item.discount),
             taxAmount: Value(item.taxAmount ?? 0.0),
             vatRatePct: Value(item.vatRatePct ?? 0.0),
@@ -123,7 +158,7 @@ class OrderRepositoryImpl implements OrderRepository {
           final product = await database.getProductById(item.productId);
           if (product != null) {
             await database.updateProduct(product.toCompanion(false).copyWith(
-              stockQuantity: Value(product.stockQuantity - item.quantity),
+              stockQuantity: Value(roundQty(product.stockQuantity - item.quantity)),
               updatedAt: Value(now),
             ));
           }
@@ -134,6 +169,7 @@ class OrderRepositoryImpl implements OrderRepository {
             productName: item.productName,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
+            pack: item.pack,
             discount: item.discount,
             taxAmount: item.taxAmount,
             vatRatePct: item.vatRatePct ?? 0.0,
@@ -177,18 +213,7 @@ class OrderRepositoryImpl implements OrderRepository {
       if (order == null) return const Left(BusinessLogicFailure('Order not found'));
       
       final dbItems = await database.getOrderItems(id);
-      final items = dbItems.map((i) => entity.OrderItem(
-        id: i.id,
-        productId: i.productId,
-        productName: i.productName,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        discount: i.discount,
-        taxAmount: i.taxAmount,
-        vatRatePct: i.vatRatePct,
-        vatAmount: i.vatAmount,
-        notes: i.notes,
-      )).toList();
+      final items = dbItems.map(_item).toList();
 
       return Right(entity.Order(
         id: order.id,
@@ -233,20 +258,7 @@ class OrderRepositoryImpl implements OrderRepository {
     for (final order in rows) {
       final orderStatus = entity.OrderStatus.fromString(order.status);
       final items = (itemsByOrder[order.id] ?? const <OrderItem>[])
-          .map(
-            (i) => entity.OrderItem(
-              id: i.id,
-              productId: i.productId,
-              productName: i.productName,
-              quantity: i.quantity,
-              unitPrice: i.unitPrice,
-              discount: i.discount,
-              taxAmount: i.taxAmount,
-              vatRatePct: i.vatRatePct,
-              vatAmount: i.vatAmount,
-              notes: i.notes,
-            ),
-          )
+          .map(_item)
           .toList();
 
       result.add(
@@ -374,18 +386,24 @@ class OrderRepositoryImpl implements OrderRepository {
         'payment_method': method,
         'amount_paid': _money(_collected(method, order.amountPaid, order.total)),
         'items': [
-          for (final item in itemsByOrder[order.id] ?? const <OrderItem>[])
+          for (final item in (itemsByOrder[order.id] ?? const <OrderItem>[]).map(_item))
             {
               'productId': item.productId,
               'productName': item.productName,
-              'quantity': item.quantity,
-              'unitPrice': _money(item.unitPrice),
+              'quantity': formatQty(item.quantity),
+              'unitPrice': _price(item.unitPrice),
+              if (item.pack != null) ...{
+                'packId': item.pack!.id,
+                'packQty': formatQty(item.count),
+                'packPrice': _price(item.countPrice),
+              },
               'discount': _money(item.discount),
               'taxAmount': _money(item.taxAmount),
               'vatRatePct': item.vatRatePct,
               'vatAmount': _money(item.vatAmount),
             },
         ],
+        'soldBy': order.soldBy,
         'createdAt': order.createdAt.toIso8601String(),
       });
     }
@@ -491,6 +509,7 @@ class OrderRepositoryImpl implements OrderRepository {
                       productName: i.productName,
                       quantity: i.quantity,
                       unitPrice: i.unitPrice,
+                      pack: Value(packToText(i.pack)),
                       discount: Value(i.discount),
                       taxAmount: Value(i.taxAmount),
                       vatRatePct: Value(i.vatRatePct),

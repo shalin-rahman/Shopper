@@ -1,5 +1,68 @@
 import 'package:equatable/equatable.dart';
+import '../../core/money.dart';
 import '../../core/validation/validation.dart';
+
+/// A box, carton or sack of one product. Stock is counted in the product's own unit only.
+class ProductPack extends Equatable {
+  final String id;
+  final String nameEn;
+  final String? nameBn;
+
+  /// How many units are in it.
+  final double factor;
+
+  /// Null in the catalog when the pack has no price of its own. Always set on a sale line.
+  final double? sellPrice;
+  final String? barcode;
+
+  /// The product's unit, kept on a sale line for the receipt.
+  final String? unit;
+
+  const ProductPack({
+    required this.id,
+    required this.nameEn,
+    this.nameBn,
+    required this.factor,
+    this.sellPrice,
+    this.barcode,
+    this.unit,
+  });
+
+  /// From the server, which sends numbers as text, or from the phone's own database.
+  factory ProductPack.fromJson(Map<String, dynamic> json) => ProductPack(
+        id: json['id'].toString(),
+        nameEn: json['name_en']?.toString() ?? '',
+        nameBn: json['name_bn']?.toString(),
+        factor: double.parse(json['factor'].toString()),
+        sellPrice: json['sell_price'] == null ? null : double.parse(json['sell_price'].toString()),
+        barcode: json['barcode']?.toString(),
+        unit: json['unit']?.toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name_en': nameEn,
+        'name_bn': nameBn,
+        'factor': factor,
+        'sell_price': sellPrice,
+        'barcode': barcode,
+        'unit': unit,
+      };
+
+  /// This pack as it goes on a sale line of [product]: with its price of today.
+  ProductPack pricedFor(Product product) => ProductPack(
+        id: id,
+        nameEn: nameEn,
+        nameBn: nameBn,
+        factor: factor,
+        sellPrice: sellPrice ?? lineMoney(factor, product.effectivePrice),
+        barcode: barcode,
+        unit: product.unit,
+      );
+
+  @override
+  List<Object?> get props => [id, nameEn, nameBn, factor, sellPrice, barcode, unit];
+}
 
 /// Represents a product in the inventory system.
 /// Supports various product types through flexible attributes and variants.
@@ -24,12 +87,14 @@ class Product extends Equatable {
   final String? brand;
   final String? manufacturer;
   final String? imageUrl;
-  final int stockQuantity;
+  final double stockQuantity;
   final int? minStockLevel;
   final bool isActive;
   final bool isTaxable;
   final double? taxRate;
   final String? unit;
+  final bool allowDecimal; // Sold by weight, volume or length: up to 3 decimals
+  final List<ProductPack> packs;
   final String? color; // Product color
   final String? size; // Product size
   final Map<String, dynamic>? attributes; // Flexible attributes (material, weight, dimensions, etc.)
@@ -60,6 +125,8 @@ class Product extends Equatable {
     required this.isTaxable,
     this.taxRate,
     this.unit,
+    this.allowDecimal = false,
+    this.packs = const [],
     this.color, // Product color
     this.size, // Product size
     this.attributes, // Flexible attributes
@@ -154,7 +221,7 @@ class Product extends Equatable {
     }
 
     // Stock validations
-    validations.add(ValidationUtils.validateNonNegativeInteger(stockQuantity, 'Stock quantity'));
+    validations.add(ValidationUtils.validateNonNegativeNumber(stockQuantity, 'Stock quantity'));
 
     if (minStockLevel != null) {
       validations.add(ValidationUtils.validateNonNegativeInteger(minStockLevel!, 'Minimum stock level'));
@@ -253,7 +320,7 @@ class Product extends Equatable {
     String? imageUrl,
     List<String>? images,
     Map<String, dynamic>? attributes, // e.g., {"material": "cotton", "care": "machine wash"}
-    int stockQuantity = 0,
+    double stockQuantity = 0,
     double? costPrice,
     double? sellPrice,
   }) {
@@ -290,7 +357,7 @@ class Product extends Equatable {
     List<String>? images,
     required Map<String, dynamic> specifications, // e.g., {"processor": "i7", "ram": "16GB", "storage": "512GB"}
     Map<String, dynamic>? attributes, // e.g., {"warranty": "2 years", "color": "black"}
-    int stockQuantity = 0,
+    double stockQuantity = 0,
     double? costPrice,
     double? sellPrice,
   }) {
@@ -324,7 +391,7 @@ class Product extends Equatable {
     String? imageUrl,
     List<String>? images,
     required Map<String, dynamic> attributes, // e.g., {"expiration": "2024-12-31", "ingredients": [...], "allergens": [...]}
-    int stockQuantity = 0,
+    double stockQuantity = 0,
     double? costPrice,
     double? sellPrice,
     String? unit = 'kg',
@@ -375,6 +442,8 @@ class Product extends Equatable {
         isTaxable,
         taxRate,
         unit,
+        allowDecimal,
+        packs,
         color,
         size,
         attributes,
@@ -446,7 +515,7 @@ class ProductVariant extends Equatable {
   final String? barcode;
   final Map<String, String> attributes; // e.g., {"color": "red", "size": "M"}
   final double? priceModifier; // Additional price for this variant
-  final int stockQuantity;
+  final double stockQuantity;
   final String? imageUrl;
   final bool isActive;
   final DateTime createdAt;
@@ -485,7 +554,7 @@ class ProductVariant extends Equatable {
     validations.add(ValidationUtils.validateRequired(productId, 'Product ID'));
 
     // Stock validations
-    validations.add(ValidationUtils.validateNonNegativeInteger(stockQuantity, 'Stock quantity'));
+    validations.add(ValidationUtils.validateNonNegativeNumber(stockQuantity, 'Stock quantity'));
 
     // Price modifier validations
     if (priceModifier != null) {
