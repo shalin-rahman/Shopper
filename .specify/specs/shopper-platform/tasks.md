@@ -18,7 +18,6 @@
 
 ## Open (in the order of the master plan Tracker)
 - [ ] U1: Receipts cut 1.5 to 1.
-- [ ] U2: DB+API+web: buy by box, sell by piece.
 - [ ] U3: Mobile: decimals and packs.
 - [ ] U17: split `routers/invoices.py` into three routers and a shared service, so later sessions read less.
 - [ ] U7: Receipts with the shop's name.
@@ -60,8 +59,9 @@
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
-- 2026-12-24 (U1, no migration): API unit 691 passed, 12 skipped without `tests/integration`; integration 319 passed, 0 skipped (3 new); web and mobile not rerun (no change there). The next free migration number is 053. Next session: U2.
-- Last web run (T5): 264 unit, 66 e2e, build ok. Last mobile run (D27): 128 passed, analyze clean.
+- 2026-12-25 (U2, migration 053): API unit 706 passed, 12 skipped without `tests/integration`; integration 328 passed, 0 skipped (9 new); web 268 unit, 68 e2e, build ok. The next free migration number is 054. Next session: U3.
+- 2026-12-24 (U1, no migration): API unit 691 passed, 12 skipped without `tests/integration`; integration 319 passed, 0 skipped (3 new); web and mobile not rerun (no change there).
+- Last mobile run (D27): 128 passed, analyze clean.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.

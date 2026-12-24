@@ -40,7 +40,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-24):** API unit `691 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `319 passed, 0 skipped`. Web: `ng test` 264 passed, Playwright e2e 66 passed, `ng build` passes. Mobile: `flutter test` 128 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-25):** API unit `706 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `328 passed, 0 skipped`. Web: `ng test` 268 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 128 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -171,7 +171,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | T5 | API+web: customer and supplier statements, credit limit | T4 | done | 2026-12-24 |
 | T6 | Gate: the books always balance | T5 | done | 2026-12-24 |
 | U1 | DB+API: decimal quantities by unit | S9 | done | 2026-12-24 |
-| U2 | DB+API+web: buy by box, sell by piece | U1 | todo |  |
+| U2 | DB+API+web: buy by box, sell by piece | U1 | done | 2026-12-25 |
 | U3 | Mobile: decimals and packs | U1, U2, S2 | todo |  |
 | U17 | API: split `routers/invoices.py` | U2 | todo |  |
 | U18 | DB+API+web: rounding as a shop setting | U2, U17 | todo |  |
@@ -312,23 +312,6 @@ Every report and write route was compared with what a shop and the platform admi
 | bKash, Nagad, Rocket; SSLCommerz live | X1, X4 (unchanged) |
 
 ---
-
-## U2. DB+API+web: buy by box, sell by piece (D10)
-
-**Needs:** U1. **Files:** new `database/migrations/<MIG>_product_packs.sql`; `products.py`, `procurement.py`, `inventory.py`, `invoices.py`, `pos.py`, `migration_service.py`; schemas; web `product-edit.component.*`, purchase and invoice forms; new integration test.
-
-**Rules:** new `product_packs(id, tenant_id, product_id, name_en, name_bn, factor NUMERIC(18,4) CHECK (> 1), sell_price NULL, barcode NULL, is_active)`, unique name per product, and a barcode unique per shop across products and packs. Stock, cost layers and movements stay in the base unit only. Lines gain `pack_id, pack_qty, pack_factor`; `qty = pack_qty * factor` and `unit_cost = pack cost / factor` at 4 decimals, with the line total kept exact. The factor is copied to the line, so a later change does not alter old papers. A factor cannot change once used; make a new pack. Returns are in pieces. Papers print "2 box (24 pcs)".
-
-The same migration adds the invoice number counter that U4 uses: `invoice_counters(tenant_id, day DATE, last_no INT, PRIMARY KEY (tenant_id, day))`.
-
-**Tests:** buy 2 boxes of 24, sell 1 box and 5 pieces: 19 left and the cost is right; return 3 pieces from a box line; changing a used factor 409.
-
-**Found in U1 (2026-12-24), settled by D32.** Purchase lines were not rounded to paisa, and three things follow:
-- An exact line total and a unit cost of 4 decimals do not agree: a box of 24 for 100 is 4.1667 a piece, so 24 pieces are 100.0008 in the cost layer and 100 in the books. `check_books.py` allows 0.00005 for a line on `1200`, so it would report this. From reading, not run.
-- The same happens today with a unit cost of more than 4 decimals, which the API accepts. Run: 100 at 1.23456 leaves `1200` 0.0040 away. The web sends 2 decimals.
-- An order of 1.255 kg at 99.99 is 125.4875. A payment has 2 decimals: 125.49 is refused, and 125.48 leaves 0.0075 owed for ever (run). 1.25 kg does the same, and that was so before U1.
-
-Do (D32): round each purchase line to 2 decimals with `line_money`, refuse a unit cost with more than 4, and post the small rest between the line and its cost layer to `5002`.
 
 ## U3. Mobile: decimals and packs
 

@@ -39,10 +39,10 @@ The API unit tests, run on 2026-12-24 from `apps/api`:
 ```text
 $ python -m pytest -q --ignore=tests/integration
 ...
-691 passed, 12 skipped
+706 passed, 12 skipped
 ```
 
-The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 319 passed, 0 skipped.
+The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 328 passed, 0 skipped.
 
 ## What works today
 
@@ -57,7 +57,7 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day with Excel, VAT registers, stock value, aging and monthly totals; other sales, purchase, expense and platform admin reports are planned (master plan U9 to U16) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
-| Web back office (English and Bangla) | `apps/shopper-web` | Done, 264 unit tests and 66 Playwright checks passed |
+| Web back office (English and Bangla) | `apps/shopper-web` | Done, 268 unit tests and 68 Playwright checks passed |
 | Flutter POS with offline sync | `shopper-mobile` | Done, 128 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
 | GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
 | Published Docker images | GitHub Packages, from `.github/workflows/ci.yml` | Set up, not yet run |

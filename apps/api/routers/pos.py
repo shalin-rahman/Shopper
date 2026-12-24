@@ -6,7 +6,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from core.clock import sale_time
 from core.tenant_context import TenantCtxDep
@@ -94,8 +94,19 @@ class OfflinePunchOrder(BaseModel):
     items: list[OfflinePunchLine] = Field(default_factory=list)
     notes: str | None = None
     created_at: datetime | None = Field(default=None, validation_alias=AliasChoices("createdAt", "created_at"))
+    # The staff member who made the sale: another one may be signed in when the till syncs.
+    sold_by: UUID | None = Field(default=None, validation_alias=AliasChoices("soldBy", "sold_by"))
 
     model_config = ConfigDict(populate_by_name=True)
+
+    @field_validator("sold_by", mode="before")
+    @classmethod
+    def known_form(cls, value: Any) -> UUID | None:
+        """The goods are sold: a wrong id only means that the sale goes to whoever syncs it."""
+        try:
+            return UUID(str(value))
+        except ValueError:
+            return None
 
     @property
     def order_id(self) -> str:
@@ -241,7 +252,14 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
         # Every product of the batch, before the first write: the audit trigger then holds a
         # shop-wide lock until commit, and locking more products after it can deadlock.
         await lock_products(conn, [item.product_id for order in orders for item in order.items])
+        sellers = {
+            row["id"] for row in await conn.fetch(
+                "SELECT id FROM tenant_data.staff WHERE tenant_id = $1 AND id = ANY($2::uuid[])",
+                ctx.tenant_id, [order.sold_by for order in orders if order.sold_by],
+            )
+        }
         for order in orders:
+            seller = order.sold_by if order.sold_by in sellers else auth["uid"]
             try:
                 async with conn.transaction():
                     existing = await conn.fetchrow(
@@ -336,7 +354,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         order.notes,
                         order.payment_method,
                         made_at,
-                        auth["uid"],
+                        seller,
                         over_limit,
                     )
                     settlement_id = None
@@ -427,13 +445,13 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         conn, ctx, ref_type="sale", ref_id=invoice_id, total=order.total,
                         vat=sum((item.vat_amount for item in order.items), Decimal("0")),
                         entry_date=made_at.date(), movements="sale", text=f"Sale {invoice_no}",
-                        branch_id=branch_id, created_by=auth["uid"],
+                        branch_id=branch_id, created_by=seller,
                     )
                     if settlement_id:
                         await post_money(
                             conn, ctx, ref_type="payment", ref_id=settlement_id, method=order.payment_method,
                             amount=order.collected_amount, entry_date=made_at.date(), against=RECEIVABLE,
-                            branch_id=branch_id, created_by=auth["uid"],
+                            branch_id=branch_id, created_by=seller,
                         )
 
             except _AlreadySyncedOrder:
