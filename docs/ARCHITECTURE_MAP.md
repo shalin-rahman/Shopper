@@ -225,6 +225,7 @@ graph TB
 | `GET` | `/vat-register/export/excel` | `vat_register_excel_export` |
 | `GET` | `/business-analytics` | `business_analytics_report` |
 | `GET` | `/summary` | `sales_summary` (`date_from`, `date_to`: sales, returns, due, money by method, stock value) |
+| `GET` | `/sales-by-day` | `sales_by_day` (`date_from`, `date_to`, at most 366 days; `format=xlsx` for Excel; same totals as `/summary`) |
 | `GET` | `/mushak-6-10` | `mushak_6_10_report` |
 | `GET` | `/mushak-6-1` | `mushak_6_1_report` |
 
@@ -280,13 +281,14 @@ graph TB
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `/categories` | `list_categories` |
-| `POST` | `` | `create_expense` (debit Operating Expenses `5001`, credit Cash `1000`; optional `request_id`) |
+| `POST` | `` | `create_expense` (debit Operating Expenses `5001`, credit the account it was paid from; optional `request_id`) |
 
 #### `accounts_router.py` — prefix `/v1/tenant/accounts`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `GET`  | `` | `list_accounts` | COA View |
 | `POST` | `/transfer` | `transfer_funds` | Double-entry journal; optional `request_id`, so a repeat returns the first transfer |
+| `POST` | `/opening` | `set_opening_money` | Admin only: cash, bank and wallet at the end of a day; posts the difference to `3000` |
 
 #### `maintenance_router.py` — prefix `/v1/tenant/maintenance`
 | Method | Path | Function | Description |
@@ -456,6 +458,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 |------|-----------|---------|
 | `shopper-button.component.ts` | `ShopperButtonComponent` | Reusable button with variants |
 | `shopper-data-grid.component.ts`| `ShopperDataGridComponent` | Reusable data table with sorting/pagination |
+| `date-range.component.ts` | `DateRangeComponent` | Two dates and quick ranges (week from Saturday), in Bangladesh days |
 | `api-health-status.component.ts` | `ApiHealthStatusComponent` | Header badge from `GET /health` (ok, degraded, down) |
 
 ### 3.3 Feature Components (UI Layer)
@@ -487,6 +490,17 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 |------|-----------|---------|
 | `invoices-page.component.ts` | `InvoicesPageComponent` | Sales ledger, returns with refund and Mushak 6.3 preview |
 | `invoice-money.component.ts` | `InvoiceMoneyComponent` | Take a payment or give a refund on one invoice |
+
+#### Reports Feature (`features/reports/`)
+| File | Component | Purpose |
+|------|-----------|---------|
+| `reports-page.component.ts` | `ReportsPageComponent` | Tabs: sales, stock value, aging, VAT registers, analytics |
+| `sales-by-day.component.ts` | `SalesByDayComponent` | Sales, returns, VAT, money and dues per day; a day opens its invoices |
+
+#### Accounting Feature (`features/accounting/`)
+| File | Component | Purpose |
+|------|-----------|---------|
+| `accounting-page.component.ts` | `AccountingPageComponent` | Chart of accounts, transfers, opening balances (admin) |
 
 #### Procurement Feature (`features/procurement/`)
 | File | Component | Purpose |
@@ -1192,12 +1206,13 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_invoice_money.py` | Counter payments, collections, refunds, retries, simultaneous payments, branch and shop limits | Integration (needs PostgreSQL) |
 | `test_ledger_sales.py` | One journal per sales event, retries, rejected till orders, two branches, gateway payments; `1100` equals what customers owe | Integration (needs PostgreSQL) |
 | `test_ledger_purchases.py` | One journal per purchase, supplier payment, return, stock change, expense and transfer; `2100` equals what the shop owes, `1200` the stock at cost | Integration (needs PostgreSQL) |
+| `test_opening_balances.py` | Migration 051 on a shop with history, run twice; the money the owner enters | Integration (needs PostgreSQL) |
 | `test_ledger.py` | The posting service refuses unbalanced journals and missing accounts | Unit |
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
 | `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
 | `test_api_fixes.py` | Health breakdown, customer/supplier/staff updates, collection and expense double entry, Bangla PDF receipt, export tables | Unit |
 | `test_own_database.py` | A shop with sales moves to its own database (provision-db, migrate, export) | Integration |
-| `test_reports_and_admin.py` | Reports, dunning on a real DB | Integration (needs PostgreSQL; not yet run, plan M2) |
+| `test_reports_and_admin.py` | Reports, sales by day, dunning on a real DB | Integration (needs PostgreSQL) |
 | `conftest.py` | Shared fixtures | Config |
 
 ### 6.2 Mobile Tests (`shopper-mobile/test/`)
@@ -1355,9 +1370,9 @@ Routers access via:
 | `POST /v1/tenant/expenses` | *(not wired yet)* | *(not wired yet)* |
 | `POST /v1/register` | `RegisterPageComponent` (`/register`) | *(not wired yet)* |
 | `GET /v1/tenant/staff`, `PATCH /v1/tenant/staff/{id}` | `StaffPageComponent` | *(not wired yet)* |
-| `GET /v1/tenant/accounts` | `AccountingDashboardComponent` | *(not wired yet)* |
-| `POST /v1/tenant/accounts/transfer` | `AccountingPageComponent` | `submitTransfer()` |
-| `POST /v1/tenant/accounts/opening` | `AccountingPageComponent` | `submitOpening()` |
+| `GET /v1/tenant/accounts` | `AccountingPageComponent` | *(web only)* |
+| `POST /v1/tenant/accounts/transfer` | `AccountingPageComponent` | *(web only)* |
+| `POST /v1/tenant/accounts/opening` | `AccountingPageComponent` | *(web only)* |
 | `GET /v1/tenant/receipts/{id}/pdf` | *(not wired yet)* | *(not wired yet)* |
 | `GET /v1/marketplace/search` | `MarketplacePageComponent` (`/marketplace`) | *(N/A)* |
 | `GET /health` | `ApiHealthStatusComponent` | *(N/A)* |

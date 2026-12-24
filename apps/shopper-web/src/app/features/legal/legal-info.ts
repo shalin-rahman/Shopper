@@ -10,8 +10,8 @@ export const LEGAL_INFO = {
   supportHours: { en: '', bn: '' },
 };
 
-/** Stays true until the owner has read and approved both texts. The pages say so at the top. */
-export const LEGAL_DRAFT = true;
+/** The owner approved both texts on 2026-12-24. Set to true while a changed text waits for approval; the pages then say so. */
+export const LEGAL_DRAFT = false;
 
 export type LegalDoc = 'privacy' | 'terms';
 
