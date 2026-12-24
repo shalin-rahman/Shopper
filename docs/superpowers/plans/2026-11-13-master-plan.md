@@ -1,8 +1,8 @@
 # Master Implementation Plan (2026-11-13)
 
-This is the only plan for the work left in Shopper. It replaces the "Still open" list in
-[tasks.md](../../../.specify/specs/shopper-platform/tasks.md) as the place to pick work from.
-The three 2026-10-23 plans are finished and kept as history.
+This is the only plan for the work left in Shopper, and the place to pick work from.
+[tasks.md](../../../.specify/specs/shopper-platform/tasks.md) only lists requirement status and open items.
+Older plans are finished and kept as history in [docs/archive](../../archive/).
 
 ## How to use this plan (read first, every session)
 
@@ -10,7 +10,7 @@ The three 2026-10-23 plans are finished and kept as history.
 2. Take the first row in the **Tracker** whose status is `todo` and whose `Needs` are all `done`.
 3. Read only that session's section. Do the steps in order. Each step names the files, the code and the test.
 4. Run the session's **Verify** commands. Every check must pass. If one fails and the fix is outside the session's files, stop, set the row to `blocked`, and write the reason in the row.
-5. Set the row to `done` and fill in the date and test counts. Also update the other docs the session makes out of date (README, DEPLOY, ARCHITECTURE_MAP, tasks.md, spec.md; user, 2026-12-23), only the lines that changed. A session that adds an env var also updates `.env.example` and `docs/DEPLOY.md`.
+5. Set the row to `done` with the date; the test counts and notes go to the finished sessions file (below). Also update the other docs the session makes out of date (README, DEPLOY, ARCHITECTURE_MAP, tasks.md, spec.md; user, 2026-12-23), only the lines that changed. A session that adds an env var also updates `.env.example` and `docs/DEPLOY.md`.
 6. Commit only when the user asks. Use one commit per session, message `<type>(<area>): <session id> <summary>`.
 
 A session is sized for one sitting: at most about 6 files changed and one test file added. Do not merge sessions.
