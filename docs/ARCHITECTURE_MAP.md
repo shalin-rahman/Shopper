@@ -397,11 +397,12 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `drawer_branch`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
 | `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
 
-#### `core/storefront_url.py` & `scripts/export_openapi.py`
+#### `core/storefront_url.py` & `scripts/`
 | Symbol | Description |
 |--------|-------------|
 | `tenant_storefront_url` | Builds host-style tenant storefront/gateway return URLs |
 | `export_openapi.py` | Exports FastAPI OpenAPI schema to `docs/openapi.json` |
+| `check_books.py` | `check_shop` compares a shop's ledger with its records; run as a script it checks every shop, read only (exit 0, 1 or 2) |
 
 #### `core/superuser.py`
 | Function | Signature | Description |
@@ -1230,6 +1231,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_ledger_purchases.py` | One journal per purchase, supplier payment, return, stock change, expense and transfer; `2100` equals what the shop owes, `1200` the stock at cost | Integration (needs PostgreSQL) |
 | `test_opening_balances.py` | Migration 051 on a shop with history, run twice; the money the owner enters | Integration (needs PostgreSQL) |
 | `test_books.py` | The books balance after a mixed run, per branch too; profit and loss, balance sheet and cash book against amounts worked out by hand; the Excel files | Integration (needs PostgreSQL) |
+| `test_check_books.py` | `check_books.py` finds each kind of fault, its exit codes and output, and no difference after 200 random events | Integration (needs PostgreSQL) |
 | `test_party_credit.py` | Statements, credit limit (part paid, override, two issues at once, shop default), opening dues left out of sales and VAT, each role | Integration (needs PostgreSQL) |
 | `test_statement_pdf.py` | Money format, both languages, one font per word | Unit |
 | `test_ledger.py` | The posting service refuses unbalanced journals and missing accounts | Unit |

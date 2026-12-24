@@ -181,7 +181,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 ### Missing reports and actions (checked 2026-12-24, sessions in the master plan)
 - [x] T4: profit and loss, balance sheet, trial balance and cash book, per branch and in Excel (2026-12-24).
 - [x] T5: customer and supplier statements with PDF in both languages, credit limit with a shop default, opening dues (2026-12-24, migration 052).
-- [ ] T6: a read-only script that checks the books of every shop against sales, stock, dues and VAT, and a random run of 200 events (specified 2026-12-24).
+- [x] T6: a read-only script that checks the books of every shop against sales, stock, dues and VAT, and a random run of 200 events (2026-12-24).
 - [ ] U6, U8, U9, U12, V2: day-end, low stock, sales reports, change log, purchase VAT (already planned).
 - [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
 - [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
@@ -209,6 +209,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
+- 2026-12-24 (T6, no migration; not committed): API unit 614 passed, 12 skipped without `tests/integration`; integration 316 passed, 0 skipped (7 new); web and mobile not rerun (no change there). No fault was found in the API. The next free migration number is 053. Next session: U1.
 - 2026-12-24 (T5, migration 052; not committed): API unit 614 passed, 12 skipped without `tests/integration`; integration 309 passed, 0 skipped (migrations 002 to 052); web 264 unit, 66 e2e, build ok; mobile not rerun (no change there). The next free migration number is 053. Next session: T6.
 - 2026-12-24 (T4, no migration; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 263 passed, 0 skipped; web 244 unit, 61 e2e, build ok; mobile not rerun (no change there). Next session: T5.
 - 2026-12-24 (S14, no migration; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 249 passed, 0 skipped; web 236 unit, 60 e2e, build ok; mobile not rerun (no change there). Next session: T4.

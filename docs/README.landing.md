@@ -42,7 +42,7 @@ $ python -m pytest -q --ignore=tests/integration
 614 passed, 12 skipped
 ```
 
-The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 309 passed, 0 skipped.
+The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 316 passed, 0 skipped.
 
 ## What works today
 
@@ -53,7 +53,7 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Invoices, returns, receipts, expenses, VAT reports | `apps/api/routers` | Done |
 | Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoices.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
 | Customer and supplier statements (PDF in English and Bangla), credit limits, opening dues | `apps/api/services/party.py`, `statement_pdf.py`; web `features/customers`, `features/suppliers` | Done |
-| Accounts | `apps/api/routers`; web `features/accounting`, `features/reports` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; profit and loss, balance sheet, trial balance and cash book with Excel |
+| Accounts | `apps/api/routers`; web `features/accounting`, `features/reports` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; profit and loss, balance sheet, trial balance and cash book with Excel; `scripts/check_books.py` checks that the books match the records |
 | Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day with Excel, VAT registers, stock value, aging and monthly totals; other sales, purchase, expense and platform admin reports are planned (master plan U9 to U16) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |

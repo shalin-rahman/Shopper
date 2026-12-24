@@ -6,6 +6,7 @@ import asyncio
 import os
 import subprocess
 import sys
+from pathlib import Path
 from uuid import uuid4
 
 import asyncpg
@@ -34,6 +35,14 @@ pytestmark = pytest.mark.skipif(
 )
 
 KEY = {"X-Shopper-Admin-Key": ADMIN_API_KEY}
+
+
+async def _script(*args, **env) -> subprocess.CompletedProcess:
+    """scripts/check_books.py, run as on a server."""
+    return await asyncio.to_thread(
+        subprocess.run, [sys.executable, "scripts/check_books.py", *args], cwd=Path(__file__).resolve().parents[2],
+        env={**os.environ, **env}, capture_output=True, text=True,
+    )
 
 
 async def _rows(conn, tables, tenant_id) -> dict[str, list[str]]:
@@ -129,6 +138,18 @@ async def test_a_shop_with_sales_moves_whole_and_keeps_working(live_settings):  
                     "SELECT count(*) - count(DISTINCT chain_seq) FROM tenant_data.audit_log WHERE tenant_id = $1", tid
                 ) == 0
 
+                # The books are checked where the shop works. Its old rows in the shared database count no more.
+                spoil = (
+                    "UPDATE tenant_data.accounts SET current_balance = current_balance + 1"
+                    " WHERE tenant_id = $1 AND code = '1000'"
+                )
+                await main.execute(spoil, tid)
+                books = await _script("--shop", shop["subdomain"])
+                assert (books.returncode, books.stderr) == (0, ""), books.stdout
+                await own.execute(spoil, tid)
+                books = await _script("--shop", shop["subdomain"])
+                assert books.returncode == 1 and "stored balance of 1000" in books.stdout, books.stderr
+
                 # The marketplace shows the shop's new price once, not its old row in the shared database.
                 for conn, price in ((main, "100"), (own, "123")):
                     await conn.execute(
@@ -194,6 +215,13 @@ async def test_a_shop_with_sales_moves_whole_and_keeps_working(live_settings):  
                 assert await search() == []
                 left = (await admin.get("/v1/marketplace/search?limit=200")).json()["products"]
                 assert second in [p["id"] for p in left]
+
+                # Such a shop cannot be checked, and the others still are.
+                await main.execute(spoil, other["tenant_id"])
+                books = await _script()
+                assert books.returncode == 2
+                assert f"{shop['subdomain']} (own database): not checked" in books.stderr
+                assert f"{other['subdomain']}: stored balance of 1000" in books.stdout
         finally:
             if own and not own.is_closed():
                 await own.close()

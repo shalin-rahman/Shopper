@@ -14,8 +14,11 @@ from uuid import UUID, uuid4
 import pytest
 
 from core.clock import SHOP_TZ, shop_today
+from scripts.check_books import check_shop
 from tests.integration.test_invoice_money import COLLECTIONS, INVOICES, _customer, _get, _state
+from tests.integration.test_ledger_sales import _balance
 from tests.integration.test_pos_e2e import live_settings  # noqa: F401
+from tests.integration.test_repeated_requests import _category, _supplier
 from tests.integration.test_sale_integrity import shop  # noqa: F401
 from tests.integration.test_staff_access import PASSWORD, _auth, _change, _login, _staff
 
@@ -31,7 +34,7 @@ pytestmark = pytest.mark.skipif(
 T = "/v1/tenant"
 D = Decimal
 # sku: (cost, price, VAT %)
-PRICES = {"SOAP": ("50", "89.90", "7.5"), "RICE": ("60", "100", "0")}
+PRICES = {"SOAP": ("50", "89.90", "7.5"), "RICE": ("60", "100", "0"), "OIL": ("120", "150", "0")}
 
 
 async def _ok(call, status=200):
@@ -82,7 +85,7 @@ async def test_one_shop_day(shop):  # noqa: F811
     second_cashier = _auth(await _login(client, second_name))
 
     goods = {}
-    for sku, opening in (("SOAP", 20), ("RICE", 10)):
+    for sku, opening in (("SOAP", 20), ("RICE", 10), ("OIL", 0)):
         cost, price, vat = PRICES[sku]
         goods[sku] = (await _ok(client.post(f"{T}/products", headers=manager, json={
             "sku": sku, "name_en": sku, "name_bn": sku, "buy_price": cost, "sell_price": price,
@@ -93,6 +96,22 @@ async def test_one_shop_day(shop):  # noqa: F811
         ("transfer", {"sku": "SOAP", "qty": "10", "to_branch_id": second}),
     ):
         await _ok(client.post(f"{T}/inventory/{path}", headers=manager, json=body), 201)
+
+    # Oil comes from a supplier: most of it is paid by bank, one goes back and one breaks. The rent is paid in cash.
+    supplier, rent = await _supplier(client), await _category(db, tenant)
+    order = await _ok(client.post(f"{T}/procurement/po", headers=manager, json={
+        "supplier_id": supplier, "po_no": "PO-1",
+        "lines": [{"product_id": goods["OIL"], "qty": "10", "unit_cost": "120"}]}), 201)
+    await _ok(client.post(f"{T}/procurement/po/{order['id']}/receive", headers=manager, json={}))
+    for path, body in (
+        ("procurement/payments", {"supplier_id": supplier, "po_id": order["id"], "payment_no": "SP-1",
+                                  "amount": "700", "payment_method": "bank"}),
+        ("suppliers/returns", {"po_id": order["id"], "reason": "Leaks",
+                               "items": [{"product_id": goods["OIL"], "qty": "1"}]}),
+        ("expenses", {"category_id": rent, "amount": "250", "payment_method": "cash"}),
+        ("inventory/adjust", {"sku": "OIL", "qty": "1", "type": "damage"}),
+    ):
+        await _ok(client.post(f"{T}/{path}", headers=manager, json=body), 201)
 
     # Two tills sync at the same moment. The first sends a cash sale, a sale on credit and one made
     # two days ago under a number that is already taken. Its answer is lost, so it sends all again.
@@ -161,10 +180,14 @@ async def test_one_shop_day(shop):  # noqa: F811
     await _check_invoices(db, tenant)
     await _check_stock(db, tenant, {
         (main, "SOAP"): 20 + 30 - 10 - 3 - 1 - 1 + 1, (UUID(second), "SOAP"): 10 - 2,
-        (main, "RICE"): 10 - 2 - 2 - 1 + 1 - 2 + 2,
+        (main, "RICE"): 10 - 2 - 2 - 1 + 1 - 2 + 2, (main, "OIL"): 10 - 1 - 1,
     }, goods)
     await _check_vat_register(client, db, tenant, late_day)
     await _check_summary(client, late_day)
+
+    # Bought 1,200, paid 700, sent back 120. Two rice at 60 and one oil at 120 are lost.
+    assert [await _balance(db, tenant, code) for code in ("2100", "5001", "5002")] == [-380, 250, 240]
+    assert await check_shop(db, tenant) == []
 
 
 async def _check_invoices(db, tenant):
@@ -244,4 +267,4 @@ async def _check_summary(client, first_day):
     assert D(summary["due_created"]) == 60
     assert {m["payment_method"]: (D(m["received"]), D(m["refunded"])) for m in summary["collected"]} == {
         "cash": (D("619.86"), D("96.64")), "bkash": (D("286.64"), D("96.55"))}
-    assert D(summary["stock_value"]) == 44 * 50 + 6 * 60
+    assert D(summary["stock_value"]) == 44 * 50 + 6 * 60 + 8 * 120

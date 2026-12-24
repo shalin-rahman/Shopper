@@ -11,7 +11,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 
 ## Commands
 - API: `cd apps/api && python -m pytest -q` (recorded 2026-12-24: 614 passed without `tests/integration`).
-- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-24: 309 passed, 0 skipped).
+- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-24: 316 passed, 0 skipped).
 - Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-24: 264 unit tests, 66 e2e passed).
 - Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-24: 128 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
 - Backups: `docker build -t shopper-backup infra/backup && bash infra/backup/test.sh shopper-backup` (own throwaway servers, about 1 minute; CI job `backup-restore`).
@@ -22,6 +22,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - Lock all product rows a request will touch (`services.stock.lock_products`) once, before `lock_levels` and before the first audited insert. An invoice or purchase order is locked before its customer or supplier, and those before products. A tenant-row lock before an audit insert must be `FOR NO KEY UPDATE` (the audit trigger takes an advisory lock).
 - Write `ledger_entries` only through `services/ledger.py` (a unit test checks this), last in the transaction: after products and stock levels. A test shop needs `provision_system_accounts`, or every sale is refused. Migrations 049 to 051 and their API are released together, with the old API stopped (`docs/DEPLOY.md`); a push to `dev` can deploy to Render.
 - An opening due is an invoice or purchase order with `is_opening`: leave it out of every sales, purchase, VAT and Mushak query, but not out of what is owed. Read what is owed through `services/party.py`.
+- `scripts/check_books.py` compares the books with their sources. A change that posts from a new kind of record adds that record there, and its event to `KINDS` in `tests/integration/test_check_books.py`. Never widen its allowance to make a run pass.
 - asyncpg has no JSONB codec: parse JSONB text with `json.loads`, write with `json.dumps(...)` and `::jsonb`.
 - The API refuses to start without a real `JWT_SECRET_KEY` (32+ chars) unless `TESTING`, nor without `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD_HASH` (tests get theirs from `tests/conftest.py`). bcrypt stays `<5` (passlib 1.7.4).
 - Tenant comes from the Host (`<tenant>.<PLATFORM_ROOT_DOMAIN>`); `X-Shopper-Tenant` and localhost work only with `ALLOW_TENANT_OVERRIDE=true` (dev).

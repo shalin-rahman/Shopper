@@ -100,8 +100,20 @@ After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `
 
 ## Post-Deployment Verification
 - **Health Check**: `GET /health` returns `status` and a `services` map (`api`, `database`, `redis`). It answers 503 with `status: degraded` when the database is down; Redis being down or not configured does not fail it. The web header shows the same status as a badge.
-- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-12-24 on a scratch DB with migrations 01 to 052: 309 passed, 0 skipped. CI runs the same suite on every push (job `api-integration`) and fails if a test is skipped.
+- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-12-24 on a scratch DB with migrations 01 to 052: 316 passed, 0 skipped. CI runs the same suite on every push (job `api-integration`) and fails if a test is skipped.
 - **E2E and flow tests**: the same command also runs the POS end-to-end test, product, invoice, return and refund flows, counter payments and collections, two tills syncing at once, cross-tenant foreign key checks, marketplace search, and tenant status checks. Each test seeds its own random tenant and deletes it afterwards.
+
+- **Check the books**: `check_books.py` compares every shop's ledger with its sales, dues, stock, supplier dues, advances and VAT. It only reads, so it can run while shops sell. It prints shop codes, accounts, ids and amounts, and no names or phone numbers.
+  - Compose: `docker compose exec api python scripts/check_books.py`
+  - Render, in the service's Shell:
+    ```bash
+    cd /srv/apps/api
+    MIGRATE_DATABASE_URL=$(python -c "import os, sys; sys.path.insert(0, '/srv/render'); import start; print(start.api_env(dict(os.environ))['MIGRATE_DATABASE_URL'])") python scripts/check_books.py
+    ```
+  - Add `--shop <subdomain>` for one shop. A shop with its own database is checked there.
+  - Run it after 049 to 052 are applied and each owner has entered the opening money, after restoring a backup, after moving a shop to its own database, and then once a week.
+  - Exit 0: all equal. Exit 1: a difference was found. Exit 2: something could not be checked (a missing setting, a database that does not open, a role that row-level security filters, an unknown shop); the other shops are still checked.
+  - On exit 1, change nothing by hand. Keep the output, look for the first journal of the day the difference began (Accounting, or `ledger_entries` by `created_at`), and report both. A shop that took an online payment in another currency before 049 shows a difference on `1100` or `2300`, because such money is not in the books.
 
 - **Bangla receipts**: the Mushak 6.3 PDF (`?lang=bn`) uses Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels. Customer and supplier statements use the same font, and `uharfbuzz` to join the letters.
 
