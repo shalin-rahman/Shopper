@@ -123,8 +123,8 @@ Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans
 
 ## Catalog, shop profile, tags and product details (2026-12-23, committed as d9a7439)
 - [x] REQ-BR-003: shared catalog of 28 categories and 536 products plus 19 expense categories; a shop imports all, by category or item by item (web `/products/catalog`). Imported items have no price until one is set and stay off the till.
-- [x] REQ-BR-003 (2026-12-24, not committed): 303 branded items in 15 of the categories (839 items in all), and a shared list of 153 brands from 50 manufacturers (`services/brand_data.py`); `products.manufacturer` (migration 045); brand suggestions on the product forms and a brand filter on the catalog page. Names and sizes come from shop listings; no prices or factory barcodes. API unit 488 passed, integration 116 passed; web 167 unit, 51 e2e, build ok.
-- [x] REQ-BR-003 (2026-12-24, not committed): the mobile app shows the manufacturer on product tiles and brand and manufacturer on the scan card, and searches both (`/pos/sync` sends them; local database schema 6). Mobile 113 passed, analyze clean; API unit 496 and integration 137 passed. Not tried on a phone (X7).
+- [x] REQ-BR-003 (2026-12-24, committed in 050515f): 303 branded items in 15 of the categories (839 items in all), and a shared list of 153 brands from 50 manufacturers (`services/brand_data.py`); `products.manufacturer` (migration 045); brand suggestions on the product forms and a brand filter on the catalog page. Names and sizes come from shop listings; no prices or factory barcodes. API unit 488 passed, integration 116 passed; web 167 unit, 51 e2e, build ok.
+- [x] REQ-BR-003 (2026-12-24, committed in 050515f): the mobile app shows the manufacturer on product tiles and brand and manufacturer on the scan card, and searches both (`/pos/sync` sends them; local database schema 6). Mobile 113 passed, analyze clean; API unit 496 and integration 137 passed. Not tried on a phone (X7).
 - [x] REQ-BR-003: brand, size, colour, model, material, supplier, HS code, shelf location, warranty, reorder level, factory barcode, custom fields; full edit form; linked size and colour variants; new categories from the web (migration 039).
 - [x] REQ-BR-004/008: shop logo, address, contacts, TIN, trade licence, bank and wallet details; printed on the text slip, A4 receipt and Mushak 6.3 (migration 038; the logo only on A4 PDFs).
 - [x] REQ-BR-003: price tags with Code128, roll or A4.
@@ -144,7 +144,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Web and mobile show each role only what it may do (S6).
 - [x] The API enforces the roles; a test fails when a new write route has no role rule (S7).
 - [x] Find any invoice (search, status, dates, pages), true totals on the home page, and the marketplace page shows its products (S8).
-- [x] Backup and restore (V5, 2026-12-24, not committed): nightly copies of every database, a restore check, optional encrypted S3 copy. Not tried with a real S3 provider.
+- [x] Backup and restore (V5, 2026-12-24, committed in da4d5bb): nightly copies of every database, a restore check, optional encrypted S3 copy. Not tried with a real S3 provider.
 - [x] Fixed in S10 (migration 041): full return of a till sale is refused when its VAT was rounded down; 4-decimal web totals cannot be paid off; two tills syncing at once can deadlock; the seller is not stored on a sale.
 - [x] Staff checked on every request, password reset, 12-hour sign-in, staff member recorded in the change log (S5, migration 042, 8b3e9e2).
 - [ ] The owner has no screen for the change log (U12).
@@ -172,11 +172,11 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
-- 2026-12-24 (V7; not committed): mobile 121 passed, analyze clean; APK built and signed with a throwaway key in a container. Waits for the user's real key. Next session: V1.
-- 2026-12-24 (V5; not committed): `infra/backup/test.sh` passed; CI job `backup-restore` runs it (not yet run on GitHub); API unit 507 passed, 144 skipped. Next session: V7.
-- 2026-12-24 (S11, migration 046; not committed): API unit 502 passed, 143 skipped; integration 137 passed, 0 skipped (migrations 002 to 046); web 171 unit, 51 e2e, build ok; mobile 110 passed, analyze clean. The next free migration number is 047. Next session: V5.
-- 2026-12-24 (Render, Neon, GitHub Packages, migration 044; not committed): API unit 490 passed, 122 skipped; the Render image passed `infra/render/smoke.sh` on PostgreSQL 16 and 17. Not yet run on GitHub, Render or Neon. The next free migration number is 045.
-- 2026-12-24 (S9, not committed): API unit 480 passed, 122 skipped; integration 116 passed, 0 skipped (migrations 002 to 043); web and mobile not rerun (no change there). Next session: S11.
+- 2026-12-24 (V7; committed in da4d5bb): mobile 121 passed, analyze clean; APK built and signed with a throwaway key in a container. Waits for the user's real key. Next session: V1.
+- 2026-12-24 (V5; committed in da4d5bb): `infra/backup/test.sh` passed; CI job `backup-restore` runs it (not yet run on GitHub); API unit 507 passed, 144 skipped. Next session: V7.
+- 2026-12-24 (S11, migration 046; committed in 050515f): API unit 502 passed, 143 skipped; integration 137 passed, 0 skipped (migrations 002 to 046); web 171 unit, 51 e2e, build ok; mobile 110 passed, analyze clean. The next free migration number is 047. Next session: V5.
+- 2026-12-24 (Render, Neon, GitHub Packages, migration 044; committed in 050515f): API unit 490 passed, 122 skipped; the Render image passed `infra/render/smoke.sh` on PostgreSQL 16 and 17. Not yet run on GitHub, Render or Neon. The next free migration number is 045.
+- 2026-12-24 (S9, committed in 050515f): API unit 480 passed, 122 skipped; integration 116 passed, 0 skipped (migrations 002 to 043); web and mobile not rerun (no change there). Next session: S11.
 - 2026-12-23 (S8, committed in 662cc9e): API unit 480 passed, 121 skipped; integration 115 passed, 0 skipped (migrations 002 to 043); web 165 unit, 51 e2e, build ok; mobile not rerun (no mobile change). The next free migration number is 044. Next session: S9.
 - 2026-12-23 (S7, committed in 662cc9e): API unit 480 passed, 118 skipped; integration 112 passed, 0 skipped (migrations 002 to 043); web and mobile not rerun (no change there). The next free migration number is 044. Next session: S8.
 - 2026-12-23 (S6, committed in 63e0b8a): web 154 unit, 50 e2e, build ok; mobile 108 passed, analyze clean; API not rerun (no API change). The next free migration number is 044. Next session: S7.

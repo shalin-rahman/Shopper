@@ -1191,6 +1191,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | File | Test Groups | Description |
 |------|-------------|-------------|
 | `api_paths_test.dart` | OpenAPI contract | Asserts every `_base()` path in `ApiClient` exists in `docs/openapi.json` |
+| `release_build_test.dart` | Release signing | Application id, debug key only on request, key files ignored by git, what `tool/build_release.sh` refuses |
 | `core/localized_text_test.dart` | Product names and failure messages | No English in Bangla for common failures |
 | `core/config/api_config_test.dart` | URL template & headers | Verifies `ApiConfig.baseFor` and tenant/branch headers |
 | `data/sources/remote/api_client_auth_test.dart` | Login payload & endpoint | Verifies `MockClient` POST `/v1/tenant/auth/login` with `{username, password}` |
@@ -1461,6 +1462,8 @@ Routers access via:
 | `shopper-mobile/lib/l10n/` | | |
 | ├── `app_en.arb` | ARB | Internationalized Strings (EN) |
 | ├── `app_bn.arb` | ARB | Internationalized Strings (BN) |
+| `shopper-mobile/tool/build_release.sh` | Bash | Builds the signed APK and checks its signature |
+| `shopper-mobile/android/key.properties.example` | Properties | Template for the signing key settings (`key.properties` is never committed) |
 
 ---
 
