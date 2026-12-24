@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
@@ -403,14 +404,14 @@ void main() {
       // Once synced, logout goes through.
       await db.update(db.orders).write(const OrdersCompanion(isSynced: Value(true)));
       await db.insertAdjustment(StockAdjustmentsCompanion.insert(
-        id: 'adj-1',
+        id: '00000000-0000-4000-8000-000000000001',
         sku: 'SKU-1',
         quantity: -1,
         type: 'damage',
         createdAt: DateTime.utc(2026, 12, 1),
       ));
       expect((await authRepo.logout()).isLeft(), isTrue);
-      await db.markAdjustmentSynced('adj-1');
+      await db.markAdjustmentSynced('00000000-0000-4000-8000-000000000001');
       expect((await authRepo.logout()).isRight(), isTrue);
       expect(await db.getAllOrders(), isEmpty);
     });
@@ -443,7 +444,7 @@ void main() {
       await authRepo.login(tenant: 'shop-a', username: 'cashier1', password: 'pw');
       expect(await signedInRole(preferences), 'cashier');
       await db.insertAdjustment(StockAdjustmentsCompanion.insert(
-        id: 'adj-1', sku: 'SKU-1', quantity: 1, type: 'damage', createdAt: DateTime.utc(2026, 12, 1),
+        id: '00000000-0000-4000-8000-000000000001', sku: 'SKU-1', quantity: 1, type: 'damage', createdAt: DateTime.utc(2026, 12, 1),
       ));
       expect((await authRepo.logout()).isLeft(), isTrue, reason: 'not tried yet, so it may still be sent');
 
@@ -461,15 +462,15 @@ void main() {
       expect((await authRepo.logout()).isRight(), isTrue);
       expect(await preferences.getAuthToken(), isNull);
       expect(await db.getAllOrders(), isEmpty);
-      expect(await waiting(), ['adj-1']);
+      expect(await waiting(), ['00000000-0000-4000-8000-000000000001']);
 
       // Another shop is refused, and must not wipe it.
       expect((await authRepo.login(tenant: 'shop-b', username: 'x', password: 'pw')).isLeft(), isTrue);
-      expect(await waiting(), ['adj-1']);
+      expect(await waiting(), ['00000000-0000-4000-8000-000000000001']);
 
       role = 'manager';
       expect((await authRepo.login(tenant: 'shop-a', username: 'boss', password: 'pw')).isRight(), isTrue);
-      expect(await waiting(), ['adj-1']);
+      expect(await waiting(), ['00000000-0000-4000-8000-000000000001']);
       expect(db.refusedAdjustments.value, isEmpty);
       // Opening the products is enough to send it.
       await products.getProducts();
@@ -538,7 +539,7 @@ void main() {
       final res = await apiClient.ownerShops(username: ' shalin ', password: 'pw');
 
       expect(requests, hasLength(2));
-      expect(requests[0].url.toString(), 'https://shopper.com/api/v1/admin/login');
+      expect(requests[0].url.toString(), 'https://shop.example/api/v1/admin/login');
       expect(requests[0].headers.containsKey('X-Shopper-Tenant'), isFalse);
       expect(json.decode(requests[0].body), {'username': 'shalin', 'password': 'pw'});
       expect(requests[1].url.path, endsWith('/v1/admin/tenants'));
@@ -656,5 +657,26 @@ void main() {
       expect(products[1].isTaxable, isFalse);
       expect(products[1].stockQuantity, 5);
     });
+  });
+
+  testWidgets('a server that never answers ends as a network failure', (tester) async {
+    await preferences.setTenantCode('demo');
+    final client = ApiClient(
+      client: MockClient((_) => Completer<http.Response>().future),
+      preferences: preferences,
+      connectivity: connectivity,
+    );
+    Object? settings;
+    Object? sync;
+    client.fetchTenantSettings().then((r) => settings = r.fold((f) => f, (_) => null)).ignore();
+    client.offlinePunchOrders(const []).then((r) => sync = r.fold((f) => f, (_) => null)).ignore();
+    await tester.pump();
+    await tester.pump(kRequestTimeout);
+    await tester.pump();
+    expect(settings, isA<NetworkFailure>());
+    expect(sync, isNull);
+    await tester.pump(kSlowRequestTimeout);
+    await tester.pump();
+    expect(sync, isA<NetworkFailure>());
   });
 }

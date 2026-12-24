@@ -1,8 +1,11 @@
+from pathlib import Path
+
+import bcrypt
 import pytest
 from fastapi import HTTPException
 
-from core.config import DEFAULT_DEV_JWT_SECRET, Settings
-from routers.admin import _require_admin
+from core.config import DEFAULT_DEV_JWT_SECRET, PUBLISHED_SUPERUSER_PASSWORD, Settings
+from routers.admin import _require_admin, _tenant_row
 
 STRONG = "x" * 32
 
@@ -28,6 +31,43 @@ def test_short_jwt_secret_rejected():
 
 def test_strong_secret_accepted():
     _settings(testing=False, jwt_secret_key=STRONG).assert_safe_for_runtime()
+
+
+@pytest.mark.parametrize("field", ["superuser_username", "superuser_password_hash"])
+def test_missing_super_user_rejected(field):
+    with pytest.raises(RuntimeError, match="SUPERUSER_USERNAME and SUPERUSER_PASSWORD_HASH"):
+        _settings(testing=False, jwt_secret_key=STRONG, **{field: " "}).assert_safe_for_runtime()
+
+
+def test_damaged_super_user_hash_rejected():
+    # What Docker Compose leaves of an unquoted hash.
+    with pytest.raises(RuntimeError, match="single quotes"):
+        _settings(testing=False, jwt_secret_key=STRONG, superuser_password_hash="$2b$12.def").assert_safe_for_runtime()
+
+
+def test_published_super_user_password_rejected_under_any_hash():
+    fresh = bcrypt.hashpw(PUBLISHED_SUPERUSER_PASSWORD.encode(), bcrypt.gensalt(4)).decode()
+    with pytest.raises(RuntimeError, match="published"):
+        _settings(testing=False, jwt_secret_key=STRONG, superuser_password_hash=fresh).assert_safe_for_runtime()
+
+
+def test_storefront_address_follows_the_root_domain():
+    assert _settings(platform_root_domain="shop.example").storefront_public_base_url == "https://shop.example"
+    own = _settings(platform_root_domain="shop.example", storefront_public_base_url="https://other.example")
+    assert own.storefront_public_base_url == "https://other.example"
+
+
+def test_admin_list_shows_the_configured_address():
+    row = _tenant_row({"subdomain": "acme", "status": "active"}, _settings(platform_root_domain="shop.example"))
+    assert row == {"subdomain": "acme", "status": "active", "storefront_url": "https://acme.shop.example"}
+
+
+def test_compose_passes_the_super_user_and_an_empty_redis_url():
+    compose = (Path(__file__).resolve().parents[4] / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "SUPERUSER_USERNAME: ${SUPERUSER_USERNAME:-}" in compose
+    assert "SUPERUSER_PASSWORD_HASH: ${SUPERUSER_PASSWORD_HASH:-}" in compose
+    # ":-" would put the default back when the value is empty.
+    assert "REDIS_URL: ${REDIS_URL-redis://" in compose
 
 
 def test_testing_mode_allows_default():

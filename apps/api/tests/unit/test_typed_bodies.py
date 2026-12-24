@@ -8,13 +8,16 @@ import pytest
 from fastapi import HTTPException
 
 from conftest import _make_token
+from core.dependencies import BranchChoice
 from routers.accounts import transfer_funds
 from routers.expenses import create_expense
 from routers.staff import create_staff
 from schemas import AccountTransferCreate, ExpenseCreate, StaffCreate
+from tests.unit.ledger_fake import LedgerFake
 
+MAIN = BranchChoice(None)
 ADMIN = {"uid": str(UUID(int=0)), "role": "admin", "tid": "t"}
-TRANSFER = {"from_account_code": "CASH", "to_account_code": "BANK", "amount": "100.50"}
+TRANSFER = {"from_account_code": "1000", "to_account_code": "1001", "amount": "100.50"}
 SUPPLIER_PAYMENT = {
     "supplier_id": str(UUID(int=1)),
     "payment_no": "SP-1",
@@ -31,6 +34,7 @@ class Conn:
     def __init__(self, error=None):
         self.error = error
         self.calls = []
+        self.ledger = LedgerFake()
 
     async def fetchrow(self, sql, *args):
         if self.error:
@@ -44,8 +48,11 @@ class Conn:
         self.calls.append(("fetchval", sql, args))
         return UUID(int=8)
 
+    async def fetch(self, sql, *args):
+        return await self.ledger.fetch(sql, *args)
+
     async def execute(self, sql, *args):
-        self.calls.append(("execute", sql, args))
+        await self.ledger.execute(sql, *args)
 
 
 class Tx:
@@ -99,10 +106,9 @@ def test_money_roles_pass_the_role_check(client, role):
 @pytest.mark.asyncio
 async def test_transfer_writes_both_ledger_sides():
     conn = Conn()
-    out = await transfer_funds(Ctx(conn), AccountTransferCreate(**TRANSFER), ADMIN)
+    out = await transfer_funds(Ctx(conn), AccountTransferCreate(**TRANSFER), ADMIN, MAIN)
     assert out == {"status": "success", "transfer_id": str(UUID(int=8))}
-    ledger = [c[2] for c in conn.calls if c[0] == "execute"]
-    assert [(a[1], a[2]) for a in ledger] == [("CASH", Decimal("100.50")), ("BANK", Decimal("100.50"))]
+    assert conn.ledger.lines() == [("1001", Decimal("100.50"), 0, UUID(int=8)), ("1000", 0, Decimal("100.50"), UUID(int=8))]
 
 
 def test_supplier_payment_cashier_is_403(client):
@@ -133,16 +139,15 @@ async def test_expense_with_unknown_category_is_404():
     conn = Conn(error=asyncpg.ForeignKeyViolationError("fk"))
     body = ExpenseCreate(category_id=UUID(int=1), amount="10")
     with pytest.raises(HTTPException) as exc:
-        await create_expense(Ctx(conn), body, ADMIN)
+        await create_expense(Ctx(conn), body, ADMIN, MAIN)
     assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio
 async def test_expense_without_description_uses_default_ledger_text():
     conn = Conn()
-    await create_expense(Ctx(conn), ExpenseCreate(category_id=UUID(int=1), amount="10"), ADMIN)
-    ledger = [c[2] for c in conn.calls if c[0] == "execute"]
-    assert ledger[0][2] == "Business Expense"
+    await create_expense(Ctx(conn), ExpenseCreate(category_id=UUID(int=1), amount="10"), ADMIN, MAIN)
+    assert conn.ledger.journals[0]["descriptions"] == ["Business Expense"] * 2
 
 
 @pytest.mark.parametrize(

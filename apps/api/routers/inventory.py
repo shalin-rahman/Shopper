@@ -2,7 +2,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 import io
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, model_validator
@@ -10,11 +10,12 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import inch
 
-from core.clock import SHOP_TZ
+from core.clock import SHOP_TZ, shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
+from services.ledger import EQUITY, INVENTORY, PAYABLE, STOCK_LOSS, money_account, post_pair, post_stock
 from services.payment_settlement import request_id_used
-from services.stock import earlier_movement, lock_levels, record_movement, request_id_conflicts
+from services.stock import earlier_movement, lock_levels, record_movement, request_id_conflicts, same_qty
 
 router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"])
 
@@ -24,12 +25,30 @@ class StockReceiveRequest(BaseModel):
     qty: Decimal = Field(..., gt=0)
     type: Literal["in", "receive", "return_in", "gift_in"] = "receive"
     unit_cost: Decimal | None = Field(default=None, ge=0)
+    # How goods without a purchase order were paid (D14). Gifts and returns have no payment.
+    paid_by: Literal["cash", "bank", "wallet", "supplier_credit", "owner"] = "owner"
+    supplier_id: UUID | None = None
     notes: str | None = None
     reason_code: str | None = None
     batch_no: str | None = Field(default=None, max_length=64)
     expiry_date: date | None = None
     # The same id on a retry, so the change counts once.
     request_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def _payment(self):
+        if self.paid_by != "owner":
+            if self.is_free:
+                raise ValueError("Gifts and returns are not paid for")
+            if not self.unit_cost:
+                raise ValueError("Goods that were paid for need a unit cost")
+        if self.paid_by == "supplier_credit" and self.supplier_id is None:
+            raise ValueError("Choose the supplier who gave the credit")
+        return self
+
+    @property
+    def is_free(self) -> bool:
+        return self.type in ("gift_in", "return_in")
 
 
 class BatchUpdate(BaseModel):
@@ -76,8 +95,46 @@ def _active_or_repeat(arg: int) -> str:
     )
 
 
+async def _same_delivery(conn, earlier, body: StockReceiveRequest) -> bool:
+    """Whether a repeated request names the same cost and payment as the first one."""
+    if earlier["unit_cost"] is None or body.unit_cost is None:
+        same_cost = earlier["unit_cost"] is body.unit_cost
+    else:
+        same_cost = same_qty(earlier["unit_cost"], body.unit_cost)
+    if not same_cost or (earlier["paid_by"] or "owner") != body.paid_by:
+        return False
+    return body.paid_by != "supplier_credit" or body.supplier_id == await conn.fetchval(
+        "SELECT supplier_id FROM tenant_data.purchase_orders WHERE id = $1", earlier["reference_id"]
+    )
+
+
+async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID):
+    """A received order for goods taken on credit, so that they are paid and returned like any other."""
+    if not await conn.fetchval("SELECT id FROM tenant_data.suppliers WHERE id = $1", body.supplier_id):
+        raise HTTPException(status_code=404, detail="Supplier not found")
+    order_id = uuid4()
+    order = await conn.fetchrow(
+        """
+        INSERT INTO tenant_data.purchase_orders (
+            id, tenant_id, supplier_id, po_no, total_amount, balance_due, status
+        ) VALUES ($1, $2, $3, $4, $5, $5, 'received')
+        RETURNING id, po_no, total_amount
+        """,
+        order_id, ctx.tenant_id, body.supplier_id, f"DR-{shop_today():%y%m%d}-{order_id.hex[:6].upper()}",
+        body.qty * body.unit_cost,
+    )
+    await conn.execute(
+        """
+        INSERT INTO tenant_data.po_lines (po_id, product_id, qty, unit_cost, line_total)
+        VALUES ($1, $2, $3, $4, $5)
+        """,
+        order["id"], product_id, body.qty, body.unit_cost, order["total_amount"],
+    )
+    return order
+
+
 @router.post("/receive", status_code=201)
-async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, _auth: ManagerDep, branch: BranchDep):
+async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: ManagerDep, branch: BranchDep):
     """
     Increases stock. Reasons: purchase, gift_in, return_in.
     """
@@ -96,18 +153,34 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, _auth: Man
             conn, body.request_id, branch_id, product["id"], "in", body.qty, reason
         )
         if earlier:
+            if not await _same_delivery(conn, earlier, body):
+                raise request_id_used()
             return {"id": earlier["id"], "type": body.type, "status": "recorded"}
 
+        order = await _credit_order(conn, ctx, body, product["id"]) if body.paid_by == "supplier_credit" else None
         tx = await record_movement(
             conn, ctx, branch_id, product["id"], "in", body.qty,
-            "manual", None, body.notes,
+            "po" if order else "manual", order and order["id"], body.notes,
             unit_cost=body.unit_cost, reason_code=reason, request_id=body.request_id,
+            paid_by=None if body.is_free else body.paid_by,
         )
         if body.batch_no or body.expiry_date:
             await conn.execute(
                 "UPDATE tenant_data.cost_layers SET batch_no = $2, expiry_date = $3 WHERE transaction_id = $1",
                 tx["id"], (body.batch_no or "").strip() or None, body.expiry_date,
             )
+        sku = body.sku.strip()
+        if order:
+            await post_pair(
+                conn, ctx, ref_type="purchase", ref_id=order["id"], debit=INVENTORY, credit=PAYABLE,
+                amount=order["total_amount"], text=f"Goods on credit, order {order['po_no']}",
+                branch_id=branch_id, created_by=auth["uid"],
+            )
+        elif body.is_free:
+            await post_stock(conn, ctx, tx, STOCK_LOSS, f"{sku}: {reason}", created_by=auth["uid"])
+        else:
+            against = EQUITY if body.paid_by == "owner" else money_account(body.paid_by)
+            await post_stock(conn, ctx, tx, against, f"{sku}: received ({body.paid_by})", created_by=auth["uid"])
         return {"id": tx["id"], "type": body.type, "status": "recorded"}
 
 
@@ -154,7 +227,7 @@ async def update_batch(ctx: TenantCtxDep, batch_id: UUID, body: BatchUpdate, _au
         raise HTTPException(status_code=404, detail="Delivery not found")
 
 @router.post("/adjust", status_code=201)
-async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, _auth: ManagerDep, branch: BranchDep):
+async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, auth: ManagerDep, branch: BranchDep):
     """
     Decreases stock. Reasons: damage, return_out, gift_out, expired.
     """
@@ -180,6 +253,7 @@ async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, _auth: Manag
             conn, ctx, branch_id, product["id"], "out", body.qty,
             "manual", None, body.notes, reason_code=reason, request_id=body.request_id,
         )
+        await post_stock(conn, ctx, tx, STOCK_LOSS, f"{body.sku.strip()}: {reason}", created_by=auth["uid"])
         return {"id": tx["id"], "type": body.type, "status": "recorded"}
 
 @router.post("/transfer", status_code=201)

@@ -431,7 +431,10 @@ class OrderRepositoryImpl implements OrderRepository {
         final batch = unsynced.sublist(start, min(start + kSyncBatchSize, unsynced.length));
         final result = await _syncBatch(batch, automatic: automatic);
         final failure = result.fold<Failure?>((f) => f, (_) => null);
-        if (failure != null) return Left(failure);
+        if (failure != null) {
+          if (start == 0) return Left(failure);
+          return Right(SyncResult(synced: synced, rejected: rejected, stoppedBy: failure));
+        }
         result.forEach((r) {
           synced += r.synced;
           rejected.addAll(r.rejected);

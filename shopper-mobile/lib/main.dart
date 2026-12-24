@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
+import 'core/config/api_config.dart';
 import 'core/di/injection.dart';
 import 'core/theme_provider.dart';
 import 'navigation/app_router.dart';
@@ -17,6 +18,7 @@ import 'core/bloc/settings/settings_bloc.dart';
 import 'core/bloc/printer/printer_bloc.dart';
 
 void main() async {
+  ApiConfig.requireAddress();
   WidgetsFlutterBinding.ensureInitialized();
 
   // Initialize dependency injection

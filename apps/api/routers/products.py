@@ -22,6 +22,7 @@ from schemas import (
     VariantResult,
 )
 from services.brand_data import MANUFACTURERS, manufacturer_of
+from services.ledger import EQUITY, STOCK_LOSS, post_stock
 from services.price_tags import price_tags_pdf
 from services.stock import record_movement
 from utils.codes import barcode_for_sku, qr_payload_for_product
@@ -160,7 +161,7 @@ async def get_product(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
     return _for_role(_row_to_out(row), _auth)
 
 @router.post("", response_model=ProductOut, status_code=201)
-async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: SettingsDep, _auth: ManagerDep, branch: BranchDep):
+async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: SettingsDep, auth: ManagerDep, branch: BranchDep):
     bc = body.barcode or barcode_for_sku(body.sku)
     qr = qr_payload_for_product(settings.storefront_public_base_url or "", ctx.subdomain, body.sku)
 
@@ -217,22 +218,27 @@ async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: Setti
 
             # The product total comes from stock_levels, so the opening stock goes in as a movement.
             if body.stock_quantity > 0:
-                await record_movement(
+                opening = await record_movement(
                     conn, ctx, await branch.resolve(conn), row["id"], "in", body.stock_quantity,
                     "manual", None, "Initial stock", unit_cost=body.buy_price, reason_code="opening",
                 )
                 row = {**dict(row), "stock_quantity": await conn.fetchval(
                     "SELECT stock_quantity FROM tenant_data.products WHERE id = $1", row["id"]
                 )}
+                await post_stock(
+                    conn, ctx, opening, EQUITY, f"Opening stock of {body.sku.strip()}", ref_type="stock_opening",
+                    created_by=auth["uid"],
+                )
         except asyncpg.exceptions.UniqueViolationError:
             raise HTTPException(status_code=409, detail="SKU already exists")
     return _row_to_out(row)
 
 @router.patch("/{product_id}", response_model=ProductOut)
-async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdate, _auth: ManagerDep, branch: BranchDep):
+async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdate, auth: ManagerDep, branch: BranchDep):
     fields = body.model_dump(exclude_unset=True)
+    moved = None
     if not fields:
-        return await get_product(ctx, product_id, _auth)
+        return await get_product(ctx, product_id, auth)
 
     async with ctx.transaction() as conn:
         category_id = fields.get("category_id")
@@ -245,7 +251,7 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
                 raise HTTPException(status_code=422, detail="Category does not exist for this tenant")
 
         old = await conn.fetchrow(
-            "SELECT stock_quantity, buy_price FROM tenant_data.products WHERE id = $1 FOR UPDATE",
+            "SELECT sku, stock_quantity, buy_price FROM tenant_data.products WHERE id = $1 FOR UPDATE",
             product_id,
         )
         if not old:
@@ -270,7 +276,7 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
                         status_code=409,
                         detail="This product has stock at more than one branch. Use /inventory/adjust for each branch.",
                     )
-                await record_movement(
+                moved = await record_movement(
                     conn, ctx, branch_id, product_id, "in" if diff > 0 else "out", abs(diff),
                     "manual", None, "Stock adjustment",
                     unit_cost=fields.get("buy_price", old["buy_price"]), reason_code="adjustment",
@@ -283,6 +289,13 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
         await _check_links(conn, fields, product_id)
 
         row = await _update_row(conn, product_id, fields)
+        # Last: posting locks the shop, and the product was still to be written.
+        if moved:
+            raised = moved["transaction_type"] == "in"
+            await post_stock(
+                conn, ctx, moved, EQUITY if raised else STOCK_LOSS, f"Stock total of {old['sku']} corrected",
+                ref_type="stock_opening" if raised else None, created_by=auth["uid"],
+            )
     return _row_to_out(row)
 
 @router.post("/{product_id}/variants", response_model=VariantResult, status_code=201)

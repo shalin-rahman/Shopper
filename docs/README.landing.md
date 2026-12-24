@@ -25,7 +25,7 @@ You need Docker Compose.
 
 ```sh
 cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
-# set a JWT_SECRET_KEY of 32 or more characters in .env
+# in .env, set JWT_SECRET_KEY (32 or more characters), SUPERUSER_USERNAME and SUPERUSER_PASSWORD_HASH
 docker compose up -d --build
 docker compose exec api python database/run_migrations.py
 ```
@@ -42,7 +42,7 @@ $ python -m pytest -q
 502 passed, 143 skipped
 ```
 
-The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 192 passed, 0 skipped.
+The skipped tests include the integration tests. They need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 232 passed, 0 skipped.
 
 ## What works today
 
@@ -52,10 +52,11 @@ The skipped tests include the integration tests. They need a scratch PostgreSQL 
 | Catalog, inventory, procurement, suppliers, customers | `apps/api/routers` | Done |
 | Invoices, returns, receipts, expenses, VAT reports | `apps/api/routers` | Done |
 | Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoices.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
-| Accounts | `apps/api/routers` | Partly: expenses, transfers and collections are posted; sales and purchases are not yet (master plan T1 to T6) |
+| Accounts | `apps/api/routers` | Partly: sales, purchases, stock, expenses and transfers are posted; opening balances and account reports are not built yet (master plan T3 to T6) |
+| Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: VAT registers, stock value, aging and monthly totals; accounts, sales, purchase, expense and platform admin reports are planned (master plan T4 to U16) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
-| Web back office (English and Bangla) | `apps/shopper-web` | Done, 185 unit tests and 53 Playwright checks passed |
+| Web back office (English and Bangla) | `apps/shopper-web` | Done, 198 unit tests and 54 Playwright checks passed |
 | Flutter POS with offline sync | `shopper-mobile` | Done, 122 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
 | GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
 | Published Docker images | GitHub Packages, from `.github/workflows/ci.yml` | Set up, not yet run |

@@ -37,7 +37,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-24):** API unit `563 passed, 198 skipped` (the skips include the integration tests). API integration on shopper_verify `192 passed, 0 skipped`. Web: `ng test` 185 passed, Playwright e2e 53 passed, `ng build` passes. Mobile: `flutter test` 122 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-24):** API unit `581 passed, 238 skipped` (the skips include the integration tests). API integration on shopper_verify `232 passed, 0 skipped`. Web: `ng test` 198 passed, Playwright e2e 54 passed, `ng build` passes. Mobile: `flutter test` 127 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -76,6 +76,15 @@ The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If t
 | D16 | (user, 2026-12-24) Staff: monthly salary and each payment or advance are recorded and posted as an expense. No attendance, overtime or payslips. Staff NID is not stored. | R3 |
 | D17 | (user, 2026-12-24) One BIN per shop. A branch has its own address and phone, not its own BIN. | R4 |
 | D18 | (user, 2026-12-24) An expense can carry one small receipt photo, kept in the database. | R7 |
+| D19 | (user, 2026-12-24) Sessions are added for the missing reports, and for the actions the shop and the platform need but do not have. | U13, U14, U15, U16 |
+| D20 | (user, 2026-12-24) A wrong money entry is never overwritten: a manager cancels it with a reason and enters it again. The platform keeps a trial end and a paid-until date per shop; fees are recorded by hand, with no online collection. Platform reports show a shop's activity and its monthly sales total, the total only for a shop that agreed to it; never customers, prices, costs or stock (changed by the user the same day; it was "never its money"). | U13, U15, U16, V12 |
+| D21 | (user, 2026-12-24) The shop's admin may edit every entry, and every edit is in the change log with who, when, old and new values. An edit keeps the old row: it cancels it and writes a linked new one (D20). An issued invoice or note is a tax paper with a number, so an edit of it makes a new paper and cancels the old one. | U12, U13 |
+| D22 | (user, 2026-12-24) Sales by day for any date range come early, not with the other sales reports. | S13, U9 |
+| D23 | (user, 2026-12-24) Added before the pilot: error monitoring, security headers with a sign-in limit per account, a notice for old prices on the till, dependency and code checks in CI, privacy and terms pages. | V8, V9, V10, V11, V12 |
+| D24 | (user, 2026-12-24) Error reports stay in Shopper's own database; no outside company such as Sentry gets them. A sign-in limit slows one address down (5 wrong passwords, 15 minutes), so nobody can lock an owner out on purpose from one place. | V8, V9 |
+| D25 | (user, 2026-12-24) Real shops are hosted on Render (paid plan) and Neon, both in Singapore. | V12, V6 |
+| D26 | (user, 2026-12-24) How long the phone keeps sales that reached the server is a setting of each shop: 30 days at first, or 90 days, 1 year, or never remove. Unsent sales are never removed. | V14 |
+| D27 | (user, 2026-12-24) Values that differ per server or owner are settings, not code. Done at once: platform owner's login, shop addresses, default VAT on new products, Redis off in Compose. The rest is V15 and V16. | V15, V16 |
 
 ## Tracker
 
@@ -144,9 +153,11 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | V7 | Android app signed with the user's own key | none | blocked | 2026-12-24, committed in da4d5bb: built in a Flutter 3.41.5 container. Without a key the release build stops; with a throwaway key `build_release.sh` made an APK signed by that key (`apksigner`), application id unchanged; the debug key is used only with `SHOPPER_DEBUG_SIGNING=1` and no key file. Mobile 121 passed (8 new), analyze clean. Also refreshed `pubspec.lock` (it still listed removed packages, so every build dirtied the tree). **Waits for the user:** make the real key and keep two copies outside the computer (README, "Release build"). Not installed on a phone. |
 | V1 | Tax numbers for customers and suppliers | S9 | done | 2026-12-24: migration 047 applied twice on `shopper_verify`, also over old rows; API unit 529 passed, 153 skipped; integration 147 passed, 0 skipped (9 new); web 179 unit, 52 e2e, build ok; mobile 122 passed, analyze clean; committed in f0fd719. Decided here: a TIN still satisfies the 200,000 rule, as before; the buyer number is filled in on the invoices page by an accountant, manager or admin (`POST /invoices/{id}/buyer`) and a stored number cannot be changed there (since S12 a manager may correct it); a till sale tied to a customer with a number takes the customer's name and number together; old invoices with a customer took the customer's present details; the till only warns, it does not take the number. Also: Mushak 6.3 now prints the buyer (it had none), and 6.10 shows address and number. Left for V2: supplier numbers in 6.1. Not tried on a phone. |
 | S12 | API+web: a repeated expense, supplier payment, supplier return or transfer counts once | S9 | done | 2026-12-24: migration 048 applied twice on `shopper_verify`; API unit 534 passed, 179 skipped; integration 173 passed, 0 skipped (26 new); web 185 unit, 53 e2e, build ok; mobile not rerun (no change there); committed in 1a8c495. Decided by the user: the same id with another `payment_no` or `ref_no`, or a return from another branch, is 409; descriptions and reasons are not compared. Also decided by the user, left over from V1: a manager or admin may correct a buyer number stored on an invoice (`POST /invoices/{id}/buyer`, button on the invoices page); the 6.3 lines and the 6.7 lines of its credit notes follow; the old number is not recorded until U12. Outside the Files list: `once_per_request` in `services/payment_settlement.py`, one line of `test_procurement_stock.py`, and the files of the buyer correction (`invoices.py`, `services/buyer.py`, `schemas/invoice.py`, `test_party_tax.py`, web invoices files, `en.json`, `bn.json`, `layout.spec.ts`). |
-| T1 | DB+API: ledger posting service, sales side | S12 | done | 2026-12-24: migration 049 applied twice on `shopper_verify`, also over a shop with old ledger rows (dates by Dhaka midnight, balances and audit log unchanged); API unit 563 passed, 198 skipped; integration 192 passed, 0 skipped (19 new); web and mobile not rerun (no change there); no route or schema change, `docs/openapi.json` is current; not committed. **Not to be released before T2 and T3.** Decided by the user: a gateway payment without an invoice is an advance (`2300`); `POST /payments` refuses any currency but BDT, and an older foreign payment that still completes is logged, not posted; each line carries its own branch (money where it was taken, `1100` at the invoice's branch) and `1900` Between branches makes every branch balance. Decided here: a sale and its cost are one journal; `2200` takes the VAT of the lines, as the VAT register does; a cancel reverses at the cost the goods came back at; a web invoice is dated the day it is issued, like its 6.3; a gateway refund stays at the invoice's branch. `storefront.py` needed no change: it only starts payments. Outside the Files list: `services/payment_gateway.py` (reading `module_access` crashed every online payment and IPN on a real database), `seed.py`, a comment in `test_own_database.py`, and unit fakes. For T3: `2300` has no opening amount, so an advance taken before 049 and refunded after leaves a debit there. |
-| T2 | API: ledger posting, purchase, stock and expense side | T1 | todo |  |
+| T1 | DB+API: ledger posting service, sales side | S12 | done | 2026-12-24: migration 049 applied twice on `shopper_verify`, also over a shop with old ledger rows (dates by Dhaka midnight, balances and audit log unchanged); API unit 563 passed, 198 skipped; integration 192 passed, 0 skipped (19 new); web and mobile not rerun (no change there); no route or schema change, `docs/openapi.json` is current; committed in b45b739 (not pushed on 2026-12-24). **Not to be released before T2 and T3.** Decided by the user: a gateway payment without an invoice is an advance (`2300`); `POST /payments` refuses any currency but BDT, and an older foreign payment that still completes is logged, not posted; each line carries its own branch (money where it was taken, `1100` at the invoice's branch) and `1900` Between branches makes every branch balance. Decided here: a sale and its cost are one journal; `2200` takes the VAT of the lines, as the VAT register does; a cancel reverses at the cost the goods came back at; a web invoice is dated the day it is issued, like its 6.3; a gateway refund stays at the invoice's branch. `storefront.py` needed no change: it only starts payments. Outside the Files list: `services/payment_gateway.py` (reading `module_access` crashed every online payment and IPN on a real database), `seed.py`, a comment in `test_own_database.py`, and unit fakes. For T3: `2300` has no opening amount, so an advance taken before 049 and refunded after leaves a debit there. |
+| T2 | API: ledger posting, purchase, stock and expense side | T1 | done | 2026-12-24: migration 050 applied twice on `shopper_verify`; API unit 581 passed, 238 skipped; integration 232 passed, 0 skipped (40 new, run in parts); web 198 unit, 54 e2e, build ok, the three changed forms looked at in 360 px Bangla; mobile not rerun (no change there); not committed. **Not to be released before T3.** Decided here: opening stock and a raised product total post to `3000`, a lowered total to `5002`; stock on supplier credit makes a received purchase order `DR-<date>-<id>`, so it shows in what the shop owes; a payment above what is owed is 409 unless marked as an advance; transfers only between `1000` to `1003` and `3000`. Four T1 tests now expect the opening stock journal. Outside the Files list: `services/ledger.py`, `services/stock.py`, web procurement and accounting pages (the advance and the limited accounts need them), `layout.spec.ts`. |
 | T3 | DB+API+web: opening balances | T2 | todo |  |
+| S13 | API+web: sales by day, for any date range | S8, T3 | todo |  |
+| S14 | API+web: small faults of the back office (month total, dates, stock types, invoice search) | S13 | todo |  |
 | T4 | API+web: trial balance, profit and loss, balance sheet, cash book | T3 | todo |  |
 | T5 | API+web: customer and supplier statements, credit limit | T4 | todo |  |
 | T6 | Gate: the books always balance | T5 | todo |  |
@@ -168,15 +179,28 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | R7 | Expenses: payee, reference, receipt photo, repeating | U6 | todo |  |
 | R8 | Size and colour on the scan card, more than one bank account | U4, U6 | todo |  |
 | R5 | Sales: delivery challan, salesperson, terms | U4, U7, R1, R4 | todo |  |
-| U10 | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, R1, R2, R3, R4, R5, R7, R8 | todo |  |
+| U13 | DB+API+web: cancel or edit any saved entry, cancel a purchase order, manage categories, change own password | T6, U6, U12, R3, R7 | todo |  |
+| U14 | API+web: purchase, expense and stock reports; Excel and PDF for every report | U9, U13, R4 | todo |  |
+| U15 | DB+API+web: platform billing: trial end and subscription payments | S9 | todo |  |
+| U16 | API+web: platform admin reports | U14, U15 | todo |  |
+| U10 | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, U13, U14, R1, R2, R3, R4, R5, R7, R8 | todo |  |
 | V2 | Purchases with supplier invoice and input VAT | V1, T6 | todo |  |
+| V8 | API+web+mobile: error reports and an outside check | S9 | todo |  |
+| V9 | API+infra: security headers and a limit per account | U13 | todo |  |
+| V10 | Mobile: say when prices are old | U5, U6 | todo |  |
+| V11 | CI: known security faults and code checks | none | todo |  |
+| V12 | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16, user | todo |  |
+| V13 | Infra: containers do not run as root | V9, V11 | todo |  |
+| V14 | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | todo |  |
+| V15 | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |
+| V16 | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | todo |  |
 | V3 | VAT consultant review | user | blocked | Waits for a VAT consultant. |
-| V6 | Gate: pilot shop | S11, U10, V2, V3, V4, V5, V7, X4, X7 | todo |  |
+| V6 | Gate: pilot shop | S11, U10, U15, U16, V2, V3, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, X4, X7 | todo |  |
 | K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | none | done | 2026-12-23, done before S2 at the user's choice; committed in 4bb203e. Mobile 73 passed, analyze clean; web 127 unit, 47 e2e, build ok; API unit 464 passed, 41 skipped. Seed script ran twice with both data files; customers, expenses and staff name were broken too. Also changed `app_router.dart` (first tab is now "Home"). The product forms fit at 360 px, no web change needed. Not tried on a phone. |
 
 Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, F3, H3, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6. H1 and H4 wait for the user's answer and may run any time after it.
 
-Then, for the stages added on 2026-12-23: S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V7, V1, S12, T1, T2, T3, T4, T5, T6, U1, U2, U3, U7, U4, U5, U6, U8, U9, U11, U12, R1, R2, R4, R3, R7, R8, R5, U10, V2, V6. R6 is inside V2. The Tracker rows are in this same order, so "first `todo` row" and this list agree. V4 comes first so CI guards every later session; S10 comes before S2 because automatic sync makes its deadlock more frequent; V1 comes early because a sale of 200,000 or more cannot be invoiced on the web until then.
+Then, for the stages added on 2026-12-23: S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V7, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U7, U4, U5, U6, U8, U9, U11, U12, R1, R2, R4, R3, R7, R8, R5, U13, U14, U15, U16, U10, V2, V8, V9, V10, V11, V12, V13, V14, V15, V16, V6. R6 is inside V2. The Tracker rows are in this same order, so "first `todo` row" and this list agree. V4 comes first so CI guards every later session; S10 comes before S2 because automatic sync makes its deadlock more frequent; V1 comes early because a sale of 200,000 or more cannot be invoiced on the web until then.
 
 Blocked on outside input (not in the tracker; see "Blocked and deferred"): X1 gateway contracts, X4 live deploy checks, X7 emulator checks, X8 first published images.
 
@@ -2382,6 +2406,10 @@ Facts for S2 to V6 rechecked against the tree on 2026-12-23 (after K1): the mobi
 
 The plan was checked again against the code, and the main doubts were run on a scratch database. Reproduced: a full return of a till sale is refused when its VAT was rounded down; web invoices store 4 decimals (96.6425), which a 2-decimal payment can never clear; two tills syncing at once deadlock; an order paid 500 with 200 sent back shows 0 owed instead of -200; 12 old migrations cannot be applied twice. From the code: no invoice records who sold it. S10 is new; S2, S3, S5, S6, S8, T1 to T3, T5, T6, U2, U3, U5, U6, U9 and V4 were corrected.
 
+### Report and action check (2026-12-24)
+
+Every report and write route was compared with what a shop and the platform admin do daily (read from the code, nothing run). Most missing shop reports were already in T4, T5, U6, U8, U9, U12 and V2. U13 to U16 cover the rest. Fixed at once: the VAT and 6.1 reports on the web started on the last day of the previous month.
+
 ### Coverage: every review finding and its session
 
 | Finding | Session |
@@ -2404,6 +2432,15 @@ The plan was checked again against the code, and the main doubts were run on a s
 | Till receipt says "SHOPPER POS" | U7 |
 | No low-stock list, no stock count, receiving without cost halves the average | U8 |
 | No sales by product, category, cashier | U9 |
+| No sales by day for a chosen date range (2026-12-24) | S13 |
+| "Spent this month" adds up every expense; two dates in UTC; stock types in English; a due invoice past the newest 100 cannot be picked (2026-12-24) | S14 |
+| The API, web and Render containers run as root (2026-12-24) | V13 |
+| Sent sales stay on the phone for ever (2026-12-24) | V14 |
+| No purchase, expense or stock movement report; stock history stops at 100 rows; only the 6.3 register exports, and nothing as PDF (2026-12-24) | U14 |
+| Stock aging counts days since any movement; the home page and Reports value stock differently (2026-12-24) | U14 |
+| A wrong expense, collection, payment or purchase order cannot be cancelled; expense categories cannot be added; staff cannot change their own password (2026-12-24) | U13 |
+| No trial has an end date, so the trial check never acts; no subscription payment is recorded (2026-12-24) | U15 |
+| The platform admin has no reports (2026-12-24) | U16 |
 | Customer and supplier tax numbers; 200,000 rule skipped at the till | V1 |
 | Mushak 6.1 lists unreceived orders and guesses VAT | V2 |
 | VAT before or after discount, form layouts | V3 |
@@ -2685,6 +2722,37 @@ Sales income is always total less VAT: the till may send a total 0.01 away from 
 
 ---
 
+## S13. API+web: sales by day, for any date range (D22)
+
+**Needs:** S8, T3. **Files:** `apps/api/routers/reports.py`; `apps/api/schemas/report.py`, `__init__.py`; web new `features/reports/sales-by-day.component.ts` and `.spec.ts`; new `shared/components/date-range.component.ts` and `.spec.ts`; `features/reports/reports-page.component.ts`; `en.json`, `bn.json`; `apps/shopper-web/e2e/fixtures.ts`; `apps/api/tests/integration/test_reports_and_admin.py`; the lists of `test_role_matrix.py`; `docs/openapi.json`.
+
+**Facts (2026-12-24):** `GET /reports/summary` already gives the totals of any date range, but only the home page calls it, always for this month. No route gives the days one by one, and the Reports page has no sales tab.
+
+**Rules**
+1. `GET /v1/tenant/reports/sales-by-day?date_from&date_to` (AccountantDep), at most 366 days, 422 above. One row per Bangladesh day, days without sales included: sales count, sales, returns, net, VAT, received, refunded, due. The totals row equals `/reports/summary` for the same dates: use the same SQL parts, do not write them again.
+2. `format=xlsx` gives the same rows as a file, made like the 6.3 export.
+3. Web: a "Sales" tab, first on the Reports page. The date range control has two dates and the quick ranges Today, Yesterday, This week (from Saturday), This month, Last month; it starts at this month, from `shopToday()`. The VAT and 6.1 tabs use the same control. A day opens the invoice list filtered to that day. Check at 360 px in Bangla.
+
+**Tests:** a late till sale counts on its own day; a return and a refund on theirs; the totals equal the summary; a cancelled invoice and a draft are left out; one day, an empty range and 367 days; the file holds the same totals; cashier 403; each quick range on 1 January and on a Saturday.
+
+---
+
+## S14. API+web: small faults of the back office
+
+**Needs:** S13 (its date range control). **Files:** `apps/api/routers/expenses.py`, `inventory.py`; `apps/api/schemas/admin_ops.py`; web `features/expenses/expenses-page.component.ts`, `features/inventory/inventory-page.component.ts` and `expiry-panel.component.ts`, `features/invoices/invoices-page.component.ts` and `invoice.service.ts`, `features/customers/customers-page.component.ts`, and their specs; `en.json`, `bn.json`; `apps/shopper-web/e2e/fixtures.ts`, `layout.spec.ts`; `apps/api/tests/integration/test_reports_and_admin.py`; `docs/openapi.json`.
+
+**Facts (2026-12-24):** `GET /expenses` returns every expense ever, and the page calls their sum "Spent this month". The expiry panel and the new invoice number take the UTC date, and `GET /inventory/batches/expiring` uses `CURRENT_DATE`, so before 6:00 in Bangladesh they are a day behind. The stock forms show `damage`, `gift_in` and so on as they are stored, and the branch list says "Main", in both languages. The two collection pickers call `unpaid()`, which gives the newest 100; the API already searches with `q`.
+
+**Rules**
+1. `GET /v1/tenant/expenses?date_from&date_to&limit&offset`; without dates it stays as it is. The answer gains `total`, the sum over the whole range and not of one page, and `by_category`. The page starts at this month (`shopToday()`), uses the date range control of S13, and shows both from the API, not from the rows.
+2. Expiry uses `shop_today()` in the API and `shopToday()` on the web; so does the new invoice number.
+3. Stock types, "Main" and the types and reasons in the stock movement log come from `en.json` and `bn.json`. An unknown type is shown as stored. The API values do not change.
+4. Both collection pickers get a search field: from 2 letters, 300 ms after the last key, `q` with `unpaid=true`; an older answer never replaces a newer one. When 100 rows come back, a line asks to search.
+
+**Tests:** expenses of last month are not in this month's total; the total covers more rows than one page; at 01:00 in Bangladesh the expiry and the invoice number use the new day (time injected); every type has a text in both languages; due invoice number 101 is found by its number and collected; 360 px in Bangla.
+
+---
+
 ## T4. API+web: trial balance, profit and loss, balance sheet, cash book
 
 **Needs:** T3. **Files:** new `apps/api/routers/books.py`; `apps/api/main.py`; schemas; web new `features/reports/books.component.ts` and `.spec.ts`; `features/reports/reports-page.component.ts`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_books.py`; `docs/openapi.json`.
@@ -2773,7 +2841,7 @@ The same migration adds the invoice number counter that U4 uses: `invoice_counte
 
 **Needs:** T6, U5. **Files:** `apps/api/routers/reports.py`; schemas; web reports page; integration test.
 
-**Rules:** sales by day, product, category, brand, cashier, branch and payment method: quantity, net sales, VAT, cost, profit, returns. The cashier is `invoices.created_by` (S10); older sales show as "Unknown". Cost from stock movements. Dates, branch, Excel. A due list by age (0 to 30, 31 to 60, 61 to 90, over 90 days). Each report's net sales equals account `4000` for the same dates; the test checks this.
+**Rules:** sales by day, product, category, brand, cashier, branch and payment method: quantity, net sales, VAT, cost, profit, returns. The cashier is `invoices.created_by` (S10); older sales show as "Unknown". Cost from stock movements. Every report takes any date range and a branch, with the quick ranges of S13; Excel. The by-day report is S13's, with cost, profit and the branch filter added. A due list by age (0 to 30, 31 to 60, 61 to 90, over 90 days). Each report's net sales equals account `4000` for the same dates; the test checks this.
 
 ## U11. Excel import: products, customers, suppliers (D11)
 
@@ -2798,15 +2866,90 @@ The same migration adds the invoice number counter that U4 uses: `invoice_counte
 **Facts:** triggers already log products, stock movements, payments, settlements, refunds and ledger entries. Staff, customers, suppliers, invoices and shop settings are not logged. The log is append-only with a hash chain: never update or delete a row.
 
 **Rules**
-1. Migration: index `(tenant_id, changed_at DESC, id DESC)`; triggers on `staff`, `customers`, `suppliers`, on `invoices` only when `status` becomes `cancelled` or a stored buyer number is corrected (allowed for managers since S12), and on `platform.tenant_settings` updates. The staff and settings triggers use their own function that removes `password_hash` and every gateway key or secret before saving. Changes to `updated_at` alone are not logged.
+1. Migration: index `(tenant_id, changed_at DESC, id DESC)`; triggers on `staff`, `customers`, `suppliers`, `branches`, `expenses`, `customer_collections`, `supplier_payments`, `purchase_orders`, `account_transfers` and both category tables (D21: every edit is logged), on `invoices` only when `status` becomes `cancelled` or a stored buyer number is corrected (allowed for managers since S12), and on `platform.tenant_settings` updates. The staff and settings triggers use their own function that removes `password_hash` and every gateway key or secret before saving. Changes to `updated_at` alone are not logged.
 2. `GET /v1/tenant/audit` (AdminDep), 25 a page: filters for staff, kind (price, stock, payment and refund, cancelled invoice, staff, customer and supplier, settings), text (SKU, invoice number, name) and dates. Ordinary sales and ledger rows are left out unless asked for. The staff name comes from `changed_by`; `system` shows as "System", and rows before S5 as "Not recorded".
 3. The page shows time, person, what, old value and new value for changed fields only, in plain words, not raw JSON.
 
 **Tests:** a price change, manual stock change, cancel, role change and refund each show the right person and values; no response or stored row holds a password hash or gateway secret; manager 403; another shop's rows never show; paging with equal times has no repeat or gap.
 
+## U13. DB+API+web: cancel or edit any saved entry, manage categories, change own password (D19 to D21)
+
+**Needs:** T6, U6, U12, R3, R7. **Files:** new `database/migrations/<MIG>_money_voids.sql` and its static test; new `apps/api/services/voids.py`; `apps/api/routers/expenses.py`, `customers.py`, `invoices.py`, `procurement.py`, `products.py`, `auth.py`, `reports.py`, `shifts.py`; `services/ledger.py`; `scripts/check_books.py`; `infra/openresty/nginx.conf`; schemas; web expenses, customers, invoices, suppliers, procurement and products pages, and the account menu; `en.json`, `bn.json`; new `apps/api/tests/integration/test_money_voids.py`; the lists of `test_role_matrix.py`; `docs/openapi.json`.
+
+**Facts (2026-12-24):** expenses, collections, counter payments and supplier payments have no route that corrects them. `invoice_settlements.status` already allows `reversed`, and `refresh_invoice_balance` counts only `completed` rows. A supplier payment changes `purchase_orders.amount_paid` in Python, not in a trigger. Orders allow `canceled` (one l), but no route sets it, and `receive_po` refuses only `received`. Expense categories are made only by the catalog import. A password is changed only by an admin (`update_staff`).
+
+**Rules**
+1. Migration: `voided_at`, `voided_by`, `void_reason`, `void_request_id` on `expenses`, `customer_collections`, `supplier_payments` and `invoice_settlements`; `is_active BOOLEAN NOT NULL DEFAULT true` on `expense_categories`. U12's change log covers the new columns.
+2. `POST .../{id}/void` with `reason` (3 to 200 characters) and `request_id`, ManagerDep; a salary payment (R3) needs AdminDep. The row stays and is shown struck through, with who, when and why. Its amount never changes.
+3. A void posts the entry's own journal lines with debit and credit swapped, dated today, through `ledger.post`. A closed shift is never changed: cash goes back into the shift open now for the person who cancels, else it carries no shift.
+4. Every total leaves voided rows out: dues and payables ("Shared rules"), the S8 summary, statements, U6, `check_books.py`. A sum by day in the ledger shows the reversal on its own day.
+5. An invoice payment or a collection applied to an invoice: the settlement becomes `reversed` and the invoice is due again. 409 when the invoice is cancelled, or when refunds already given would exceed what is left paid. Online payments keep their refund route and cannot be voided.
+6. Supplier payment: the order's paid and due amounts are worked out again from its payments and returns that are left.
+7. Purchase order: `PATCH /procurement/po/{id}` changes a draft's lines, supplier and number; `POST /procurement/po/{id}/cancel` works for `draft` and `sent` without a payment, else 409. `receive_po`, payments and returns refuse a cancelled order.
+8. Expense categories: add, rename, switch off (ManagerDep); a switched-off one stays on old expenses. Product categories: rename; delete only when no product uses it, else 409 (the foreign key would empty the products' category).
+9. `POST /v1/tenant/auth/password` (any staff): current and new password. A wrong current password is 403. Add the route to the `shopper_login` limit in both servers of `infra/openresty/nginx.conf`, as login is. Success ends the other sessions (`sessions_valid_from`) and returns a new token.
+10. Admin edit (D21): `PATCH .../{id}` with the changed fields, `reason` and `request_id`, AdminDep, for expenses, collections, counter payments, supplier payments, account transfers and stock changes made by hand. In one transaction it voids the old row as rules 2 to 6 say and writes a new one with `replaces_id`; the new row keeps the old business date unless that is the field changed. Lists show the new row with an "edited" mark that opens the earlier ones. A stock change is undone at the cost it was made at, and 409 when its goods were already sold.
+11. An issued invoice: "Edit" (AdminDep) opens a copy with the same lines, customer and date. Saving it cancels the old one and issues the copy with a new number and `replaces_id`, in one transaction. 409 when it has a return, an online payment, or a payment not moved first; the page offers to move counter payments to the new invoice. A received purchase order is corrected by a return and a new order.
+12. Nobody edits the change log, and nobody edits a row twice at once: a row that was already replaced or voided is 409.
+
+**Tests:** each kind edited by an admin: old and new row, both journals, one change log entry with old and new values; manager edit 403; two edits at once give one 201 and one 409; an edited invoice leaves one live VAT line; each kind voided once and sent twice; an invoice paid in two parts, one voided, then paid again to 0; a void after a refund 409; a void after the shift closed leaves its figures; cancel then receive 409; cashier 403; another shop's row 404; the old token fails after a password change; `check_books.py` passes after all of them.
+
+## U14. API+web: purchase, expense and stock reports; Excel and PDF for every report (D19)
+
+**Needs:** U9, U13, R4. **Files:** new `apps/api/services/report_files.py`; new `apps/api/routers/activity_reports.py`; `apps/api/main.py`; `apps/api/routers/reports.py`, `books.py`, `inventory.py`; schemas; web new `features/reports/activity-reports.component.ts` and `.spec.ts`; `reports-page.component.ts`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_activity_reports.py`; `docs/openapi.json`; `docs/ARCHITECTURE_MAP.md`.
+
+**Facts (2026-12-24):** `GET /inventory/history` returns the newest 100 rows without filters. Only `/reports/vat-register/export/excel` makes a file. `inventory-aging` counts days since the last movement of any kind and lists products with no stock. `stock-valuation` uses `products.wac_cost`, while the home page uses `cost_layers`.
+
+**Rules**
+1. All under `/v1/tenant/reports`, AccountantDep, with dates (at most 366 days) and an optional branch where the rows have one:
+   - `purchases`: received orders by day, supplier, product or category: quantity, value, returns, net. Orders not yet received are a separate total.
+   - `expenses`: by day, category, branch or payment method, with the rows behind each total. Salaries follow R3 rule 4.
+   - `stock-movements`: opening, in, out and closing per product, and its lines by reason; filters for product, reason and staff.
+   - `stock-losses`: damage, expired, gift and count differences: quantity and cost.
+   - `collections`: customer collections and supplier payments by day and method.
+2. Lists are paged, 50 rows a page. A file holds every row, up to 20,000; above that 422 asks for a shorter period.
+3. `format=json|xlsx|pdf` and `lang=en|bn` on these, U9's, T4's and every older report. One helper, `report_files.py`, makes both kinds: shop name, address and BIN from `services/shop_print.py`, title, period, printed at and by, totals, page numbers. It uses the Bangla font of the receipts and runs in a thread pool. In Excel, text that starts with `=`, `+`, `-` or `@` is stored as text. The old 6.3 export address stays. These are working papers, not the official Mushak forms (V3).
+4. Stock value comes from `cost_layers` everywhere, so home, Reports and account `1200` agree. Aging puts the remaining quantity of each cost layer in a bucket by its own date and leaves out products with no stock; "days since last sale" is a separate column.
+5. Web: the reports are grouped as Sales, Purchases, Stock, Money and VAT, with one shared date and branch filter that starts from `shopToday()` (`core/shop-date.ts`). Check at 360 px in Bangla.
+
+**Tests:** purchases equal the debits to `1200` from orders for the same dates; expenses equal `5001`; losses equal the `5002` movements; closing stock equals `stock_levels`; the three stock values are equal; more than 100 movements page without a repeat or gap; each file opens and its total equals the JSON; a customer named `=1+1` stays text; cashier 403; another shop's rows never show.
+
+## U15. DB+API+web: platform billing: trial end and subscription payments (D19, D20)
+
+**Needs:** S9. **Files:** new `database/migrations/<MIG>_platform_billing.sql` and its static test; new `apps/api/routers/platform_billing.py`; `apps/api/main.py`; `apps/api/routers/admin.py`, `registration.py`; `apps/api/core/config.py`; `services/tenant_delete.py`; web `features/admin/*`; `en.json`, `bn.json`; `.env.example`, `docs/DEPLOY.md`; new `apps/api/tests/integration/test_platform_billing.py`; `docs/openapi.json`.
+
+**Facts (2026-12-24):** registration makes a shop `trialing` but sets no `trial_ends_at`, and no route sets it, so `/cron/dunning` never finds an ended trial. A shop set to `past_due` by hand gets no `last_payment_failed_at`, so it is never suspended. `platform.subscriptions` and `platform.billing_transactions` (007) are never written, and both go when the shop is deleted. Dunning runs only when the admin presses the button.
+
+**Rules**
+1. New setting `TRIAL_DAYS`, empty by default: a trial then has no end, as now. With a number, new shops get `trial_ends_at`. Shops that exist get no date from the migration, so no shop stops because of an update.
+2. `PATCH /v1/admin/tenants/{id}/billing`: plan name, monthly fee, trial end. One active subscription per shop (unique index); `expires_at` is paid until.
+3. `POST /v1/admin/tenants/{id}/payments`: amount, method, reference, date, months, `request_id`. It writes a billing row, moves `expires_at` on from the later of today and its old value, and makes a `trialing` or `past_due` shop `active`. A `suspended` shop becomes active only when the admin ticks it. A wrong payment is cancelled with a reason, not deleted.
+4. Dunning also takes an `active` shop to `past_due` when `expires_at` has passed, but never a shop without one. Setting `past_due` by hand sets `last_payment_failed_at`. The admin page first shows which shops a run would change (`dry_run=true`) and asks to confirm.
+5. Money already received must outlive the shop: the payment row keeps the shop code, and deleting a shop keeps its payments (change the foreign key and `PLATFORM_CHILD_TABLES`).
+6. Every change writes an audit row, as `set_tenant_status` does. Lock the shop row with `FOR NO KEY UPDATE` first.
+7. The shop's own admin sees plan, paid until and days left on the settings page, and a notice from 7 days before the end. Other staff do not.
+
+**Tests:** a new shop with and without `TRIAL_DAYS`; an old shop without dates never changes in a run; ended trial, then past due, then suspended after 14 days; a payment sent twice counts once; a cancelled payment moves the date back; dry run changes nothing; delete keeps the payments; staff token 401 or 403 on every route.
+
+## U16. API+web: platform admin reports (D19, D20)
+
+**Needs:** U14, U15. **Files:** new `apps/api/routers/platform_reports.py`; `apps/api/main.py`; schemas; web new `features/admin/admin-reports.component.ts` and `.spec.ts`; `app.routes.ts` (`/admin/reports`); `en.json`, `bn.json`; new `apps/api/tests/integration/test_platform_reports.py`; `docs/openapi.json`.
+
+**Rules**
+1. All under `/v1/admin/reports`, PlatformAdminDep, on the migrate pool, read only, with `format=json|xlsx` from `report_files.py` under the platform's name:
+   - `shops`: count by status; new, suspended and deleted per month (`tenants`, `audit_log`, `tenant_deletions`).
+   - `billing`: income per month and plan, expected monthly fees, trials that end within 14 days, shops past due with days overdue and the date they will be suspended.
+   - `activity`: per shop, last sale, invoices in the last 30 days, active staff, branches, products, and own or shared database.
+   - `changes`: status changes and deletions, with who and when.
+2. No sales amounts, customers, prices, costs or stock of a shop in any answer. The monthly sales total (D20) is added by V12, because a shop must agree to it first.
+3. A shop with its own database is read there through `admin_connection`, at most 4 at a time with a 5 second limit; one that does not answer shows "not available", never 0. The rows left in the shared database are old and are not counted.
+4. Months and days are Bangladesh dates.
+
+**Tests:** counts on shops in each status; a deleted shop still counts in its month; an own database is read there, and one that is down does not fail the report; no answer holds an amount from a shop; no key 401, staff token refused.
+
 ## U10. Gate: a grocery and a cloth shop
 
-**Needs:** U4, U6, U7, U8, U9, U11, U12, R1, R2, R3, R4, R5, R7, R8. **Files:** `test_shop_day.py`; new `apps/shopper-web/e2e/shop-day.spec.ts`; docs as in S9. Two scripted shops: a grocery (kg, packs, expiry, dues) and a clothes shop (variants, metres, discounts, returns). Each opens a shift, trades and closes it with no difference, then passes `check_books.py`.
+**Needs:** U4, U6, U7, U8, U9, U11, U12, U13, U14, R1, R2, R3, R4, R5, R7, R8. **Files:** `test_shop_day.py`; new `apps/shopper-web/e2e/shop-day.spec.ts`; docs as in S9. Two scripted shops: a grocery (kg, packs, expiry, dues) and a clothes shop (variants, metres, discounts, returns). Each opens a shift, trades and closes it with no difference, then passes `check_books.py`.
 
 ---
 
@@ -2820,7 +2963,7 @@ The same migration adds the invoice number counter that U4 uses: `invoice_counte
 
 **Needs:** V1, T6. **Files:** new `database/migrations/<MIG>_purchase_vat.sql`; procurement, suppliers, reports routers; schemas; web procurement page; tests. Covers R6.
 
-**Rules:** on receive, enter the supplier's invoice number and date, input VAT per line (rate and amount), other cost (transport, labour), batch and expiry. Other cost is shared over lines by value into `unit_cost`. Post: 1200 goods and other cost, 1300 VAT, credit 2100. Partial receiving: `received_qty` per line; status `partially_received`. 6.1 and 6.10 part A read only received purchases, by supplier invoice date, with the entered VAT. Old orders without VAT show 0 and "VAT not entered", never a guess.
+**Rules:** on receive, enter the supplier's invoice number and date, input VAT per line (rate and amount), other cost (transport, labour), batch and expiry. Other cost is shared over lines by value into `unit_cost`. Post: 1200 goods and other cost, 1300 VAT, credit 2100. Partial receiving: `received_qty` per line; status `partially_received`. 6.1 and 6.10 part A read only received purchases, by supplier invoice date, with the entered VAT. Old orders without VAT show 0 and "VAT not entered", never a guess. A `partially_received` order cannot be cancelled (U13), but the rest of it can be closed. U14's purchase report then counts `received_qty`, uses the supplier's invoice date, and gains input VAT and other cost.
 
 ## V3. VAT consultant review
 
@@ -2849,9 +2992,153 @@ The same migration adds the invoice number counter that U4 uses: `invoice_counte
 
 **Verify:** a release build without a key fails with the message; one with a throwaway key made for the test is signed by that key (`apksigner verify --print-certs`); `flutter test` and `flutter analyze`; `git status` shows no key file. **Done when** the user says that the real key exists and is copied.
 
+## V8. API+web+mobile: error reports and an outside check (D23, D24)
+
+**Needs:** S9. **Files:** new `database/migrations/<MIG>_error_reports.sql` and its static test; new `apps/api/services/error_reports.py`, `apps/api/routers/error_reports.py`; `apps/api/main.py`; `services/tenant_delete.py`; `infra/openresty/nginx.conf`, `infra/render/nginx.conf`; web new `core/errors/error-reporter.ts` and `.spec.ts`, `app.config.ts`, `features/admin/*`; mobile `lib/main.dart`, `lib/data/sources/remote/api_client.dart`, new `lib/core/error/error_reporter.dart` and its test; `en.json`, `bn.json`; `docs/DEPLOY.md`; new `apps/api/tests/integration/test_error_reports.py`; `docs/openapi.json`.
+
+**Facts (2026-12-24):** API errors go only to the container's log. The web app has no `ErrorHandler` and the phone has no `FlutterError.onError`, so their crashes are seen by nobody. `/health` answers 503 when the database is down, but nothing asks it. On Render, `/healthz` runs no query so that Neon can sleep.
+
+**Rules**
+1. Table `platform.error_reports`: source (`api`, `web`, `mobile`), app version, place (route template or screen), error type, message, stack (at most 8 kB), shop id, `trace_id`, first seen, last seen, count. The same source, place and type is one row whose count goes up.
+2. Never stored: request bodies, headers, tokens, query strings, names, phone numbers, amounts. A test sends each of them.
+3. The API stores each unhandled error and each 503 made by its time limits, on its own connection after the request's transaction has ended. If storing fails, the error is only logged and the answer to the user stays the same.
+4. `POST /v1/tenant/errors` (StaffDep) takes web and phone errors, at most 10 a minute per visitor at the gateway. The phone keeps up to 20 while offline and sends them after the next sales sync. A failed report is dropped without a message, and never reports itself.
+5. `GET /v1/admin/errors` and `POST /v1/admin/errors/{id}/done` (PlatformAdminDep), and a list on the platform admin page: newest first, with the number not done. A finished error that comes back is open again. Rows not seen for 90 days are deleted when a new one is stored.
+6. `docs/DEPLOY.md`: how the user sets up a free outside check with e-mail alerts on `/health` (VPS) or `/healthz` (Render), and what each one does and does not notice. The agent creates no account.
+
+**Tests:** the same error twice is one row with count 2; rule 2; a failing store leaves the first answer unchanged; an error inside a rolled back sale is stored; web and phone reporters send once and do not loop; cashier 403 on the admin routes; deleting a shop deletes its rows.
+
+## V9. API+infra: security headers and a limit per account (D23, D24)
+
+**Needs:** U13 (it changes `auth.py` and the sign-in limits). **Files:** new `database/migrations/<MIG>_login_attempts.sql` and its static test; new `apps/api/services/login_limit.py`; `apps/api/routers/auth.py`, `admin.py`, `staff.py`; `services/tenant_delete.py`; `infra/openresty/nginx.conf`, `infra/render/nginx.conf`, `infra/render/smoke.sh`; `apps/shopper-web/angular.json`; web and mobile sign-in pages and texts; new `apps/shopper-web/e2e/csp.spec.ts`; new `apps/api/tests/integration/test_login_limit.py`; `docs/DEPLOY.md`; `docs/openapi.json`.
+
+**Facts (2026-12-24):** both gateways limit sign-in to 10 a minute per address and send `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy`, but no HSTS and no CSP. An `add_header` inside a `location` drops the ones above it. The production `index.html` loads its styles with an inline `onload` (Angular's critical CSS), which a strict CSP blocks. Logos, QR codes and PDFs are shown from `blob:` or `data:` addresses. The API does not get the visitor's address.
+
+**Rules**
+1. HSTS `max-age=31536000`, without `preload`: in the 443 server of openresty only, and on Render.
+2. CSP: `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`. Set `inlineCritical` to `false` in `angular.json`, so scripts need no exception. Both gateways answer 404 for `/api/docs`, `/api/redoc` and `/api/openapi.json`, which are open today; `/healthz` on Render asks the API directly and keeps working.
+3. Both gateways send the visitor's address as `X-Real-IP` and overwrite one sent by the visitor.
+4. After 5 wrong passwords for one account from one address within 15 minutes, that address waits 15 minutes for that account. After 50 from all addresses within an hour, the account waits 15 minutes everywhere. One address alone can therefore not lock the owner out. The answer is 429 with `Retry-After`, the same for a user name that does not exist.
+5. A right sign-in clears the count of its address. An admin's password reset (`update_staff`) clears the account's. The platform login follows the same rules. Attempts are stored outside the request's transaction, because a 401 rolls it back.
+6. The web and the phone say how many minutes to wait, in English and Bangla.
+
+**Tests:** the 6th try is 429 also with the right password; another address still signs in; an unknown name behaves the same; the wait ends (time injected); reset clears it; two tries at once both count. Both nginx files pass `-t`, and `curl -I` shows each header on `/`, `/assets/`, a hashed file, `/api/` and an error. The e2e opens every page, a PDF, a QR code and a logo under the CSP with no violation in the console.
+
+## V10. Mobile: say when prices are old (D23)
+
+**Needs:** U5, U6 (they change the same screens). **Files:** `shopper-mobile/lib/data/sources/local/preferences/app_preferences.dart`; `lib/data/repositories/product_repository_impl.dart`; `lib/core/bloc/products/products_bloc.dart`; `lib/screens/products_screen.dart`, `scan_screen.dart`, `checkout_screen.dart`; new `lib/widgets/catalog_age_notice.dart` and its test; `.arb` files and generated files; `test/core/bloc/products_bloc_test.dart`.
+
+**Facts (2026-12-24):** saved products are shown first, then the server is asked. When it does not answer, `getProducts` returns the saved list as a normal success, so the cashier cannot see that prices and stock may be old.
+
+**Rules**
+1. The time of the last complete catalog download is stored per shop, only after the products are saved. Signing out or changing shop clears it.
+2. Older than 1 hour: a quiet line, "Prices from <time>". Older than 24 hours, or never: a warning with a Refresh button. It appears on products, scan and checkout.
+3. A sale is never blocked. Selling offline stays possible.
+4. While the server is asked, the saved list stays usable and a small progress line shows. When it fails, the line says so and the list stays.
+5. The time is shown in Bangladesh time and, under `bn`, in Bangla digits. Check at 360 px in Bangla.
+
+**Tests:** fresh, 2 hours, 2 days and never (time injected); a failed download keeps the old time; a download that fails while saving keeps the old time; the warning does not disable the pay button; change of shop clears it.
+
+## V11. CI: known security faults and code checks (D23)
+
+**Needs:** none. **Files:** `.github/workflows/ci.yml`; new `.github/workflows/audit.yml`; new `apps/api/ruff.toml`, `apps/api/requirements-dev.txt`; `apps/shopper-web/package.json`, `package-lock.json`, new `eslint.config.js`; `CONTRIBUTING.md`; `AGENTS.md` (Commands).
+
+**Facts (2026-12-24):** CI runs tests, builds and CodeQL. Dependabot suggests updates, but nothing fails on a known security fault. Only the phone app has a code check (`flutter analyze`). bcrypt stays below 5, and Flutter 3.41.5 holds some packages back.
+
+**Rules**
+1. `audit.yml` runs on a change of a dependency file and once a week: `pip-audit` for the API, `npm audit --omit=dev --audit-level=high` for the web, and a scan of the `shopper-render` image for high and critical faults that have a fix. The weekly run does not stop a release.
+2. A fault that cannot be fixed yet goes on a list in the workflow with its reason and an end date of at most 90 days. After that date the check fails again.
+3. `ruff check` with rules `E9`, `F` and `B`, and ESLint with the recommended Angular rules and the template accessibility rules, run in `ci.yml`. No formatter and no mass rewrite: a rule with more than 20 hits is switched off and named in the Tracker row.
+4. Actions in `audit.yml` are pinned to a commit. The workflow has read-only permissions.
+
+**Tests:** on a throwaway branch or locally, an old package with a known fault, an unused import and an input without a label each make their check fail; the clean tree passes. The whole suite still passes after the lint fixes.
+
+## V12. API+web: privacy and terms pages, consent, sales total for the platform (D20, D23, D25)
+
+**Needs:** V8 (the page names what is stored), U16 (rule 6 adds to its report), and the user's answers to rule 3. **Files:** `apps/api/routers/platform_reports.py`, `settings.py`; schemas; `features/admin/admin-reports.component.ts` and its spec; `features/settings/*`; `tests/integration/test_platform_reports.py`; web new `features/legal/legal-page.component.ts` and `.spec.ts`; `app.routes.ts`; `register-page.component.ts`, `login-page.component.ts`, `checkout-page.component.ts`; `en.json`, `bn.json`; new `database/migrations/<MIG>_terms_accepted.sql` and its static test; `apps/api/routers/registration.py`; `infra/render/smoke.sh`; `tests/unit/test_no_hang.py`, `test_tenant_onboarding.py`; `apps/shopper-web/e2e/layout.spec.ts`; `docs/openapi.json`.
+
+**Facts (2026-12-24):** shops store names, phones, addresses and BIN, NID or TIN of customers and suppliers. Registration asks for no consent. A shop's data can be exported and deleted by the platform admin, and the platform account can sign in to every shop as its admin (`core/superuser.py`), which the privacy page says. **Built early on 2026-12-24 at the user's wish:** both pages (rules 1 to 4) as a draft in `features/legal/`, with the owner's details in `legal-info.ts`, the links (`shared/components/legal-links.component.ts`), their unit tests and `e2e/legal.spec.ts`. Left for this session: error reports and the sales total in the privacy text, rules 5 and 6, the phone number and the answers below, and `LEGAL_DRAFT = false` after the owner approves. Not answered yet: time to answer a request, when a closed shop's data is deleted, notice periods, refunds, support hours, court.
+
+**Rules**
+1. `/privacy` and `/terms`, open without signing in, in English and Bangla, linked from sign-in, registration and online checkout.
+2. The privacy page says only what the code does: what is stored and why, who sees it, where it is hosted, how long backups are kept, SSLCommerz for online payments, error reports (V8), that the platform owner sees the shop's activity and monthly sales total (D20), and how to ask for a copy or deletion. Hosting is Render and Neon in Singapore (D25), so the page says that data is kept outside Bangladesh.
+3. The user gives: legal name, address, contact e-mail and phone, and who answers requests. Without them the row is `blocked`. No invented details.
+4. The agent writes a draft. It is marked as a draft on the page until the user says that a lawyer or they themselves approved it, and V6 does not start before that.
+5. Registration has a tick box that starts empty. The API needs `terms_version`, and stores it with the time on the shop. Shops that exist are not blocked: their admin sees a notice and can agree on the settings page (AdminDep).
+6. `/v1/admin/reports/activity` gets the sales total: the net sales figure of U9, by Bangladesh month, one number per shop and month. A shop that has not agreed shows "not agreed"; its total is not read from the database and is not part of any sum.
+
+**Tests:** both pages in both languages at 360 px without sideways scroll; registration without consent 422, with it the version and time are stored; an old shop still signs in; the total equals U9's for the same month, also for a shop with its own database; a shop that has not agreed gives no amount in JSON or Excel; a cashier or manager cannot agree for the shop.
+
+## V13. Infra: containers do not run as root
+
+**Needs:** V9 and V11 (they change the same files). **Files:** `apps/api/Dockerfile`; `apps/shopper-web/Dockerfile`, `docker-nginx.conf`; `infra/render/Dockerfile`, `start.py`, `nginx.conf`, `smoke.sh`; `infra/openresty/Dockerfile`, `nginx.conf`; `docker-compose.yml`; `.github/workflows/ci.yml`; `docs/DEPLOY.md`.
+
+**Facts (2026-12-24):** only the backup image has a `USER` line. The API, the web image and the Render image run as root. OpenResty starts as root and its workers run as `nobody`. CI never checks the OpenResty configuration, and the gzip lines added on 2026-12-24 were not checked either.
+
+**Rules**
+1. The API and Render images run as a user of their own with a fixed number, without a password or a shell. The code belongs to root and cannot be changed by that user. `start.py` writes only under `/tmp`; the Render port is 10000, so it needs no root.
+2. The web image listens on 8080 as the `nginx` user. Compose and the gateway follow; the outside address stays the same.
+3. OpenResty needs ports 80 and 443: the master process keeps root and the workers stay `nobody`. Written down in DEPLOY.md, with the certificate folder that `nobody` must be able to write.
+4. In Compose the API and web services get `security_opt: no-new-privileges:true` and `cap_drop: [ALL]`.
+5. CI runs `openresty -t` in the built image, and `smoke.sh` fails when a process of the Render container runs as root.
+
+**Tests:** `id -u` in the API, web and Render containers is not 0; writing to the code folder fails; `smoke.sh` passes; the whole Compose stack starts, signs in and sells once; a certificate folder from before the change is still readable.
+
+---
+
+## V14. DB+API+web+mobile: how long sent sales stay on the phone, set per shop (D26)
+
+**Needs:** U3, U5, U6 and V10 (they change the same database and screens). **Files:** new `database/migrations/<MIG>_phone_sale_days.sql` and its static test; `apps/api/routers/settings.py` and the settings schema; `services/migration_service.py` if it names the columns; web `features/settings/settings-page.component.*`; `en.json`, `bn.json`; `docs/openapi.json`; `shopper-mobile/lib/data/sources/remote/api_client.dart`; `lib/data/sources/local/preferences/app_preferences.dart`; `lib/data/sources/local/database/app_database.dart`; `lib/data/repositories/order_repository_impl.dart`; `lib/domain/repositories/order_repository.dart`; `lib/core/bloc/orders/orders_bloc.dart`; `lib/screens/business_analytics_screen.dart` and the VAT report screen; `.arb` files and generated files; `test/data/order_sync_test.dart` and a new test of the clean-up.
+
+**Facts (2026-12-24):** a sale gets `isSynced` when the server has it, and stays in the phone's database for ever. `watchLocalOrders` loads all sales again after every change. The server keeps every sale, so nothing is lost by removing a copy. The phone already reads `GET /tenant/settings`.
+
+**Rules**
+0. `platform.tenant_settings.phone_sale_days INTEGER NOT NULL DEFAULT 30`, one of 30, 90, 365 or 0 (0 means never remove), with a CHECK; any other value is 422. A manager or admin sets it on the settings page, with a line that says what it does. The phone stores the last value it read, per shop. Before it has read one it removes nothing. A shorter time takes effect at the next clean-up; a longer one does not bring removed sales back.
+1. A sale is removed with its items, in one transaction, only when all three hold: `isSynced`, it has the server's invoice id, and it is older than the shop's setting by its sale date in Bangladesh. First read the sync code: when a sent sale can have no server id, fill it in from the sync answer, or keep the sale.
+2. Never removed: an unsent or refused sale, whatever its age, and a sale of a shift that is still open or not yet sent (U6).
+3. It runs after a sync without errors, at most once a day, 500 sales at a time, and never while a sale is being saved. When the phone's clock is behind the newest sale, or more than a day away from the server's time, it does nothing.
+4. Screens load sales by date range or page, never all of them. Reports on the phone say "Last N days on this phone" with the shop's number and point to the web for older ones; a range that starts earlier says it is incomplete.
+5. An older sale is reprinted or returned on the web. The phone says so when a search finds nothing.
+
+**Tests:** each setting, and 7 refused; 0 removes nothing; a phone that never read the setting removes nothing; a cashier cannot change it; one day before, on and after the limit; an unsent and a refused sale of 60 days stay; a sent sale without a server id stays; a stop halfway leaves no items without a sale; a wrong phone clock removes nothing; the totals of the days that are kept are the same before and after; 20,000 sales are cleaned up without blocking a sale.
+
+---
+
+## V15. API+infra: server limits as settings, old owner accounts (D27)
+
+**Needs:** V9 and V13 (they change the same nginx files and `auth.py`). **Files:** `apps/api/core/config.py`, `core/db.py`, `core/superuser.py`; `apps/api/main.py`; `routers/auth.py`, `invoices.py`; `services/payment_settlement.py`; `infra/openresty/nginx.conf`, `Dockerfile` and a new start script; new `database/migrations/<MIG>_owner_staff.sql` and its static test; `infra/render/nginx.conf`, `start.py`, `smoke.sh`; `docker-compose.yml`; `.env.example`; `docs/DEPLOY.md`; `tests/unit/test_config_security.py`, `test_no_hang.py`, `test_payment_ipn_replay.py`, `test_render_start.py`; `tests/integration/test_staff_access.py`.
+
+**Facts (2026-12-24):** written in the code: `STAFF_TOKEN_LIFETIME` 12 hours (`routers/auth.py`); pools of 10 and, for migrations and admin, 5 (`main.py`, `core/db.py`; each shop with its own database gets a pool of 10 more); `QUERY_TIMEOUT` 30 s; `PENDING_PAYMENT_HOLD` 30 minutes; in both nginx files 30 requests a second and 10 sign-ins a minute. The gateway waits 100 s, the web 60 and 120 s, the phone 20 and 75 s. `redis_ipn_ttl_seconds` is read by nothing. When `SUPERUSER_USERNAME` changes, the staff row of the old name stays an active admin in every shop where the owner signed in, with its old password.
+
+**Rules**
+1. New settings, with today's value as default and a range that the API checks at the start: `STAFF_SESSION_HOURS` 12 (1 to 24), `DB_POOL_SIZE` 10 (2 to 50), `DB_QUERY_TIMEOUT_SECONDS` 30 (5 to 90, so always below the gateway's 100), `PAYMENT_HOLD_MINUTES` 30 (15 to 120). Nobody has to set them.
+2. `API_RATE_PER_SECOND` 30 and `LOGIN_RATE_PER_MINUTE` 10 fill both nginx files at the start, the way `__PORT__` is filled on Render. A value that is not a whole number above 0 stops the start with its name.
+3. Each one is in Compose, `.env.example` and DEPLOY.md. A test compares the fields of `Settings` with these three, so none is ignored without notice again; `TESTING`, `INTEGRATION_TEST`, `JWT_ALGORITHM` and `TENANT_ISOLATION_MODE` are the only exceptions.
+4. The web and phone waiting times stay in the code: they depend on the gateway's, and a comment there says so. Remove `REDIS_IPN_TTL_SECONDS` and the unused IPN key functions, or use them; do not leave a setting that does nothing.
+5. The owner's staff row is marked as such (a column, with a migration), not known by its name. At an owner's sign-in, other marked rows of that shop are switched off. First list what tells old rows apart: only `full_name` = "Platform Super User" does, and a shop could have typed that, so the migration marks a row only when the audit log does not show a staff member making it.
+
+**Tests:** default, lowest, highest and refused value of each setting; a session ends after the set hours; a small pool still serves 20 requests at once; both nginx files pass `-t` with changed rates, and the changed sign-in rate gives 429; after a change of the owner's name the old name gets 401 in a shop where it had signed in; a normal admin named "Platform Super User" still signs in.
+
+---
+
+## V16. API+web+mobile: operator's details and the buyer-number limit from the server (D27)
+
+**Needs:** V12 (the legal pages and the user's final details) and U5 (it changes the checkout screen). **Files:** `apps/api/core/config.py`; new `apps/api/routers/platform_info.py` and its schema; `main.py`; `routers/pos.py`; web `features/legal/legal-info.ts`, `legal-page.component.ts` and specs; `e2e/legal.spec.ts`, `fixtures.ts`; mobile `lib/screens/checkout_screen.dart`, `lib/data/sources/remote/api_client.dart`, `lib/data/sources/local/preferences/app_preferences.dart`, `.arb` files and tests; `render.yaml`; `docker-compose.yml`; `.env.example`; `docs/DEPLOY.md`; `docs/openapi.json`.
+
+**Facts (2026-12-24):** `legal-info.ts` holds the owner's name, address and e-mail, so another operator of this MIT-licensed code would show them as its own, and a change needs a new build. The limit of 200,000 taka is `HIGH_VALUE` in `core/tax_numbers.py`, and once more in the app (`_buyerNumberFrom` in `checkout_screen.dart`) and in the texts of the web and the app.
+
+**Rules**
+1. Settings `OPERATOR_BRAND`, `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_PHONE`, given by `GET /v1/platform-info` without signing in. Nothing else is in that answer. The legal pages read them from there; an empty one is left out, and without name and e-mail the page says that the operator has not given its details.
+2. `LEGAL_DRAFT` stays in the code: approval belongs to one version of the text.
+3. The buyer-number limit is law, not a setting: it stays one constant in the API. `GET /tenant/pos/sync` gives it as `buyer_number_from`; the phone stores it and uses 200,000 until it has read one. Texts take the amount as a parameter, with Bangla digits in Bangla.
+
+**Tests:** the legal pages with all details, without a phone and without any; the answer holds only the five fields; 360 px in Bangla; a phone with a changed limit asks from the new amount, also offline after a restart; the OpenAPI file is current.
+
+---
+
 ## V6. Gate: pilot shop
 
-**Needs:** U10, V2, V3, V4, V5, V7, X4, X7. Bring the status table in `README.landing.md` up to date, restore one backup, then two weeks in one real shop beside its paper book. Each evening compare cash, dues and stock of ten items. Go live for other shops after seven days in a row with no unexplained difference.
+**Needs:** S11, U10, U15, U16, V2, V3, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, X4, X7. Bring the status table in `README.landing.md` up to date, restore one backup, then two weeks in one real shop beside its paper book. Each evening compare cash, dues and stock of ten items. Go live for other shops after seven days in a row with no unexplained difference.
 
 ---
 

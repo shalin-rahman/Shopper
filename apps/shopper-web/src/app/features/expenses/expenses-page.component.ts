@@ -6,7 +6,8 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
-import { newRequestId } from '../invoices/invoice.service';
+import { shopToday } from '../../core/shop-date';
+import { PAY_METHODS, PayMethod, newRequestId } from '../invoices/invoice.service';
 
 @Component({
   selector: 'app-expenses-page',
@@ -58,6 +59,18 @@ import { newRequestId } from '../invoices/invoice.service';
           <div>
             <label for="expenses-description" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
             <input id="expenses-description" [(ngModel)]="description" name="description" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="expenses-method" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.paidFrom' | transloco }}</label>
+            <select id="expenses-method" [(ngModel)]="method" name="method" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              @for (m of methods; track m) {
+                <option [value]="m">{{ 'invoices.methods.' + m | transloco }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label for="expenses-date" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.date' | transloco }}</label>
+            <input id="expenses-date" [(ngModel)]="spentOn" name="spentOn" type="date" [max]="today()" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="showForm.set(false)">
@@ -127,6 +140,10 @@ export class ExpensesPageComponent implements OnInit {
   categoryId = '';
   amount: number | null = null;
   description = '';
+  readonly methods = PAY_METHODS;
+  readonly today = shopToday;
+  method: PayMethod = 'cash';
+  spentOn = shopToday();
   /** Made when a form opens and kept on a retry, so the API records it once. */
   private requestId = '';
 
@@ -134,6 +151,7 @@ export class ExpensesPageComponent implements OnInit {
     { key: 'expense_date', label: 'expenses.cols.date', type: 'date' },
     { key: 'category_name', label: 'expenses.cols.category', pill: true },
     { key: 'description', label: 'expenses.cols.description' },
+    { key: 'payment_method', label: 'expenses.paidFrom' },
     { key: 'amount', label: 'expenses.cols.amount', type: 'currency', align: 'right' }
   ];
 
@@ -143,6 +161,8 @@ export class ExpensesPageComponent implements OnInit {
 
   toggleForm() {
     this.requestId = newRequestId();
+    this.method = 'cash';
+    this.spentOn = shopToday();
     this.showForm.set(!this.showForm());
   }
 
@@ -188,6 +208,8 @@ export class ExpensesPageComponent implements OnInit {
       category_id: this.categoryId,
       amount: this.amount,
       description: this.description.trim() || null,
+      payment_method: this.method,
+      expense_date: this.spentOn || null,
       request_id: this.requestId,
     }).subscribe({
       next: () => {

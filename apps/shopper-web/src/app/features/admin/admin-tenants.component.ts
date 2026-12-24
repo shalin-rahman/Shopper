@@ -28,6 +28,11 @@ export function canMoveShop(status: string): boolean {
   return !['active', 'trialing', 'past_due'].includes(status);
 }
 
+/** The shop's address as the API builds it from the platform's domain, without https://. */
+export function shopAddress(row: Pick<PlatformTenantRow, 'subdomain' | 'storefront_url'>): string {
+  return row.storefront_url?.replace(/^https?:\/\//, '') || row.subdomain;
+}
+
 @Component({
   selector: 'app-admin-tenants',
   standalone: true,
@@ -98,6 +103,7 @@ export class AdminTenantsComponent implements OnInit {
 
   /** The user types the shop code to confirm. */
   readonly canMove = canMoveShop;
+  readonly address = shopAddress;
 
   canDelete(row: PlatformTenantRow): boolean {
     return canDeleteShop(row.status, this.owner());

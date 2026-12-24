@@ -279,15 +279,15 @@ void main() {
         sent.add(sku);
         return sku == 'ok' ? const Right(null) : const Left(ServerFailure('Adjustment failed', code: '403'));
       });
-      await queue('no');
+      await queue('00000000-0000-4000-8000-000000000001');
       await queue('ok');
 
       expect((await repository.syncAdjustments()).isRight(), isTrue);
       await repository.syncAdjustments();
       await repository.getProducts();
-      expect(sent..sort(), ['no', 'ok']);
-      expect((await database.getUnsyncedAdjustments()).map((a) => a.id), ['no']);
-      expect(database.refusedAdjustments.value, {'no'});
+      expect(sent..sort(), ['00000000-0000-4000-8000-000000000001', 'ok']);
+      expect((await database.getUnsyncedAdjustments()).map((a) => a.id), ['00000000-0000-4000-8000-000000000001']);
+      expect(database.refusedAdjustments.value, {'00000000-0000-4000-8000-000000000001'});
     });
 
     List<Map<String, dynamic>> recordAnswers(List<Either<Failure, void>> replies) {
@@ -313,11 +313,15 @@ void main() {
       expect(ids[2], isNot(ids[0]));
     });
 
-    test('a stock change waiting since before request ids is sent without one', () async {
-      final sent = recordAnswers(const [Right(null)]);
+    test('a stock change waiting since before request ids gets one that stays the same', () async {
+      final sent = recordAnswers(const [Left(NetworkFailure('Network error: timeout')), Right(null)]);
       await queue('1766534400000');
       await repository.syncAdjustments();
-      expect(sent.single.containsKey('request_id'), isFalse);
+      await repository.syncAdjustments();
+      final ids = sent.map((s) => s['request_id']).toList();
+      expect(ids, hasLength(2));
+      expect(ids[0], matches(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'));
+      expect(ids[1], ids[0]);
       expect(await database.getUnsyncedAdjustments(), isEmpty);
     });
 

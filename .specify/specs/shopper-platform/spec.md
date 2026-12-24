@@ -77,7 +77,7 @@ Acceptance criteria:
 - Counter payments and collections never exceed the balance, also when two arrive at once. A collection always names its invoice.
 - After a return the invoice shows what is owed back, and refunds never exceed it.
 - A repeated payment, collection, refund or return request is recorded once. So is a repeated expense, supplier payment, supplier return or account transfer (S12, migration 048, `test_repeated_requests.py`, tested on PostgreSQL 2026-12-24).
-- Every sale, payment, collection, refund, return and cancellation posts one balanced ledger journal, once, and Accounts Receivable equals what customers owe (T1, migration 049, `test_ledger_sales.py`, tested on PostgreSQL 2026-12-24). Purchases, stock and expenses follow in T2, opening balances in T3; the three are released together.
+- Every sale, payment, collection, refund, return and cancellation posts one balanced ledger journal, once, and Accounts Receivable equals what customers owe (T1, migration 049, `test_ledger_sales.py`, tested on PostgreSQL 2026-12-24). Purchases, supplier payments and returns, stock changes, expenses and transfers do the same, and Accounts Payable equals what the shop owes suppliers (T2, migration 050, `test_ledger_purchases.py`, tested on PostgreSQL 2026-12-24). Opening balances follow in T3; the three are released together.
 - Staff see the buyer's name and phone on a till sale; the public payment link does not show them.
 - An issued invoice keeps the buyer's name, address and BIN, NID or TIN; a sale of 200,000 or more without a number is refused on the web and listed for completion from the till (V1, migration 047, `test_party_tax.py`, tested on PostgreSQL 2026-12-24).
 - Each new sale records the staff member who made it (for a till sale, the one who synced it, until master plan U3).
@@ -126,6 +126,8 @@ Acceptance criteria:
 - VAT output matches transaction evidence.
 - Inventory-turnover COGS uses recorded inventory cost, not selling price.
 
+Not yet covered (checked in the code, 2026-12-24; master plan session in brackets): profit and loss, trial balance, balance sheet and cash book (T4); customer and supplier statements (T5); day-end (U6); low stock (U8); sales by product, cashier and method, and dues by age (U9); change log (U12); purchase, expense, stock movement and loss reports, and Excel and PDF for every report (U14); purchase VAT (V2). Only the 6.3 register exports today.
+
 ### REQ-BR-009: Public storefront and marketplace
 - Public or storefront flows shall remain scoped to the appropriate tenant.
 
@@ -142,6 +144,8 @@ Acceptance criteria:
 - Money-moving tenant endpoints (account transfers, supplier payments) require accountant, manager or admin; staff creation requires admin.
 - Only authorized global users can manage platform state.
 - Suspended or inactive tenants cannot process new transactions.
+
+Not yet covered (2026-12-24): trial end dates and subscription payments are not recorded, so the trial check never acts (U15); there are no platform reports (U16).
 
 Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspended, canceled, pending and deleted shops cannot log in or appear in listings, while trialing and past_due shops can. Tested (2026-12-23): `test_reports_and_admin.py` covers, on PostgreSQL, platform admin key checks, suspend and reactivate with their audit row, and the role checks on transfers, supplier payments and staff create.
 

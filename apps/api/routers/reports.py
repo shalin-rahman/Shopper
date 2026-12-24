@@ -315,6 +315,10 @@ def _vat_register_workbook(rows) -> io.BytesIO:
             r['description_en'], float(r['qty']), float(r['taxable_value']), 
             float(r['vat_amount']), float(r['discount_amount']), float(r['total_amount'])
         ])
+        # A name such as "=HYPERLINK(...)" is text, never a formula.
+        for cell in ws[ws.max_row]:
+            if cell.data_type == "f":
+                cell.data_type = "s"
 
     output = io.BytesIO()
     wb.save(output)

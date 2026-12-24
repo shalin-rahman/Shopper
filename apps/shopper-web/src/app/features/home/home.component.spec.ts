@@ -5,7 +5,8 @@ import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
 import { AuthService } from '../../core/auth/auth.service';
-import { HomeComponent, shopToday } from './home.component';
+import { shopToday } from '../../core/shop-date';
+import { HomeComponent } from './home.component';
 
 /** As GET /v1/tenant/reports/summary sends it. */
 const SUMMARY = {

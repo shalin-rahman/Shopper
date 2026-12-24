@@ -35,7 +35,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
         IconButton(
           icon: const Icon(Icons.refresh),
           tooltip: l10n.refresh,
-          onPressed: () => context.read<ProductsBloc>().add(ProductsRefreshed()),
+          onPressed: () => context.read<ProductsBloc>().add(const ProductsRefreshed()),
         ),
       ],
       body: BlocBuilder<ProductsBloc, ProductsState>(

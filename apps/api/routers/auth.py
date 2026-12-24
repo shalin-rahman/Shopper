@@ -9,7 +9,7 @@ from passlib.context import CryptContext
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from core.superuser import ensure_superuser_staff, is_superuser_login
+from core.superuser import ensure_superuser_staff, is_reserved_username, is_superuser_login
 from core.tenant_context import TenantCtxDep
 
 router = APIRouter(prefix="/v1/tenant/auth", tags=["auth"])
@@ -60,6 +60,10 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
             "su": True,
         }, STAFF_TOKEN_LIFETIME)
         return {"access_token": token, "token_type": "bearer"}
+
+    # The super user's staff row in a shop can still hold the hash of an old password.
+    if is_reserved_username(body.username, settings):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
 
     async with ctx.transaction() as conn:
         # FOR SHARE: a password reset waits for this sign-in, so a session opened with the

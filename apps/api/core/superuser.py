@@ -1,4 +1,4 @@
-"""The built-in super user: admin in every shop and on the platform admin API."""
+"""The super user from the settings: admin in every shop and on the platform admin API."""
 
 from __future__ import annotations
 
@@ -25,12 +25,17 @@ def is_superuser_login(username: str, password: str, settings: Settings) -> bool
         password_ok = _pwd.verify(password, settings.superuser_password_hash)
     except ValueError:
         password_ok = False
-    return name_ok and password_ok
+    return bool(settings.superuser_username.strip()) and name_ok and password_ok
+
+
+def is_reserved_username(username: str, settings: Settings) -> bool:
+    """The super user's name, in any letter case."""
+    return username.strip().lower() == settings.superuser_username.strip().lower()
 
 
 def reject_reserved_username(username: str, settings: Settings) -> None:
-    """Refuse to create a normal user with the super user's name, in any letter case."""
-    if username.strip().lower() == settings.superuser_username.strip().lower():
+    """Refuse to create a normal user with the super user's name."""
+    if is_reserved_username(username, settings):
         raise HTTPException(status_code=400, detail="This username is reserved")
 
 

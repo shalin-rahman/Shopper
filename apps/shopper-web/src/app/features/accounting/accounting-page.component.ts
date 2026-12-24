@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -49,7 +49,7 @@ import { newRequestId } from '../invoices/invoice.service';
             <label for="accounting-fromCode" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.fromAccount' | transloco }}</label>
             <select id="accounting-fromCode" [(ngModel)]="fromCode" name="fromCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
-              @for (a of accounts(); track a.code) {
+              @for (a of moneyAccounts(); track a.code) {
                 <option [value]="a.code">{{ a.code }} · {{ a.name_en }}</option>
               }
             </select>
@@ -58,7 +58,7 @@ import { newRequestId } from '../invoices/invoice.service';
             <label for="accounting-toCode" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.toAccount' | transloco }}</label>
             <select id="accounting-toCode" [(ngModel)]="toCode" name="toCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
-              @for (a of accounts(); track a.code) {
+              @for (a of moneyAccounts(); track a.code) {
                 <option [value]="a.code">{{ a.code }} · {{ a.name_en }}</option>
               }
             </select>
@@ -123,6 +123,8 @@ export class AccountingPageComponent implements OnInit {
   private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
   accounts = signal<any[]>([]);
+  /** The API moves money only between these; every other account follows its own records. */
+  readonly moneyAccounts = computed(() => this.accounts().filter((a) => ['1000', '1001', '1002', '1003', '3000'].includes(a.code)));
   loading = signal(false);
   saving = signal(false);
   reconciling = signal(false);

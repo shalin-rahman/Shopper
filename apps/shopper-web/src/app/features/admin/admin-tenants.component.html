@@ -105,7 +105,7 @@
               }
             </div>
           } @else if (col.key === 'subdomain') {
-            <span class="font-black text-shopper-primary tracking-tighter">{{ row.subdomain }}.shopper.com</span>
+            <span class="font-black text-shopper-primary tracking-tighter">{{ address(row) }}</span>
           } @else if (col.key === 'dedicated_database_name') {
             <span class="font-mono text-[10px] px-2 py-1 bg-shopper-surface rounded-md border border-shopper-border text-shopper-muted">
               {{ row.dedicated_database_name || 'SHARED_CLUSTER' }}

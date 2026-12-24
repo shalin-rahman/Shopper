@@ -44,4 +44,10 @@ describe('AccountingPageComponent sending again', () => {
     page.toggleTransfer();
     expect(send(201)).not.toBe(first);
   });
+
+  it('offers only money accounts and capital for a transfer', () => {
+    const { page } = make();
+    page.accounts.set(['1000', '1001', '1002', '1003', '1100', '2100', '3000', '4000'].map((code) => ({ code })));
+    expect(page.moneyAccounts().map((a) => a.code)).toEqual(['1000', '1001', '1002', '1003', '3000']);
+  });
 });

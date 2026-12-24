@@ -239,6 +239,7 @@ async def test_supplier_payment_blocks_overpayment():
                 payment_method="cash",
             ),
             ADMIN,
+            BranchChoice(None),
         )
     assert exc.value.status_code == 409
 
@@ -254,15 +255,18 @@ async def test_update_staff_requires_admin():
 @pytest.mark.asyncio
 async def test_expense_posts_double_entry_5001_and_1000():
     now = datetime.utcnow()
-    conn = FakeConn(rows={"default": {"id": UUID(int=4), "amount": Decimal("25.00"), "created_at": now}})
+    ledger = LedgerFake()
+
+    class ExpenseConn(FakeConn):
+        fetch, execute = ledger.fetch, ledger.execute
+
     await create_expense(
-        FakeCtx(conn),
+        FakeCtx(ExpenseConn(rows={"default": {"id": UUID(int=4), "amount": Decimal("25.00"), "created_at": now}})),
         ExpenseCreate(category_id=UUID(int=1), amount=Decimal("25.00")),
         ADMIN,
+        BranchChoice(None),
     )
-    ledger_sqls = [(c[1], c[2]) for c in conn.calls if c[0] == "execute"]
-    assert "'5001'" in ledger_sqls[0][0]
-    assert "'1000'" in ledger_sqls[1][0]
+    assert ledger.lines() == [("5001", 25, 0, UUID(int=10)), ("1000", 0, 25, UUID(int=10))]
 
 
 @pytest.mark.asyncio

@@ -303,7 +303,7 @@ async def _money(shop, kind) -> tuple[dict, list[dict]]:  # noqa: F811
     if kind == "transfer":
         await db.execute("SELECT tenant_data.provision_system_accounts($1)", tenant_id)
         return ({"from_account_code": "1000", "to_account_code": "1001", "amount": "100"},
-                [{"amount": "99"}, {"to_account_code": "1100"}, {"from_account_code": "1100"},
+                [{"amount": "99"}, {"to_account_code": "1002"}, {"from_account_code": "1002"},
                  {"from_account_code": "1001", "to_account_code": "1000"}])
     supplier, a, b = await _supplier(client), await _product(client), await _product(client, "B")
     po, other_po = await _received_po(client, supplier, a, b), await _received_po(client, supplier, a, b)
@@ -325,9 +325,11 @@ async def _rows(db, tenant_id, kind) -> int:
 
 
 async def _side_effects(db, tenant_id) -> tuple:
-    """Ledger lines, account balances, what the orders still owe, and stock."""
+    """Journals of these entries, account balances, what the orders still owe, and stock."""
     return tuple([
-        await db.fetchval("SELECT count(*) FROM tenant_data.ledger_entries WHERE tenant_id = $1", tenant_id),
+        await db.fetchval(
+            "SELECT count(DISTINCT journal_id) FROM tenant_data.ledger_entries WHERE tenant_id = $1"
+            " AND reference_type IN ('expense', 'transfer', 'supplier_payment', 'purchase_return')", tenant_id),
         await db.fetchval(
             "SELECT string_agg(code || current_balance, ',' ORDER BY code) FROM tenant_data.accounts"
             " WHERE tenant_id = $1", tenant_id),
@@ -360,7 +362,7 @@ async def test_a_repeated_money_entry_counts_once(shop, kind, at_once):  # noqa:
     assert await _rows(db, tenant_id, kind) == 1
     after = await _side_effects(db, tenant_id)
     assert after_first in (None, after)
-    assert after[0] == (2 if kind in ("expense", "transfer") else 0)
+    assert after[0] == 1
 
 
 async def test_a_payment_without_an_order_sent_twice_at_once_counts_once(shop):  # noqa: F811

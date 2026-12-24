@@ -6,12 +6,13 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
 
 import { environment } from '../../../environments/environment';
+import { LegalLinksComponent } from '../../shared/components/legal-links.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 @Component({
   selector: 'app-register-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslocoPipe, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslocoPipe, LegalLinksComponent, ShopperButtonComponent],
   template: `
     <div class="flex min-h-screen items-center justify-center bg-shopper-bg px-4 py-10">
       <form
@@ -95,6 +96,7 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           <a routerLink="/login" class="text-shopper-primary hover:underline">{{ 'register.backToLogin' | transloco }}</a>
           <a routerLink="/marketplace" class="text-shopper-muted hover:text-shopper-text">{{ 'marketplace.link' | transloco }}</a>
         </div>
+        <app-legal-links />
       </form>
     </div>
   `,

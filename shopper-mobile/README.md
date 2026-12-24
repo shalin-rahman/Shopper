@@ -6,7 +6,7 @@ Flutter POS app for Shopper. It keeps products and sales in a local database (dr
 - `flutter pub get`
 - `flutter test` and `flutter analyze` (2026-12-24: 122 passed, analyze clean)
 - `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (dev against local API with `ALLOW_TENANT_OVERRIDE=true`)
-- `flutter run` (defaults to `https://{tenant}.shopper.com/api`)
+- `flutter run` without `SHOPPER_API_URL` stops at the start: the app has no default address.
 - `flutter run --release` needs the signing key below, or `SHOPPER_DEBUG_SIGNING=1` to try it on your own phone. Never give an APK signed with the debug key to a shop.
 
 ## Release build
@@ -68,7 +68,7 @@ A build in Docker can use several GB of memory, and Windows then enlarges its pa
 - `drift_flutter` 0.3 and `sqlite3_flutter_libs` 0.6 move the app to `sqlite3` 3. Tests pass and the APK builds with them (2026-12-24), but they are not merged. First check on a phone: an update over the old app keeps the saved data, and an offline sale syncs. For the web build, also check `web/sqlite3.wasm` and `web/drift_worker.js`; Dependabot does not update them.
 
 ## API configuration (E1–E3)
-- `ApiConfig.baseFor(tenant)` resolves `SHOPPER_API_URL` (default `https://{tenant}.shopper.com/api`) and appends `/v1`.
+- `ApiConfig.baseFor(tenant)` resolves `SHOPPER_API_URL` (required when building; tests set theirs in `test/flutter_test_config.dart`) and appends `/v1`.
 - Requests include `X-Shopper-Tenant` and, after POS catalog sync returns `branch_id`, `X-Shopper-Branch`.
 - Login posts `{username, password}` to `/v1/tenant/auth/login` after saving the shop code (tenant), decodes JWT claims (`uid`, `role`, `exp`), and clears expired/401 sessions without refresh.
 - Product sync calls `GET /v1/tenant/pos/sync` and stores catalog items and `branch_id` locally.

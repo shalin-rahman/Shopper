@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { isManager } from '../../core/nav/nav-items';
 
 import { LocaleService } from '../../core/i18n/locale.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { ProductEditComponent } from './product-edit.component';
 import { Brand, Product, ProductService, filterProducts, isLowStock } from './product.service';
 
@@ -65,7 +66,16 @@ export class ProductsPageComponent implements OnInit {
   nameEn = '';
   nameBn = '';
   sellPrice: number | null = null;
-  vatRate = 0;
+  private readonly shop = inject(TenantSettingsStore);
+  private typedVat: number | null | undefined;
+
+  /** The shop's default rate, until someone types another one. */
+  get vatRate(): number | null {
+    return this.typedVat === undefined ? Number(this.shop.settings()?.default_vat_rate_pct ?? 0) : this.typedVat;
+  }
+  set vatRate(rate: number | null) {
+    this.typedVat = rate;
+  }
 
   ngOnInit(): void {
     this.reload();
@@ -175,7 +185,7 @@ export class ProductsPageComponent implements OnInit {
         name_en: nameEn,
         name_bn: nameBn,
         sell_price: this.sellPrice,
-        vat_rate_pct: this.vatRate,
+        vat_rate_pct: this.vatRate ?? 0,
         brand: this.brand.trim() || null,
         size: this.size.trim() || null,
         color: this.color.trim() || null,
@@ -187,7 +197,7 @@ export class ProductsPageComponent implements OnInit {
           this.nameBn = '';
           this.sellPrice = null;
           this.brand = this.size = this.color = '';
-          this.vatRate = 0;
+          this.typedVat = undefined;
           this.saving.set(false);
           this.reload();
         },

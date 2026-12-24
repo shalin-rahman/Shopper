@@ -6,6 +6,8 @@ import { TranslocoTestingModule } from '@ngneat/transloco';
 import { of } from 'rxjs';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { TenantSettingsDto } from '../../core/tenant/tenant-settings.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { Product, ProductService } from './product.service';
 import { ProductsPageComponent } from './products-page.component';
 
@@ -46,6 +48,23 @@ describe('ProductsPageComponent', () => {
       expect(shown).toContain('products.printTags');
       TestBed.resetTestingModule();
     }
+  });
+
+  it("starts a new product at the shop's default VAT rate, and again after saving", () => {
+    text('manager');
+    const page = TestBed.createComponent(ProductsPageComponent).componentInstance;
+    const create = jasmine.createSpy().and.returnValue(of(PRODUCT));
+    (TestBed.inject(ProductService) as unknown as { create: jasmine.Spy }).create = create;
+    TestBed.inject(TenantSettingsStore).settings.set({ default_vat_rate_pct: '15.00' } as TenantSettingsDto);
+    const save = () => {
+      page.sku = page.nameEn = page.nameBn = 'X';
+      page.submit();
+      return create.calls.mostRecent().args[0].vat_rate_pct;
+    };
+    expect(save()).toBe(15);
+    page.vatRate = 5;
+    expect(save()).toBe(5);
+    expect(page.vatRate).toBe(15);
   });
 
   it('lets a manager change products', () => {

@@ -43,7 +43,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
           tooltip: l10n.refresh,
           onPressed: () {
             context.read<OrdersBloc>().add(OrdersRefreshed());
-            context.read<ProductsBloc>().add(ProductsRefreshed());
+            context.read<ProductsBloc>().add(const ProductsRefreshed());
           },
         ),
       ],

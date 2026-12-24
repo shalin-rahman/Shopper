@@ -7,6 +7,7 @@ import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { LocaleService } from '../../core/i18n/locale.service';
 import { OFFICE_ROLES } from '../../core/nav/nav-items';
+import { shopToday } from '../../core/shop-date';
 
 type StatKey = 'sales' | 'salesCount' | 'returns' | 'collected' | 'dueCreated' | 'inventoryValue' | 'vatDue';
 
@@ -24,11 +25,6 @@ interface SalesSummary {
   due_created: string;
   collected: { received: string; refunded: string }[];
   stock_value: string;
-}
-
-/** Today in Bangladesh as YYYY-MM-DD, whatever the computer's own time zone. */
-export function shopToday(now = new Date()): string {
-  return new Date(now.getTime() + 6 * 3600_000).toISOString().slice(0, 10);
 }
 
 @Component({

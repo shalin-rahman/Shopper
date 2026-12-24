@@ -96,11 +96,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
                   return RefreshIndicator(
                     onRefresh: () async {
-                      context.read<ProductsBloc>().add(ProductsRefreshed());
+                      context.read<ProductsBloc>().add(ProductsRefreshed(query: _searchController.text));
                     },
                     child: Padding(
                       padding: const EdgeInsets.all(kSpacing16),
                       child: ShopperResponsiveGrid(
+                        scrolls: true,
                         // Room for a two-line name and the maker on a 360 px phone.
                         childAspectRatio: 0.62,
                         children: state.products.map((product) {

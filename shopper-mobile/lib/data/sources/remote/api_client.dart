@@ -14,7 +14,8 @@ import '../local/preferences/app_preferences.dart';
 /// A request without an answer fails after this long, so no screen waits forever.
 const kRequestTimeout = Duration(seconds: 20);
 
-/// For sign-in and sending sales: a sleeping server needs about a minute to wake.
+/// For sign-in, the catalog and what this phone sends: a sleeping server needs about a minute
+/// to wake, and giving up on a save that still goes through would send it twice.
 const kSlowRequestTimeout = Duration(seconds: 75);
 
 class ApiClient {
@@ -270,7 +271,7 @@ class ApiClient {
       final response = await client.get(
         Uri.parse('${await _base()}/tenant/pos/sync'),
         headers: headers,
-      ).timeout(kRequestTimeout);
+      ).timeout(kSlowRequestTimeout);
 
       final parsed = await _handleResponse<Map<String, dynamic>>(
         response,
@@ -425,7 +426,7 @@ class ApiClient {
         Uri.parse('${await _base()}/tenant/inventory/adjust'),
         headers: headers,
         body: json.encode(adjustmentData),
-      ).timeout(kRequestTimeout);
+      ).timeout(kSlowRequestTimeout);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return const Right(null);

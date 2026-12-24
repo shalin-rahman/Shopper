@@ -150,6 +150,37 @@ void main() {
     expect(result.rejected.single.message, 'Order must be an object');
   });
 
+  test('a long time offline goes in batches, and a failure keeps what was sent', () async {
+    for (var i = 0; i < kSyncBatchSize * 2 + 1; i++) {
+      await storeSale('s$i');
+    }
+    final sizes = <int>[];
+    var fail = true;
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession'))).thenAnswer((call) async {
+      final orders = call.positionalArguments.single as List<Map<String, dynamic>>;
+      sizes.add(orders.length);
+      if (fail && sizes.length == 2) return const Left(NetworkFailure('Network error: timeout'));
+      return Right({'synced_local_ids': [for (final o in orders) o['id']], 'rejected': <dynamic>[]});
+    });
+
+    final states = <OrdersState>[];
+    final sub = bloc.stream.listen(states.add);
+    bloc.add(const OrdersSyncRequested());
+    await expectLater(bloc.stream, emitsThrough(isA<OrdersLoadSuccess>()));
+    await sub.cancel();
+    expect(states.whereType<OrdersSyncFailure>().single.message, 'Network error: timeout');
+    expect(states.whereType<OrdersSyncSuccess>(), isEmpty);
+    expect(sizes, [kSyncBatchSize, kSyncBatchSize]);
+    expect((await database.getAllOrders()).where((o) => o.isSynced).length, kSyncBatchSize);
+
+    fail = false;
+    sizes.clear();
+    final result = (await repository.syncOrders()).getOrElse(() => throw AssertionError());
+    expect(sizes, [kSyncBatchSize, 1]);
+    expect(result.synced, kSyncBatchSize + 1);
+    expect((await database.getAllOrders()).every((o) => o.isSynced), isTrue);
+  });
+
   test('two sync requests at once send one call', () async {
     await storeSale('a');
     final gate = Completer<Either<Failure, Map<String, dynamic>>>();

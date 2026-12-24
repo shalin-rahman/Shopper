@@ -10,11 +10,13 @@ from fastapi import HTTPException
 from core.dependencies import BranchChoice
 from routers.products import create_product, update_product
 from schemas import ProductCreate, ProductUpdate
+from tests.unit.ledger_fake import LedgerFake
 from tests.unit.stock_fake import MAIN_BRANCH, StockLevels
 
 TENANT = UUID(int=9)
 P = UUID(int=1)
 SHOP = UUID(int=0xB2)
+STAFF = {"uid": UUID(int=3), "role": "manager"}
 
 
 def _flat(sql):
@@ -29,6 +31,7 @@ class Conn:
     def __init__(self, levels=None):
         self.stock = StockLevels(levels or {}, branches=(MAIN_BRANCH, SHOP))
         self.sql = []
+        self.ledger = LedgerFake()
         self.movements = []
 
     def total(self):
@@ -49,16 +52,19 @@ class Conn:
         self.sql.append(_flat(sql))
         if "INSERT INTO tenant_data.stock_transactions" in sql:
             self.movements.append(args)
-            return {"id": UUID(int=7)}
+            return {"id": UUID(int=7), "branch_id": args[1], "transaction_type": args[3], "quantity": args[4],
+                    "unit_cost": args[5]}
         if "INSERT INTO tenant_data.products" in sql:
             return self._product(args[14])
-        if "SELECT stock_quantity, buy_price" in sql:
-            return {"stock_quantity": self.total(), "buy_price": Decimal("10")}
+        if "SELECT sku, stock_quantity, buy_price" in sql:
+            return {"sku": "S1", "stock_quantity": self.total(), "buy_price": Decimal("10")}
         if "UPDATE tenant_data.products" in sql:
             return self._product(self.total())
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if LedgerFake.handles(sql):
+            return await self.ledger.fetch(sql, *args)
         return await self.stock.fetch(sql, *args)
 
     async def fetchval(self, sql, *args):
@@ -70,6 +76,8 @@ class Conn:
         raise AssertionError(sql)
 
     async def execute(self, sql, *args):
+        if LedgerFake.handles(sql):
+            return await self.ledger.execute(sql, *args)
         if self.stock.handles(sql):
             return await self.stock.execute(sql, *args)
         self.sql.append(_flat(sql))
@@ -111,7 +119,7 @@ def _writes_stock_quantity(sql):
 async def test_create_inserts_zero_then_records_opening_stock_at_the_branch():
     conn = Conn()
 
-    out = await create_product(Ctx(conn), _create(Decimal("5")), Settings(), None, BranchChoice(None))
+    out = await create_product(Ctx(conn), _create(Decimal("5")), Settings(), STAFF, BranchChoice(None))
 
     (args,) = conn.movements
     assert args[1:6] == (MAIN_BRANCH, P, "in", Decimal("5"), Decimal("10"))
@@ -131,7 +139,7 @@ async def test_create_does_not_put_the_opening_qty_on_the_product_row():
         return await original(sql, *args)
 
     conn.fetchrow = spy
-    await create_product(Ctx(conn), _create(Decimal("5")), Settings(), None, BranchChoice(None))
+    await create_product(Ctx(conn), _create(Decimal("5")), Settings(), STAFF, BranchChoice(None))
 
     # The trigger sets the total from stock_levels; a non-zero insert would be overwritten or doubled.
     assert seen == [Decimal("0")]
@@ -141,7 +149,7 @@ async def test_create_does_not_put_the_opening_qty_on_the_product_row():
 async def test_create_with_no_stock_records_no_movement():
     conn = Conn()
 
-    out = await create_product(Ctx(conn), _create(Decimal("0")), Settings(), None, BranchChoice(None))
+    out = await create_product(Ctx(conn), _create(Decimal("0")), Settings(), STAFF, BranchChoice(None))
 
     assert conn.movements == []
     assert out.stock_quantity == Decimal("0")
@@ -151,7 +159,7 @@ async def test_create_with_no_stock_records_no_movement():
 async def test_update_lowering_the_total_takes_the_difference_from_the_branch():
     conn = Conn({P: 10})
 
-    out = await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=Decimal("7")), None, BranchChoice(None))
+    out = await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=Decimal("7")), STAFF, BranchChoice(None))
 
     (args,) = conn.movements
     assert args[1:5] == (MAIN_BRANCH, P, "out", Decimal("3"))
@@ -165,7 +173,7 @@ async def test_update_lowering_the_total_takes_the_difference_from_the_branch():
 async def test_update_raising_the_total_adds_at_the_chosen_branch():
     conn = Conn({(SHOP, P): 10})
 
-    await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=Decimal("12")), None, BranchChoice(SHOP))
+    await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=Decimal("12")), STAFF, BranchChoice(SHOP))
 
     assert conn.stock.at(P, SHOP) == Decimal("12")
     assert conn.stock.at(P) == Decimal("0")
@@ -175,7 +183,7 @@ async def test_update_raising_the_total_adds_at_the_chosen_branch():
 async def test_update_first_stock_at_a_new_branch_is_allowed():
     conn = Conn()
 
-    await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=Decimal("4")), None, BranchChoice(SHOP))
+    await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=Decimal("4")), STAFF, BranchChoice(SHOP))
 
     assert conn.stock.at(P, SHOP) == Decimal("4")
 
@@ -187,7 +195,7 @@ async def test_update_total_when_other_branches_hold_stock_is_409(new_total):
     conn = Conn({(MAIN_BRANCH, P): 1, (SHOP, P): 9})
 
     with pytest.raises(HTTPException) as exc:
-        await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=new_total), None, BranchChoice(None))
+        await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=new_total), STAFF, BranchChoice(None))
 
     assert exc.value.status_code == 409
     assert "/inventory/adjust" in exc.value.detail
@@ -200,7 +208,7 @@ async def test_update_total_when_other_branches_hold_stock_is_409(new_total):
 async def test_update_to_the_same_total_with_stock_at_several_branches_is_fine():
     conn = Conn({(MAIN_BRANCH, P): 1, (SHOP, P): 9})
 
-    await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=Decimal("10")), None, BranchChoice(None))
+    await update_product(Ctx(conn), P, ProductUpdate(stock_quantity=Decimal("10")), STAFF, BranchChoice(None))
 
     assert conn.movements == []
 
@@ -209,7 +217,7 @@ async def test_update_to_the_same_total_with_stock_at_several_branches_is_fine()
 async def test_update_without_stock_field_moves_nothing():
     conn = Conn({P: 10})
 
-    await update_product(Ctx(conn), P, ProductUpdate(sell_price=Decimal("15")), None, BranchChoice(None))
+    await update_product(Ctx(conn), P, ProductUpdate(sell_price=Decimal("15")), STAFF, BranchChoice(None))
 
     assert conn.movements == []
     assert conn.stock.at(P) == Decimal("10")

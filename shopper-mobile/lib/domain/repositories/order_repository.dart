@@ -24,10 +24,13 @@ class SyncResult extends Equatable {
   final int synced;
   final List<SyncRejection> rejected;
 
-  const SyncResult({this.synced = 0, this.rejected = const []});
+  /// Why the rest was not sent, when the sync stopped halfway.
+  final Failure? stoppedBy;
+
+  const SyncResult({this.synced = 0, this.rejected = const [], this.stoppedBy});
 
   @override
-  List<Object?> get props => [synced, rejected];
+  List<Object?> get props => [synced, rejected, stoppedBy];
 }
 
 abstract class OrderRepository {

@@ -17,6 +17,16 @@ export const routes: Routes = [
     path: 'marketplace',
     loadComponent: () => import('./features/marketplace/marketplace-page.component').then((m) => m.MarketplacePageComponent),
   },
+  {
+    path: 'privacy',
+    data: { doc: 'privacy' },
+    loadComponent: () => import('./features/legal/legal-page.component').then((m) => m.LegalPageComponent),
+  },
+  {
+    path: 'terms',
+    data: { doc: 'terms' },
+    loadComponent: () => import('./features/legal/legal-page.component').then((m) => m.LegalPageComponent),
+  },
   // Must stay above checkout/:id, or "result" is read as an invoice id.
   { path: 'checkout/result', loadComponent: () => import('./features/checkout/checkout-result.component').then((m) => m.CheckoutResultComponent) },
   // Customers open this from a signed pay link; they have no staff login.
@@ -53,4 +63,5 @@ export const routes: Routes = [
       },
     ],
   },
+  { path: '**', redirectTo: '' },
 ];

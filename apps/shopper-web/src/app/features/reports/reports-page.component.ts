@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 
 import { environment } from '../../../environments/environment';
+import { shopToday } from '../../core/shop-date';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 
@@ -170,10 +171,10 @@ export class ReportsPageComponent implements OnInit {
     eoq_recommendations: [],
   });
 
-  startDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
-  endDate = new Date().toISOString().slice(0, 10);
-  month = new Date().getMonth() + 1;
-  year = new Date().getFullYear();
+  endDate = shopToday();
+  startDate = `${this.endDate.slice(0, 8)}01`;
+  month = Number(this.endDate.slice(5, 7));
+  year = Number(this.endDate.slice(0, 4));
 
   readonly tabs: { id: ReportTab; label: string }[] = [
     { id: 'valuation', label: 'reports.tabs.valuation' },

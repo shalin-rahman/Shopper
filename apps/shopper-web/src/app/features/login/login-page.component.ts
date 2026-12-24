@@ -6,6 +6,7 @@ import { TranslocoPipe } from '@ngneat/transloco';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
+import { LegalLinksComponent } from '../../shared/components/legal-links.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 /** Only same-app paths are allowed as the page to return to. */
@@ -16,7 +17,7 @@ function safeNext(next: string | null): string {
 @Component({
   selector: 'app-login-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, TranslocoPipe, ShopperButtonComponent],
+  imports: [FormsModule, RouterLink, TranslocoPipe, LegalLinksComponent, ShopperButtonComponent],
   template: `
     <div class="flex min-h-screen items-center justify-center bg-shopper-bg px-6">
       <form
@@ -65,6 +66,7 @@ function safeNext(next: string | null): string {
           <a routerLink="/register" class="text-shopper-primary hover:underline">{{ 'register.link' | transloco }}</a>
           <a routerLink="/marketplace" class="text-shopper-muted hover:text-shopper-text">{{ 'marketplace.link' | transloco }}</a>
         </div>
+        <app-legal-links />
       </form>
     </div>
   `,

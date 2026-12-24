@@ -249,10 +249,20 @@ class ProductRepositoryImpl implements ProductRepository {
     return run;
   }
 
+  // Saved before it is sent, so a repeat after a lost answer has the same id.
+  Future<void> _giveRequestIds() async {
+    for (final adj in await database.getUnsyncedAdjustments()) {
+      if (_requestId.hasMatch(adj.id)) continue;
+      await (database.update(database.stockAdjustments)..where((t) => t.id.equals(adj.id)))
+          .write(db.StockAdjustmentsCompanion(id: Value(_newRequestId())));
+    }
+  }
+
   /// A 403 is not an error here: the change waits for a manager, and
   /// [db.AppDatabase.refusedAdjustments] tells the screens.
   Future<Either<Failure, void>> _syncAdjustments() async {
     try {
+      await _giveRequestIds();
       final refused = database.refusedAdjustments;
       final unsynced = (await database.getUnsyncedAdjustments())
           .where((a) => !refused.value.contains(a.id))
@@ -268,7 +278,7 @@ class ProductRepositoryImpl implements ProductRepository {
           'reason_code': adj.reasonCode,
           'notes': adj.notes,
           'created_at': adj.createdAt.toIso8601String(),
-          if (_requestId.hasMatch(adj.id)) 'request_id': adj.id,
+          'request_id': adj.id,
         };
 
         final result = await apiClient.adjustStock(adjustmentData: payload);

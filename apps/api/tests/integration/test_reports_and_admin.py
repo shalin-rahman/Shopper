@@ -228,6 +228,8 @@ async def test_admin_endpoints_auth_status_transition_and_audit_log(live_setting
             matched = [t for t in listed.json()["items"] if t["subdomain"] == shop["subdomain"]]
             assert len(matched) == 1
             assert matched[0]["status"] == "active"
+            address = matched[0]["storefront_url"]
+            assert f"//{shop['subdomain']}." in address
 
             suspended = await admin_client.patch(
                 f"/v1/admin/tenants/{shop['tenant_id']}/status",
@@ -236,6 +238,7 @@ async def test_admin_endpoints_auth_status_transition_and_audit_log(live_setting
             )
             assert suspended.status_code == 200, suspended.text
             assert suspended.json()["status"] == "suspended"
+            assert suspended.json()["storefront_url"] == address
 
         # Verify platform admin status change wrote to audit_log inside tenant_data.
         conn = await asyncpg.connect(dsn)
@@ -327,6 +330,8 @@ async def test_role_enforcement_on_accounts_procurement_and_staff_with_real_db(l
                 "payment_no": f"SP-{uuid4().hex[:6]}",
                 "amount": "150.00",
                 "payment_method": "bank",
+                # Nothing was bought from this supplier yet.
+                "is_advance": True,
             }
             staff_body = {
                 "username": "blocked_user",

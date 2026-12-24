@@ -14,7 +14,10 @@ NEON = (
     "postgresql://neondb_owner:p%40ss@ep-cool-sun-123456-pooler.ap-southeast-1.aws.neon.tech"
     "/neondb?sslmode=require&channel_binding=require"
 )
-ENV = {"OWNER_DATABASE_URL": NEON, "SHOPPER_APP_PASSWORD": "a+/b=", "SHOPPER_MIGRATE_PASSWORD": "m"}
+ENV = {
+    "OWNER_DATABASE_URL": NEON, "SHOPPER_APP_PASSWORD": "a+/b=", "SHOPPER_MIGRATE_PASSWORD": "m",
+    "SUPERUSER_USERNAME": "owner", "SUPERUSER_PASSWORD_HASH": "hash",
+}
 
 
 def test_neon_url_becomes_direct_and_keeps_tls():

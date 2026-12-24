@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
@@ -93,3 +95,14 @@ async def test_amounts_are_rounded_as_the_columns_are():
     await post_sale(conn, CTX, ref_type="sale", ref_id=REF, total=D("10.00005"), vat=D("0.00005"), entry_date=DAY,
                     movements="sale", text="S1", branch_id=A)
     assert conn.lines() == [("1100", D("10.0001"), 0, A), ("2200", 0, D("0.0001"), A), ("4000", 0, D("10"), A)]
+
+
+def test_only_the_ledger_service_writes_ledger_entries():
+    api = Path(__file__).resolve().parents[2]
+    writes = re.compile(r"(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+tenant_data\.ledger_entries", re.IGNORECASE)
+    writers = {
+        path.relative_to(api).as_posix()
+        for path in api.rglob("*.py")
+        if "tests" not in path.relative_to(api).parts and writes.search(path.read_text(encoding="utf-8"))
+    }
+    assert writers == {"services/ledger.py"}

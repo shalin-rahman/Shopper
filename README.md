@@ -28,7 +28,7 @@ This repo is best understood as an in-progress implementation with a documented 
 
 ## Run locally
 
-You need Docker Compose. Copy `.env.example` to `.env`, then set a strong `JWT_SECRET_KEY` and any other required values. In PowerShell:
+You need Docker Compose. Copy `.env.example` to `.env`, then set a strong `JWT_SECRET_KEY`, `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD_HASH` (the comments in the file show how). In PowerShell:
 
 ```powershell
 Copy-Item .env.example .env
@@ -78,7 +78,7 @@ Database-backed API tests need the environment described in the [deployment guid
 
 ## Verification status
 
-Latest recorded checks (2026-12-24): API unit tests had 563 passes and 198 skips (the skips include the integration tests); API integration tests had 192 passes and no skips on a scratch database. One of them runs a whole shop day and then checks what customers owe, the stock per branch and the VAT register. Web: 185 unit tests passed, the build passed, and 53 Playwright checks passed. Mobile: 122 Flutter tests passed and `flutter analyze` found no issues. CI (with the database, browser and backup jobs) and CodeQL passed on commit da4d5bb, and CI published the Docker images.
+Latest recorded checks (2026-12-24): API unit tests had 581 passes and 238 skips (the skips include the integration tests); API integration tests had 232 passes and no skips on a scratch database. One of them runs a whole shop day and then checks what customers owe, the stock per branch and the VAT register. Web: 191 unit tests passed, the build passed, and 53 Playwright checks passed. Mobile: 122 Flutter tests passed and `flutter analyze` found no issues. CI (with the database, browser and backup jobs) and CodeQL passed on commit da4d5bb, and CI published the Docker images.
 
 Remaining work, in order, with tests and acceptance criteria: [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). Agents start with [AGENTS.md](AGENTS.md).
 

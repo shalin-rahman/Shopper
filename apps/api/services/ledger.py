@@ -10,25 +10,31 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 
+from core.clock import shop_today
+
 ZERO = Decimal("0")
 
 RECEIVABLE = "1100"
 INVENTORY = "1200"
 BETWEEN_BRANCHES = "1900"
+PAYABLE = "2100"
 VAT_PAYABLE = "2200"
 ADVANCES = "2300"
+EQUITY = "3000"
 SALES = "4000"
 COST_OF_GOODS = "5000"
+EXPENSES = "5001"
+STOCK_LOSS = "5002"
 
 # The accounts tenant_data.provision_system_accounts (049) gives every shop.
 SYSTEM_CODES = (
-    "1000", "1001", "1002", "1003", RECEIVABLE, INVENTORY, "1300", BETWEEN_BRANCHES, "2100", VAT_PAYABLE,
-    ADVANCES, "3000", SALES, COST_OF_GOODS, "5001", "5002",
+    "1000", "1001", "1002", "1003", RECEIVABLE, INVENTORY, "1300", BETWEEN_BRANCHES, PAYABLE, VAT_PAYABLE,
+    ADVANCES, EQUITY, SALES, COST_OF_GOODS, EXPENSES, STOCK_LOSS,
 )
 
 _MONEY_ACCOUNTS = {
     "bank": "1001", "check": "1001",
-    "bkash": "1002", "nagad": "1002", "rocket": "1002",
+    "bkash": "1002", "nagad": "1002", "rocket": "1002", "wallet": "1002",
     "card": "1003", "sslcommerz": "1003",
 }
 
@@ -101,6 +107,43 @@ async def post(
         *(list(column) for column in zip(*rows)),
     )
     return journal_id
+
+
+async def post_pair(
+    conn, ctx, *, ref_type: str, ref_id: UUID, debit: str, credit: str, amount, text: str,
+    branch_id: UUID | None, created_by: UUID | None = None, entry_date: date | None = None,
+) -> None:
+    """One amount from the `credit` account to the `debit` account, today unless dated."""
+    await post(
+        conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=entry_date or shop_today(), branch_id=branch_id,
+        created_by=created_by, lines=[(debit, amount, ZERO, text), (credit, ZERO, amount, text)],
+    )
+
+
+async def post_stock(
+    conn, ctx, movement, against: str, text: str, *, ref_type: str | None = None, created_by: UUID | None = None,
+) -> None:
+    """A stock_transactions row that is not part of a sale or an order, at the cost its trigger gave it."""
+    inward = movement["transaction_type"] == "in"
+    await post_pair(
+        conn, ctx, ref_type=ref_type or ("stock_in" if inward else "stock_out"), ref_id=movement["id"],
+        debit=INVENTORY if inward else against, credit=against if inward else INVENTORY,
+        amount=movement["quantity"] * (movement["unit_cost"] or ZERO), text=text,
+        branch_id=movement["branch_id"], created_by=created_by,
+    )
+
+
+async def post_purchase_return(
+    conn, ctx, *, note_id: UUID, credited, text: str, branch_id: UUID | None, created_by: UUID | None = None,
+) -> None:
+    """Goods sent back. They leave at what they cost (oldest first); the supplier credits the order's price."""
+    credited = _stored(credited)
+    cost = await _movement_cost(conn, "purchase_return", note_id)
+    amounts = ((PAYABLE, credited), (INVENTORY, -cost), (STOCK_LOSS, cost - credited))
+    await post(
+        conn, ctx, ref_type="purchase_return", ref_id=note_id, entry_date=shop_today(), created_by=created_by,
+        lines=[_line(code, amount, text, branch_id) for code, amount in amounts],
+    )
 
 
 async def _movement_cost(conn, reference_type: str, reference_id: UUID) -> Decimal:

@@ -85,7 +85,13 @@ async def lifespan(app: FastAPI):
 
     mig = settings.migrate_database_url
     if mig:
-        migrate_pool = await asyncpg.create_pool(settings.normalize_dsn(mig), min_size=1, max_size=5)
+        # Copying a shop to its own database may take minutes, so only waiting for locks is limited.
+        migrate_pool = await asyncpg.create_pool(
+            settings.normalize_dsn(mig),
+            min_size=1,
+            max_size=5,
+            server_settings={"lock_timeout": f"{QUERY_TIMEOUT}s"},
+        )
         app.state.migrate_pool = migrate_pool
     else:
         app.state.migrate_pool = None
@@ -122,7 +128,8 @@ app.add_middleware(
 
 
 @app.exception_handler(TimeoutError)
-async def timed_out(request: Request, exc: TimeoutError):
+@app.exception_handler(asyncpg.exceptions.LockNotAvailableError)
+async def timed_out(request: Request, exc: Exception):
     logging.getLogger(__name__).error("Timed out: %s %s", request.method, request.url.path)
     return JSONResponse(status_code=503, content={"detail": "The server is busy. Please try again."})
 

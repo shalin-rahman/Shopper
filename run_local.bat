@@ -23,6 +23,13 @@ rem Stops the Angular CLI from waiting on its usage-data question.
 if not defined NG_CLI_ANALYTICS set "NG_CLI_ANALYTICS=false"
 if not defined ALLOW_TENANT_OVERRIDE set "ALLOW_TENANT_OVERRIDE=true"
 if not defined JWT_SECRET_KEY for /f "delims=" %%s in ('python -c "import secrets;print(secrets.token_hex(32))"') do set "JWT_SECRET_KEY=%%s"
+if not defined SUPERUSER_USERNAME set "SUPERUSER_USERNAME=owner"
+rem A new password on each run, shown at the end, unless you set the hash of your own.
+set "OWNER_PASSWORD=your own"
+if not defined SUPERUSER_PASSWORD_HASH for /f "tokens=1,2" %%a in ('python -c "import bcrypt,secrets;p=secrets.token_hex(6);print(p,bcrypt.hashpw(p.encode(),bcrypt.gensalt()).decode())"') do (
+  set "OWNER_PASSWORD=%%a"
+  set "SUPERUSER_PASSWORD_HASH=%%b"
+)
 
 echo Starting API on http://127.0.0.1:8000 ...
 rem An empty REDIS_URL turns Redis off; cmd cannot set an empty value, so Python sets it.
@@ -59,7 +66,7 @@ start "Shopper POS" /d "%ROOT%shopper-mobile" cmd /k flutter run -d %DEVICE% --d
 
 echo.
 echo API  : http://127.0.0.1:8000/docs
-echo Web  : http://localhost:4200  (owner: tick "platform owner", user shalin)
+echo Web  : http://localhost:4200  (owner: tick "platform owner", user %SUPERUSER_USERNAME%, password: %OWNER_PASSWORD%)
 echo POS  : leave the shop code empty to sign in as owner and pick a shop
 endlocal
 exit /b 0

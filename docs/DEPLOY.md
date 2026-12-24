@@ -9,17 +9,17 @@
 2. Configure critical variables:
    - `DATABASE_URL`: Main connection pool.
    - `MIGRATE_DATABASE_URL`: Migrator role connection.
-   - `REDIS_URL`: For IPN idempotency and caching.
-   - `REDIS_IPN_TTL_SECONDS`: How long Redis remembers a handled IPN, so a repeat is ignored. Default 86400 (one day).
+   - `REDIS_URL`: Optional. Only the health check uses Redis today. An empty value turns Redis off.
+   - `REDIS_IPN_TTL_SECONDS`: Not used yet. Keep the default, 86400.
    - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard.
-   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Optional. The super user is built into the code. Set these only to change its name or bcrypt password hash. Its login works in every shop and at `POST /v1/admin/login`.
+   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Required. The platform owner's name and bcrypt hash; there is no built-in login. It works in every shop and at `POST /v1/admin/login`, so use a long random password. In `.env` keep single quotes around the hash, or Docker Compose damages it (not in the Render dashboard: no quotes there). `.env.example` shows how to make one. The API refuses to start when either is missing, when the hash is not whole, or when it is for the password that this public repository once contained. To change the password, change the hash and restart: the old one stops working in every shop. Keep the name: under a new name the old owner account stays an admin in each shop where it signed in, until the shop's admin switches it off (V15).
    - `JWT_SECRET_KEY`: Required. The API refuses to start with an empty or weak value.
    - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`: Platform SSLCommerz keys, used when a shop has not saved its own keys in its settings. Leave empty to have no platform fallback.
    - `PRINTED_CHECKOUT_LINK_DAYS`: How many days the pay link in a printed invoice QR code works. Default 30, allowed 1 to 365.
    - `ALLOW_TENANT_OVERRIDE`: Keep `false` in production. When `true`, any caller can pick a tenant with the `X-Shopper-Tenant` header, and localhost or a bare IP falls back to `demo`. docker-compose defaults to `false`; `.env.example` sets `true` for local dev.
    - `PLATFORM_ROOT_DOMAIN`: the bare root domain, for example `shop.example`. The API reads the tenant from the Host: `acme.shop.example` is tenant `acme`. Do not put a scheme or path in it.
-   - `STOREFRONT_PUBLIC_BASE_URL`: root URL of the tenant sites, for example `https://shop.example`. Links get the tenant in front of the host (`https://acme.shop.example`), or fill a `{subdomain}` placeholder. Use host style with no path: gateway callbacks go to `/api/...` on that host, and OpenResty serves `/api/` only at the root. Use the same root as `PLATFORM_ROOT_DOMAIN`, and make sure wildcard DNS and TLS cover it. Empty means `https://<tenant>.shopper.com`.
-   - `SHOPPER_API_URL` (Flutter build-time `--dart-define`): template used by mobile POS (`defaultValue: https://{tenant}.shopper.com/api`). For local emulator dev against `ALLOW_TENANT_OVERRIDE=true`, run `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (requests send `X-Shopper-Tenant` and `X-Shopper-Branch`). The signed APK for shops: `shopper-mobile/README.md`, "Release build".
+   - `STOREFRONT_PUBLIC_BASE_URL`: root URL of the tenant sites, for example `https://shop.example`. Links get the tenant in front of the host (`https://acme.shop.example`), or fill a `{subdomain}` placeholder. Use host style with no path: gateway callbacks go to `/api/...` on that host, and OpenResty serves `/api/` only at the root. Use the same root as `PLATFORM_ROOT_DOMAIN`, and make sure wildcard DNS and TLS cover it. Empty means `https://<PLATFORM_ROOT_DOMAIN>`, or `http://<tenant>.localhost` when that is empty too.
+   - `SHOPPER_API_URL` (Flutter build-time `--dart-define`): the server's address for the mobile POS, for example `https://{tenant}.shop.example/api`. There is no default: an app built without it stops at the start. For local emulator dev against `ALLOW_TENANT_OVERRIDE=true`, run `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (requests send `X-Shopper-Tenant` and `X-Shopper-Branch`). The signed APK for shops: `shopper-mobile/README.md`, "Release build".
    - `LETSENCRYPT_EMAIL`: for automated TLS.
    - `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_PASSPHRASE`: Optional. They send an encrypted copy of each backup to S3-compatible storage. See "Backup and restore".
 
@@ -28,7 +28,7 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 049). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
+2. **Apply Migrations** (01 to 050). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
    - **Deploy the web app together with the API that needs 043.** Collections now name an invoice. A web build from before session S4 does not send one, so its collection form is refused (422).
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
@@ -47,7 +47,8 @@
    - 046 adds `request_id` to stock changes and credit notes, so one sent again counts once. Apply it before the new API: without it, every stock movement fails, sales included.
    - 047 adds tax numbers to suppliers and the buyer's details to invoices, and copies the customer's present details to invoices already issued. Apply it before the new API: without it, saving a supplier, issuing an invoice to a customer, and returns fail.
    - 048 adds `request_id` to expenses, supplier payments, returns to suppliers and account transfers, so one sent again counts once. Apply it before the new API: without it, saving any of these four fails.
-   - 049 prepares the ledger for whole journals (`journal_id`, `entry_date`, `branch_id`, `created_by`), adds eight accounts to every shop and drops the trigger that posted collections. **Do not release this version yet: sessions T1, T2 and T3 of the master plan go out together.** With T1 alone, sales are posted but purchases and opening balances are not, so stock and dues in the accounts are wrong. A push to `dev` deploys to Render by itself once the checks pass (`autoDeployTrigger: checksPass`): turn automatic deploys off in the Render dashboard, or do not push, until T3 is done. When all three go out: back up, stop the old API, apply 049, start the new API. The old API with 049 would post only one side of a collection; the new API without 049 cannot sell.
+   - 049 prepares the ledger for whole journals (`journal_id`, `entry_date`, `branch_id`, `created_by`), adds eight accounts to every shop and drops the trigger that posted collections. **Do not release this version yet: sessions T1, T2 and T3 of the master plan go out together.** Without T3 there are no opening balances, so stock and dues in the accounts of an existing shop are wrong. A push to `dev` deploys to Render by itself once the checks pass (`autoDeployTrigger: checksPass`): turn automatic deploys off in the Render dashboard, or do not push, until T3 is done. When all three go out: back up, stop the old API, apply 049 and 050, start the new API. The old API with 049 would post only one side of a collection; the new API without 049 cannot sell.
+   - 050 records how an expense and received stock were paid, and marks supplier advances. Apply it before the new API: without it, saving an expense or a supplier payment and every stock movement fail, sales included.
    - Online payments are taken in BDT only since this version. Before the release, look for unfinished ones in another currency: `SELECT id, amount, currency FROM tenant_data.payments WHERE status = 'pending' AND upper(currency) <> 'BDT';`. One that completes later is recorded but not posted to the ledger; the API log names it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
@@ -65,7 +66,7 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
 1. In Neon, create a **new, empty** project in Singapore (`aws-ap-southeast-1`), next to the Render region. Use its default database, or add one owned by `neondb_owner` (for example `shopper_preprod`); the start does not create it. Copy the connection string of the owner (`neondb_owner`) for that database. Do not add `shopper_app` or `shopper_migrate` in the Neon console: roles made there get extra rights, and the start refuses them.
 2. In Render, choose New > Blueprint and pick this repository. Render asks for:
    - `OWNER_DATABASE_URL`: the Neon connection string. It is used only to create the schema and apply migrations at start; the API itself gets the limited roles. A pooled URL is changed to the direct one.
-   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: set your own. The built-in hash is in this public repository. Make one with `python -c "import bcrypt; print(bcrypt.hashpw(b'<password>', bcrypt.gensalt()).decode())"`.
+   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: the platform owner's name and password hash, without quotes. See the list above. The start stops without them.
 
    Render generates `JWT_SECRET_KEY`, `SHOPPER_ADMIN_API_KEY` and the two role passwords.
 3. Every start applies new migrations before the API takes requests. If one fails, the deploy fails and the old version keeps running. Take a Neon branch or backup before a release that rewrites data.
@@ -75,17 +76,22 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
 
 - If a deploy fails with `failed to read dockerfile: open Dockerfile`, the service is probably not using `render.yaml` (made with New > Web Service instead of Blueprint): there is no Dockerfile in the project root. Create it as a Blueprint, or set Root Directory empty, Dockerfile Path `./infra/render/Dockerfile` and Docker Build Context `.` in the service settings, and add the settings from `render.yaml` and a Redis yourself.
 - If a deploy stops with `Set <NAME> in the Render dashboard`, that setting is missing in the service: add it under Environment and deploy again. Render does not read `.env.preprod`.
-- **Redis** is a free Render Key Value instance. The Blueprint creates it as `shopper-redis` and fills in `REDIS_URL`. For a service made by hand:
+- **Redis** (optional) is a free Render Key Value instance. The Blueprint creates it as `shopper-redis` and fills in `REDIS_URL`. For a service made by hand:
   1. Choose New > Key Value, name `shopper-redis`, the same region as the web service (Singapore), plan Free.
   2. Copy its **internal** URL (`redis://red-xxxx:6379`) and add it to the web service as `REDIS_URL`. The internal URL works only inside Render, in the same region. Do not open external access.
   3. Deploy, then open `/api/health` on a shop's address: `redis` must be `up`.
 
-  Redis only remembers handled payment notifications (IPN), so that a repeat is ignored. The app also runs without it: set `REDIS_URL` to an empty value. The free plan keeps nothing after a restart; shop data is in Neon.
+  Only the health check uses Redis today. Repeated payment notifications (IPN) are handled in the database, not in Redis. To run without Redis, set `REDIS_URL` to an empty value: `/api/health` then shows `redis: not_configured`. If the setting is missing, the API tries `redis://redis:6379/0` (the Docker Compose address), logs `Redis unavailable` and continues.
 - Render deploys the `dev` branch after its GitHub checks pass (`autoDeployTrigger: checksPass`).
 - The free plan sleeps after 15 minutes without visitors and takes about a minute to wake, which includes payment callbacks. Use a paid plan for a real shop. It also has little memory (512 MB; not yet tried with this image) and allows one free Redis (Key Value) per workspace.
 - Render checks `/healthz`, which runs no query so that Neon can sleep. For the database status open `/api/health` on a shop's address.
 - Giving a shop its own database (admin) does not work here: `shopper_migrate` may not create databases.
 - `infra/render/smoke.sh <image>` tests the image against a throwaway PostgreSQL whose owner is not a superuser, like Neon's. CI runs it on every push. It has not yet been run on Render and Neon themselves.
+
+## Time limits and caching
+- Nothing waits without an end. A query of the API stops after 30 seconds (`QUERY_TIMEOUT` in `apps/api/core/db.py`), as does waiting for a lock in registration and platform admin; the answer is then 503. The gateway waits 100 seconds for the API on Render (nginx's default of 60 on the VPS stack), the web app 60 seconds for a page's data and 120 for a save, the phone 75 for sign-in, products and sending sales and 20 for the rest.
+- The phone sends waiting sales 50 at a time and marks each batch as sent, so a lost connection continues where it stopped.
+- Browsers keep built files (hash in the name) for a year and check the page and the texts in `/assets/` on every visit, so a new version shows at once.
 
 ## Published images
 After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `shopper-web`, `shopper-openresty` and `shopper-render` to `ghcr.io/shalin-rahman/`, tagged `latest` and with the commit. No secrets are needed. New packages are private until made public in the GitHub package settings.

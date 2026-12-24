@@ -20,6 +20,7 @@ export interface PlatformTenantRow {
   display_name_bn: string;
   status: TenantLifecycleStatus;
   dedicated_database_name: string | null;
+  storefront_url?: string;
   created_at: string;
   updated_at: string;
 }

@@ -94,6 +94,8 @@ async def _issued(client, product, qty="2", discount="10", headers=None) -> str:
 
 
 SALE = {"1100": D("205"), "2200": D("-15"), "4000": D("-190"), "5000": D("100"), "1200": D("-100")}
+#: The product starts with 1000 pieces at 50, which posts one journal of two lines (T2).
+OPENING = {"1200": D("50000"), "3000": D("-50000")}
 
 
 async def test_issue_and_cancel_of_an_invoice(shop):  # noqa: F811
@@ -109,7 +111,8 @@ async def test_issue_and_cancel_of_an_invoice(shop):  # noqa: F811
     assert (await client.post(f"{INVOICES}/{invoice}/cancel")).status_code == 200
     assert await _journals(db, tenant, "sale_cancel") == [{code: -net for code, net in SALE.items()}]
     await _check_books(db, tenant)
-    assert [await _balance(db, tenant, code) for code in SALE] == [0] * 5
+    assert {code: await _balance(db, tenant, code) for code in SALE} == {
+        "1100": 0, "2200": 0, "4000": 0, "5000": 0, "1200": OPENING["1200"]}
 
 
 async def test_a_draft_posts_nothing(shop):  # noqa: F811
@@ -118,7 +121,8 @@ async def test_a_draft_posts_nothing(shop):  # noqa: F811
         "invoice_no": "DRAFT", "lines": [{"product_id": await _product(client), "description": "A", "qty": "1",
                                           "unit_price": "100"}]})
     assert (await client.post(f"{INVOICES}/{made.json()['id']}/cancel")).status_code == 200
-    assert await _count(db, tenant) == 0
+    assert await _journals(db, tenant, "stock_opening") == [OPENING]
+    assert await _count(db, tenant) == 2
 
 
 async def test_return_and_refund(shop):  # noqa: F811
@@ -175,7 +179,8 @@ async def test_a_till_sale_posts_on_its_own_day_and_a_replay_adds_nothing(shop):
         {"1100": D("183.28"), "2200": D("-13.48"), "4000": D("-169.80"), "5000": D("100"), "1200": D("-100")}]
     assert await _journals(db, tenant, "payment") == [{"1002": D("100"), "1100": D("-100")}]
     assert await db.fetchval(
-        "SELECT array_agg(DISTINCT entry_date) FROM tenant_data.ledger_entries WHERE tenant_id = $1", tenant
+        "SELECT array_agg(DISTINCT entry_date) FROM tenant_data.ledger_entries"
+        " WHERE tenant_id = $1 AND reference_type <> 'stock_opening'", tenant
     ) == [sold_on]
     await _check_books(db, tenant)
 
@@ -220,7 +225,8 @@ async def test_without_the_accounts_a_sale_is_refused_whole(shop):  # noqa: F811
     with pytest.raises(LedgerError, match="2200"):
         await _issued(client, product)
 
-    assert await _count(db, tenant) == 0
+    assert await _journals(db, tenant, "stock_opening") == [OPENING]
+    assert await _count(db, tenant) == 2
     assert await db.fetchval(
         "SELECT count(*) FROM tenant_data.invoices WHERE tenant_id = $1 AND status <> 'draft'", tenant) == 0
     assert await db.fetchval("SELECT stock_quantity FROM tenant_data.products WHERE id = $1", UUID(product)) == 1000

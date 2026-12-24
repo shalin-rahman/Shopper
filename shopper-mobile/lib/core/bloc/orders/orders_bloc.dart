@@ -285,8 +285,18 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
       },
       (sync) {
         _rejected = sync.rejected;
-        if (_quiet && sync.synced == 0 && sync.rejected.isEmpty) return;
-        emit(sync.rejected.isEmpty ? OrdersSyncSuccess() : OrdersSyncPartial(sync));
+        final stoppedBy = sync.stoppedBy;
+        if (event.automatic && stoppedBy is AuthFailure) {
+          emit(OrdersSyncSignInNeeded());
+        } else if (sync.rejected.isNotEmpty) {
+          emit(OrdersSyncPartial(sync));
+        } else if (stoppedBy != null) {
+          if (!_quiet) emit(OrdersSyncFailure(stoppedBy.message));
+        } else if (_quiet && sync.synced == 0) {
+          return;
+        } else {
+          emit(OrdersSyncSuccess());
+        }
         add(_quiet ? _QuietRefresh() : OrdersRefreshed());
       },
     );

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import logging
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import asyncpg
@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from core.config import Settings
 from core.dependencies import SettingsDep, auth_scheme
+from core.storefront_url import tenant_storefront_url
 from core.superuser import SUPERUSER_ROLE, is_superuser_login
 from core.tenant_context import TRANSACTING_TENANT_STATUSES
 
@@ -228,10 +229,17 @@ def _migrate_pool(request: Request) -> asyncpg.Pool | None:
     return getattr(request.app.state, "migrate_pool", None)
 
 
+def _tenant_row(row: Any, settings: Settings) -> dict[str, Any]:
+    """A shop for the admin list, with the address its customers and staff open."""
+    url = tenant_storefront_url(settings.storefront_public_base_url, row["subdomain"])
+    return {**dict(row), "storefront_url": url}
+
+
 @router.get("/tenants")
 async def list_tenants(
     request: Request,
     _admin: PlatformAdminDep,
+    settings: SettingsDep,
 ):
     pool = _migrate_pool(request)
     if pool is None:
@@ -245,7 +253,7 @@ async def list_tenants(
             ORDER BY subdomain
             """
         )
-    return {"items": [dict(r) for r in rows]}
+    return {"items": [_tenant_row(r, settings) for r in rows]}
 
 
 @router.patch("/tenants/{tenant_id}/status")
@@ -254,6 +262,7 @@ async def set_tenant_status(
     tenant_id: UUID,
     body: TenantStatusBody,
     _admin: PlatformAdminDep,
+    settings: SettingsDep,
 ):
     pool = _migrate_pool(request)
     if pool is None:
@@ -291,7 +300,7 @@ async def set_tenant_status(
             old_status,
             body.status,
         )
-    return dict(row)
+    return _tenant_row(row, settings)
 
 class DeleteTenantBody(BaseModel):
     confirm: str

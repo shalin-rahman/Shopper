@@ -56,4 +56,16 @@ describe('ReportsPageComponent', () => {
     expect(text).toContain('0001234560101');
     expect(text).toContain('Buyer number missing');
   });
+
+  it('starts with the current month in Bangladesh, whatever the time zone of the computer', () => {
+    // 1 December, 01:00 in Bangladesh; still 30 November in UTC.
+    jasmine.clock().install().mockDate(new Date('2026-11-30T19:00:00Z'));
+    try {
+      const page = TestBed.createComponent(ReportsPageComponent).componentInstance;
+      expect([page.startDate, page.endDate]).toEqual(['2026-12-01', '2026-12-01']);
+      expect([page.month, page.year]).toEqual([12, 2026]);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 });

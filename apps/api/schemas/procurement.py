@@ -98,8 +98,10 @@ class SupplierPaymentCreate(BaseModel):
     po_id: UUID | None = None
     payment_no: str = Field(..., min_length=1, max_length=64)
     amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
-    payment_method: Literal["cash", "bank", "check"]
+    payment_method: Literal["cash", "bank", "check", "bkash", "nagad", "rocket"]
     ref_no: str | None = None
+    # Without an order, more than the shop owes this supplier is only taken as an advance.
+    is_advance: bool = False
     # The same id on a retry, so it counts once.
     request_id: UUID | None = None
 
@@ -112,6 +114,7 @@ class SupplierPaymentOut(BaseModel):
     amount: Decimal
     payment_method: str
     ref_no: str | None
+    is_advance: bool = False
     created_at: datetime
 
     model_config = {"from_attributes": True}

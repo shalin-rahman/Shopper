@@ -1,8 +1,9 @@
 from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from core.tenant_context import TenantCtxDep
-from core.dependencies import AccountantDep
+from core.dependencies import AccountantDep, BranchDep
 from schemas import AccountTransferCreate
+from services.ledger import post_pair
 from services.payment_settlement import once_per_request, request_id_used
 
 router = APIRouter(prefix="/v1/tenant/accounts", tags=["accounting"])
@@ -21,14 +22,14 @@ async def list_accounts(ctx: TenantCtxDep, _auth: AccountantDep):
     return {"items": [dict(r) for r in rows]}
 
 @router.post("/transfer", status_code=201)
-async def transfer_funds(ctx: TenantCtxDep, body: AccountTransferCreate, auth: AccountantDep):
+async def transfer_funds(ctx: TenantCtxDep, body: AccountTransferCreate, auth: AccountantDep, branch: BranchDep):
     """
-    Moves money between the business's own accounts (e.g. Cash to Bank).
+    Moves money between cash, bank, wallet and card accounts, or to and from the owner.
     """
-    return await once_per_request(body.request_id, lambda: _save_transfer(ctx, body, auth))
+    return await once_per_request(body.request_id, lambda: _save_transfer(ctx, body, auth, branch))
 
 
-async def _save_transfer(ctx, body: AccountTransferCreate, auth) -> dict:
+async def _save_transfer(ctx, body: AccountTransferCreate, auth, branch) -> dict:
     from_code = body.from_account_code
     to_code = body.to_account_code
     amount = body.amount
@@ -57,7 +58,6 @@ async def _save_transfer(ctx, body: AccountTransferCreate, auth) -> dict:
         if not from_acc or not to_acc:
             raise HTTPException(status_code=404, detail="Account(s) not found")
 
-        # 1. Record Transfer
         tx_id = await conn.fetchval(
             """
             INSERT INTO tenant_data.account_transfers (tenant_id, from_account_id, to_account_id, amount, description, staff_id, request_id)
@@ -67,24 +67,11 @@ async def _save_transfer(ctx, body: AccountTransferCreate, auth) -> dict:
             ctx.tenant_id, from_acc["id"], to_acc["id"], amount, body.description, auth["uid"],
             body.request_id
         )
-        
-        # 2. Update Ledger (Double Entry)
-        # Credit the source (Decrease Asset)
-        await conn.execute(
-            """
-            INSERT INTO tenant_data.ledger_entries (tenant_id, account_code, credit, description, reference_type, reference_id)
-            VALUES ($1, $2, $3, $4, 'transfer', $5)
-            """,
-            ctx.tenant_id, from_code, amount, f"Transfer to {to_code}", tx_id
-        )
-        
-        # Debit the destination (Increase Asset)
-        await conn.execute(
-            """
-            INSERT INTO tenant_data.ledger_entries (tenant_id, account_code, debit, description, reference_type, reference_id)
-            VALUES ($1, $2, $3, $4, 'transfer', $5)
-            """,
-            ctx.tenant_id, to_code, amount, f"Transfer from {from_code}", tx_id
+
+        await post_pair(
+            conn, ctx, ref_type="transfer", ref_id=tx_id, debit=to_code, credit=from_code, amount=amount,
+            text=body.description or f"Transfer from {from_code} to {to_code}",
+            branch_id=await branch.resolve(conn), created_by=auth["uid"],
         )
 
     return {"status": "success", "transfer_id": str(tx_id)}

@@ -10,6 +10,7 @@ from schemas import (
     DebitNoteOut
 )
 from core.tenant_context import TenantCtxDep
+from services.ledger import INVENTORY, PAYABLE, money_account, post_pair
 from services.payment_settlement import once_per_request, request_id_used
 from services.stock import lock_products, record_movement
 
@@ -59,12 +60,12 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: Accoun
     return _po_row_to_out(po_row, line_rows)
 
 @router.post("/po/{po_id}/receive", status_code=200)
-async def receive_po(ctx: TenantCtxDep, po_id: UUID, _auth: AccountantDep, branch: BranchDep):
+async def receive_po(ctx: TenantCtxDep, po_id: UUID, auth: AccountantDep, branch: BranchDep):
     """
     Finalizes a PO and increases stock for all items.
     """
     async with ctx.transaction() as conn:
-        po = await conn.fetchrow("SELECT status FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", po_id)
+        po = await conn.fetchrow("SELECT status, po_no, total_amount FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", po_id)
         if not po: raise HTTPException(status_code=404, detail="PO not found")
         if po["status"] == "received": raise HTTPException(status_code=400, detail="PO already received")
 
@@ -84,13 +85,19 @@ async def receive_po(ctx: TenantCtxDep, po_id: UUID, _auth: AccountantDep, branc
             )
 
         await conn.execute("UPDATE tenant_data.purchase_orders SET status = 'received', updated_at = now() WHERE id = $1", po_id)
+        # The order's own total, not the sum of its rounded lines: what the shop owes comes from it.
+        await post_pair(
+            conn, ctx, ref_type="purchase", ref_id=po_id, debit=INVENTORY, credit=PAYABLE,
+            amount=po["total_amount"], text=f"Goods received, order {po['po_no']}",
+            branch_id=branch_id, created_by=auth["uid"],
+        )
 
     return {"status": "success", "message": "Inventory updated"}
 
 @router.post("/payments", response_model=SupplierPaymentOut, status_code=201)
-async def record_supplier_payment(ctx: TenantCtxDep, body: SupplierPaymentCreate, _auth: AccountantDep):
+async def record_supplier_payment(ctx: TenantCtxDep, body: SupplierPaymentCreate, auth: AccountantDep, branch: BranchDep):
     try:
-        row = await once_per_request(body.request_id, lambda: _save_supplier_payment(ctx, body))
+        row = await once_per_request(body.request_id, lambda: _save_supplier_payment(ctx, body, auth, branch))
     except asyncpg.exceptions.UniqueViolationError:
         raise HTTPException(status_code=409, detail="Supplier payment number already exists")
     except asyncpg.exceptions.ForeignKeyViolationError:
@@ -108,14 +115,28 @@ async def _earlier_supplier_payment(conn, body: SupplierPaymentCreate):
     )
     # The number and the reference name the payment on paper, so they count too.
     if row and (
-        (row["supplier_id"], row["po_id"], row["amount"], row["payment_method"], row["payment_no"], row["ref_no"])
-        != (body.supplier_id, body.po_id, body.amount, body.payment_method, body.payment_no.strip(), body.ref_no)
+        (row["supplier_id"], row["po_id"], row["amount"], row["payment_method"], row["payment_no"], row["ref_no"],
+         row["is_advance"])
+        != (body.supplier_id, body.po_id, body.amount, body.payment_method, body.payment_no.strip(), body.ref_no,
+            body.is_advance)
     ):
         raise request_id_used()
     return row
 
 
-async def _save_supplier_payment(ctx, body: SupplierPaymentCreate):
+async def _owed_to_supplier(conn, supplier_id: UUID) -> Decimal:
+    """Received orders less every payment. Below zero, the supplier owes the shop."""
+    return await conn.fetchval(
+        """
+        SELECT (SELECT COALESCE(SUM(total_amount), 0) FROM tenant_data.purchase_orders
+                WHERE supplier_id = $1 AND status = 'received')
+             - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments WHERE supplier_id = $1)
+        """,
+        supplier_id,
+    )
+
+
+async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch):
     async with ctx.transaction() as conn:
         po = body.po_id and await conn.fetchrow(
             "SELECT id, supplier_id, balance_due FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE",
@@ -126,8 +147,9 @@ async def _save_supplier_payment(ctx, body: SupplierPaymentCreate):
         if earlier:
             return earlier
 
+        # The lock keeps two payments from both using the same amount owed.
         supplier_exists = await conn.fetchval(
-            "SELECT id FROM tenant_data.suppliers WHERE id = $1",
+            "SELECT id FROM tenant_data.suppliers WHERE id = $1 FOR NO KEY UPDATE",
             body.supplier_id,
         )
         if not supplier_exists:
@@ -140,16 +162,18 @@ async def _save_supplier_payment(ctx, body: SupplierPaymentCreate):
                 raise HTTPException(status_code=400, detail="Purchase order belongs to a different supplier")
             if body.amount > Decimal(str(po["balance_due"])):
                 raise HTTPException(status_code=409, detail="Payment exceeds purchase order balance due")
+        elif not body.is_advance and body.amount > await _owed_to_supplier(conn, body.supplier_id):
+            raise HTTPException(status_code=409, detail="Payment exceeds what the shop owes this supplier")
 
         row = await conn.fetchrow(
             """
             INSERT INTO tenant_data.supplier_payments (
-                tenant_id, supplier_id, po_id, payment_no, amount, payment_method, ref_no, request_id
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                tenant_id, supplier_id, po_id, payment_no, amount, payment_method, ref_no, request_id, is_advance
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING *
             """,
             ctx.tenant_id, body.supplier_id, body.po_id, body.payment_no.strip(),
-            body.amount, body.payment_method, body.ref_no, body.request_id,
+            body.amount, body.payment_method, body.ref_no, body.request_id, body.is_advance,
         )
 
         if body.po_id:
@@ -163,6 +187,12 @@ async def _save_supplier_payment(ctx, body: SupplierPaymentCreate):
                 """,
                 body.amount, body.po_id
             )
+        await post_pair(
+            conn, ctx, ref_type="supplier_payment", ref_id=row["id"], debit=PAYABLE,
+            credit=money_account(body.payment_method), amount=body.amount,
+            text=f"Supplier payment {body.payment_no.strip()} ({body.payment_method})",
+            branch_id=await branch.resolve(conn), created_by=auth["uid"],
+        )
     return row
 
 @router.get("/po", response_model=list[POOut])

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:dartz/dartz.dart';
 import 'package:shopper_mobile/core/bloc/products/products_bloc.dart';
 import 'package:shopper_mobile/core/error/failures.dart';
+import 'package:shopper_mobile/domain/entities/product.dart';
 import 'package:shopper_mobile/domain/usecases/products/get_products_usecase.dart';
 import 'package:shopper_mobile/domain/usecases/products/search_products_usecase.dart';
 import 'package:shopper_mobile/domain/usecases/products/adjust_stock_usecase.dart';
@@ -43,6 +46,53 @@ void main() {
   }
 
   group('ProductsBloc', () {
+    test('an unreadable phone database does not stop the load', () async {
+      when(() => mockGetProducts(any())).thenAnswer((_) async => Right(DemoData.sampleProducts));
+      final bloc = ProductsBloc(
+        getProductsUseCase: mockGetProducts,
+        searchProductsUseCase: mockSearchProducts,
+        adjustStockUseCase: mockAdjustStock,
+        syncAdjustmentsUseCase: mockSyncAdjustments,
+        savedProducts: () async => throw StateError('damaged'),
+      );
+      bloc.add(const ProductsLoaded());
+      await pumpEventQueue();
+      expect((bloc.state as ProductsLoadSuccess).products, DemoData.sampleProducts);
+      await bloc.close();
+    });
+
+    test('shows saved products at once, and a slow answer does not replace a search', () async {
+      registerFallbackValue(const SearchProductsParams(''));
+      final server = Completer<Either<Failure, List<Product>>>();
+      when(() => mockGetProducts(any())).thenAnswer((_) => server.future);
+      when(() => mockSearchProducts(any())).thenAnswer((_) async => Right([DemoData.sampleProduct2]));
+      final bloc = ProductsBloc(
+        getProductsUseCase: mockGetProducts,
+        searchProductsUseCase: mockSearchProducts,
+        adjustStockUseCase: mockAdjustStock,
+        syncAdjustmentsUseCase: mockSyncAdjustments,
+        savedProducts: () async => [DemoData.sampleProduct1],
+      );
+      bloc.add(const ProductsLoaded());
+      await pumpEventQueue();
+      expect((bloc.state as ProductsLoadSuccess).products, [DemoData.sampleProduct1]);
+
+      bloc.add(const ProductsSearched('x'));
+      await pumpEventQueue();
+      // The catalog is saved by now, so the search finds more than before.
+      when(() => mockSearchProducts(any()))
+          .thenAnswer((_) async => Right([DemoData.sampleProduct2, DemoData.sampleProduct1]));
+      server.complete(Right(DemoData.sampleProducts));
+      await pumpEventQueue();
+      expect((bloc.state as ProductsLoadSuccess).products, [DemoData.sampleProduct2, DemoData.sampleProduct1]);
+
+      when(() => mockSearchProducts(any())).thenAnswer((_) async => Right([DemoData.sampleProduct2]));
+      bloc.add(const ProductsRefreshed(query: 'x'));
+      await pumpEventQueue();
+      expect((bloc.state as ProductsLoadSuccess).products, [DemoData.sampleProduct2]);
+      await bloc.close();
+    });
+
     test('initial state is ProductsInitial', () {
       expect(buildBloc().state, isA<ProductsInitial>());
     });

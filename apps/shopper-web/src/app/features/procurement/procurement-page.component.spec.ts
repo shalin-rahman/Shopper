@@ -24,7 +24,7 @@ describe('ProcurementPageComponent sending again', () => {
       req.flush({}, { status, statusText: 'x' });
       return req.request.body.request_id;
     };
-    return { page, answer };
+    return { page, answer, http };
   }
 
   it('keeps the request id on a retry of a supplier payment and renews it after success', () => {
@@ -62,5 +62,26 @@ describe('ProcurementPageComponent sending again', () => {
 
     page.toggleForm('return');
     expect(send(201)).not.toBe(first);
+  });
+
+  it('sends an advance only for a payment without an order, and forgets it afterwards', () => {
+    const { page, http } = make();
+    const send = (poId: string) => {
+      page.payNo = 'SP-1';
+      page.paySupplierId = 's1';
+      page.payPoId = poId;
+      page.payAmount = 10;
+      page.payMethod = 'bkash';
+      page.submitPayment();
+      const req = http.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/tenant/procurement/payments');
+      req.flush({}, { status: 201, statusText: 'x' });
+      return req.request.body;
+    };
+    page.toggleForm('payment');
+    page.payAdvance = true;
+    expect(send('')).toEqual(jasmine.objectContaining({ is_advance: true, payment_method: 'bkash' }));
+    expect(page.payAdvance).toBeFalse();
+    page.payAdvance = true;
+    expect(send('o1').is_advance).toBeFalse();
   });
 });

@@ -203,7 +203,8 @@
       "category": "Category",
       "description": "Description",
       "amount": "Amount"
-    }
+    },
+    "paidFrom": "Paid from"
   },
   "products": {
     "subtitle": "Manage your product list and stock.",
@@ -371,6 +372,90 @@
     "failed": "Could not sign in. Try again.",
     "owner": "I am the platform owner (no shop)",
     "logout": "Sign out"
+  },
+  "legal": {
+    "links": "Legal",
+    "contact": "Contact",
+    "owner": "owner",
+    "draft": "Draft. The owner has not approved this text yet, and it is not in force.",
+    "privacy": {
+      "title": "Privacy",
+      "who": {
+        "title": "Who we are",
+        "body": "{{brand}} is shop software run by {{name}}, a sole proprietor in Bangladesh. The contact details are at the end of this page."
+      },
+      "data": {
+        "title": "What is stored",
+        "body": "For a shop: its name, address, phone, email, BIN and settings.\nFor its staff: name, user name, role, and the password in a form that cannot be read back.\nFor its customers and suppliers, only what the shop enters: name, phone, email, address, and BIN, NID or TIN.\nThe shop's products, stock, sales, purchases, payments and expenses, and a log of changes."
+      },
+      "use": {
+        "title": "What it is used for",
+        "body": "To run the shop: bills, stock, dues, accounts and VAT papers. We do not sell the data, show advertising, or follow you on other sites."
+      },
+      "access": {
+        "title": "Who can see it",
+        "body": "The shop's own staff, each according to their role. Other shops cannot see it. Products are public only if the shop turns that on.\nThe platform owner can sign in to any shop as its administrator and can export or delete its data. This is needed for support, and it means the owner is technically able to see everything a shop stores."
+      },
+      "hosting": {
+        "title": "Where it is stored",
+        "body": "The app runs on Render and the database is on Neon, both in Singapore. The data is therefore kept outside Bangladesh. Both companies process it for us. Backups can still hold deleted data for some time."
+      },
+      "payments": {
+        "title": "Online payments",
+        "body": "Online payments go through SSLCommerz. We send them the amount, the order reference and the shop's name. You enter card or wallet details on their page; we do not receive or store them."
+      },
+      "device": {
+        "title": "On your own device",
+        "body": "The browser remembers your language, your colour theme and, until you close the tab, your sign-in. The phone app keeps products, sales and waiting changes on the phone so that it works without internet. We use no tracking cookies."
+      },
+      "requests": {
+        "title": "Your data, your questions",
+        "body": "If you are a customer or supplier of a shop, ask that shop first: it decides what it stores about you. A shop can ask us for a copy, a correction or the deletion of its data by email. Tax law may require a shop to keep its sales and VAT records."
+      },
+      "changes": {
+        "title": "Changes",
+        "body": "When this page changes, the new text is shown here."
+      }
+    },
+    "terms": {
+      "title": "Terms of use",
+      "service": {
+        "title": "The service",
+        "body": "{{brand}} is software for shops: sales, stock, purchases, dues, accounts and VAT papers, on the web and on Android phones. It is run by {{name}}."
+      },
+      "account": {
+        "title": "Your account",
+        "body": "Give correct details when you register. Keep passwords secret, give each staff member their own account, and switch off the accounts of people who leave. The shop is responsible for what its staff do in the app."
+      },
+      "data": {
+        "title": "Your data",
+        "body": "What a shop enters belongs to the shop. The shop must have the right to store the details of its customers and suppliers. How we handle data is on the privacy page."
+      },
+      "tax": {
+        "title": "VAT and accounts",
+        "body": "The app helps to prepare bills, registers and reports. The shop remains responsible for checking them and for its own tax returns. The app is not tax or legal advice."
+      },
+      "fees": {
+        "title": "Fees",
+        "body": "The fee and how it is paid are agreed with each shop directly."
+      },
+      "use": {
+        "title": "What is not allowed",
+        "body": "Do not use the app for anything illegal, try to reach another shop's data, disturb the service, or enter false tax papers."
+      },
+      "availability": {
+        "title": "When something does not work",
+        "body": "We try to keep the service running but cannot promise that it always will. The phone app can go on selling without internet and sends the sales later. Keep your own copies of important papers."
+      },
+      "ending": {
+        "title": "Ending",
+        "body": "A shop can stop at any time; tell us by email. We may suspend a shop that breaks these terms or does not pay. Ask for a copy of your data before it is deleted, because a deleted shop cannot be brought back."
+      },
+      "changes": {
+        "title": "Changes",
+        "body": "When these terms change, the new text is shown here."
+      }
+    }
   },
   "register": {
     "subdomainInvalid": "Use only small letters a-z, digits and hyphens in the subdomain. It must start and end with a letter or digit.",
@@ -541,6 +626,15 @@
       "noStock": "No stock for this SKU.",
       "saved": "Saved.",
       "failed": "Could not load or save expiry details."
+    },
+    "paidBy": {
+      "label": "Paid by",
+      "owner": "Owner's money",
+      "cash": "Cash",
+      "bank": "Bank",
+      "wallet": "Mobile wallet",
+      "supplier_credit": "Supplier credit (pay later)",
+      "validation": "Enter the unit cost, and choose the supplier if the goods are on credit."
     }
   },
   "procurement": {
@@ -572,7 +666,16 @@
       "paymentNo": "Payment #",
       "method": "Method",
       "reference": "Reference"
-    }
+    },
+    "methods": {
+      "cash": "Cash",
+      "bank": "Bank",
+      "check": "Cheque",
+      "bkash": "bKash",
+      "nagad": "Nagad",
+      "rocket": "Rocket"
+    },
+    "advance": "This is an advance: it may be more than the shop owes this supplier."
   },
   "suppliers": {
     "subtitle": "Manage the suppliers you buy from.",

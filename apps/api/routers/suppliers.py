@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 import asyncpg
 from fastapi import APIRouter, HTTPException
@@ -6,6 +6,7 @@ from schemas import PurchaseReturnCreate, DebitNoteOut, SupplierCreate, Supplier
 from core.clock import shop_now
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchDep
+from services.ledger import post_purchase_return
 from services.payment_settlement import once_per_request, request_id_used
 from services.stock import lock_products, record_movement, return_items, same_qty
 
@@ -97,12 +98,12 @@ async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUp
 
 
 @router.post("/returns", response_model=DebitNoteOut, status_code=201)
-async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, _auth: AccountantDep, branch: BranchDep):
+async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, auth: AccountantDep, branch: BranchDep):
     """
     Creates a Purchase Return (Mushak 6.8) and generates a Debit Note.
-    Decreases the stock and potentially adjusts the general ledger.
+    Decreases the stock and what the shop owes the supplier.
     """
-    return await once_per_request(body.request_id, lambda: _save_purchase_return(ctx, body, branch))
+    return await once_per_request(body.request_id, lambda: _save_purchase_return(ctx, body, auth, branch))
 
 
 async def _earlier_purchase_return(conn, body: PurchaseReturnCreate, branch):
@@ -132,7 +133,7 @@ async def _earlier_purchase_return(conn, body: PurchaseReturnCreate, branch):
     return note
 
 
-async def _save_purchase_return(ctx, body: PurchaseReturnCreate, branch) -> DebitNoteOut:
+async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -> DebitNoteOut:
     async with ctx.transaction() as conn:
         # 1. Fetch original PO. The lock keeps two returns from both lowering its balance at once.
         po = await conn.fetchrow(
@@ -195,6 +196,8 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, branch) -> Debi
             total_taxable += cost
             total_vat += vat
 
+        # As the order's total keeps it, so that the books and the order lose the same amount.
+        total_taxable = total_taxable.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
         total_adjustment = total_taxable + total_vat
         # note_no is unique per tenant, so it comes from the note's own id, not the PO's.
         note_id = uuid4()
@@ -231,5 +234,9 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, branch) -> Debi
                 conn, ctx, branch_id, product_id, "out", qty, "purchase_return", dn_row["id"],
                 f"Purchase Return: {note_no}",
             )
+        await post_purchase_return(
+            conn, ctx, note_id=dn_row["id"], credited=total_taxable, text=f"Return to supplier {note_no}",
+            branch_id=branch_id, created_by=auth["uid"],
+        )
 
     return DebitNoteOut(**dict(dn_row))

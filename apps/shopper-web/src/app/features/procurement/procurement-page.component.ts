@@ -10,6 +10,8 @@ import { newRequestId } from '../invoices/invoice.service';
 
 type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
 
+const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket'] as const;
+
 @Component({
   selector: 'app-procurement-page',
   standalone: true,
@@ -161,11 +163,17 @@ type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
           <div>
             <label for="procurement-payMethod" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.method' | transloco }}</label>
             <select id="procurement-payMethod" [(ngModel)]="payMethod" name="payMethod" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="cash">Cash</option>
-              <option value="bank">Bank</option>
-              <option value="check">Check</option>
+              @for (m of payMethods; track m) {
+                <option [value]="m">{{ 'procurement.methods.' + m | transloco }}</option>
+              }
             </select>
           </div>
+          @if (!payPoId) {
+            <label class="md:col-span-5 flex items-center gap-2 text-sm text-shopper-text">
+              <input [(ngModel)]="payAdvance" name="payAdvance" type="checkbox" />
+              {{ 'procurement.advance' | transloco }}
+            </label>
+          }
           <div class="md:col-span-5 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
               {{ 'branches.cancel' | transloco }}
@@ -265,7 +273,9 @@ export class ProcurementPageComponent implements OnInit {
   paySupplierId = '';
   payPoId = '';
   payAmount: number | null = null;
-  payMethod: 'cash' | 'bank' | 'check' = 'cash';
+  readonly payMethods = SUPPLIER_PAY_METHODS;
+  payMethod: (typeof SUPPLIER_PAY_METHODS)[number] = 'cash';
+  payAdvance = false;
   /** Made when a return or payment form opens and kept on a retry, so the API records it once. */
   private requestId = '';
 
@@ -300,6 +310,7 @@ export class ProcurementPageComponent implements OnInit {
 
   toggleForm(mode: ProcFormMode) {
     this.notice.set(null);
+    this.payAdvance = false;
     this.requestId = newRequestId();
     this.formMode.set(this.formMode() === mode ? 'none' : mode);
   }
@@ -435,6 +446,7 @@ export class ProcurementPageComponent implements OnInit {
       payment_no: this.payNo.trim(),
       amount: this.payAmount,
       payment_method: this.payMethod,
+      is_advance: !this.payPoId && this.payAdvance,
       request_id: this.requestId,
     }).subscribe({
       next: () => {
@@ -442,6 +454,7 @@ export class ProcurementPageComponent implements OnInit {
         this.formMode.set('none');
         this.payNo = '';
         this.payAmount = null;
+        this.payAdvance = false;
         this.notice.set({ text: this.i18n.translate('procurement.saved'), error: false });
         this.loadAll();
       },

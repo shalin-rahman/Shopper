@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@ngneat/transloco';
 
 import { LocaleService } from '../../core/i18n/locale.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { Catalog, CatalogCategory, CatalogImportResult, CatalogService } from './catalog.service';
 
@@ -51,7 +52,16 @@ export class CatalogPageComponent implements OnInit {
   });
 
   prices: Record<string, number | null> = {};
-  vatRate = 0;
+  private readonly shop = inject(TenantSettingsStore);
+  private typedVat: number | null | undefined;
+
+  /** The shop's default rate, until someone types another one. */
+  get vatRate(): number | null {
+    return this.typedVat === undefined ? Number(this.shop.settings()?.default_vat_rate_pct ?? 0) : this.typedVat;
+  }
+  set vatRate(rate: number | null) {
+    this.typedVat = rate;
+  }
   expenseCategories = false;
 
   ngOnInit(): void {

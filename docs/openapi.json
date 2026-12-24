@@ -28,8 +28,13 @@
             "title": "Description"
           },
           "from_account_code": {
-            "maxLength": 50,
-            "minLength": 1,
+            "enum": [
+              "1000",
+              "1001",
+              "1002",
+              "1003",
+              "3000"
+            ],
             "title": "From Account Code",
             "type": "string"
           },
@@ -46,8 +51,13 @@
             "title": "Request Id"
           },
           "to_account_code": {
-            "maxLength": 50,
-            "minLength": 1,
+            "enum": [
+              "1000",
+              "1001",
+              "1002",
+              "1003",
+              "3000"
+            ],
             "title": "To Account Code",
             "type": "string"
           }
@@ -1064,6 +1074,32 @@
               }
             ],
             "title": "Description"
+          },
+          "expense_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Date"
+          },
+          "payment_method": {
+            "default": "cash",
+            "enum": [
+              "cash",
+              "bank",
+              "check",
+              "bkash",
+              "nagad",
+              "rocket",
+              "card"
+            ],
+            "title": "Payment Method",
+            "type": "string"
           },
           "request_id": {
             "anyOf": [
@@ -3385,23 +3421,31 @@
       "RegisterTenantBody": {
         "properties": {
           "admin_password": {
+            "maxLength": 128,
+            "minLength": 8,
             "title": "Admin Password",
             "type": "string"
           },
           "admin_username": {
+            "maxLength": 50,
+            "minLength": 3,
             "title": "Admin Username",
             "type": "string"
           },
           "company_name_bn": {
+            "maxLength": 200,
+            "minLength": 1,
             "title": "Company Name Bn",
             "type": "string"
           },
           "company_name_en": {
+            "maxLength": 200,
+            "minLength": 1,
             "title": "Company Name En",
             "type": "string"
           },
           "subdomain": {
-            "pattern": "^[a-z0-9-]+$",
+            "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
             "title": "Subdomain",
             "type": "string"
           }
@@ -3827,6 +3871,18 @@
             ],
             "title": "Notes"
           },
+          "paid_by": {
+            "default": "owner",
+            "enum": [
+              "cash",
+              "bank",
+              "wallet",
+              "supplier_credit",
+              "owner"
+            ],
+            "title": "Paid By",
+            "type": "string"
+          },
           "qty": {
             "anyOf": [
               {
@@ -3866,6 +3922,18 @@
             "minLength": 1,
             "title": "Sku",
             "type": "string"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
           },
           "type": {
             "default": "receive",
@@ -4310,11 +4378,19 @@
             ],
             "title": "Amount"
           },
+          "is_advance": {
+            "default": false,
+            "title": "Is Advance",
+            "type": "boolean"
+          },
           "payment_method": {
             "enum": [
               "cash",
               "bank",
-              "check"
+              "check",
+              "bkash",
+              "nagad",
+              "rocket"
             ],
             "title": "Payment Method",
             "type": "string"
@@ -4390,6 +4466,11 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "is_advance": {
+            "default": false,
+            "title": "Is Advance",
+            "type": "boolean"
           },
           "payment_method": {
             "title": "Payment Method",
@@ -6262,8 +6343,26 @@
     },
     "/v1/tenant/accounts/transfer": {
       "post": {
-        "description": "Moves money between the business's own accounts (e.g. Cash to Bank).",
+        "description": "Moves money between cash, bank, wallet and card accounts, or to and from the owner.",
         "operationId": "transfer_funds_v1_tenant_accounts_transfer_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6905,6 +7004,24 @@
       },
       "post": {
         "operationId": "create_expense_v1_tenant_expenses_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -8710,6 +8827,24 @@
       },
       "post": {
         "operationId": "record_supplier_payment_v1_tenant_procurement_payments_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -10209,7 +10344,7 @@
     },
     "/v1/tenant/suppliers/returns": {
       "post": {
-        "description": "Creates a Purchase Return (Mushak 6.8) and generates a Debit Note.\nDecreases the stock and potentially adjusts the general ledger.",
+        "description": "Creates a Purchase Return (Mushak 6.8) and generates a Debit Note.\nDecreases the stock and what the shop owes the supplier.",
         "operationId": "create_purchase_return_v1_tenant_suppliers_returns_post",
         "parameters": [
           {

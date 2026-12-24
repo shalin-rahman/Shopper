@@ -22,7 +22,7 @@ def test_qr_payload_fills_placeholder():
 
 
 def test_qr_payload_empty_base_uses_default_host():
-    assert qr_payload_for_product("", "t", "x") == "https://t.shopper.com/p/x"
+    assert qr_payload_for_product("", "t", "x") == "http://t.localhost/p/x"
 
 
 def test_qr_payload_escapes_sku():

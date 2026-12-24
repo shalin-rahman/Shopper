@@ -74,6 +74,42 @@ describe('InventoryPageComponent sending a change again', () => {
   }
 });
 
+describe('InventoryPageComponent paying for goods without an order', () => {
+  function receive(set: object) {
+    TestBed.configureTestingModule({
+      imports: [InventoryPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {} },
+        translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+      })],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const page = TestBed.createComponent(InventoryPageComponent).componentInstance;
+    page.toggleMode('receive');
+    Object.assign(page, { sku: 'MILK', qty: 5, ...set });
+    page.submitStockForm();
+    const sent = TestBed.inject(HttpTestingController).match('/api/v1/tenant/inventory/receive');
+    return { page, body: sent[0]?.request.body };
+  }
+
+  it('says who paid, and names the supplier only for credit', () => {
+    const { body } = receive({ unitCost: 40, paidBy: 'supplier_credit', supplierId: 's1' });
+    expect([body.paid_by, body.supplier_id]).toEqual(['supplier_credit', 's1']);
+  });
+
+  it('does not ask for a gift', () => {
+    const { body } = receive({ receiveType: 'gift_in', paidBy: 'cash', supplierId: 's1' });
+    expect([body.paid_by, body.supplier_id]).toEqual(['owner', null]);
+  });
+
+  for (const missing of [{ paidBy: 'cash' }, { paidBy: 'supplier_credit', unitCost: 40 }]) {
+    it(`sends nothing for ${JSON.stringify(missing)}`, () => {
+      const { page, body } = receive(missing);
+      expect(body).toBeUndefined();
+      expect(page.notice()?.error).toBeTrue();
+    });
+  }
+});
+
 describe('InventoryPageComponent by role', () => {
   const BATCH = { id: 'b1', sku: 'MILK', name_en: 'Milk', name_bn: 'দুধ', batch_no: 'B7', expiry_date: '2027-01-31', quantity_remaining: '5', created_at: '2026-12-01T00:00:00Z' };
 

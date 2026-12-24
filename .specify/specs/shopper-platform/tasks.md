@@ -149,7 +149,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Staff checked on every request, password reset, 12-hour sign-in, staff member recorded in the change log (S5, migration 042, 8b3e9e2).
 - [ ] The owner has no screen for the change log (U12).
 - [x] A second integration run on the same database failed: `test_commerce_flows.py` replayed migration 033 over 040's stock function. It now runs 040 again (S3).
-- [ ] Goods sent back to a paid supplier do not show as owed by them; goods received without a purchase order must ask how they were paid (T2).
+- [x] Goods sent back to a paid supplier are booked as owed by them, and goods received without a purchase order ask how they were paid (T2). The supplier's statement shows it in T5.
 - [x] CI runs integration and e2e (V4). Green on GitHub on 8b3e9e2.
 - [x] Release builds of the Android app no longer use the debug key; `shopper-mobile/tool/build_release.sh` builds and checks the signed APK (V7, 2026-12-24).
 - [ ] The user must make the real signing key and keep two copies (V7).
@@ -163,11 +163,37 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] An expense, a supplier return or an account transfer sent again counted twice (S12, migration 048).
 - [x] A manager can correct a buyer number stored on an invoice (left over from V1).
 - [x] Sales, payments, refunds and returns were missing from the ledger; only collections were posted (T1, migration 049). Not to be released before T2 and T3.
+- [x] Purchases, supplier payments, stock changes and expenses were missing from the ledger or posted one-sided (T2, migration 050). Not to be released before T3.
+- [ ] Expenses page: "Spent this month" adds up every expense ever (S14).
+- [ ] The expiry panel and the new invoice number use the UTC date, so they are a day behind before 6 in the morning (S14).
+- [ ] The stock type choices ("receive", "damage") on the inventory page are English in Bangla (S14).
+- [ ] The collection pickers show only the newest 100 due invoices (S14).
+- [ ] The API, web and Render containers run as root; CI does not check the OpenResty configuration (V13).
+- [ ] Sales sent to the server are never removed from the phone; a setting per shop, 30 days at first (D26, V14).
 - [x] Starting an online payment, and every payment notification, failed on a real database: `module_access` was read as a dict but asyncpg returns text (found and fixed in T1).
 - [x] Product page English text ("Manage your catalog...", "Quick Actions", "Active", "Deactivate") translated (04345cb).
 - [x] Fixed English on the mobile VAT report, Business Analytics and Inventory Summary screens (8b3e9e2).
 - [x] Mobile: common error messages and product names show in Bangla; unused `Order.validate()` removed (8b3e9e2).
 - [ ] Scan with a real phone camera, and the other device checks (X7).
+- [x] Web reports for VAT and Mushak 6.1 started on the last day of the previous month (Bangladesh time); they now use `shopToday()` in `core/shop-date.ts` (2026-12-24).
+
+### Missing reports and actions (checked 2026-12-24, sessions in the master plan)
+- [ ] T4, T5, U6, U8, U9, U12, V2: accounts, statements, day-end, low stock, sales reports, change log, purchase VAT (already planned).
+- [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
+- [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
+- [ ] U15: trial end date, subscription payments, a dry run before shops are suspended.
+- [ ] U16: platform admin reports: shops, billing, activity, changes.
+- [ ] V8: error reports from the API, the web and the phone on the platform admin page, and an outside check with e-mail alerts.
+- [ ] V9: HSTS and CSP headers; a sign-in limit per account.
+- [ ] V10: the till says when its prices are old.
+- [ ] V11: CI fails on known security faults in dependencies and on lint errors.
+- [x] Draft privacy and terms pages in both languages with the owner's details, linked from sign-in, registration and checkout (part of V12, 2026-12-24).
+- [ ] V12, the rest: consent at registration; the monthly sales total in the platform report for shops that agreed. The user gives the legal details and approves the text.
+- [x] The user agreed to D20 (cancel instead of overwrite, fees recorded by hand, platform reports with activity and, changed the same day, the monthly sales total of shops that agreed) and added D21 and D22 (2026-12-24).
+- [x] Fixed values that should be settings (D27, 2026-12-24): platform owner's login, shop addresses (`shopper.com`), default VAT on new and imported products, Redis off in Compose.
+- [ ] V15: server limits as settings, old owner accounts. V16: operator's details and the buyer-number limit from the server.
+- [ ] S13: sales by day for any date range, with quick ranges, after T3.
+- [x] The user decided D23 to D25 on 2026-12-24 (V8 to V12 before the pilot; error reports in our own database, sign-in limit by address; hosting on Render and Neon).
 - [x] Product edit, variant and tag controls checked with products in the list at 360 px in Bangla (K2).
 - [x] Fixed in K2 (not yet tried on a phone): "Theme" options and "Out of Stock" untranslated; first tab label and "Stock adj..." cut off; sync tooltip says "Syncing..." when idle; `database/seed_from_json.py` inserts a missing `suppliers.name` column.
 
@@ -177,8 +203,12 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
+- 2026-12-24 (settings instead of fixed values, D27, no session; not committed): API unit 584 passed, 12 skipped without `tests/integration`; integration 232 passed, 0 skipped; web 204 unit, 57 e2e, build ok; mobile 128, analyze clean; Render image smoke test ok. No built-in platform owner any more: `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD_HASH` are required, and the published password is refused. Next session: T3.
+- 2026-12-24 (planning, no code): every open item now has a session or an entry under "Blocked and deferred". New: S14, V13, V14 and decision D26. No checks rerun. Next session: T3.
+- 2026-12-24 (T2, migration 050; not committed): API unit 581 passed, 238 skipped; integration 232 passed, 0 skipped (migrations 002 to 050); web 198 unit, 54 e2e, build ok; mobile not rerun (no change there). Not to be released before T3. The next free migration number is 051. Next session: T3, then S13.
+- 2026-12-24 (report check, no session; not committed): web report dates fixed, sessions U13 to U16 added to the plan. Web 191 unit (with other uncommitted work in the tree), 53 e2e, build ok; API and mobile not rerun. Next session: T2.
 - 2026-12-24 (mobile packages, no session): Dependabot pull request #32 failed in `flutter pub get`; four of its ten updates do not fit Flutter 3.41.5 and are now ignored in `.github/dependabot.yml`. With the other six, on the code of f0fd719: 122 tests passed, analyze clean, release APK built with a debug key (SQLite library present for all three processor types). They are not merged and not tried on a phone. A first Render deploy failed with `open Dockerfile: no such file or directory`; the probable cause and fix are in `docs/DEPLOY.md`, "Render and Neon".
-- 2026-12-24 (T1, migration 049; not committed): API unit 563 passed, 198 skipped; integration 192 passed, 0 skipped (migrations 002 to 049); web and mobile not rerun (no change there). Not to be released before T2 and T3. The next free migration number is 050. Next session: T2.
+- 2026-12-24 (T1, migration 049; committed in b45b739, not pushed): API unit 563 passed, 198 skipped; integration 192 passed, 0 skipped (migrations 002 to 049); web and mobile not rerun (no change there). Not to be released before T2 and T3. The next free migration number is 050. Next session: T2.
 - 2026-12-24 (S12, migration 048; committed in 1a8c495): API unit 534 passed, 179 skipped; integration 173 passed, 0 skipped (migrations 002 to 048); web 185 unit, 53 e2e, build ok; mobile not rerun (no change there). The next free migration number is 049. Next session: T1.
 - 2026-12-24 (V1, migration 047; committed in f0fd719): API unit 529 passed, 153 skipped; integration 147 passed, 0 skipped (migrations 002 to 047); web 179 unit, 52 e2e, build ok; mobile 122 passed, analyze clean. The next free migration number is 048. Not tried on a phone. Next session: S12.
 - 2026-12-24 (V7; committed in da4d5bb): mobile 121 passed, analyze clean; APK built and signed with a throwaway key in a container. Waits for the user's real key. Next session: V1.

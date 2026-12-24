@@ -1,4 +1,4 @@
-import { canDeleteShop, canMoveShop } from './admin-tenants.component';
+import { canDeleteShop, canMoveShop, shopAddress } from './admin-tenants.component';
 
 describe('canDeleteShop', () => {
   it('lets the owner delete a suspended shop', () => {
@@ -11,6 +11,13 @@ describe('canDeleteShop', () => {
 
   it('refuses anyone who signed in with the admin key only', () => {
     expect(canDeleteShop('suspended', false)).toBeFalse();
+  });
+});
+
+describe('shopAddress', () => {
+  it('shows the address from the API, or only the shop code without one', () => {
+    expect(shopAddress({ subdomain: 'acme', storefront_url: 'https://acme.shop.example' })).toBe('acme.shop.example');
+    expect(shopAddress({ subdomain: 'acme' })).toBe('acme');
   });
 });
 

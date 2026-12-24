@@ -1,9 +1,11 @@
 from __future__ import annotations
 import asyncpg
 from fastapi import APIRouter, HTTPException
+from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
-from core.dependencies import StaffDep
+from core.dependencies import BranchDep, StaffDep
 from schemas import ExpenseCreate
+from services.ledger import EXPENSES, money_account, post_pair
 from services.payment_settlement import once_per_request, request_id_used
 
 router = APIRouter(prefix="/v1/tenant/expenses", tags=["finance"])
@@ -47,49 +49,46 @@ async def list_expenses(ctx: TenantCtxDep, _auth: StaffDep):
     return {"items": [dict(r) for r in rows]}
 
 @router.post("", status_code=201)
-async def create_expense(ctx: TenantCtxDep, body: ExpenseCreate, auth: StaffDep):
+async def create_expense(ctx: TenantCtxDep, body: ExpenseCreate, auth: StaffDep, branch: BranchDep):
     try:
-        return await once_per_request(body.request_id, lambda: _save_expense(ctx, body, auth))
+        return await once_per_request(body.request_id, lambda: _save_expense(ctx, body, auth, branch))
     except asyncpg.ForeignKeyViolationError:
         raise HTTPException(status_code=404, detail="Expense category not found")
 
 
-async def _save_expense(ctx, body: ExpenseCreate, auth) -> dict:
-    amount = body.amount
+async def _save_expense(ctx, body: ExpenseCreate, auth, branch) -> dict:
+    spent_on = body.expense_date or shop_today()
     async with ctx.transaction() as conn:
         if body.request_id:
             earlier = await conn.fetchrow(
-                "SELECT id, amount, created_at, category_id FROM tenant_data.expenses WHERE request_id = $1",
+                "SELECT id, amount, created_at, category_id, payment_method, expense_date"
+                " FROM tenant_data.expenses WHERE request_id = $1",
                 body.request_id,
             )
             if earlier:
-                answer = dict(earlier)
-                if (answer.pop("category_id"), answer["amount"]) != (body.category_id, amount):
+                # A retry without a date may come after midnight, so only a date that was sent counts.
+                if (
+                    (earlier["category_id"], earlier["amount"], earlier["payment_method"])
+                    != (body.category_id, body.amount, body.payment_method)
+                    or body.expense_date not in (None, earlier["expense_date"])
+                ):
                     raise request_id_used()
-                return answer
+                return {key: earlier[key] for key in ("id", "amount", "created_at")}
 
+        branch_id = await branch.resolve(conn)
         row = await conn.fetchrow(
             """
-            INSERT INTO tenant_data.expenses (tenant_id, category_id, amount, description, staff_id, request_id)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO tenant_data.expenses (
+                tenant_id, category_id, amount, description, staff_id, request_id, payment_method, expense_date
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING id, amount, created_at
             """,
-            ctx.tenant_id, body.category_id, amount, body.description, auth["uid"], body.request_id
+            ctx.tenant_id, body.category_id, body.amount, body.description, auth["uid"], body.request_id,
+            body.payment_method, spent_on,
         )
-
-        # Log debit to Operating Expenses (5001) and credit to Cash (1000)
-        await conn.execute(
-            """
-            INSERT INTO tenant_data.ledger_entries (tenant_id, account_code, debit, description, reference_type, reference_id)
-            VALUES ($1, '5001', $2, $3, 'expense', $4)
-            """,
-            ctx.tenant_id, amount, body.description or "Business Expense", row["id"]
-        )
-        await conn.execute(
-            """
-            INSERT INTO tenant_data.ledger_entries (tenant_id, account_code, credit, description, reference_type, reference_id)
-            VALUES ($1, '1000', $2, $3, 'expense', $4)
-            """,
-            ctx.tenant_id, amount, body.description or "Business Expense", row["id"]
+        await post_pair(
+            conn, ctx, ref_type="expense", ref_id=row["id"], debit=EXPENSES, credit=money_account(body.payment_method),
+            amount=body.amount, text=body.description or "Business Expense", entry_date=spent_on,
+            branch_id=branch_id, created_by=auth["uid"],
         )
     return dict(row)

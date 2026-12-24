@@ -9,6 +9,7 @@ from uuid import uuid4
 import jwt
 import pytest
 
+from conftest import SUPERUSER_NAME, SUPERUSER_PASSWORD
 from tests.integration.seed import drop_tenant, seed_demo
 from tests.integration.test_pos_e2e import _migrate_dsn, live_settings  # noqa: F401
 from tests.integration.test_sale_integrity import _product, shop  # noqa: F401
@@ -23,7 +24,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 PASSWORD = "password-first"
-OWNER = {"username": "shalin", "password": "RedNose@2020"}
+OWNER = {"username": SUPERUSER_NAME, "password": SUPERUSER_PASSWORD}
 
 
 async def _login(client, username, password=PASSWORD):
@@ -137,7 +138,7 @@ async def test_the_last_active_admin_stays(shop):  # noqa: F811
     assert sorted(r.status_code for r in results)[0] == 200
     left = await db.fetchval(
         "SELECT count(*) FROM tenant_data.staff WHERE tenant_id = $1 AND role = 'admin' "
-        "AND is_active AND username <> 'shalin'",
+        "AND is_active AND username <> 'testowner'",
         tenant,
     )
     assert left == 1

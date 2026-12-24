@@ -19,7 +19,15 @@ void main() {
 
   group('ApiConfig', () {
     test('baseFor substitutes {tenant} and strips trailing slashes', () {
-      expect(ApiConfig.baseFor('acme'), 'https://acme.shopper.com/api');
+      expect(ApiConfig.baseFor('acme'), 'https://acme.shop.example/api');
+    });
+
+    test('an app built without an address refuses to start', () {
+      final address = ApiConfig.urlTemplate;
+      addTearDown(() => ApiConfig.urlTemplate = address);
+      expect(ApiConfig.requireAddress, returnsNormally);
+      ApiConfig.urlTemplate = '';
+      expect(ApiConfig.requireAddress, throwsStateError);
     });
 
     test('accepts shop codes that are one DNS label', () {
@@ -36,7 +44,7 @@ void main() {
     });
 
     test('platformBaseFor drops the shop subdomain and refuses other {tenant} places', () {
-      expect(ApiConfig.platformBaseFor('https://{tenant}.shopper.com/api/'), 'https://shopper.com/api');
+      expect(ApiConfig.platformBaseFor('https://{tenant}.shop.example/api/'), 'https://shop.example/api');
       expect(ApiConfig.platformBaseFor('http://127.0.0.1:8000'), 'http://127.0.0.1:8000');
       expect(() => ApiConfig.platformBaseFor('http://host/{tenant}/api'), throwsStateError);
     });
@@ -95,7 +103,7 @@ void main() {
       expect(headers['X-Shopper-Branch'], 'branch-42');
 
       await apiClient.fetchPosCatalog();
-      expect(captured.url.toString(), 'https://acme.shopper.com/api/v1/tenant/pos/sync');
+      expect(captured.url.toString(), 'https://acme.shop.example/api/v1/tenant/pos/sync');
       expect(captured.headers['X-Shopper-Tenant'], 'acme');
       expect(captured.headers['X-Shopper-Branch'], 'branch-42');
     });

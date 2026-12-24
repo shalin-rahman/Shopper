@@ -226,6 +226,28 @@ test.describe('money forms at 360 px, Bangla', () => {
       await fits(page, 'buyer-fix');
       expect(pageErrors).toEqual([]);
     });
+
+    test('say how money left the shop: expense, received stock, supplier payment', async ({ page, pageErrors }) => {
+      await page.route('**/v1/tenant/suppliers', (route) =>
+        route.fulfill({ json: { items: [{ id: 's1', code: 'S1', name_en: 'মেসার্স আব্দুল করিম ট্রেডার্স অ্যান্ড সন্স' }] } }));
+      await page.goto('/expenses');
+      await page.getByRole('button', { name: bn.expenses.record }).click();
+      await expect(page.locator('#expenses-method')).toBeVisible();
+      await fits(page, 'expense');
+
+      await page.goto('/inventory');
+      await page.getByRole('button', { name: bn.inventory.receiveStock }).click();
+      await page.getByLabel(bn.inventory.paidBy.label).selectOption('supplier_credit');
+      await page.locator('#inventory-supplierId').selectOption('s1');
+      await fits(page, 'receive-credit');
+
+      await page.goto('/procurement');
+      await page.getByRole('button', { name: bn.procurement.recordPayment }).click();
+      await page.locator('#procurement-payMethod').selectOption('nagad');
+      await page.getByText(bn.procurement.advance).click();
+      await fits(page, 'supplier-payment');
+      expect(pageErrors).toEqual([]);
+    });
   });
 
   test('take payment and refund', async ({ page, pageErrors }) => {

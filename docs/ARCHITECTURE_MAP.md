@@ -86,7 +86,8 @@ graph TB
 | `database_url` | `str` | `postgresql://...` | App DB connection |
 | `migrate_database_url` | `str \| None` | `None` | Migrate-role DB connection |
 | `platform_root_domain` | `str \| None` | `None` | Multi-tenant domain root |
-| `storefront_public_base_url` | `str \| None` | `None` | QR code base URL |
+| `storefront_public_base_url` | `str \| None` | `None` | Root of the shops' links; follows `platform_root_domain` when empty |
+| `superuser_username`, `superuser_password_hash` | `str` | `""` | Platform owner's login; required outside tests |
 | `cors_allow_origins` | `str` | `"*"` | CORS origins CSV |
 | `shopper_admin_api_key` | `str \| None` | `None` | Platform admin API key |
 | `redis_url` | `str \| None` | `"redis://redis:6379/0"` | Redis connection |
@@ -374,7 +375,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
-| `services/ledger.py` | `post`, `post_sale`, `post_money`, `money_account`, `LedgerError` | One balanced journal per event, posted last in the transaction. When money is taken at another branch than the invoice's, `1900` balances each branch |
+| `services/ledger.py` | `post`, `post_sale`, `post_money`, `post_pair`, `post_stock`, `post_purchase_return`, `money_account`, `LedgerError` | One balanced journal per event, posted last in the transaction. When money is taken at another branch than the invoice's, `1900` balances each branch |
 | `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `drawer_branch`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
 | `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
 
@@ -387,7 +388,8 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 #### `core/superuser.py`
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `is_superuser_login` | `(username, password, settings) -> bool` | Checks the built-in super user's name and password hash; the hash check always runs |
+| `is_superuser_login` | `(username, password, settings) -> bool` | Checks the super user's name and password hash from the settings; the hash check always runs |
+| `is_reserved_username` | `(username, settings) -> bool` | The super user's name in any letter case; shop sign-in never checks its stored staff row |
 | `reject_reserved_username` | `(username, settings) -> None` | 400 when a normal user would take the super user's name |
 | `ensure_superuser_staff` | `async (conn, tenant_id, settings) -> UUID` | Creates or repairs the super user's admin staff row in a shop |
 
@@ -423,6 +425,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 #### Internationalization (`core/i18n/`)
 | File | Class | Purpose |
 |------|-------|---------|
+| `core/shop-date.ts` | `shopToday` | Today in Bangladesh, for date filters (home, reports) |
 | `locale.service.ts` | `LocaleService` | BDT formatting, language hydration, text direction |
 
 #### Multi-Tenancy (`core/tenant/`)
@@ -915,7 +918,7 @@ Methods: `copyWith(...)`, `validate()`
 #### `core/config/api_config.dart` & `data/sources/remote/api_client.dart` — `ApiClient`
 | Symbol | Type / Signature | Purpose |
 |--------|------------------|---------|
-| `ApiConfig.baseFor` | `String Function(String tenant)` | Resolves `SHOPPER_API_URL` template (`https://{tenant}.shopper.com/api`) |
+| `ApiConfig.baseFor` | `String Function(String tenant)` | Resolves `SHOPPER_API_URL` (for example `https://{tenant}.shop.example/api`; no default) |
 | `login` | `({tenant, username, password}) -> Either<Failure, AuthToken>` | Saves `tenant_code`, POST `/v1/tenant/auth/login`, decodes JWT claims |
 | `fetchPosCatalog` | `() -> Either<Failure, List<Product>>` | GET `/v1/tenant/pos/sync`, saves `branch_id`, maps categories, brand, manufacturer & Decimal prices |
 | `offlinePunchOrders` | `(orders) -> Either<Failure, Map>` | POST `/v1/tenant/pos/offline-punch` |
@@ -1150,6 +1153,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `047_party_tax.sql` | `suppliers.bin`, `nid`, `tin`; the buyer's details on `invoices`, filled for invoices already issued |
 | `048_money_request_id.sql` | `request_id` on `expenses`, `supplier_payments`, `debit_notes` and `account_transfers`, unique per shop |
 | `049_ledger_posting.sql` | `ledger_entries.journal_id`, `entry_date`, `branch_id`, `created_by`; accounts `1002`, `1003`, `1200`, `1300`, `1900`, `2200`, `2300`, `5002`; collection trigger dropped |
+| `050_money_methods.sql` | `expenses.payment_method`, `supplier_payments.is_advance`, `stock_transactions.paid_by` |
 
 ### 5.4 RLS Policies
 
@@ -1186,6 +1190,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_repeated_requests.py` | A stock change or return sent again, one after the other or at once; an id used for something else | Integration (needs PostgreSQL) |
 | `test_invoice_money.py` | Counter payments, collections, refunds, retries, simultaneous payments, branch and shop limits | Integration (needs PostgreSQL) |
 | `test_ledger_sales.py` | One journal per sales event, retries, rejected till orders, two branches, gateway payments; `1100` equals what customers owe | Integration (needs PostgreSQL) |
+| `test_ledger_purchases.py` | One journal per purchase, supplier payment, return, stock change, expense and transfer; `2100` equals what the shop owes, `1200` the stock at cost | Integration (needs PostgreSQL) |
 | `test_ledger.py` | The posting service refuses unbalanced journals and missing accounts | Unit |
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
 | `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
@@ -1412,6 +1417,7 @@ Routers access via:
 | ├── `http/shopper-admin.interceptor.ts` | TS | Admin Key Injection |
 | ├── `http/shopper-tenant.interceptor.ts` | TS | Tenant Header Injection |
 | ├── `i18n/locale.service.ts` | TS | Multi-language Logic |
+| ├── `shop-date.ts` | TS | Bangladesh Date Helper |
 | ├── `tenant/tenant-settings.service.ts` | TS | Dynamic Tenant Loader |
 | ├── `tenant/tenant-bootstrap.ts` | TS | Boot-time Theme Applicator |
 | `core/nav/nav-items.ts` | TS | Role/module nav filtering |

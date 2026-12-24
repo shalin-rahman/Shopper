@@ -47,6 +47,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('many products scroll, and only those in view are built', (tester) async {
+    final products = MockProductsBloc();
+    final cart = MockCartBloc();
+    whenListen(products, const Stream<ProductsState>.empty(), initialState: ProductsLoadSuccess(products: [
+      for (var i = 0; i < 2000; i++)
+        Product(
+          id: 'p$i', nameEn: 'Item $i', price: 10, stockQuantity: 5, isActive: true,
+          isTaxable: false, createdAt: DateTime(2026), updatedAt: DateTime(2026),
+        ),
+    ]));
+    whenListen(cart, const Stream<CartState>.empty(), initialState: CartInitial());
+    await tester.pumpWidget(MultiBlocProvider(
+      providers: [
+        BlocProvider<ProductsBloc>.value(value: products),
+        BlocProvider<CartBloc>.value(value: cart),
+      ],
+      child: const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProductsScreen(),
+      ),
+    ));
+    expect(tester.widgetList(find.textContaining('Item ')).length, lessThan(60));
+    expect(find.text('Item 40'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Item 40'), 300,
+        scrollable: find.descendant(of: find.byType(GridView), matching: find.byType(Scrollable)));
+    expect(find.text('Item 40'), findsOneWidget);
+  });
+
   testWidgets('added-to-cart bar closes by itself', (tester) async {
     final products = MockProductsBloc();
     final cart = MockCartBloc();

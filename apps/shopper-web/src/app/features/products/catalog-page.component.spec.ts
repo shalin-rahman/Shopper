@@ -4,6 +4,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { provideTransloco } from '@ngneat/transloco';
 
+import { TenantSettingsDto } from '../../core/tenant/tenant-settings.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { ShopperTranslocoHttpLoader } from '../../core/i18n/transloco-loader';
 import { CatalogPageComponent } from './catalog-page.component';
 import { Catalog } from './catalog.service';
@@ -63,6 +65,21 @@ describe('CatalogPageComponent', () => {
     page.brand.set('');
     page.query.set('city group');
     expect(skus()).toEqual(['A']);
+  });
+
+  it("imports with the shop's default VAT rate, also when it loads late, unless another is typed", () => {
+    const page = create();
+    const sentVat = () => {
+      page.selectAll();
+      page.submit();
+      const req = http.expectOne('/api/v1/tenant/catalog/import');
+      req.flush('', { status: 500, statusText: 'x' });
+      return req.request.body.vat_rate_pct;
+    };
+    TestBed.inject(TenantSettingsStore).settings.set({ default_vat_rate_pct: '7.50' } as TenantSettingsDto);
+    expect(sentVat()).toBe(7.5);
+    page.vatRate = 0;
+    expect(sentVat()).toBe(0);
   });
 
   it('sends the ticked items and only the prices that were filled in', () => {

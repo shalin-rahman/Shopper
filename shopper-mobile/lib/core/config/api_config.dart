@@ -1,8 +1,13 @@
 class ApiConfig {
-  static const urlTemplate = String.fromEnvironment(
-    'SHOPPER_API_URL',
-    defaultValue: 'https://{tenant}.shopper.com/api',
-  );
+  // The server's address, given when the app is built. Only tests change it.
+  static String urlTemplate = const String.fromEnvironment('SHOPPER_API_URL');
+
+  // Called at the start, so an app built without an address stops there and not at the first sign-in.
+  static void requireAddress() {
+    if (urlTemplate.isEmpty) {
+      throw StateError("Build with --dart-define=SHOPPER_API_URL='https://{tenant}.your-domain/api'");
+    }
+  }
 
   // One DNS label, so a shop code cannot change the host the request goes to.
   static final _tenantCode =
@@ -22,7 +27,7 @@ class ApiConfig {
 
   static String platformBaseFor(String template) {
     if (template.contains('{tenant}') && !template.contains('://{tenant}.')) {
-      throw StateError('API_URL_TEMPLATE must start the host with {tenant}., as https://{tenant}.example.com/api');
+      throw StateError('SHOPPER_API_URL must start the host with {tenant}., as https://{tenant}.example.com/api');
     }
     return template.replaceAll('{tenant}.', '').replaceAll(RegExp(r'/+$'), '');
   }

@@ -16,6 +16,8 @@ start_app() {
         -e OWNER_DATABASE_URL="postgresql://neondb_owner:scratch@$id-db:5432/shopper?channel_binding=prefer" \
         -e SHOPPER_APP_PASSWORD='app+/pass=' -e SHOPPER_MIGRATE_PASSWORD='migrate+/pass=' \
         -e JWT_SECRET_KEY=smoke-only-key-0123456789-0123456789 \
+        -e SUPERUSER_USERNAME=smoke-owner \
+        -e SUPERUSER_PASSWORD_HASH='$2b$10$xaPEeH6guWGeeDGrmAuI.uPHNMnQh040RxRNT7TUF0No2zhlrMTLq' \
         -e PLATFORM_ROOT_DOMAIN=shop.example -e REDIS_URL= "$image" >/dev/null
     base=http://$(docker port $id-app 10000/tcp | head -1)
     for _ in $(seq 60); do
@@ -43,6 +45,8 @@ login() {
         "$base/api/v1/tenant/auth/login" -d '{"username":"boss","password":"smoke-pass-1"}'
 }
 [ "$(login $host)" = 200 ] || fail "sign in"
+curl -fs -H "Host: $host" -H 'Content-Type: application/json' "$base/api/v1/admin/login" -o /dev/null \
+    -d '{"username":"smoke-owner","password":"smoke-owner-pass"}' || fail "platform owner sign in"
 [ "$(login demo.shop.example)" = 401 ] || fail "another shop must refuse this account"
 
 # A second start must change nothing, and the shop must still be there.

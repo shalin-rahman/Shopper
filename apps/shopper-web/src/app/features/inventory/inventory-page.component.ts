@@ -12,6 +12,9 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
 
 import { ExpiryPanelComponent } from './expiry-panel.component';
 
+/** How goods received without a purchase order were paid (D14), as the API names it. */
+const PAID_BY = ['owner', 'cash', 'bank', 'wallet', 'supplier_credit'] as const;
+
 type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 
 @Component({
@@ -97,6 +100,27 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
               <label for="inventory-unitCost" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.unitCost' | transloco }}</label>
               <input id="inventory-unitCost" [(ngModel)]="unitCost" name="unitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             </div>
+            @if (asksPayment()) {
+              <div>
+                <label for="inventory-paidBy" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.paidBy.label' | transloco }}</label>
+                <select id="inventory-paidBy" [(ngModel)]="paidBy" name="paidBy" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+                  @for (p of paidByOptions; track p) {
+                    <option [value]="p">{{ 'inventory.paidBy.' + p | transloco }}</option>
+                  }
+                </select>
+              </div>
+              @if (paidBy === 'supplier_credit') {
+                <div>
+                  <label for="inventory-supplierId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
+                  <select id="inventory-supplierId" [(ngModel)]="supplierId" name="supplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+                    <option value="">—</option>
+                    @for (s of suppliers(); track s.id) {
+                      <option [value]="s.id">{{ s.name_en }}</option>
+                    }
+                  </select>
+                </div>
+              }
+            }
           }
 
           @if (formMode() === 'receive') {
@@ -207,6 +231,7 @@ export class InventoryPageComponent implements OnInit {
   history = signal<any[]>([]);
   products = signal<any[]>([]);
   branches = signal<any[]>([]);
+  suppliers = signal<any[]>([]);
   loading = signal(false);
   saving = signal(false);
   formMode = signal<InventoryFormMode>('none');
@@ -220,6 +245,9 @@ export class InventoryPageComponent implements OnInit {
   adjustType: 'damage' | 'expired' | 'gift_out' | 'return_out' | 'out' = 'damage';
   receiveType: 'receive' | 'gift_in' | 'return_in' | 'in' = 'receive';
   unitCost: number | null = null;
+  readonly paidByOptions = PAID_BY;
+  paidBy: (typeof PAID_BY)[number] = 'owner';
+  supplierId = '';
   fromBranchId = '';
   toBranchId = '';
   notes = '';
@@ -254,13 +282,24 @@ export class InventoryPageComponent implements OnInit {
       next: (rows) => this.products.set(Array.isArray(rows) ? rows : []),
       error: () => {}
     });
+    this.http.get<any>(`${this.base}/suppliers`).subscribe({
+      next: (res) => this.suppliers.set(Array.isArray(res?.items) ? res.items : []),
+      error: () => {}
+    });
     this.http.get<any[]>(`${this.base}/branches`).subscribe({
       next: (rows) => this.branches.set(Array.isArray(rows) ? rows : []),
       error: () => {}
     });
   }
 
+  /** Gifts and returned goods are not paid for. */
+  asksPayment(): boolean {
+    return this.receiveType === 'receive' || this.receiveType === 'in';
+  }
+
   toggleMode(mode: InventoryFormMode) {
+    this.paidBy = 'owner';
+    this.supplierId = '';
     this.notice.set(null);
     this.requestId = newRequestId();
     this.formMode.set(this.formMode() === mode ? 'none' : mode);
@@ -284,6 +323,11 @@ export class InventoryPageComponent implements OnInit {
         request_id: this.requestId,
       });
     } else if (mode === 'receive') {
+      const paidBy = this.asksPayment() ? this.paidBy : 'owner';
+      if (paidBy !== 'owner' && (!this.unitCost || (paidBy === 'supplier_credit' && !this.supplierId))) {
+        this.notice.set({ text: this.i18n.translate('inventory.paidBy.validation'), error: true });
+        return;
+      }
       req$ = this.http.post(`${this.base}/inventory/receive`, {
         batch_no: this.batchNo.trim() || null,
         expiry_date: this.expiryDate || null,
@@ -291,6 +335,8 @@ export class InventoryPageComponent implements OnInit {
         qty: this.qty,
         type: this.receiveType,
         unit_cost: this.unitCost,
+        paid_by: paidBy,
+        supplier_id: paidBy === 'supplier_credit' ? this.supplierId : null,
         notes: this.notes.trim() || null,
         request_id: this.requestId,
       });

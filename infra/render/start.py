@@ -55,6 +55,9 @@ def api_env(env: dict[str, str]) -> dict[str, str]:
     owner = direct_url(need("OWNER_DATABASE_URL"))
     if unquote(urlsplit(owner).username or "") in ("shopper_app", "shopper_migrate"):
         raise SystemExit("OWNER_DATABASE_URL must be the database owner (neondb_owner on Neon)")
+    # Checked before the migrations; the API itself checks what is in them.
+    need("SUPERUSER_USERNAME")
+    need("SUPERUSER_PASSWORD_HASH")
     out = {k: v for k, v in env.items() if k != "OWNER_DATABASE_URL"}
     out["DATABASE_URL"] = role_url(owner, "shopper_app", need("SHOPPER_APP_PASSWORD"))
     out["MIGRATE_DATABASE_URL"] = role_url(owner, "shopper_migrate", need("SHOPPER_MIGRATE_PASSWORD"))
@@ -118,8 +121,6 @@ async def prepare_database(owner_url: str, app_password: str, migrate_password: 
 def main() -> int:
     env = dict(os.environ)
     child_env = api_env(env)
-    if not env.get("SUPERUSER_PASSWORD_HASH", "").strip():
-        print("warning: SUPERUSER_PASSWORD_HASH is not set, so the hash in the public repository is used", flush=True)
     asyncio.run(
         prepare_database(
             direct_url(env["OWNER_DATABASE_URL"]),
