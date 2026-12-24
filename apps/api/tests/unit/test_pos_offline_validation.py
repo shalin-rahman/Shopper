@@ -244,7 +244,7 @@ class _FakeConnection:
         if self.stock.handles(query):
             return await self.stock.fetch(query, *args)
         if "FROM tenant_data.products" in query:
-            return [{"id": product_id, "is_active": self.state["active"]} for product_id in args[0]]
+            return [{"id": product_id, "is_active": self.state["active"], "unit": "pcs"} for product_id in args[0]]
         raise AssertionError(f"Unexpected fetch query: {query}")
 
     async def fetchval(self, query, *args):

@@ -5,7 +5,9 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from services.units import check_qty
 
 def _barcode(value: str | None) -> str | None:
     """Printable ASCII, which is what a Code128 tag and the till's scanner carry."""
@@ -69,7 +71,10 @@ class ProductBase(BaseModel):
         return value
 
 class ProductCreate(ProductBase):
-    pass
+    @model_validator(mode="after")
+    def check_stock(self):
+        check_qty(self.unit, self.stock_quantity)
+        return self
 
 class ProductUpdate(BaseModel):
     name_en: str | None = None

@@ -64,6 +64,7 @@ from services.stock import (
     request_id_conflicts,
     same_qty,
 )
+from services.units import format_qty, line_money, require_qty
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
 
@@ -92,10 +93,8 @@ def _calculate_invoice_totals(
     processed_lines = []
 
     for line in lines:
-        qty = Decimal(str(line.qty))
-        unit_price = Decimal(str(line.unit_price))
         vat_rate = Decimal(str(line.vat_rate_pct))
-        line_subtotal = _money(qty * unit_price)
+        line_subtotal = line_money(line.qty, line.unit_price)
         line_vat = _money(line_subtotal * vat_rate / Decimal("100"))
         line_total = line_subtotal + line_vat
 
@@ -124,6 +123,11 @@ def _allocate_return_item(
     that empties a line gives back what is left of both, so returns sum to what was sold.
     Both dicts are updated, for the next item of the same return.
     """
+    if lines:
+        left = sum(
+            (Decimal(str(line["qty"])) - returned_by_line.get(line["id"], Decimal("0")) for line in lines), Decimal("0")
+        )
+        require_qty(lines[0]["unit"], item.qty, left)
     remaining_to_return = item.qty
     allocations = []
     for line in lines:
@@ -245,16 +249,18 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
             require_number(total_amount, customer)
 
             for line in body.lines:
+                unit = None
                 if line.product_id:
-                    product_exists = await conn.fetchval(
-                        "SELECT id FROM tenant_data.products WHERE id = $1 AND is_active = true",
+                    unit = await conn.fetchval(
+                        "SELECT unit FROM tenant_data.products WHERE id = $1 AND is_active = true",
                         line.product_id,
                     )
-                    if not product_exists:
+                    if unit is None:
                         raise HTTPException(
                             status_code=400,
                             detail=f"Product {line.product_id} is missing or inactive",
                         )
+                require_qty(unit, line.qty)
 
             branch_id = await branch.resolve(conn)
             invoice_row = await conn.fetchrow(
@@ -375,10 +381,11 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
         for item in body.items:
             lines = await conn.fetch(
                 """
-                SELECT id, product_id, qty, unit_price, vat_rate_pct, vat_amount, line_total
-                FROM tenant_data.invoice_lines
-                WHERE invoice_id = $1 AND product_id = $2
-                ORDER BY created_at, id
+                SELECT l.id, l.product_id, l.qty, l.unit_price, l.vat_rate_pct, l.vat_amount, l.line_total, p.unit
+                FROM tenant_data.invoice_lines l
+                JOIN tenant_data.products p ON p.id = l.product_id
+                WHERE l.invoice_id = $1 AND l.product_id = $2
+                ORDER BY l.created_at, l.id
                 """,
                 body.invoice_id,
                 item.product_id,
@@ -1280,7 +1287,7 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     c.setFont("Helvetica", 10)
     for lr in line_rows:
         c.drawString(1 * inch, y, str(lr['description'])[:30])
-        c.drawString(4 * inch, y, str(lr['qty']))
+        c.drawString(4 * inch, y, format_qty(lr['qty']))
         c.drawString(5 * inch, y, str(lr['unit_price']))
         c.drawString(6 * inch, y, str(lr['vat_amount']))
         c.drawString(7 * inch, y, str(lr['line_total']))

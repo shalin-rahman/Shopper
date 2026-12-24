@@ -25,6 +25,7 @@ from services.brand_data import MANUFACTURERS, manufacturer_of
 from services.ledger import EQUITY, STOCK_LOSS, post_stock
 from services.price_tags import price_tags_pdf
 from services.stock import record_movement
+from services.units import require_qty
 from utils.codes import barcode_for_sku, qr_payload_for_product
 
 router = APIRouter(prefix="/v1/tenant/products", tags=["products"])
@@ -251,7 +252,7 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
                 raise HTTPException(status_code=422, detail="Category does not exist for this tenant")
 
         old = await conn.fetchrow(
-            "SELECT sku, stock_quantity, buy_price FROM tenant_data.products WHERE id = $1 FOR UPDATE",
+            "SELECT sku, unit, stock_quantity, buy_price FROM tenant_data.products WHERE id = $1 FOR UPDATE",
             product_id,
         )
         if not old:
@@ -261,6 +262,11 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
         # trigger updates the product total, so the column is never set here. A total cannot be
         # split across branches, so this only works while no other branch holds stock.
         new_qty = fields.pop("stock_quantity", None)
+        unit = fields.get("unit", old["unit"])
+        stock = old["stock_quantity"] if new_qty is None else new_qty
+        # Stock that already breaks the rule must not stop other edits.
+        if unit != old["unit"] or stock != old["stock_quantity"]:
+            require_qty(unit, stock)
         if new_qty is not None:
             diff = Decimal(str(new_qty)) - Decimal(str(old["stock_quantity"]))
             if diff != 0:

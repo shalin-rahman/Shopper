@@ -1,0 +1,12 @@
+[
+  {"qty": "0.333", "unit_price": "89.50", "vat_rate_pct": "0", "amount": "29.80", "vat": "0.00"},
+  {"qty": "0.333", "unit_price": "89.50", "vat_rate_pct": "15", "amount": "29.80", "vat": "4.47"},
+  {"qty": "1.5", "unit_price": "89.90", "vat_rate_pct": "7.5", "amount": "134.85", "vat": "10.11"},
+  {"qty": "1.255", "unit_price": "99.99", "vat_rate_pct": "0", "amount": "125.49", "vat": "0.00"},
+  {"qty": "1.005", "unit_price": "1.00", "vat_rate_pct": "0", "amount": "1.01", "vat": "0.00"},
+  {"qty": "0.125", "unit_price": "1.00", "vat_rate_pct": "0", "amount": "0.13", "vat": "0.00"},
+  {"qty": "2.675", "unit_price": "1.00", "vat_rate_pct": "5", "amount": "2.68", "vat": "0.13"},
+  {"qty": "0.001", "unit_price": "1.00", "vat_rate_pct": "15", "amount": "0.00", "vat": "0.00"},
+  {"qty": "3", "unit_price": "33.33", "vat_rate_pct": "15", "amount": "99.99", "vat": "15.00"},
+  {"qty": "12", "unit_price": "10.10", "vat_rate_pct": "2.5", "amount": "121.20", "vat": "3.03"}
+]

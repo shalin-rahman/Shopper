@@ -11,6 +11,7 @@ from services.party import SUPPLIER, parties_with_dues, party_with_dues, set_ope
 from services.payment_settlement import once_per_request, request_id_used
 from services.statement_pdf import StatementDep, answer_statement
 from services.stock import lock_products, record_movement, return_items, same_qty
+from services.units import require_qty
 
 router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"])
 
@@ -172,9 +173,12 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
         # product can go back in larger numbers than the PO brought in, less earlier returns.
         items = return_items(body.items)
         on_po: dict[UUID, tuple[Decimal, Decimal]] = {}
+        units = {}
         for line in await conn.fetch(
-            "SELECT product_id, qty, unit_cost FROM tenant_data.po_lines WHERE po_id = $1", body.po_id
+            "SELECT l.product_id, l.qty, l.unit_cost, p.unit FROM tenant_data.po_lines l"
+            " JOIN tenant_data.products p ON p.id = l.product_id WHERE l.po_id = $1", body.po_id
         ):
+            units[line["product_id"]] = line["unit"]
             qty_so_far, cost_so_far = on_po.get(line["product_id"], (Decimal("0"), Decimal("0")))
             line_qty = Decimal(str(line["qty"]))
             on_po[line["product_id"]] = (
@@ -197,7 +201,9 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
         for product_id, qty in items:
             if product_id not in on_po:
                 raise HTTPException(status_code=400, detail=f"Product {product_id} is not on this purchase order")
-            if qty > on_po[product_id][0] - returned.get(product_id, Decimal("0")):
+            left = on_po[product_id][0] - returned.get(product_id, Decimal("0"))
+            require_qty(units[product_id], qty, left)
+            if qty > left:
                 raise HTTPException(
                     status_code=400,
                     detail=f"Return of product {product_id} is more than the purchase order has left to return",

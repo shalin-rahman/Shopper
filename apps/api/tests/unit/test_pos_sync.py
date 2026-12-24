@@ -28,7 +28,7 @@ class Conn:
         self.calls.append((_flat(sql), args))
         if "product_categories" in sql:
             return [{"id": UUID(int=5), "name_en": "Food", "name_bn": None}]
-        return [{"id": UUID(int=1), "stock_quantity": 3}]
+        return [{"id": UUID(int=1), "stock_quantity": 3, "unit": "kg"}]
 
     async def fetchval(self, sql, *args):
         self.calls.append((_flat(sql), args))
@@ -68,7 +68,7 @@ async def test_sync_reads_the_branch_stock_level():
     assert "p.stock_quantity" not in sql
     assert args == (SHOP,)
     assert out["branch_id"] == SHOP
-    assert out["products"] == [{"id": UUID(int=1), "stock_quantity": 3}]
+    assert out["products"] == [{"id": UUID(int=1), "stock_quantity": 3, "unit": "kg", "allow_decimal": True}]
     assert len(out["categories"]) == 1
 
 

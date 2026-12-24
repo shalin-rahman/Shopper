@@ -66,7 +66,7 @@ class Conn:
             self.locked_products = list(args[0])
             return []
         if "FROM tenant_data.po_lines" in sql:
-            return [{"product_id": P1, "qty": Decimal("5"), "unit_cost": Decimal("12")}]
+            return [{"product_id": P1, "qty": Decimal("5"), "unit_cost": Decimal("12"), "unit": "pcs"}]
         if "FROM tenant_data.stock_transactions" in sql:
             return self.returned
         raise AssertionError(sql)

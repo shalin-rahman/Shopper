@@ -15,6 +15,7 @@ from yarl import URL
 from core.clock import shop_today
 from scripts.check_books import check_shop
 from services.migration_service import TENANT_EXPORT_TABLES
+from services.units import line_money
 from tests.integration.test_invoice_money import COLLECTIONS, INVOICES, _customer, _pay
 from tests.integration.test_ledger_sales import _issued, gateway  # noqa: F401
 from tests.integration.test_opening_balances import _forget_the_ledger, _migrate, _old_line, _open, _shop_with_history
@@ -74,6 +75,38 @@ async def test_money_held_as_an_advance_has_no_difference(shop, gateway):  # noq
     assert await db.fetchval(
         "SELECT current_balance FROM tenant_data.accounts WHERE tenant_id = $1 AND code = '2300'", tenant) == -400
     assert await check_shop(db, tenant) == []
+
+
+async def _thirds(client) -> None:
+    """Three receipts of 1.255 kg at 99.99: 125.48745 of goods each, 125.4875 in the books."""
+    await _made(client, "/products", {"sku": "R", "name_en": "R", "name_bn": "R", "unit": "kg"})
+    for _ in range(3):
+        await _made(client, "/inventory/receive", {"sku": "R", "qty": "1.255", "unit_cost": "99.99"})
+
+
+async def test_rounding_of_weighed_goods_is_no_difference(shop):  # noqa: F811
+    client, db, tenant = shop
+    await _thirds(client)
+    assert await check_shop(db, tenant) == []
+    found = ["1200 stock: 376.4625 in the books, should be 376.4624"]
+    assert await check_shop(db, tenant, D(0)) == found
+    # A real fault is still seen: here the books may be 0.00025 away.
+    change = db.transaction()
+    await change.start()
+    await db.execute("SET LOCAL session_replication_role = replica")
+    await db.execute(
+        "UPDATE tenant_data.cost_layers SET unit_cost = unit_cost + 0.0002 WHERE tenant_id = $1", tenant)
+    assert [line.split(":")[0] for line in await check_shop(db, tenant)] == ["1200 stock"]
+    await change.rollback()
+
+    subdomain = await db.fetchval("SELECT subdomain FROM platform.tenants WHERE id = $1", tenant)
+    strict, usual, wrong = [
+        await _script("--shop", subdomain, *option)
+        for option in (["--line-rounding", "0"], [], ["--line-rounding", "-1"])
+    ]
+    assert (strict.returncode, usual.returncode, wrong.returncode) == (1, 0, 2)
+    assert f"{subdomain}: {found[0]}" in strict.stdout and "Rounding allowed" in strict.stdout
+    assert "Rounding allowed" not in usual.stdout
 
 
 # Faults.
@@ -210,6 +243,8 @@ EVENTS = 200
 METHODS = ("cash", "bank", "bkash", "nagad", "rocket")
 # sku: (cost, price, VAT %)
 GOODS = {"A": ("33.3333", "89.90", "7.5"), "B": ("12.5", "20", "0"), "C": ("7.7777", "11.35", "15")}
+# A and C are weighed, to 3 decimals; B is counted.
+UNITS = {"A": "kg", "B": "pcs", "C": "ltr"}
 OWED = "status NOT IN ('draft', 'cancelled')"
 # Opening dues of one day have the same time and a random end of their number.
 OLDEST = "created_at, left({no}, 9), total_amount"
@@ -236,7 +271,7 @@ class _Shop:
         for sku, (cost, price, vat) in GOODS.items():
             self.goods[sku] = (await _made(self.client, "/products", {
                 "sku": sku, "name_en": sku, "name_bn": sku, "buy_price": cost, "sell_price": price,
-                "vat_rate_pct": vat, "stock_quantity": 12}))["id"]
+                "vat_rate_pct": vat, "unit": UNITS[sku], "stock_quantity": 12}))["id"]
 
     # Helpers.
 
@@ -260,11 +295,17 @@ class _Shop:
             return None
         return str(D(paisa if self.rng.random() < 0.3 else self.rng.randint(1, paisa)) / 100)
 
+    def part(self, sku, most, least="0") -> D:
+        """Some of `most`: whole pieces, or grams. 0 when there is not even one."""
+        steps = 1000 if UNITS[sku] != "pcs" else 1
+        last = int(D(most) * steps)
+        return D(self.rng.randint(min(last, max(1, int(D(least) * steps))), last)) / steps
+
     async def one_of(self, sql, *args):
         rows = await self.db.fetch(sql, self.tenant, *args)
         return self.rng.choice(rows) if rows else None
 
-    async def basket(self) -> tuple[str, list[tuple[str, int]]] | None:
+    async def basket(self) -> tuple[str, list[tuple[str, D]]] | None:
         """A branch and one or two of the goods it has, with how many."""
         branch = self.rng.choice(self.branches)
         rows = await self.db.fetch(
@@ -273,7 +314,7 @@ class _Shop:
         if not rows:
             return None
         chosen = self.rng.sample(rows, min(len(rows), self.rng.randint(1, 2)))
-        return branch, [(row["sku"], self.rng.randint(1, min(4, int(row["quantity"])))) for row in chosen]
+        return branch, [(row["sku"], self.part(row["sku"], min(D(4), row["quantity"]), "0.1")) for row in chosen]
 
     def discount(self, items) -> D:
         if self.rng.random() < 0.5:
@@ -287,8 +328,8 @@ class _Shop:
         if not found:
             return False
         branch, items = found
-        lines = [(sku, qty, D(GOODS[sku][1]) * qty) for sku, qty in items]
-        vats = [(amount * D(GOODS[sku][2]) / 100).quantize(D("0.01")) for sku, _qty, amount in lines]
+        lines = [(sku, qty, line_money(qty, D(GOODS[sku][1]))) for sku, qty in items]
+        vats = [line_money(amount, D(GOODS[sku][2]) / 100) for sku, _qty, amount in lines]
         subtotal, discount = sum(amount for *_rest, amount in lines), self.discount(items)
         total = subtotal + sum(vats) - discount
         order = {
@@ -298,7 +339,7 @@ class _Shop:
             "paymentMethod": self.rng.choice(METHODS) if paid else "credit",
             "customerId": self.rng.choice([None, *self.customers]),
             "createdAt": f"{self.day().isoformat()}T00:01:00",
-            "items": [{"productId": self.goods[sku], "productName": sku, "quantity": qty, "unitPrice": GOODS[sku][1],
+            "items": [{"productId": self.goods[sku], "productName": sku, "quantity": str(qty), "unitPrice": GOODS[sku][1],
                        "vatRatePct": GOODS[sku][2], "vatAmount": str(vat)}
                       for (sku, qty, _amount), vat in zip(lines, vats)],
         }
@@ -355,7 +396,7 @@ class _Shop:
     async def sales_return(self):
         line = await self.one_of(
             f"""
-            SELECT l.invoice_id, l.product_id, l.qty - COALESCE(SUM(r.qty), 0) AS remaining
+            SELECT l.invoice_id, l.product_id, l.description AS sku, l.qty - COALESCE(SUM(r.qty), 0) AS remaining
             FROM tenant_data.invoice_lines l
             JOIN tenant_data.invoices i ON i.id = l.invoice_id
             LEFT JOIN tenant_data.credit_note_lines r ON r.invoice_line_id = l.id
@@ -368,7 +409,7 @@ class _Shop:
             return False
         body = {"invoice_id": str(line["invoice_id"]), "reason": "x", "request_id": str(uuid4()),
                 "items": [{"product_id": str(line["product_id"]),
-                           "qty": str(self.rng.randint(1, int(line["remaining"])))}]}
+                           "qty": str(self.part(line["sku"], line["remaining"]))}]}
         if self.rng.random() < 0.3:
             body["refund"] = {"payment_method": self.rng.choice(METHODS), "request_id": str(uuid4())}
         return bool(await self.send("/invoices/returns", body))
@@ -391,7 +432,7 @@ class _Shop:
     # Purchases.
 
     async def order_received(self):
-        lines = [{"product_id": self.goods[sku], "qty": str(self.rng.randint(1, 9)),
+        lines = [{"product_id": self.goods[sku], "qty": str(self.part(sku, 9)),
                   "unit_cost": self.rng.choice([GOODS[sku][0], "10.0001", "9.99"])}
                  for sku in self.rng.sample(list(GOODS), self.rng.randint(1, 2))]
         order = await self.send("/procurement/po", {
@@ -417,7 +458,7 @@ class _Shop:
         branch = self.rng.choice(self.branches)
         line = await self.one_of(
             """
-            SELECT o.id, l.product_id, LEAST(s.quantity, SUM(l.qty) - COALESCE((
+            SELECT o.id, l.product_id, p.sku, LEAST(s.quantity, SUM(l.qty) - COALESCE((
                        SELECT SUM(t.quantity) FROM tenant_data.stock_transactions t
                        JOIN tenant_data.debit_notes d ON d.id = t.reference_id
                        WHERE t.reference_type = 'purchase_return' AND d.po_id = o.id
@@ -430,11 +471,11 @@ class _Shop:
             GROUP BY o.id, l.product_id, p.sku, s.quantity
             ORDER BY o.created_at, o.po_no, p.sku
             """, UUID(branch))
-        if not line or line["most"] < 1:
+        if not line or not line["most"]:
             return False
         return bool(await self.send("/suppliers/returns", {
             "po_id": str(line["id"]), "reason": "x", "request_id": str(uuid4()),
-            "items": [{"product_id": str(line["product_id"]), "qty": str(self.rng.randint(1, int(line["most"])))}],
+            "items": [{"product_id": str(line["product_id"]), "qty": str(self.part(line["sku"], line["most"]))}],
         }, branch))
 
     # Stock and money.
@@ -442,7 +483,7 @@ class _Shop:
     async def stock_in(self, **extra) -> bool:
         sku = self.rng.choice(list(GOODS))
         return bool(await self.send("/inventory/receive", {
-            "sku": sku, "qty": str(self.rng.randint(1, 6)), "unit_cost": self.rng.choice([GOODS[sku][0], "41.25"]),
+            "sku": sku, "qty": str(self.part(sku, 6)), "unit_cost": self.rng.choice([GOODS[sku][0], "41.25"]),
             "request_id": str(uuid4()), **extra}))
 
     async def stock_out(self, path, **extra) -> bool:

@@ -56,8 +56,8 @@ class Conn:
                     "unit_cost": args[5]}
         if "INSERT INTO tenant_data.products" in sql:
             return self._product(args[14])
-        if "SELECT sku, stock_quantity, buy_price" in sql:
-            return {"sku": "S1", "stock_quantity": self.total(), "buy_price": Decimal("10")}
+        if "SELECT sku, unit, stock_quantity, buy_price" in sql:
+            return {"sku": "S1", "unit": "pcs", "stock_quantity": self.total(), "buy_price": Decimal("10")}
         if "UPDATE tenant_data.products" in sql:
             return self._product(self.total())
         raise AssertionError(sql)

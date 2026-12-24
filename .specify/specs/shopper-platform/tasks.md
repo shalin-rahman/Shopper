@@ -16,28 +16,42 @@
 - [ ] REQ-NFR-001 — Security by default (stays open until the live deploy checks, X4)
 - [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
-## Open (session IDs of the master plan)
-- [ ] Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. → master plan X1 (blocked on provider contracts).
-- [ ] Other records (customers, suppliers, staff, branches, sales, purchases, expenses, till): sessions R1 to R8 in the master plan (written 2026-12-24, to be done before the pilot; R6 is V2).
-- [ ] The owner has no screen for the change log (U12).
-- [ ] The user must make the real signing key and keep two copies (V7).
-- [ ] Excel import of products, customers and suppliers (U11).
-- [ ] Receipts cut 1.5 to 1 (U1).
-- [ ] The API, web and Render containers run as root; CI does not check the OpenResty configuration (V13).
-- [ ] Sales sent to the server are never removed from the phone; a setting per shop, 30 days at first (D26, V14).
-- [ ] Scan with a real phone camera, and the other device checks (X7).
-- [ ] U6, U8, U9, U12, V2: day-end, low stock, sales reports, change log, purchase VAT (already planned).
+## Open (in the order of the master plan Tracker)
+- [ ] U1: Receipts cut 1.5 to 1.
+- [ ] U2: DB+API+web: buy by box, sell by piece.
+- [ ] U3: Mobile: decimals and packs.
+- [ ] U7: Receipts with the shop's name.
+- [ ] U4: Web: full invoice and counter sale.
+- [ ] U5: Till: discount, customer, price limits.
+- [ ] U6: day-end.
+- [ ] U8: low stock.
+- [ ] U9: sales reports.
+- [ ] U11: Excel import of products, customers and suppliers.
+- [ ] U12: The owner has no screen for the change log.
+- [ ] R1, R2, R4, R3, R7, R8, R5 (in this order; R6 is V2): other records (customers, suppliers, staff, branches, sales, purchases, expenses, till), to be done before the pilot.
 - [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
 - [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
 - [ ] U15: trial end date, subscription payments, a dry run before shops are suspended.
 - [ ] U16: platform admin reports: shops, billing, activity, changes.
+- [ ] U10: Gate: a grocery and a cloth shop.
+- [ ] V2: purchase VAT.
 - [ ] V8: error reports from the API, the web and the phone on the platform admin page, and an outside check with e-mail alerts.
 - [ ] V9: HSTS and CSP headers; a sign-in limit per account.
 - [ ] V10: the till says when its prices are old.
 - [ ] V11: CI fails on known security faults in dependencies and on lint errors.
-- [ ] V12, the rest: consent at registration; the monthly sales total in the platform report for shops that agreed. The user gave the legal details and rules (2026-12-24, in the draft); the user approved both texts the same day (D28). Left for the user: support hours, and approval of the sentences V12 adds.
+- [ ] V12: the rest: consent at registration; the monthly sales total in the platform report for shops that agreed. The user gave the legal details and rules (2026-12-24, in the draft); the user approved both texts the same day (D28). Left for the user: support hours, and approval of the sentences V12 adds.
+- [ ] V13: The API, web and Render containers run as root; CI does not check the OpenResty configuration.
+- [ ] V14: Sales sent to the server are never removed from the phone; a setting per shop, 30 days at first (D26).
+- [ ] V15: server limits as settings, old owner accounts.
+- [ ] V16: operator's details and the buyer-number limit from the server.
 - [ ] V17: the platform admin page reminds the owner to delete a closed shop's data after 90 days, as the terms promise.
-- [ ] V15: server limits as settings, old owner accounts. V16: operator's details and the buyer-number limit from the server.
+- [ ] V6: Gate: pilot shop.
+
+### Waits for something outside
+- [ ] V7: The user must make the real signing key and keep two copies.
+- [ ] V3: VAT consultant review.
+- [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
+- [ ] X7: Scan with a real phone camera, and the other device checks.
 
 ## Waiting on outside input or deferred
 - CI (with the database and browser jobs) and CodeQL are green on 390bf25 (2026-12-24), including the backup test and the image publish. The link check has not run on GitHub.

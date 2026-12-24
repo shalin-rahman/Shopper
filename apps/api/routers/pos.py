@@ -15,6 +15,7 @@ from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money, post_sale
 from services.party import credit_exceeded, lock_customers
 from services.stock import lock_levels, lock_products, record_movement
+from services.units import QTY_LIMIT, allows_decimal, check_qty, line_money
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/tenant/pos", tags=["pos"])
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/v1/tenant/pos", tags=["pos"])
 class OfflinePunchLine(BaseModel):
     product_id: UUID = Field(validation_alias=AliasChoices("productId", "product_id"))
     product_name: str = Field(..., min_length=1, validation_alias=AliasChoices("productName", "product_name"))
-    quantity: int = Field(..., gt=0, strict=True)
+    quantity: Decimal = Field(..., gt=0, lt=QTY_LIMIT)
     unit_price: Decimal = Field(..., gt=0, validation_alias=AliasChoices("unitPrice", "unit_price"))
     vat_rate_pct: Decimal = Field(default=Decimal("0"), ge=0, validation_alias=AliasChoices("vatRatePct", "vat_rate_pct"))
     vat_amount: Decimal = Field(default=Decimal("0"), ge=0, validation_alias=AliasChoices("vatAmount", "vat_amount"))
@@ -31,8 +32,13 @@ class OfflinePunchLine(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     @property
+    def amount(self) -> Decimal:
+        """Before VAT."""
+        return line_money(self.quantity, self.unit_price)
+
+    @property
     def line_total(self) -> Decimal:
-        return (self.unit_price * Decimal(self.quantity)) + self.vat_amount
+        return self.amount + self.vat_amount
 
 
 class OfflinePunchOrder(BaseModel):
@@ -86,13 +92,12 @@ class OfflinePunchOrder(BaseModel):
         if self.payment_method == "credit" and self.collected_amount != 0:
             raise ValueError("credit orders cannot include a collected amount")
         if self.items:
-            expected_subtotal = sum((item.unit_price * Decimal(item.quantity) for item in self.items), Decimal("0"))
+            expected_subtotal = sum((item.amount for item in self.items), Decimal("0"))
             if abs(self.subtotal - expected_subtotal) > Decimal("0.01"):
                 raise ValueError("subtotal does not match item totals")
             expected_tax = Decimal("0")
             for item in self.items:
-                taxable = item.unit_price * Decimal(item.quantity)
-                calculated_vat = (taxable * item.vat_rate_pct / Decimal("100")).quantize(
+                calculated_vat = (item.amount * item.vat_rate_pct / Decimal("100")).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
                 if abs(item.vat_amount - calculated_vat) > Decimal("0.01"):
@@ -153,6 +158,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
     """
     Returns a consolidated payload of products and categories for local mobile caching.
     stock_quantity is what the till's branch holds, 0 when it has no row.
+    allow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.
     """
     async with ctx.transaction() as conn:
         branch_id = await branch.resolve(conn)
@@ -160,7 +166,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
         products = await conn.fetch(
             """
             SELECT p.id, p.category_id, p.sku, p.name_en, p.name_bn, p.sell_price, p.vat_rate_pct,
-                   p.barcode, p.qr_payload, p.brand, p.manufacturer, COALESCE(sl.quantity, 0) AS stock_quantity
+                   p.barcode, p.qr_payload, p.brand, p.manufacturer, p.unit, COALESCE(sl.quantity, 0) AS stock_quantity
             FROM tenant_data.products p
             LEFT JOIN tenant_data.stock_levels sl ON sl.product_id = p.id AND sl.branch_id = $1
             WHERE p.is_active = true AND p.sell_price IS NOT NULL
@@ -177,7 +183,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
         "branch_id": branch_id,
         "default_vat_rate_pct": default_vat,
         "categories": [dict(c) for c in categories],
-        "products": [dict(p) for p in products]
+        "products": [{**dict(p), "allow_decimal": allows_decimal(p["unit"])} for p in products]
     }
 
 @router.post("/offline-punch")
@@ -236,14 +242,14 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         invoice_no = _clash_number(order.order_number, order.order_id)
                     made_at = sale_time(order.created_at)
 
-                    demand_by_product: dict[UUID, int] = {}
+                    demand_by_product: dict[UUID, Decimal] = {}
                     for item in order.items:
                         demand_by_product[item.product_id] = (
                             demand_by_product.get(item.product_id, 0) + item.quantity
                         )
                     locked_products = await conn.fetch(
                         """
-                        SELECT id, is_active
+                        SELECT id, is_active, unit
                         FROM tenant_data.products
                         WHERE id = ANY($1::uuid[])
                         ORDER BY id
@@ -259,6 +265,8 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             raise ValueError(f"Product {product_id} is missing or inactive")
                         if levels[product_id] < demanded_quantity:
                             raise ValueError(f"Insufficient stock for product {product_id}")
+                    for item in order.items:
+                        check_qty(product_by_id[item.product_id]["unit"], item.quantity)
 
                     invoice_id = await conn.fetchval(
                         """
@@ -303,9 +311,12 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
 
                     discount_remaining = order.discount
                     for index, item in enumerate(order.items):
-                        line_subtotal = item.unit_price * Decimal(item.quantity)
+                        line_subtotal = item.amount
                         if index == len(order.items) - 1:
                             line_discount = discount_remaining
+                        elif not order.discount:
+                            # A few grams can cost 0, so there may be no subtotal to share by.
+                            line_discount = Decimal("0")
                         else:
                             line_discount = (
                                 order.discount * line_subtotal / order.subtotal
@@ -331,7 +342,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         )
 
                         await record_movement(
-                            conn, ctx, branch_id, item.product_id, "out", Decimal(item.quantity),
+                            conn, ctx, branch_id, item.product_id, "out", item.quantity,
                             "sale", invoice_id, f"POS Sale: {invoice_no}",
                         )
 

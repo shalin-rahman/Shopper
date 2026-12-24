@@ -13,6 +13,7 @@ from core.tenant_context import TenantCtxDep
 from services.ledger import INVENTORY, PAYABLE, money_account, post_pair
 from services.payment_settlement import once_per_request, request_id_used
 from services.stock import lock_products, record_movement
+from services.units import require_qty
 
 router = APIRouter(prefix="/v1/tenant/procurement", tags=["procurement"])
 
@@ -28,6 +29,18 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: Accoun
             )
             if not supplier_exists:
                 raise HTTPException(status_code=404, detail="Supplier not found")
+
+            units = {
+                row["id"]: row["unit"]
+                for row in await conn.fetch(
+                    "SELECT id, unit FROM tenant_data.products WHERE id = ANY($1::uuid[])",
+                    [line.product_id for line in body.lines],
+                )
+            }
+            for line in body.lines:
+                # An unknown product gets its 404 from the foreign key below.
+                if line.product_id in units:
+                    require_qty(units[line.product_id], line.qty)
 
             # Create PO
             po_row = await conn.fetchrow(

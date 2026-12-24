@@ -10847,7 +10847,7 @@
     },
     "/v1/tenant/pos/sync": {
       "get": {
-        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.",
+        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.\nallow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.",
         "operationId": "pos_sync_data_v1_tenant_pos_sync_get",
         "parameters": [
           {

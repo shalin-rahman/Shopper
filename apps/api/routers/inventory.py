@@ -16,6 +16,7 @@ from core.dependencies import AccountantDep, BranchChoice, BranchDep, ManagerDep
 from services.ledger import EQUITY, INVENTORY, PAYABLE, STOCK_LOSS, money_account, post_pair, post_stock
 from services.payment_settlement import request_id_used
 from services.stock import earlier_movement, lock_levels, record_movement, request_id_conflicts, same_qty
+from services.units import format_qty, require_qty
 
 router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"])
 
@@ -141,7 +142,7 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
     async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            f"SELECT id FROM tenant_data.products WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
+            f"SELECT id, unit FROM tenant_data.products WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
             body.sku.strip(),
             body.request_id,
         )
@@ -156,6 +157,7 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
             if not await _same_delivery(conn, earlier, body):
                 raise request_id_used()
             return {"id": earlier["id"], "type": body.type, "status": "recorded"}
+        require_qty(product["unit"], body.qty)
 
         order = await _credit_order(conn, ctx, body, product["id"]) if body.paid_by == "supplier_credit" else None
         tx = await record_movement(
@@ -234,7 +236,7 @@ async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, auth: Manage
     async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            f"SELECT id FROM tenant_data.products WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
+            f"SELECT id, unit FROM tenant_data.products WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
             body.sku.strip(),
             body.request_id,
         )
@@ -247,6 +249,7 @@ async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, auth: Manage
         )
         if earlier:
             return {"id": earlier["id"], "type": body.type, "status": "recorded"}
+        require_qty(product["unit"], body.qty)
 
         # Raises 409 if the branch holds less than qty.
         tx = await record_movement(
@@ -266,7 +269,7 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
             f"""
-            SELECT id FROM tenant_data.products
+            SELECT id, unit FROM tenant_data.products
             WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR sku = $2) AND {_active_or_repeat(3)}
             FOR UPDATE
             """,
@@ -297,6 +300,7 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
             if sent_to != to_id:
                 raise request_id_used()
             return {"id": earlier["id"], "mushak_form": "6.5", "status": "recorded"}
+        require_qty(product["unit"], body.qty)
 
         # Lock both branches' rows in branch order so two opposite transfers cannot deadlock.
         levels = {}
@@ -361,7 +365,7 @@ async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: AccountantDe
     c.rect(1*inch, height - 4*inch, width - 2*inch, 1.5*inch)
     c.drawString(1.2*inch, height - 2.8*inch, f"Product SKU: {tx['sku']}")
     c.drawString(1.2*inch, height - 3.0*inch, f"Description: {tx['name_en']}")
-    c.drawString(1.2*inch, height - 3.2*inch, f"Quantity: {abs(tx['quantity'])} {tx['unit']}")
+    c.drawString(1.2*inch, height - 3.2*inch, f"Quantity: {format_qty(abs(tx['quantity']))} {tx['unit']}")
     # Transfers made before per-branch stock have no transfer_in row; their notes name the places.
     movement = f"{tx['from_branch']} -> {tx['to_branch']}" if tx["to_branch"] else str(tx["notes"])
     c.drawString(1.2*inch, height - 3.4*inch, f"Movement: {movement[:70]}")

@@ -1,6 +1,6 @@
 """Check that the books of every shop balance and match the records they stand for. Reads only.
 
-From apps/api, with MIGRATE_DATABASE_URL set: python scripts/check_books.py [--shop <subdomain>]
+From apps/api, with MIGRATE_DATABASE_URL set: python scripts/check_books.py [--shop <subdomain>] [--line-rounding <taka>]
 Exit code: 0 all equal, 1 a difference was found, 2 not everything could be checked.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import UUID
 
@@ -25,6 +25,8 @@ from services.ledger import (  # noqa: E402
 from services.migration_service import _target_admin_dsn  # noqa: E402
 
 JOURNALS_SHOWN = 10
+# The books keep 4 decimals, so a line is at most half of the last one away from the goods it stands for.
+LINE_ROUNDING = Decimal("0.00005")
 
 _UNBALANCED = """
     SELECT journal_id, SUM(GREATEST(net, 0)) AS debit, SUM(GREATEST(-net, 0)) AS credit
@@ -68,6 +70,8 @@ _RECORDS = """
          WHERE tenant_id = $1) AS stock,
         (SELECT COALESCE(SUM(quantity), 0) FROM tenant_data.stock_transactions
          WHERE tenant_id = $1 AND transaction_type = 'out') AS moved_out,
+        (SELECT COUNT(*) FROM tenant_data.ledger_entries
+         WHERE tenant_id = $1 AND account_code = '1200') AS stock_lines,
         -- Money held for a cancelled invoice, or paid online without one.
         (SELECT COALESCE(SUM(r.amount), 0) FROM tenant_data.payment_refunds r
          JOIN tenant_data.payments p ON p.tenant_id = r.tenant_id AND p.id = r.payment_id
@@ -85,8 +89,13 @@ _RECORDS = """
 """
 
 
-async def check_shop(conn: asyncpg.Connection, tenant_id: UUID) -> list[str]:
-    """One line for each difference: the check, the amount in the books and the amount it should be."""
+async def check_shop(
+    conn: asyncpg.Connection, tenant_id: UUID, line_rounding: Decimal = LINE_ROUNDING
+) -> list[str]:
+    """One line for each difference: the check, the amount in the books and the amount it should be.
+
+    `line_rounding` is what each line on 1200 may be away from the goods, such as 1.255 kg at 99.99.
+    """
     found = []
 
     def compare(check: str, books: Decimal, should: Decimal, allowed: Decimal = ZERO) -> None:
@@ -115,10 +124,10 @@ async def check_shop(conn: asyncpg.Connection, tenant_id: UUID) -> list[str]:
     compare("entries from before the journals", records["older"], ZERO)
     compare(f"{RECEIVABLE} customers owe", booked.get(RECEIVABLE, ZERO), records["receivable"])
     compare(f"{PAYABLE} owed to suppliers", booked.get(PAYABLE, ZERO), records["payable"])
-    # A movement's cost is kept to 4 decimals: half of the last one for each unit moved out.
+    # A movement's unit cost is kept to 4 decimals too: half of the last one for each unit moved out.
     compare(
         f"{INVENTORY} stock", booked.get(INVENTORY, ZERO), records["stock"],
-        Decimal("0.00005") * records["moved_out"] + Decimal("0.0001"),
+        Decimal("0.00005") * records["moved_out"] + line_rounding * records["stock_lines"] + Decimal("0.0001"),
     )
     compare(f"{ADVANCES} customer advances", booked.get(ADVANCES, ZERO), records["advances"])
     if records["vat"] is not None:
@@ -128,8 +137,9 @@ async def check_shop(conn: asyncpg.Connection, tenant_id: UUID) -> list[str]:
 
 
 class _Run:
-    def __init__(self, only: str | None):
+    def __init__(self, only: str | None, line_rounding: Decimal):
         self.only = only
+        self.line_rounding = line_rounding
         self.checked = self.differ = 0
         self.failed = False
 
@@ -141,7 +151,7 @@ class _Run:
 
     async def shops(self, conn, shops) -> None:
         for shop in shops:
-            differences = await check_shop(conn, shop["id"])
+            differences = await check_shop(conn, shop["id"], self.line_rounding)
             self.checked += 1
             self.differ += bool(differences)
             for line in differences:
@@ -176,25 +186,42 @@ class _Run:
         return own
 
 
-async def run(only: str | None) -> int:
+async def run(only: str | None, line_rounding: Decimal = LINE_ROUNDING) -> int:
     settings = get_settings()
     dsn = (settings.migrate_database_url or "").strip()
     if not dsn:
         print("Set MIGRATE_DATABASE_URL", file=sys.stderr)
         return 2
-    checks = _Run(only)
+    checks = _Run(only, line_rounding)
     for shop in await checks.database(settings.normalize_dsn(dsn), "shared database"):
         await checks.database(_target_admin_dsn(shop["own"]), f"{shop['subdomain']} (own database)", [shop])
+    if line_rounding != LINE_ROUNDING:
+        print(f"Rounding allowed for each line on {INVENTORY}: {line_rounding}, usually {LINE_ROUNDING}")
     print(f"Shops checked: {checks.checked}, with differences: {checks.differ}")
     return 2 if checks.failed else 1 if checks.differ else 0
+
+
+def _rounding(text: str) -> Decimal:
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        value = Decimal("NaN")
+    if not value.is_finite() or value < 0:
+        raise argparse.ArgumentTypeError("give an amount of 0 or more")
+    return value
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check that the books of every shop balance. Reads only.")
     parser.add_argument("--shop", help="only the shop with this subdomain")
-    only = parser.parse_args().shop
+    parser.add_argument(
+        "--line-rounding", type=_rounding, default=LINE_ROUNDING, metavar="TAKA",
+        help=f"rounding allowed for each line on {INVENTORY}, default %(default)s; more can hide a fault",
+    )
+    args = parser.parse_args()
+    only = args.shop
     try:
-        return asyncio.run(run(only.strip().lower() if only is not None else None))
+        return asyncio.run(run(only.strip().lower() if only is not None else None, args.line_rounding))
     except Exception as exc:
         # Not a traceback: it may quote a setting, and its exit code would say "a difference".
         print(f"Not checked, {type(exc).__name__}", file=sys.stderr)

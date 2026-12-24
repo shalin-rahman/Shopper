@@ -6,6 +6,7 @@ from core.tenant_context import TenantCtxDep
 from core.dependencies import StaffDep
 from services.buyer import buyer_on_paper, number_line, refuse_opening
 from services.shop_print import draw_logo, footer_text, header_lines, payment_lines
+from services.units import format_qty
 
 router = APIRouter(prefix="/v1/tenant/receipts", tags=["pos"])
 
@@ -91,7 +92,7 @@ async def get_thermal_receipt(
         else:
             name_display = name_str.ljust(14)
             
-        qty = str(int(line['qty'])).rjust(5)
+        qty = format_qty(line['qty']).rjust(5)
         price = f"{line['unit_price']:.0f}".rjust(9)
         total = f"{line['line_total']:.0f}".rjust(10)
         
@@ -249,7 +250,7 @@ async def get_pdf_receipt(
         label = f"{item_name} ({sku})" if sku else item_name
         vat_val = line.get('vat_amount') or 0
         c.drawString(1.1*inch, y, label[:32])
-        c.drawString(3*inch, y, str(int(line['qty'])))
+        c.drawString(3*inch, y, format_qty(line['qty']))
         c.drawString(4*inch, y, f"{line['unit_price']:.2f}")
         c.drawString(5*inch, y, f"{vat_val:.2f}")
         c.drawString(6*inch, y, f"{line['line_total']:.2f}")

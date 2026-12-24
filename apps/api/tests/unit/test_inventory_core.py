@@ -31,7 +31,7 @@ class _FakeConnection:
 
     async def fetchrow(self, query, *args):
         if "FROM tenant_data.products" in query:
-            return {"id": self.product_id}
+            return {"id": self.product_id, "unit": "pcs"}
         if "INSERT INTO tenant_data.stock_transactions" in query:
             self.movements.append(args)
             return {"id": UUID(int=7), "branch_id": args[1], "transaction_type": args[3], "quantity": args[4],
