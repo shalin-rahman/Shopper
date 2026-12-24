@@ -4,7 +4,7 @@ Flutter POS app for Shopper. It keeps products and sales in a local database (dr
 
 ## Commands
 - `flutter pub get`
-- `flutter test` and `flutter analyze` (pending re-verification after E1–E4 updates)
+- `flutter test` and `flutter analyze` (2026-12-24: 122 passed, analyze clean)
 - `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (dev against local API with `ALLOW_TENANT_OVERRIDE=true`)
 - `flutter run` (defaults to `https://{tenant}.shopper.com/api`)
 - `flutter run --release` needs the signing key below, or `SHOPPER_DEBUG_SIGNING=1` to try it on your own phone. Never give an APK signed with the debug key to a shop.
@@ -51,6 +51,21 @@ A test build has another key, so the signed app cannot replace it.
 1. Open the app online and sync.
 2. Check on the home screen that unsynced sales is 0. If it is not, stop: uninstalling deletes them.
 3. Uninstall, then install the signed APK and sign in.
+
+### Test build for your own phone
+For trying the app against the API on your computer. Never give this APK to a shop.
+1. Find the computer's address on the Wi-Fi (`ipconfig`, for example `192.168.1.20`). The API must run on port 8000 with `ALLOW_TENANT_OVERRIDE=true`.
+2. Build with `SHOPPER_DEBUG_SIGNING=1`: `flutter build apk --release --dart-define=SHOPPER_API_URL=http://192.168.1.20:8000`. Without `{tenant}` in the address, the shop goes in the `X-Shopper-Tenant` header. If the computer's address changes, build again.
+3. Windows blocks the phone until port 8000 is open. In PowerShell as administrator: `New-NetFirewallRule -DisplayName "Shopper phone test 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress LocalSubnet -Action Allow`. Remove it afterwards with `Remove-NetFirewallRule -DisplayName "Shopper phone test 8000"`.
+4. Open `http://192.168.1.20:8000/health` in the phone's browser before installing.
+
+Every new container or computer makes its own debug key. To test an update over an older version, build both APKs in the same container.
+
+A build in Docker can use several GB of memory, and Windows then enlarges its pagefile on C:. With 16 GB of memory, keep about 10 GB free on C:, run no other heavy job, and limit Gradle in `~/.gradle/gradle.properties` inside the container: `org.gradle.jvmargs=-Xmx2g`, `org.gradle.workers.max=3`, `kotlin.compiler.execution.strategy=in-process`.
+
+## Package updates
+- Flutter is pinned to 3.41.5, which fixes `intl` at 0.20.2 and `meta` at 1.17.0. So `intl` 0.20.3, `build_runner` 2.16.2, `drift_dev` 2.34.6 and `drift` 2.35.0, or newer, cannot be installed. `.github/dependabot.yml` ignores them; review that list when the Flutter version changes.
+- `drift_flutter` 0.3 and `sqlite3_flutter_libs` 0.6 move the app to `sqlite3` 3. Tests pass and the APK builds with them (2026-12-24), but they are not merged. First check on a phone: an update over the old app keeps the saved data, and an offline sale syncs. For the web build, also check `web/sqlite3.wasm` and `web/drift_worker.js`; Dependabot does not update them.
 
 ## API configuration (E1–E3)
 - `ApiConfig.baseFor(tenant)` resolves `SHOPPER_API_URL` (default `https://{tenant}.shopper.com/api`) and appends `/v1`.

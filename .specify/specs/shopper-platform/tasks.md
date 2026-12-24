@@ -175,7 +175,8 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
-- 2026-12-24 (S12, migration 048; not committed): API unit 534 passed, 179 skipped; integration 173 passed, 0 skipped (migrations 002 to 048); web 185 unit, 53 e2e, build ok; mobile not rerun (no change there). The next free migration number is 049. Next session: T1.
+- 2026-12-24 (mobile packages, no session): Dependabot pull request #32 failed in `flutter pub get`; four of its ten updates do not fit Flutter 3.41.5 and are now ignored in `.github/dependabot.yml`. With the other six, on the code of f0fd719: 122 tests passed, analyze clean, release APK built with a debug key (SQLite library present for all three processor types). They are not merged and not tried on a phone. A first Render deploy failed with `open Dockerfile: no such file or directory`; the probable cause and fix are in `docs/DEPLOY.md`, "Render and Neon".
+- 2026-12-24 (S12, migration 048; committed in 1a8c495): API unit 534 passed, 179 skipped; integration 173 passed, 0 skipped (migrations 002 to 048); web 185 unit, 53 e2e, build ok; mobile not rerun (no change there). The next free migration number is 049. Next session: T1.
 - 2026-12-24 (V1, migration 047; committed in f0fd719): API unit 529 passed, 153 skipped; integration 147 passed, 0 skipped (migrations 002 to 047); web 179 unit, 52 e2e, build ok; mobile 122 passed, analyze clean. The next free migration number is 048. Not tried on a phone. Next session: S12.
 - 2026-12-24 (V7; committed in da4d5bb): mobile 121 passed, analyze clean; APK built and signed with a throwaway key in a container. Waits for the user's real key. Next session: V1.
 - 2026-12-24 (V5; committed in da4d5bb): `infra/backup/test.sh` passed; CI job `backup-restore` runs it (green on GitHub); API unit 507 passed, 144 skipped. Next session: V7.

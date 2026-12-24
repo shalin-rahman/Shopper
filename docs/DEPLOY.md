@@ -73,7 +73,7 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
 
 - If a deploy fails with `failed to read dockerfile: open Dockerfile`, the service is probably not using `render.yaml` (made with New > Web Service instead of Blueprint): there is no Dockerfile in the project root. Create it as a Blueprint, or set Root Directory empty, Dockerfile Path `./infra/render/Dockerfile` and Docker Build Context `.` in the service settings, and add the settings from `render.yaml` and a Redis yourself.
 - Render deploys the `dev` branch after its GitHub checks pass (`autoDeployTrigger: checksPass`).
-- The free plan sleeps after 15 minutes without visitors and takes about a minute to wake, which includes payment callbacks. Use a paid plan for a real shop.
+- The free plan sleeps after 15 minutes without visitors and takes about a minute to wake, which includes payment callbacks. Use a paid plan for a real shop. It also has little memory (512 MB; not yet tried with this image) and allows one free Redis (Key Value) per workspace.
 - Render checks `/healthz`, which runs no query so that Neon can sleep. For the database status open `/api/health` on a shop's address.
 - Giving a shop its own database (admin) does not work here: `shopper_migrate` may not create databases.
 - `infra/render/smoke.sh <image>` tests the image against a throwaway PostgreSQL whose owner is not a superuser, like Neon's. CI runs it on every push. It has not yet been run on Render and Neon themselves.
