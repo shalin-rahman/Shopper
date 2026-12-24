@@ -5,7 +5,10 @@ import { TranslocoTestingModule, provideTransloco } from '@ngneat/transloco';
 
 import { ShopperTranslocoHttpLoader } from '../../core/i18n/transloco-loader';
 import { AuthService } from '../../core/auth/auth.service';
-import { InventoryPageComponent } from './inventory-page.component';
+import bn from '../../../assets/i18n/bn.json';
+import en from '../../../assets/i18n/en.json';
+import { ExpiryPanelComponent } from './expiry-panel.component';
+import { InventoryPageComponent, STOCK_TYPES } from './inventory-page.component';
 
 describe('InventoryPageComponent receiving stock', () => {
   it('sends the batch and expiry with the delivery', () => {
@@ -146,5 +149,72 @@ describe('InventoryPageComponent by role', () => {
     const page = open('manager');
     expect(page.querySelector('app-expiry-panel input[type="date"]')).not.toBeNull();
     expect(page.textContent).toContain('inventory.recordAdjustment');
+  });
+});
+
+describe('InventoryPageComponent stock types', () => {
+  it('has a text for every type in both languages, and no text without a type', () => {
+    expect(Object.keys(en.inventory.types).sort()).toEqual([...new Set(STOCK_TYPES)].sort());
+    expect(Object.keys(bn.inventory.types).sort()).toEqual([...new Set(STOCK_TYPES)].sort());
+  });
+
+  it('writes types, reasons and the main branch in the language, and an unknown one as stored', () => {
+    TestBed.configureTestingModule({
+      imports: [InventoryPageComponent, TranslocoTestingModule.forRoot({
+        langs: { bn },
+        preloadLangs: true,
+        translocoConfig: { availableLangs: ['bn'], defaultLang: 'bn' },
+      })],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { role: () => 'manager' } },
+      ],
+    });
+    const fixture = TestBed.createComponent(InventoryPageComponent);
+    fixture.detectChanges();
+    const row = { sku: 'MILK', name_en: 'Milk', quantity: '1', created_at: '2026-12-01T00:00:00Z' };
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/tenant/inventory/history').flush([
+      { ...row, transaction_type: 'out', reason_code: 'gift_out' },
+      { ...row, transaction_type: 'in', reason_code: 'stock take 7' },
+      { ...row, transaction_type: 'out', reason_code: null },
+    ]);
+    fixture.detectChanges();
+    const text = (selector: string) =>
+      [...fixture.nativeElement.querySelectorAll(selector)].map((e: Element) => e.textContent?.trim());
+    const types = bn.inventory.types;
+    expect(text('tbody td:nth-child(3)')).toEqual([types.out, types.in, types.out]);
+    expect(text('tbody td:nth-child(5)')).toEqual([types.gift_out, 'stock take 7', '']);
+
+    for (const [mode, id, wanted] of [
+      ['adjust', 'adjustType', ['damage', 'expired', 'gift_out', 'return_out', 'out']],
+      ['receive', 'receiveType', ['receive', 'gift_in', 'return_in', 'in']],
+    ] as const) {
+      fixture.componentInstance.toggleMode(mode);
+      fixture.detectChanges();
+      const options = [...fixture.nativeElement.querySelectorAll(`#inventory-${id} option`)] as HTMLOptionElement[];
+      expect(options.map((o) => o.value)).toEqual([...wanted]);
+      expect(options.map((o) => o.textContent)).toEqual(wanted.map((t) => types[t]));
+    }
+    fixture.componentInstance.toggleMode('transfer');
+    fixture.detectChanges();
+    expect(text('#inventory-fromBranchId option')).toEqual([bn.staff.mainBranch]);
+  });
+});
+
+describe('ExpiryPanelComponent at night', () => {
+  afterEach(() => jasmine.clock().uninstall());
+
+  it('takes the day of Bangladesh, not of UTC', () => {
+    // 01:00 on 1 January in Bangladesh.
+    jasmine.clock().install().mockDate(new Date('2026-12-31T19:00:00Z'));
+    TestBed.configureTestingModule({
+      imports: [ExpiryPanelComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const panel = TestBed.createComponent(ExpiryPanelComponent).componentInstance;
+    const batch = (expiry_date: string) => ({ expiry_date }) as Parameters<typeof panel.expired>[0];
+    expect(panel.expired(batch('2026-12-31'))).toBeTrue();
+    expect(panel.expired(batch('2027-01-01'))).toBeFalse();
   });
 });

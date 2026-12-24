@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { Subscription } from 'rxjs';
@@ -10,17 +10,18 @@ import { shopToday } from '../../core/shop-date';
 import { DateRange, DateRangeComponent, quickRange } from '../../shared/components/date-range.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
+import { BooksComponent } from './books.component';
 import { SalesByDayComponent } from './sales-by-day.component';
 import { saveBlob } from './save-blob';
 
-type ReportTab = 'sales' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610';
+type ReportTab = 'sales' | 'books' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610';
 
 @Component({
   selector: 'app-reports-page',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, TranslocoModule, DateRangeComponent, SalesByDayComponent, ShopperButtonComponent,
-    ShopperDataGridComponent,
+    CommonModule, FormsModule, TranslocoModule, BooksComponent, DateRangeComponent, SalesByDayComponent,
+    ShopperButtonComponent, ShopperDataGridComponent,
   ],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -58,7 +59,7 @@ type ReportTab = 'sales' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak
         }
       </div>
 
-      @if (activeTab() === 'sales' || activeTab() === 'vat' || activeTab() === 'mushak61') {
+      @if (loadsItself() || activeTab() === 'vat' || activeTab() === 'mushak61') {
         <app-date-range [range]="range()" (rangeChange)="setRange($event)" />
       } @else if (activeTab() === 'mushak610') {
         <div class="flex flex-wrap items-end gap-4 rounded-2xl border border-shopper-border bg-shopper-surface p-4">
@@ -83,6 +84,8 @@ type ReportTab = 'sales' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm space-y-6">
         @if (activeTab() === 'sales') {
           <app-sales-by-day [range]="range()" />
+        } @else if (activeTab() === 'books') {
+          <app-books [range]="range()" />
         } @else if (loading()) {
           <div class="py-16 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
@@ -152,6 +155,8 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/reports`;
 
   readonly activeTab = signal<ReportTab>('sales');
+  /** These tabs have their own component, which loads when it gets a range. */
+  readonly loadsItself = computed(() => this.activeTab() === 'sales' || this.activeTab() === 'books');
   readonly loading = signal(false);
   readonly errorMsg = signal<string | null>(null);
 
@@ -168,7 +173,7 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
     eoq_recommendations: [],
   });
 
-  /** The days of the sales, VAT and 6.1 tabs. */
+  /** The days of the sales, books, VAT and 6.1 tabs. */
   readonly range = signal<DateRange>(quickRange('thisMonth'));
   month = Number(shopToday().slice(5, 7));
   year = Number(shopToday().slice(0, 4));
@@ -176,6 +181,7 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
 
   readonly tabs: { id: ReportTab; label: string }[] = [
     { id: 'sales', label: 'reports.tabs.sales' },
+    { id: 'books', label: 'reports.tabs.books' },
     { id: 'valuation', label: 'reports.tabs.valuation' },
     { id: 'aging', label: 'reports.tabs.aging' },
     { id: 'vat', label: 'reports.tabs.vat' },
@@ -231,7 +237,7 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
 
   setRange(range: DateRange): void {
     this.range.set(range);
-    if (this.activeTab() !== 'sales') this.reloadActive();
+    if (!this.loadsItself()) this.reloadActive();
   }
 
   selectTab(tab: ReportTab): void {
@@ -244,9 +250,9 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
     this.request?.unsubscribe();
     this.errorMsg.set(null);
     const tab = this.activeTab();
-    if (tab === 'sales') {
+    if (this.loadsItself()) {
       this.loading.set(false);
-      // A new object makes the sales table load again.
+      // A new object makes the tab's component load again.
       this.range.update((range) => ({ ...range }));
       return;
     }

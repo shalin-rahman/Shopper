@@ -179,7 +179,8 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Web reports for VAT and Mushak 6.1 started on the last day of the previous month (Bangladesh time); they now use `shopToday()` in `core/shop-date.ts` (2026-12-24).
 
 ### Missing reports and actions (checked 2026-12-24, sessions in the master plan)
-- [ ] T4, T5, U6, U8, U9, U12, V2: accounts, statements, day-end, low stock, sales reports, change log, purchase VAT (already planned).
+- [x] T4: profit and loss, balance sheet, trial balance and cash book, per branch and in Excel (2026-12-24).
+- [ ] T5, U6, U8, U9, U12, V2: statements, day-end, low stock, sales reports, change log, purchase VAT (already planned).
 - [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
 - [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
 - [ ] U15: trial end date, subscription payments, a dry run before shops are suspended.
@@ -195,6 +196,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Fixed values that should be settings (D27, 2026-12-24): platform owner's login, shop addresses (`shopper.com`), default VAT on new and imported products, Redis off in Compose.
 - [ ] V15: server limits as settings, old owner accounts. V16: operator's details and the buyer-number limit from the server.
 - [x] S13: sales by day for any date range, with quick ranges and Excel (2026-12-24).
+- [x] S14: expenses by date range with true totals, Bangladesh day for expiry and invoice numbers, stock types in both languages, invoice search when collecting a due (2026-12-24).
 - [x] The user decided D23 to D25 on 2026-12-24 (V8 to V12 before the pilot; error reports in our own database, sign-in limit by address; hosting on Render and Neon).
 - [x] Product edit, variant and tag controls checked with products in the list at 360 px in Bangla (K2).
 - [x] Fixed in K2 (not yet tried on a phone): "Theme" options and "Out of Stock" untranslated; first tab label and "Stock adj..." cut off; sync tooltip says "Syncing..." when idle; `database/seed_from_json.py` inserts a missing `suppliers.name` column.
@@ -205,7 +207,9 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
-- 2026-12-24 (S13, no migration; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 247 passed, 0 skipped; web 226 unit, 59 e2e, build ok; mobile not rerun (no change there). Next session: S14.
+- 2026-12-24 (T4, no migration; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 263 passed, 0 skipped; web 244 unit, 61 e2e, build ok; mobile not rerun (no change there). Next session: T5.
+- 2026-12-24 (S14, no migration; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 249 passed, 0 skipped; web 236 unit, 60 e2e, build ok; mobile not rerun (no change there). Next session: T4.
+- 2026-12-24 (S13, no migration; committed in c6a131e): API unit 598 passed, 12 skipped without `tests/integration`; integration 247 passed, 0 skipped; web 226 unit, 59 e2e, build ok; mobile not rerun (no change there).
 - 2026-12-24 (T3, migration 051; committed in 209d0a7, not pushed): API unit 598 passed, 12 skipped without `tests/integration`; integration 241 passed, 0 skipped (migrations 002 to 051); web 208 unit, 58 e2e, build ok; mobile not rerun (no change there). The next free migration number is 052. Next session: S13.
 - 2026-12-24 (settings instead of fixed values, D27, no session; committed in 8ddbfcd, not pushed): API unit 584 passed, 12 skipped without `tests/integration`; integration 232 passed, 0 skipped; web 204 unit, 57 e2e, build ok; mobile 128, analyze clean; Render image smoke test ok. No built-in platform owner any more: `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD_HASH` are required, and the published password is refused. Next session: T3.
 - 2026-12-24 (planning, no code): every open item now has a session or an entry under "Blocked and deferred". New: S14, V13, V14 and decision D26. No checks rerun. Next session: T3.

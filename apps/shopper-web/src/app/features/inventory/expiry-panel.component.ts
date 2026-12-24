@@ -5,6 +5,7 @@ import { TranslocoPipe } from '@ngneat/transloco';
 
 import { environment } from '../../../environments/environment';
 import { LocaleService } from '../../core/i18n/locale.service';
+import { shopToday } from '../../core/shop-date';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 export interface Batch {
@@ -21,6 +22,7 @@ export interface Batch {
 /** Stock that is expiring, and the batch and expiry of one product's deliveries. */
 @Component({
   selector: 'app-expiry-panel',
+  host: { class: 'block' },
   standalone: true,
   imports: [FormsModule, TranslocoPipe, ShopperButtonComponent],
   templateUrl: './expiry-panel.component.html',
@@ -73,6 +75,6 @@ export class ExpiryPanelComponent implements OnInit {
   }
 
   expired(batch: Batch): boolean {
-    return !!batch.expiry_date && batch.expiry_date < new Date().toISOString().slice(0, 10);
+    return !!batch.expiry_date && batch.expiry_date < shopToday();
   }
 }

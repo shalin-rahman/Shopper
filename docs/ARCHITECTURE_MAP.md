@@ -229,6 +229,15 @@ graph TB
 | `GET` | `/mushak-6-10` | `mushak_6_10_report` |
 | `GET` | `/mushak-6-1` | `mushak_6_1_report` |
 
+#### `books_router.py` — prefix `/v1/tenant/books`
+All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `date_to`, optional `branch_id`, `format=xlsx` for Excel.
+| Method | Path | Function |
+|--------|------|----------|
+| `GET` | `/trial-balance` | `trial_balance` (per account: before, debits, credits, closing debit or credit) |
+| `GET` | `/profit-loss` | `profit_loss` (`4000` less `5000`, expenses by category, `5002`) |
+| `GET` | `/balance-sheet` | `balance_sheet` (at the end of `date_to`; profit before and in the dates under equity) |
+| `GET` | `/ledger` | `ledger_view` (`account`, default `1000`: the cash book; `limit`, `offset`; at most 366 days) |
+
 #### `inventory_router.py` — prefix `/v1/tenant/inventory`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
@@ -236,7 +245,7 @@ graph TB
 | `POST` | `/adjust` | `stock_adjust` | Decrease stock (damage/return) |
 | `POST` | `/transfer` | `create_stock_transfer` | recorded in `stock_transactions`. All three stock routes take an optional `request_id`: a repeat returns the first answer, another use of the id is 409 |
 | `GET` | `/batches` | batches of one SKU | `?sku` |
-| `GET` | `/expiring` | stock expiring soon | `?days` |
+| `GET` | `/expiring` | stock expiring soon | `?days`, counted from the Bangladesh day |
 | `PATCH` | `/batches/{id}` | edit batch number or expiry date | |
 | `GET` | `/history` | `get_inventory_history` | Audit trail of all movements |
 | `GET` | `/transfer/{tx_id}/mushak-6-5` | `get_mushak_6_5_pdf` | Mushak 6.5 Stock Transfer PDF |
@@ -281,6 +290,7 @@ graph TB
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `/categories` | `list_categories` |
+| `GET` | `` | `list_expenses` (`date_from`, `date_to`, `limit`, `offset`; `total` and `by_category` are of the whole range) |
 | `POST` | `` | `create_expense` (debit Operating Expenses `5001`, credit the account it was paid from; optional `request_id`) |
 
 #### `accounts_router.py` — prefix `/v1/tenant/accounts`
@@ -427,7 +437,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 #### Internationalization (`core/i18n/`)
 | File | Class | Purpose |
 |------|-------|---------|
-| `core/shop-date.ts` | `shopToday` | Today in Bangladesh, for date filters (home, reports) |
+| `core/shop-date.ts` | `shopToday` | Today in Bangladesh, for date filters, expiry and new invoice numbers |
 | `locale.service.ts` | `LocaleService` | BDT formatting, language hydration, text direction |
 
 #### Multi-Tenancy (`core/tenant/`)
@@ -494,8 +504,9 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 #### Reports Feature (`features/reports/`)
 | File | Component | Purpose |
 |------|-----------|---------|
-| `reports-page.component.ts` | `ReportsPageComponent` | Tabs: sales, stock value, aging, VAT registers, analytics |
+| `reports-page.component.ts` | `ReportsPageComponent` | Tabs: sales, accounts, stock value, aging, VAT registers, analytics |
 | `sales-by-day.component.ts` | `SalesByDayComponent` | Sales, returns, VAT, money and dues per day; a day opens its invoices |
+| `books.component.ts` | `BooksComponent` | Profit and loss, balance sheet, cash book, trial balance; branch choice and Excel |
 
 #### Accounting Feature (`features/accounting/`)
 | File | Component | Purpose |
@@ -1207,6 +1218,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_ledger_sales.py` | One journal per sales event, retries, rejected till orders, two branches, gateway payments; `1100` equals what customers owe | Integration (needs PostgreSQL) |
 | `test_ledger_purchases.py` | One journal per purchase, supplier payment, return, stock change, expense and transfer; `2100` equals what the shop owes, `1200` the stock at cost | Integration (needs PostgreSQL) |
 | `test_opening_balances.py` | Migration 051 on a shop with history, run twice; the money the owner enters | Integration (needs PostgreSQL) |
+| `test_books.py` | The books balance after a mixed run, per branch too; profit and loss, balance sheet and cash book against amounts worked out by hand; the Excel files | Integration (needs PostgreSQL) |
 | `test_ledger.py` | The posting service refuses unbalanced journals and missing accounts | Unit |
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
 | `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
@@ -1365,9 +1377,10 @@ Routers access via:
 | `GET /v1/storefront/products` | *(not wired yet)* | *(not wired yet)* |
 | `GET /v1/tenant/reports/summary` | `HomeComponent` | *(home uses the phone's own data)* |
 | `GET /v1/tenant/reports/sales-by-day` | `SalesByDayComponent` (Reports page, first tab) | *(web only)* |
+| `GET /v1/tenant/books/*` | `BooksComponent` (Reports page, second tab) | *(web only)* |
 | `GET /v1/tenant/reports/inventory-aging` | `ReportsPageComponent` (also stock-valuation, business-analytics, vat-register, mushak-6-1, mushak-6-10) | *(mobile reports read local data)* |
 | `GET /v1/tenant/suppliers` | `SuppliersPageComponent`, `ProcurementPageComponent` | *(not wired yet)* |
-| `POST /v1/tenant/expenses` | *(not wired yet)* | *(not wired yet)* |
+| `GET`, `POST /v1/tenant/expenses` | `ExpensesPageComponent` | *(not wired yet)* |
 | `POST /v1/register` | `RegisterPageComponent` (`/register`) | *(not wired yet)* |
 | `GET /v1/tenant/staff`, `PATCH /v1/tenant/staff/{id}` | `StaffPageComponent` | *(not wired yet)* |
 | `GET /v1/tenant/accounts` | `AccountingPageComponent` | *(web only)* |

@@ -14,7 +14,7 @@ import { InvoiceBuyerComponent } from './invoice-buyer.component';
 import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
 import {
   INVOICE_PAGE, INVOICE_STATUSES, InvoiceFilter, InvoiceLineOut, InvoiceRow, InvoiceService, NO_FILTER, PAY_METHODS,
-  PayMethod, apiError, canFixBuyer, invoiceActions, invoiceMoney, newRequestId,
+  PayMethod, apiError, canFixBuyer, invoiceActions, invoiceMoney, newInvoiceNumber, newRequestId,
 } from './invoice.service';
 
 @Component({
@@ -336,7 +336,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   readonly busyId = signal<string | null>(null);
   readonly rowMessage = signal<Record<string, { text: string; error: boolean }>>({});
 
-  newInvoiceNo = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
+  newInvoiceNo = newInvoiceNumber();
   newCustomerId = '';
   newProductId = '';
   newLineDesc = '';
@@ -465,7 +465,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
       next: () => {
         this.saving.set(false);
         this.showCreate.set(false);
-        this.newInvoiceNo = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
+        this.newInvoiceNo = newInvoiceNumber();
         this.newLineDesc = '';
         this.notice.set({ text: this.i18n.translate('invoices.createdOk'), error: false });
         this.loadInvoices(0);

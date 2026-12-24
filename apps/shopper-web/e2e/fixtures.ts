@@ -84,6 +84,69 @@ const SALES_BY_DAY = {
   days: [{ day: '01-12-2026', ...salesDay(1204, '12345678.9000') }, { day: '02-12-2026', ...salesDay(0, '0.0000') }],
 };
 
+const book = (code: string, name_en: string, name_bn: string, amount: string) => ({ code, name_en, name_bn, amount });
+const trialRow = (closing_debit: string, closing_credit: string) => ({
+  opening: '-1234567.0000', debit: '12345678.9000', credit: '12345678.9000', closing_debit, closing_credit,
+});
+const cashLine = (entry_date: string, reference_type: string, description: string, debit: string, credit: string, balance: string) => (
+  { entry_date, reference_type, reference_id: null, description, debit, credit, balance });
+
+/** What /books/* answers, by the last part of the address. */
+const BOOKS: Record<string, object> = {
+  'profit-loss': {
+    sales: '12345678.9000', cost_of_goods: '9876543.2100', gross_profit: '2469135.6900', expenses_total: '2500000.0000',
+    stock_loss: '1234.5000', net_profit: '-32098.8100',
+    expenses: [
+      { category_id: 'x1', name_en: 'Shop rent', name_bn: 'দোকান ভাড়া ও সার্ভিস চার্জ', amount: '2499750.0000' },
+      { category_id: null, name_en: null, name_bn: null, amount: '250.0000' },
+    ],
+  },
+  'balance-sheet': {
+    assets: [
+      book('1000', 'Cash', 'নগদ', '12345678.9000'), book('1003', 'Card and gateway clearing', 'কার্ড ও গেটওয়ে ক্লিয়ারিং', '500.0000'),
+    ],
+    liabilities: [book('2100', 'Accounts Payable', 'দেনা (AP)', '234567.0000')],
+    equity: [book('3000', 'Equity', 'মূলধন', '12000000.0000')],
+    earlier_profit: '143710.7100', period_profit: '-32098.8100', total_assets: '12346178.9000',
+    total_liabilities: '234567.0000', total_equity: '12111611.9000',
+  },
+  'trial-balance': {
+    totals: trialRow('12345678.9000', '12345678.9000'),
+    accounts: [
+      { ...book('1000', 'Cash', 'নগদ', ''), ...trialRow('12345678.9000', '0.0000') },
+      { ...book('3000', 'Equity', 'মূলধন', ''), ...trialRow('0.0000', '12345678.9000') },
+    ],
+  },
+  ledger: {
+    opening: '-1234567.0000', debit: '12345678.9000', credit: '1234.5000', closing: '11109877.4000', line_count: 101,
+    lines: [
+      cashLine('01-12-2026', 'payment', 'Payment (cash)', '12345678.9000', '0.0000', '11111111.9000'),
+      cashLine('02-12-2026', 'expense', 'ডিসেম্বর মাসের দোকান ভাড়া', '0.0000', '1234.5000', '11109877.4000'),
+    ],
+  },
+};
+
+const EXPENSES = {
+  items: [
+    { id: 'e1', category_id: 'x1', category_name: 'Shop rent', amount: 1234567.5, description: 'ডিসেম্বর মাসের দোকান ভাড়া', payment_method: 'bank', expense_date: '2026-12-01' },
+    { id: 'e2', category_id: 'x2', category_name: 'Tea and snacks', amount: 250, description: null, payment_method: 'cash', expense_date: '2026-12-01' },
+  ],
+  total: '9876543.2100',
+  by_category: [
+    { category_id: 'x1', name_en: 'Shop rent', name_bn: 'দোকান ভাড়া ও সার্ভিস চার্জ', total: '9000000.0000' },
+    { category_id: 'x2', name_en: 'Tea and snacks', name_bn: 'চা-নাস্তা', total: '876543.2100' },
+  ],
+};
+
+const movement = (id: string, transaction_type: string, reason_code: string | null, reference_type = 'manual') => ({
+  id, sku: 'PANJABI-EMBROIDERY-001', name_en: 'Panjabi', name_bn: 'পাঞ্জাবি', transaction_type, reason_code, reference_type,
+  quantity: '2.0000', created_at: '2026-12-23T06:00:00Z',
+});
+const STOCK_HISTORY = [
+  movement('t1', 'out', 'damage'), movement('t2', 'in', 'gift_in'), movement('t3', 'transfer_out', 'branch_transfer', 'transfer'),
+  movement('t4', 'out', null, 'sale'),
+];
+
 /** Before the owner has entered the opening money. */
 const ACCOUNTS = [
   ['1000', 'Cash', 'নগদ', 'asset', '12345678.90'], ['1001', 'Bank', 'ব্যাংক', 'asset', '0.00'],
@@ -181,11 +244,21 @@ export const test = base.extend<Fixtures>({
             (!query.has('unpaid') || Number(i.balance_due) > 0) &&
             (!query.has('no_customer') || !i.customer_id) &&
             (!query.has('buyer_missing') || 'buyer_number_missing' in i) &&
+            (!query.get('q') || i.invoice_no.includes(query.get('q')!)) &&
             (!customer || i.customer_id === customer)),
         });
       }
       if (pathname.endsWith('/v1/tenant/accounts')) {
         return route.fulfill({ json: { items: ACCOUNTS } });
+      }
+      if (pathname.endsWith('/v1/tenant/expenses') && req.method() === 'GET') {
+        return route.fulfill({ json: EXPENSES });
+      }
+      if (pathname.endsWith('/v1/tenant/inventory/history')) {
+        return route.fulfill({ json: STOCK_HISTORY });
+      }
+      if (pathname.includes('/v1/tenant/books/')) {
+        return route.fulfill({ json: BOOKS[pathname.split('/').pop()!] });
       }
       if (pathname.endsWith('/v1/tenant/reports/sales-by-day')) {
         return route.fulfill({ json: SALES_BY_DAY });

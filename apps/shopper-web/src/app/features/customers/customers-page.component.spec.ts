@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -109,6 +109,82 @@ describe('CustomersPageComponent collections', () => {
     if (!late.cancelled) late.flush([OWN]);
     expect(page.ownInvoices()).toEqual([]);
   });
+
+  function search(text: string) {
+    page.colSearch = text;
+    page.onSearch();
+  }
+
+  it('finds an invoice past the newest 100 by its number, and collects it', fakeAsync(() => {
+    make();
+    page.openCollection();
+    invoices('no_customer=true').flush([TILL]);
+    page.colCustomerId = 'c1';
+    page.onCustomer();
+    invoices('customer_id=c1').flush(Array.from({ length: 100 }, (_, i) => ({ ...OWN, id: `n${i}`, invoice_no: `INV-N${i}` })));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('customers.newestOnly');
+
+    const found = (query: string) => http.expectOne(`/api/v1/tenant/invoices?${query}&unpaid=true&limit=100&q=INV-101`);
+    search('INV-1');
+    tick(299);
+    search('INV-101');
+    tick(300);
+    found('no_customer=true').flush([]);
+    found('customer_id=c1').flush([{ ...OWN, id: 'i101', invoice_no: 'INV-101' }]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('customers.newestOnly');
+    pick('i101');
+    page.submitCollection();
+    const sent = http.expectOne(`${BASE}/collections`).request.body;
+    expect([sent.invoice_id, sent.amount]).toEqual(['i101', '60.00']);
+  }));
+
+  it('asks nothing for one letter, and drops an older answer', fakeAsync(() => {
+    make();
+    openFor('c1');
+    search('P');
+    tick(300);
+    http.expectNone((r) => r.url === '/api/v1/tenant/invoices');
+
+    const asked = () => http.match((r) => r.url === '/api/v1/tenant/invoices');
+    search('PO');
+    tick(300);
+    const older = asked();
+    search('POS');
+    tick(300);
+    expect(older.map((r) => r.cancelled)).toEqual([true, true]);
+    const newer = asked();
+    expect(newer.map((r) => r.request.params.get('q'))).toEqual(['POS', 'POS']);
+
+    // Back to the newest.
+    search('');
+    tick(300);
+    expect(asked().map((r) => r.request.params.has('q'))).toEqual([false, false]);
+
+    search('INV');
+    page.closeCollection();
+    tick(300);
+    expect(asked()).toEqual([]);
+  }));
+
+  it('forgets a chosen invoice that the search took off the list, and keeps one that stayed', fakeAsync(() => {
+    make();
+    openFor('c1');
+    pick('i1');
+    const answer = (own: object[]) => {
+      tick(300);
+      const [till, mine] = http.match((r) => r.url === '/api/v1/tenant/invoices');
+      till.flush([]);
+      mine.flush(own);
+    };
+    search('INV-1');
+    answer([OWN]);
+    expect([page.colInvoiceId, page.colAmount]).toEqual(['i1', 60]);
+    search('INV-9');
+    answer([]);
+    expect([page.colInvoiceId, page.colAmount]).toEqual(['', null]);
+  }));
 
   it('applies an old collection, at most what is left of it', () => {
     make();

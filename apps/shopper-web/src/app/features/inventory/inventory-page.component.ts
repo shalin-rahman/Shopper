@@ -15,6 +15,14 @@ import { ExpiryPanelComponent } from './expiry-panel.component';
 /** How goods received without a purchase order were paid (D14), as the API names it. */
 const PAID_BY = ['owner', 'cash', 'bank', 'wallet', 'supplier_credit'] as const;
 
+const ADJUST_TYPES = ['damage', 'expired', 'gift_out', 'return_out', 'out'] as const;
+const RECEIVE_TYPES = ['receive', 'gift_in', 'return_in', 'in'] as const;
+
+/** Every type and reason the API writes. Each has a text in `inventory.types`. */
+export const STOCK_TYPES: readonly string[] = [
+  ...ADJUST_TYPES, ...RECEIVE_TYPES, 'adjustment', 'transfer_in', 'transfer_out', 'opening', 'branch_transfer',
+];
+
 type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 
 @Component({
@@ -77,11 +85,9 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
             <div>
               <label for="inventory-adjustType" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.type' | transloco }}</label>
               <select id="inventory-adjustType" [(ngModel)]="adjustType" name="adjustType" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-                <option value="damage">damage</option>
-                <option value="expired">expired</option>
-                <option value="gift_out">gift_out</option>
-                <option value="return_out">return_out</option>
-                <option value="out">out</option>
+                @for (t of adjustTypes; track t) {
+                  <option [value]="t">{{ 'inventory.types.' + t | transloco }}</option>
+                }
               </select>
             </div>
           }
@@ -90,10 +96,9 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
             <div>
               <label for="inventory-receiveType" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.type' | transloco }}</label>
               <select id="inventory-receiveType" [(ngModel)]="receiveType" name="receiveType" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-                <option value="receive">receive</option>
-                <option value="gift_in">gift_in</option>
-                <option value="return_in">return_in</option>
-                <option value="in">in</option>
+                @for (t of receiveTypes; track t) {
+                  <option [value]="t">{{ 'inventory.types.' + t | transloco }}</option>
+                }
               </select>
             </div>
             <div>
@@ -138,7 +143,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
             <div>
               <label for="inventory-fromBranchId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.fromBranch' | transloco }}</label>
               <select id="inventory-fromBranchId" [(ngModel)]="fromBranchId" name="fromBranchId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-                <option value="">Main</option>
+                <option value="">{{ 'staff.mainBranch' | transloco }}</option>
                 @for (b of branches(); track b.id) {
                   <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>
                 }
@@ -207,6 +212,27 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
             [data]="history()"
             [columns]="columns"
           >
+            <ng-template #cell let-row="row" let-col="col">
+              @switch (col.key) {
+                @case ('sku') {
+                  <span class="font-black text-shopper-primary">{{ row.sku }}</span>
+                }
+                @case ('transaction_type') {
+                  <span class="inline-flex items-center whitespace-nowrap rounded-full bg-shopper-primary/10 px-2.5 py-0.5 text-xs font-bold text-shopper-primary">
+                    {{ known(row.transaction_type) ? ('inventory.types.' + row.transaction_type | transloco) : row.transaction_type }}
+                  </span>
+                }
+                @case ('reason_code') {
+                  {{ known(row.reason_code) ? ('inventory.types.' + row.reason_code | transloco) : row.reason_code }}
+                }
+                @case ('created_at') {
+                  {{ row.created_at | date: 'mediumDate' }}
+                }
+                @default {
+                  {{ row[col.key] }}
+                }
+              }
+            </ng-template>
             <ng-template #actions let-row="row">
               @if (row.reference_type === 'transfer' && (row.transaction_type === 'transfer_out' || row.transaction_type === 'out')) {
                 <app-shopper-button variant="outline" size="sm" (btnClick)="downloadMushak65(row)">
@@ -242,8 +268,10 @@ export class InventoryPageComponent implements OnInit {
   batchNo = '';
   expiryDate = '';
   qty: number | null = null;
-  adjustType: 'damage' | 'expired' | 'gift_out' | 'return_out' | 'out' = 'damage';
-  receiveType: 'receive' | 'gift_in' | 'return_in' | 'in' = 'receive';
+  readonly adjustTypes = ADJUST_TYPES;
+  adjustType: (typeof ADJUST_TYPES)[number] = 'damage';
+  readonly receiveTypes = RECEIVE_TYPES;
+  receiveType: (typeof RECEIVE_TYPES)[number] = 'receive';
   unitCost: number | null = null;
   readonly paidByOptions = PAID_BY;
   paidBy: (typeof PAID_BY)[number] = 'owner';
@@ -255,13 +283,18 @@ export class InventoryPageComponent implements OnInit {
   private requestId = '';
 
   columns = [
-    { key: 'sku', label: 'inventory.cols.sku', bold: true },
+    { key: 'sku', label: 'inventory.cols.sku' },
     { key: 'name_en', label: 'inventory.cols.product' },
-    { key: 'transaction_type', label: 'inventory.cols.type', pill: true },
+    { key: 'transaction_type', label: 'inventory.cols.type' },
     { key: 'quantity', label: 'inventory.cols.qty', align: 'right' },
     { key: 'reason_code', label: 'inventory.cols.reason' },
-    { key: 'created_at', label: 'inventory.cols.date', type: 'date' }
+    { key: 'created_at', label: 'inventory.cols.date' }
   ];
+
+  /** An unknown type, such as a reason sent by another program, is shown as it is stored. */
+  known(type: string | null): boolean {
+    return !!type && STOCK_TYPES.includes(type);
+  }
 
   ngOnInit() {
     this.loadAll();

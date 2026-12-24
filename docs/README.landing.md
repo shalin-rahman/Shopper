@@ -42,7 +42,7 @@ $ python -m pytest -q --ignore=tests/integration
 598 passed, 12 skipped
 ```
 
-The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 247 passed, 0 skipped.
+The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 263 passed, 0 skipped.
 
 ## What works today
 
@@ -52,11 +52,11 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Catalog, inventory, procurement, suppliers, customers | `apps/api/routers` | Done |
 | Invoices, returns, receipts, expenses, VAT reports | `apps/api/routers` | Done |
 | Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoices.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
-| Accounts | `apps/api/routers` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; account reports are not built yet (master plan T4 to T6) |
-| Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day with Excel, VAT registers, stock value, aging and monthly totals; accounts, other sales, purchase, expense and platform admin reports are planned (master plan T4 to U16) |
+| Accounts | `apps/api/routers`; web `features/accounting`, `features/reports` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; profit and loss, balance sheet, trial balance and cash book with Excel; customer and supplier statements are planned (master plan T5) |
+| Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day with Excel, VAT registers, stock value, aging and monthly totals; other sales, purchase, expense and platform admin reports are planned (master plan U9 to U16) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
-| Web back office (English and Bangla) | `apps/shopper-web` | Done, 226 unit tests and 59 Playwright checks passed |
+| Web back office (English and Bangla) | `apps/shopper-web` | Done, 244 unit tests and 61 Playwright checks passed |
 | Flutter POS with offline sync | `shopper-mobile` | Done, 128 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
 | GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
 | Published Docker images | GitHub Packages, from `.github/workflows/ci.yml` | Set up, not yet run |

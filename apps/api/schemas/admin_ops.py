@@ -1,7 +1,7 @@
 from __future__ import annotations
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -65,6 +65,20 @@ class ExpenseCreate(BaseModel):
         if value and value > shop_today():
             raise ValueError("The date is in the future")
         return value
+
+
+class ExpenseCategoryTotal(BaseModel):
+    category_id: UUID
+    name_en: str
+    name_bn: str
+    total: Decimal
+
+
+class ExpenseListOut(BaseModel):
+    items: list[dict[str, Any]]
+    # Sums of every expense in the range, not only of this page.
+    total: Decimal
+    by_category: list[ExpenseCategoryTotal]
 
 
 class StaffCreate(BaseModel):

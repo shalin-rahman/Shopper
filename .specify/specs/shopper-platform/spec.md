@@ -126,9 +126,9 @@ Acceptance criteria:
 - VAT output matches transaction evidence.
 - Inventory-turnover COGS uses recorded inventory cost, not selling price.
 
-Not yet covered (checked in the code, 2026-12-24; master plan session in brackets): profit and loss, trial balance, balance sheet and cash book (T4); customer and supplier statements (T5); day-end (U6); low stock (U8); sales by product, cashier and method, and dues by age (U9); change log (U12); purchase, expense, stock movement and loss reports, and Excel and PDF for every report (U14); purchase VAT (V2). Only the 6.3 register and sales by day export today, to Excel.
+Not yet covered (checked in the code, 2026-12-24; master plan session in brackets): customer and supplier statements (T5); day-end (U6); low stock (U8); sales by product, cashier and method, and dues by age (U9); change log (U12); purchase, expense, stock movement and loss reports, and Excel and PDF for every report (U14); purchase VAT (V2). Only the 6.3 register, sales by day and the account reports export today, to Excel.
 
-Tested (2026-12-24): on PostgreSQL, `test_reports_and_admin.py` checks sales by day against amounts worked out by hand and against the summary (S13, D22): late till sales, returns and refunds on their own days, drafts and cancelled invoices left out, at most 366 days, and the Excel file.
+Tested (2026-12-24): on PostgreSQL, `test_reports_and_admin.py` checks sales by day against amounts worked out by hand and against the summary (S13, D22): late till sales, returns and refunds on their own days, drafts and cancelled invoices left out, at most 366 days, and the Excel file. It also checks that expense totals cover the whole date range and not one page, and that expiry follows the Bangladesh day at 01:00 (S14). `test_books.py` checks that the trial balance and the balance sheet balance after sales, purchases, stock changes and money at two branches, for several date ranges and per branch, and compares a profit and loss, a balance sheet and a cash book with amounts worked out by hand (T4).
 
 ### REQ-BR-009: Public storefront and marketplace
 - Public or storefront flows shall remain scoped to the appropriate tenant.

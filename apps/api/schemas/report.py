@@ -1,6 +1,7 @@
 from __future__ import annotations
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 from pydantic import BaseModel
 from schemas.common import FormattedDate
 
@@ -94,6 +95,89 @@ class SalesByDayOut(BaseModel):
     date_to: FormattedDate
     days: list[SalesDayOut]
     totals: SalesTotalsOut
+
+class BookAccount(BaseModel):
+    code: str
+    name_en: str
+    name_bn: str
+
+class TrialBalanceTotals(BaseModel):
+    # Before the first day, as debit less credit.
+    opening: Decimal
+    debit: Decimal
+    credit: Decimal
+    # One of the two is zero, except in the totals.
+    closing_debit: Decimal
+    closing_credit: Decimal
+
+class TrialBalanceLine(TrialBalanceTotals, BookAccount):
+    pass
+
+class TrialBalanceOut(BaseModel):
+    date_from: FormattedDate
+    date_to: FormattedDate
+    accounts: list[TrialBalanceLine]
+    totals: TrialBalanceTotals
+
+class ExpenseLineOut(BaseModel):
+    # Empty for ledger lines without an expense record.
+    category_id: UUID | None
+    name_en: str | None
+    name_bn: str | None
+    amount: Decimal
+
+class ProfitLossOut(BaseModel):
+    date_from: FormattedDate
+    date_to: FormattedDate
+    # Without VAT, less returns.
+    sales: Decimal
+    cost_of_goods: Decimal
+    gross_profit: Decimal
+    expenses: list[ExpenseLineOut]
+    expenses_total: Decimal
+    # Below zero when more stock was found than lost.
+    stock_loss: Decimal
+    net_profit: Decimal
+
+class BalanceSheetLine(BookAccount):
+    amount: Decimal
+
+class BalanceSheetOut(BaseModel):
+    date_from: FormattedDate
+    date_to: FormattedDate
+    assets: list[BalanceSheetLine]
+    liabilities: list[BalanceSheetLine]
+    equity: list[BalanceSheetLine]
+    # Before date_from, and from date_from to date_to. Both are part of total_equity.
+    earlier_profit: Decimal
+    period_profit: Decimal
+    total_assets: Decimal
+    total_liabilities: Decimal
+    total_equity: Decimal
+
+class LedgerLineOut(BaseModel):
+    entry_date: FormattedDate
+    reference_type: str | None
+    reference_id: UUID | None
+    description: str | None
+    debit: Decimal
+    credit: Decimal
+    # After this line.
+    balance: Decimal
+
+class LedgerViewOut(BaseModel):
+    date_from: FormattedDate
+    date_to: FormattedDate
+    account_code: str
+    name_en: str
+    name_bn: str
+    opening: Decimal
+    # The sums of all lines of the dates, not only of this page.
+    debit: Decimal
+    credit: Decimal
+    closing: Decimal
+    line_count: int
+    lines: list[LedgerLineOut]
 
 class BusinessAnalyticsOut(BaseModel):
     inventory_turnover_ratio: Decimal

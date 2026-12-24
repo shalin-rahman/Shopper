@@ -433,6 +433,7 @@ async def test_summary_equals_a_hand_worked_example(live_settings):
 
 
 BY_DAY = "/v1/tenant/reports/sales-by-day"
+EXPENSES = "/v1/tenant/expenses"
 
 
 @pytest.mark.asyncio
@@ -591,3 +592,84 @@ async def test_invoices_page_through_and_can_be_found(live_settings):
         assert await find(status="issued", q="karim", date_from=str(shop_today())) == [web]
         assert await find(status="cancelled") == []
         assert (await client.get(INVOICES, params={"status": "nonsense"})).status_code == 422
+
+
+async def _category(dsn, tenant_id, name) -> str:
+    db = await asyncpg.connect(dsn)
+    try:
+        return str(await db.fetchval(
+            "INSERT INTO tenant_data.expense_categories (tenant_id, name_en, name_bn) VALUES ($1, $2, $3) RETURNING id",
+            tenant_id, name, f"{name} bn"))
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_expenses_of_a_range_are_added_up_beyond_the_page(live_settings):
+    async with _seeded_app(count=2) as (app, shops, dsn), _client(app, shops[0]["subdomain"]) as client:
+        client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+        rent, tea = [await _category(dsn, shops[0]["tenant_id"], name) for name in ("S14 rent", "S14 tea")]
+        today = shop_today()
+        month_start = today.replace(day=1)
+        last_month = month_start - timedelta(days=1)
+
+        async def spend(client, category, amount, day):
+            made = await client.post(EXPENSES, json={
+                "category_id": category, "amount": amount, "expense_date": str(day)})
+            assert made.status_code == 201, made.text
+
+        for category, amount, day in (
+            (rent, "1000.50", month_start), (tea, "20.25", month_start), (tea, "30", today), (rent, "700", last_month),
+        ):
+            await spend(client, category, amount, day)
+        # Another shop's money is never in the sums.
+        async with _client(app, shops[1]["subdomain"]) as other:
+            other.headers.update(await _login(other, shops[1]["username"], shops[1]["password"]))
+            await spend(other, await _category(dsn, shops[1]["tenant_id"], "S14 rent"), "5000", today)
+
+        async def listed(**params):
+            got = await client.get(EXPENSES, params=params)
+            assert got.status_code == 200, got.text
+            body = got.json()
+            return (len(body["items"]), Decimal(body["total"]),
+                    [(c["category_id"], c["name_en"], c["name_bn"], Decimal(c["total"])) for c in body["by_category"]])
+
+        month = {"date_from": str(month_start), "date_to": str(today)}
+        by_category = [(rent, "S14 rent", "S14 rent bn", Decimal("1000.50")), (tea, "S14 tea", "S14 tea bn", Decimal("50.25"))]
+        assert await listed(**month) == (3, Decimal("1050.75"), by_category)
+        # The sums are of the whole range, whatever page is asked for.
+        assert await listed(**month, limit=2) == (2, Decimal("1050.75"), by_category)
+        assert await listed(**month, limit=2, offset=2) == (1, Decimal("1050.75"), by_category)
+        assert await listed(date_to=str(last_month)) == (
+            1, Decimal("700"), [(rent, "S14 rent", "S14 rent bn", Decimal("700"))])
+        assert await listed(date_from=str(today + timedelta(days=1))) == (0, Decimal(0), [])
+
+        # Without dates or a limit it is the whole list, as before.
+        body = (await client.get(EXPENSES)).json()
+        assert [e["amount"] for e in body["items"]][-1] == 700.0 and len(body["items"]) == 4
+        assert Decimal(body["total"]) == Decimal("1750.75")
+
+        wrong = await client.get(EXPENSES, params={"date_from": str(today), "date_to": str(last_month)})
+        assert wrong.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_expiring_stock_is_counted_from_the_shops_day(live_settings, monkeypatch):
+    async with _seeded_app() as (app, shops, _dsn), _client(app, shops[0]["subdomain"]) as client:
+        client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+        product = await _create_product(client, {}, stock=0)
+        sku = next(p["sku"] for p in (await client.get("/v1/tenant/products")).json() if p["id"] == product)
+        # 01:00 in Bangladesh on a later day, when UTC is still on the day before.
+        night = (shop_now() + timedelta(days=10)).replace(hour=1, minute=0)
+        monkeypatch.setattr("core.clock.shop_now", lambda: night)
+        for day in (night.date(), night.date() + timedelta(days=1)):
+            got = await client.post("/v1/tenant/inventory/receive", json={
+                "sku": sku, "qty": "1", "unit_cost": "5", "expiry_date": str(day)})
+            assert got.status_code == 201, got.text
+
+        async def expiring(days):
+            rows = (await client.get("/v1/tenant/inventory/expiring", params={"days": days})).json()
+            return [row["expiry_date"] for row in rows]
+
+        assert await expiring(0) == [str(night.date())]
+        assert await expiring(1) == [str(night.date()), str(night.date() + timedelta(days=1))]

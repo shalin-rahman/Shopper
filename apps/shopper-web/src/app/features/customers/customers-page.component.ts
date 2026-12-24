@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -98,6 +98,10 @@ import {
                 <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
               }
             </select>
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'customers.invoiceSearch' | transloco }}</span>
+            <input [(ngModel)]="colSearch" (ngModelChange)="onSearch()" name="colSearch" type="search" maxlength="128" autocomplete="off" class="field__control" />
           </label>
           <label class="field">
             <span class="field__label">{{ 'customers.collectionInvoice' | transloco }}</span>
@@ -203,7 +207,7 @@ import {
     </div>
   `
 })
-export class CustomersPageComponent implements OnInit {
+export class CustomersPageComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   private readonly auth = inject(AuthService);
@@ -233,11 +237,15 @@ export class CustomersPageComponent implements OnInit {
   formTax = taxForm();
 
   colCustomerId = '';
+  colSearch = '';
   colInvoiceId = '';
   colAmount: number | null = null;
   colMethod: PayMethod = 'cash';
   colRef = '';
   private colRequestId = '';
+  /** What the lists were last asked for. Empty means the newest. */
+  private searched = '';
+  private searchTimer?: ReturnType<typeof setTimeout>;
   private ownLoad?: Subscription;
   private tillLoad?: Subscription;
   private readonly collectionBox = viewChild<ElementRef<HTMLElement>>('collectionBox');
@@ -265,6 +273,10 @@ export class CustomersPageComponent implements OnInit {
 
   ngOnInit() {
     this.loadAll();
+  }
+
+  ngOnDestroy() {
+    this.stopLoading();
   }
 
   loadAll() {
@@ -385,19 +397,73 @@ export class CustomersPageComponent implements OnInit {
     this.colMethod = 'cash';
     this.colRef = '';
     this.collectionForm.set({ applying });
+    this.stopLoading();
+    this.colSearch = '';
+    this.searched = '';
     this.tillSales.set([]);
-    this.tillLoad?.unsubscribe();
-    this.tillLoad = this.invoiceApi.unpaid({ no_customer: true }).subscribe({
-      next: (rows) => this.tillSales.set(Array.isArray(rows) ? rows : []),
-      error: () => this.invoicesFailed(),
-    });
+    this.loadTill();
     this.onCustomer();
     // The form opens above the lists, out of sight of a button further down.
     setTimeout(() => this.collectionBox()?.nativeElement.scrollIntoView({ block: 'center' }));
   }
 
   closeCollection() {
+    this.stopLoading();
     this.collectionForm.set(null);
+  }
+
+  /** Asks the API 300 ms after the last key. Fewer than 2 letters bring back the newest. */
+  onSearch() {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => {
+      const typed = this.colSearch.trim();
+      const text = typed.length < 2 ? '' : typed;
+      if (text === this.searched) return;
+      this.searched = text;
+      this.loadTill();
+      if (this.colCustomerId) this.loadOwn();
+    }, 300);
+  }
+
+  /** A new request drops the one before, so an older answer never replaces a newer one. */
+  private loadTill() {
+    this.tillLoad?.unsubscribe();
+    this.tillLoad = this.invoiceApi.unpaid({ no_customer: true }, this.searched).subscribe({
+      next: (rows) => {
+        this.tillSales.set(Array.isArray(rows) ? rows : []);
+        this.dropHiddenChoice();
+      },
+      error: () => this.invoicesFailed(),
+    });
+  }
+
+  private loadOwn() {
+    this.ownLoad?.unsubscribe();
+    this.ownLoad = this.invoiceApi.unpaid({ customer_id: this.colCustomerId }, this.searched).subscribe({
+      next: (rows) => {
+        this.ownInvoices.set(Array.isArray(rows) ? rows : []);
+        this.invoicesLoaded.set(true);
+        this.dropHiddenChoice();
+      },
+      error: () => this.invoicesFailed(),
+    });
+  }
+
+  /** An invoice the search took off the list must not be paid unseen. */
+  private dropHiddenChoice() {
+    if (!this.colInvoiceId || this.chosenInvoice()) return;
+    this.colInvoiceId = '';
+    this.colAmount = null;
+  }
+
+  private stopLoading() {
+    clearTimeout(this.searchTimer);
+    this.tillLoad?.unsubscribe();
+    this.ownLoad?.unsubscribe();
+  }
+
+  private chosenInvoice(): InvoiceRow | undefined {
+    return [...this.ownInvoices(), ...this.tillSales()].find((i) => i.id === this.colInvoiceId);
   }
 
   /** Another customer has other invoices, so the choice and its amount start over. */
@@ -407,14 +473,7 @@ export class CustomersPageComponent implements OnInit {
     this.ownInvoices.set([]);
     this.invoicesLoaded.set(false);
     this.ownLoad?.unsubscribe();
-    if (!this.colCustomerId) return;
-    this.ownLoad = this.invoiceApi.unpaid({ customer_id: this.colCustomerId }).subscribe({
-      next: (rows) => {
-        this.ownInvoices.set(Array.isArray(rows) ? rows : []);
-        this.invoicesLoaded.set(true);
-      },
-      error: () => this.invoicesFailed(),
-    });
+    if (this.colCustomerId) this.loadOwn();
   }
 
   onInvoice() {
@@ -446,7 +505,7 @@ export class CustomersPageComponent implements OnInit {
 
   /** The balance of the chosen invoice, or what is left of an old collection if that is less. */
   private collectionLimit(): number {
-    const invoice = [...this.ownInvoices(), ...this.tillSales()].find((i) => i.id === this.colInvoiceId);
+    const invoice = this.chosenInvoice();
     const applying = this.collectionForm()?.applying;
     return Math.min(Number(invoice?.balance_due ?? 0), applying ? Number(applying.unapplied_amount) : Infinity);
   }

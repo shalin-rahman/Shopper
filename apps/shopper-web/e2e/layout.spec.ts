@@ -201,6 +201,60 @@ test.describe('sales by day at 360 px, Bangla', () => {
   });
 });
 
+test.describe('books at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('each book fits, and a branch can be chosen', async ({ page, pageErrors }) => {
+    const { books, tabs } = bn.reports;
+    await page.goto('/reports');
+    await page.getByRole('button', { name: tabs.books, exact: true }).click();
+    const main = page.locator('main');
+    for (const [view, wanted] of [
+      ['profit-loss', '-32,098.81'], ['balance-sheet', '12,346,178.90'], ['ledger', books.types.payment], ['trial-balance', 'মূলধন'],
+    ] as const) {
+      await page.getByRole('button', { name: books.views[view] }).click();
+      await expect(main).toContainText(wanted);
+      if (process.env['E2E_SHOTS']) await page.screenshot({ path: `test-results/shots/360-books-${view}.png`, fullPage: true });
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(extra, view).toBeLessThanOrEqual(0);
+    }
+    const asked = page.waitForRequest((r) => r.url().includes('/books/trial-balance?'));
+    await page.getByLabel(books.branch).selectOption('b2');
+    expect(new URL((await asked).url()).searchParams.get('branch_id')).toBe('b2');
+    expect(pageErrors).toEqual([]);
+  });
+});
+
+test.describe('expenses and stock log at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('expenses of the chosen dates, and the stock types in Bangla', async ({ page, pageErrors }) => {
+    await page.goto('/expenses');
+    const main = page.locator('main');
+    await expect(main).toContainText('9,876,543.21');
+    await expect(main).toContainText('চা-নাস্তা');
+    const asked = page.waitForRequest((r) => r.url().includes('/tenant/expenses?'));
+    await page.getByRole('button', { name: bn.dateRange.lastMonth }).click();
+    expect(new URL((await asked).url()).searchParams.get('date_from')).toMatch(/-01$/);
+
+    await page.goto('/inventory');
+    await expect(main).toContainText(bn.inventory.types.branch_transfer);
+    await expect(main).not.toContainText(/damage|gift_in|transfer_out|branch_transfer/);
+    for (const [button, wanted] of [
+      [bn.inventory.recordAdjustment, bn.inventory.types.gift_out],
+      [bn.inventory.receiveStock, bn.inventory.types.return_in],
+      [bn.inventory.transferStock, bn.staff.mainBranch],
+    ]) {
+      await page.getByRole('button', { name: button }).click();
+      await expect(page.locator('form select').first()).toContainText(wanted);
+      if (process.env['E2E_SHOTS']) await page.screenshot({ path: `test-results/shots/360-stock-${wanted}.png`, fullPage: true });
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(extra).toBeLessThanOrEqual(0);
+    }
+    expect(pageErrors).toEqual([]);
+  });
+});
+
 test.describe('money forms at 360 px, Bangla', () => {
   test.use({ viewport: { width: 360, height: 800 }, authRole: 'accountant' });
 
@@ -332,13 +386,15 @@ test.describe('money forms at 360 px, Bangla', () => {
     await page.goto('/customers');
     await page.getByRole('button', { name: bn.customers.recordCollection }).click();
     const form = page.locator('form');
-    const invoices = form.getByLabel(bn.customers.collectionInvoice);
+    const invoices = form.locator('select[name=colInvoiceId]');
     const save = form.getByRole('button', { name: bn.customers.save });
     await expect(invoices).toBeDisabled();
     await form.getByLabel(bn.invoices.cols.customer).selectOption('c1');
     await expect(invoices.locator('optgroup')).toHaveCount(2);
     await expect(save).toBeDisabled();
     await expect(invoices.locator('option[value="i2"]')).toContainText('01711000000');
+    await form.getByLabel(bn.customers.invoiceSearch).fill('0A1B2C3D');
+    await expect(invoices.locator('optgroup')).toHaveCount(1);
     await invoices.selectOption('i2');
     await expect(form.getByLabel(bn.invoices.moneyAmount)).toHaveValue('1558.75');
     await fits(page, 'collect');

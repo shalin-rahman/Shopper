@@ -1,5 +1,5 @@
 from __future__ import annotations
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
@@ -209,8 +209,8 @@ async def list_expiring(ctx: TenantCtxDep, _auth: AccountantDep, days: int = Que
     """Stock that has expired or expires within `days`, across all branches."""
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
-            _BATCH_SELECT + " AND c.expiry_date <= CURRENT_DATE + $1::int ORDER BY c.expiry_date, p.sku",
-            days,
+            _BATCH_SELECT + " AND c.expiry_date <= $1 ORDER BY c.expiry_date, p.sku",
+            shop_today() + timedelta(days=days),
         )
     return [dict(r) for r in rows]
 

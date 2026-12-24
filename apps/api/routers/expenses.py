@@ -1,10 +1,14 @@
 from __future__ import annotations
+from datetime import date
+from decimal import Decimal
 import asyncpg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.encoders import jsonable_encoder
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchDep, StaffDep
 from schemas import ExpenseCreate
+from schemas.admin_ops import ExpenseListOut
 from services.ledger import EXPENSES, money_account, post_pair
 from services.payment_settlement import once_per_request, request_id_used
 
@@ -28,25 +32,56 @@ async def list_categories(ctx: TenantCtxDep, _auth: StaffDep):
         rows = await conn.fetch("SELECT * FROM tenant_data.expense_categories ORDER BY name_en")
     return {"items": [dict(r) for r in rows]}
 
-@router.get("")
-async def list_expenses(ctx: TenantCtxDep, _auth: StaffDep):
+@router.get("", response_model=ExpenseListOut)
+async def list_expenses(
+    ctx: TenantCtxDep,
+    _auth: StaffDep,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int | None = Query(None, ge=1, le=500, description="Left out, every expense of the range"),
+    offset: int = Query(0, ge=0),
+):
     from core.config import get_settings
     settings = get_settings()
 
+    if date_from and date_to and date_to < date_from:
+        raise HTTPException(status_code=422, detail="date_to is before date_from")
+
     if ctx.dedicated_db is None and settings.testing:
         from utils.seed_loader import expenses as seed_expenses
-        return {"items": seed_expenses(ctx.subdomain or "demo")}
+        items = seed_expenses(ctx.subdomain or "demo")
+        return {"items": items, "total": sum(Decimal(e["amount"]) for e in items), "by_category": []}
 
+    in_range = "($1::date IS NULL OR e.expense_date >= $1) AND ($2::date IS NULL OR e.expense_date <= $2)"
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
-            """
+            f"""
             SELECT e.*, c.name_en as category_name
             FROM tenant_data.expenses e
             JOIN tenant_data.expense_categories c ON e.category_id = c.id
-            ORDER BY e.expense_date DESC, e.created_at DESC
-            """
+            WHERE {in_range}
+            ORDER BY e.expense_date DESC, e.created_at DESC, e.id
+            LIMIT $3 OFFSET $4
+            """,
+            date_from, date_to, limit, offset,
         )
-    return {"items": [dict(r) for r in rows]}
+        by_category = await conn.fetch(
+            f"""
+            SELECT c.id AS category_id, c.name_en, c.name_bn, SUM(e.amount) AS total
+            FROM tenant_data.expenses e
+            JOIN tenant_data.expense_categories c ON e.category_id = c.id
+            WHERE {in_range}
+            GROUP BY c.id
+            ORDER BY total DESC, c.name_en
+            """,
+            date_from, date_to,
+        )
+    return {
+        # Encoded here, so an amount stays the JSON number it was before the sums were added.
+        "items": jsonable_encoder([dict(r) for r in rows]),
+        "total": sum((r["total"] for r in by_category), Decimal(0)),
+        "by_category": [dict(r) for r in by_category],
+    }
 
 @router.post("", status_code=201)
 async def create_expense(ctx: TenantCtxDep, body: ExpenseCreate, auth: StaffDep, branch: BranchDep):

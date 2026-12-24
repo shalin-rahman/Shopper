@@ -65,6 +65,18 @@ describe('ReportsPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('24-12-2026');
   });
 
+  it('loads the books for the dates of the page, again on Refresh', () => {
+    open();
+    fixture.componentInstance.selectTab('books');
+    fixture.detectChanges();
+    http.expectOne((req) => req.url.endsWith('/tenant/branches')).flush([]);
+    const books = () => http.expectOne((req) => req.url.endsWith('/books/profit-loss')).request;
+    expect(books().params.get('date_to')).toBe(shopToday());
+    fixture.componentInstance.reloadActive();
+    fixture.detectChanges();
+    expect(books().params.get('date_from')).toBe(quickRange('thisMonth').from);
+  });
+
   it('loads stock valuation and handles array mock safely', () => {
     open();
     fixture.componentInstance.selectTab('valuation');

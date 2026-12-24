@@ -134,6 +134,101 @@
         "title": "AccountTransferCreate",
         "type": "object"
       },
+      "BalanceSheetLine": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name_en",
+          "name_bn",
+          "amount"
+        ],
+        "title": "BalanceSheetLine",
+        "type": "object"
+      },
+      "BalanceSheetOut": {
+        "properties": {
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceSheetLine"
+            },
+            "title": "Assets",
+            "type": "array"
+          },
+          "date_from": {
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "title": "Date To",
+            "type": "string"
+          },
+          "earlier_profit": {
+            "title": "Earlier Profit",
+            "type": "string"
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceSheetLine"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "liabilities": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceSheetLine"
+            },
+            "title": "Liabilities",
+            "type": "array"
+          },
+          "period_profit": {
+            "title": "Period Profit",
+            "type": "string"
+          },
+          "total_assets": {
+            "title": "Total Assets",
+            "type": "string"
+          },
+          "total_equity": {
+            "title": "Total Equity",
+            "type": "string"
+          },
+          "total_liabilities": {
+            "title": "Total Liabilities",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "assets",
+          "liabilities",
+          "equity",
+          "earlier_profit",
+          "period_profit",
+          "total_assets",
+          "total_liabilities",
+          "total_equity"
+        ],
+        "title": "BalanceSheetOut",
+        "type": "object"
+      },
       "BatchUpdate": {
         "properties": {
           "batch_no": {
@@ -1108,6 +1203,35 @@
         "title": "DeleteTenantBody",
         "type": "object"
       },
+      "ExpenseCategoryTotal": {
+        "properties": {
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category_id",
+          "name_en",
+          "name_bn",
+          "total"
+        ],
+        "title": "ExpenseCategoryTotal",
+        "type": "object"
+      },
       "ExpenseCreate": {
         "properties": {
           "amount": {
@@ -1183,6 +1307,86 @@
           "amount"
         ],
         "title": "ExpenseCreate",
+        "type": "object"
+      },
+      "ExpenseLineOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "name_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Bn"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          }
+        },
+        "required": [
+          "category_id",
+          "name_en",
+          "name_bn",
+          "amount"
+        ],
+        "title": "ExpenseLineOut",
+        "type": "object"
+      },
+      "ExpenseListOut": {
+        "properties": {
+          "by_category": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseCategoryTotal"
+            },
+            "title": "By Category",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "by_category"
+        ],
+        "title": "ExpenseListOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1902,6 +2106,137 @@
           "items"
         ],
         "title": "LabelRequest",
+        "type": "object"
+      },
+      "LedgerLineOut": {
+        "properties": {
+          "balance": {
+            "title": "Balance",
+            "type": "string"
+          },
+          "credit": {
+            "title": "Credit",
+            "type": "string"
+          },
+          "debit": {
+            "title": "Debit",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "entry_date": {
+            "title": "Entry Date",
+            "type": "string"
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Id"
+          },
+          "reference_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Type"
+          }
+        },
+        "required": [
+          "entry_date",
+          "reference_type",
+          "reference_id",
+          "description",
+          "debit",
+          "credit",
+          "balance"
+        ],
+        "title": "LedgerLineOut",
+        "type": "object"
+      },
+      "LedgerViewOut": {
+        "properties": {
+          "account_code": {
+            "title": "Account Code",
+            "type": "string"
+          },
+          "closing": {
+            "title": "Closing",
+            "type": "string"
+          },
+          "credit": {
+            "title": "Credit",
+            "type": "string"
+          },
+          "date_from": {
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "title": "Date To",
+            "type": "string"
+          },
+          "debit": {
+            "title": "Debit",
+            "type": "string"
+          },
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "account_code",
+          "name_en",
+          "name_bn",
+          "opening",
+          "debit",
+          "credit",
+          "closing",
+          "line_count",
+          "lines"
+        ],
+        "title": "LedgerViewOut",
         "type": "object"
       },
       "LoginBody": {
@@ -3421,6 +3756,62 @@
           }
         },
         "title": "ProductUpdate",
+        "type": "object"
+      },
+      "ProfitLossOut": {
+        "properties": {
+          "cost_of_goods": {
+            "title": "Cost Of Goods",
+            "type": "string"
+          },
+          "date_from": {
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "title": "Date To",
+            "type": "string"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseLineOut"
+            },
+            "title": "Expenses",
+            "type": "array"
+          },
+          "expenses_total": {
+            "title": "Expenses Total",
+            "type": "string"
+          },
+          "gross_profit": {
+            "title": "Gross Profit",
+            "type": "string"
+          },
+          "net_profit": {
+            "title": "Net Profit",
+            "type": "string"
+          },
+          "sales": {
+            "title": "Sales",
+            "type": "string"
+          },
+          "stock_loss": {
+            "title": "Stock Loss",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "sales",
+          "cost_of_goods",
+          "gross_profit",
+          "expenses",
+          "expenses_total",
+          "stock_loss",
+          "net_profit"
+        ],
+        "title": "ProfitLossOut",
         "type": "object"
       },
       "ProvisionDedicatedDBBody": {
@@ -5466,6 +5857,117 @@
         "title": "TokenResponse",
         "type": "object"
       },
+      "TrialBalanceLine": {
+        "properties": {
+          "closing_credit": {
+            "title": "Closing Credit",
+            "type": "string"
+          },
+          "closing_debit": {
+            "title": "Closing Debit",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "credit": {
+            "title": "Credit",
+            "type": "string"
+          },
+          "debit": {
+            "title": "Debit",
+            "type": "string"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name_en",
+          "name_bn",
+          "opening",
+          "debit",
+          "credit",
+          "closing_debit",
+          "closing_credit"
+        ],
+        "title": "TrialBalanceLine",
+        "type": "object"
+      },
+      "TrialBalanceOut": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/TrialBalanceLine"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "date_from": {
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "title": "Date To",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TrialBalanceTotals"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "accounts",
+          "totals"
+        ],
+        "title": "TrialBalanceOut",
+        "type": "object"
+      },
+      "TrialBalanceTotals": {
+        "properties": {
+          "closing_credit": {
+            "title": "Closing Credit",
+            "type": "string"
+          },
+          "closing_debit": {
+            "title": "Closing Debit",
+            "type": "string"
+          },
+          "credit": {
+            "title": "Credit",
+            "type": "string"
+          },
+          "debit": {
+            "title": "Debit",
+            "type": "string"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opening",
+          "debit",
+          "credit",
+          "closing_debit",
+          "closing_credit"
+        ],
+        "title": "TrialBalanceTotals",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -6685,6 +7187,402 @@
         ]
       }
     },
+    "/v1/tenant/books/balance-sheet": {
+      "get": {
+        "description": "What the shop has and owes at the end of the last day, with the profit of the dates under equity.",
+        "operationId": "balance_sheet_v1_tenant_books_balance_sheet_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceSheetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Balance Sheet",
+        "tags": [
+          "books"
+        ]
+      }
+    },
+    "/v1/tenant/books/ledger": {
+      "get": {
+        "description": "One account line by line, with the balance after each. The file has every line, not one page.",
+        "operationId": "ledger_view_v1_tenant_books_ledger_get",
+        "parameters": [
+          {
+            "description": "Left out, it is cash: the cash book",
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "default": "1000",
+              "description": "Left out, it is cash: the cash book",
+              "maxLength": 20,
+              "title": "Account",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerViewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ledger View",
+        "tags": [
+          "books"
+        ]
+      }
+    },
+    "/v1/tenant/books/profit-loss": {
+      "get": {
+        "description": "Sales less the cost of the goods, the expenses by category and the lost stock.",
+        "operationId": "profit_loss_v1_tenant_books_profit_loss_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfitLossOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Profit Loss",
+        "tags": [
+          "books"
+        ]
+      }
+    },
+    "/v1/tenant/books/trial-balance": {
+      "get": {
+        "description": "Every account: what it held before, what moved, and what it holds as a debit or a credit.",
+        "operationId": "trial_balance_v1_tenant_books_trial_balance_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialBalanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Trial Balance",
+        "tags": [
+          "books"
+        ]
+      }
+    },
     "/v1/tenant/branches": {
       "get": {
         "operationId": "list_branches_v1_tenant_branches_get",
@@ -7222,14 +8120,93 @@
     "/v1/tenant/expenses": {
       "get": {
         "operationId": "list_expenses_v1_tenant_expenses_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "description": "Left out, every expense of the range",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 500,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Left out, every expense of the range",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseListOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [

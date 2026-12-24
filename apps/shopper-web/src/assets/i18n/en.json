@@ -206,7 +206,8 @@
   "expenses": {
     "subtitle": "Track running costs and business spending.",
     "record": "Record expense",
-    "monthlyTotal": "Spent this month",
+    "rangeTotal": "Spent in these dates",
+    "loadFailed": "Could not load expenses. Try again.",
     "categories": "Categories",
     "validation": "Select a category and enter an amount above zero.",
     "saved": "Expense recorded.",
@@ -291,7 +292,8 @@
     "ownInvoices": "This customer's unpaid invoices",
     "tillSales": "Till sales without a customer",
     "noUnpaid": "No unpaid invoices found.",
-    "newestOnly": "Only the newest {{count}} of each kind are listed.",
+    "newestOnly": "Only the newest {{count}} of each kind are listed. Search to find an older one.",
+    "invoiceSearch": "Find an invoice (number, name or phone)",
     "invoicesFailed": "Could not load the unpaid invoices. Choose the customer again.",
     "tillLinkHint": "This till sale will be linked to the chosen customer.",
     "notApplied": "Not applied: {{amount}}",
@@ -613,6 +615,22 @@
     "fromBranch": "From branch",
     "toBranch": "To branch",
     "notes": "Notes",
+    "types": {
+      "in": "Stock in",
+      "out": "Stock out",
+      "adjustment": "Stock corrected",
+      "receive": "Received",
+      "return_in": "Returned by customer",
+      "gift_in": "Gift or bonus received",
+      "damage": "Damaged or lost",
+      "return_out": "Returned to supplier",
+      "gift_out": "Gift given",
+      "expired": "Expired",
+      "transfer_in": "From another branch",
+      "transfer_out": "To another branch",
+      "opening": "Opening stock",
+      "branch_transfer": "Branch transfer"
+    },
     "mushak65": "Mushak 6.5",
     "validation": "Enter a SKU, positive quantity, and destination branch for transfers.",
     "saved": "Stock movement recorded.",
@@ -718,7 +736,7 @@
     "lastMonth": "Last month"
   },
   "reports": {
-    "subtitle": "Inventory valuation, aging, Mushak 6.1/6.3/6.10 VAT registers, and business analytics.",
+    "subtitle": "Sales, accounts, inventory valuation, aging, Mushak 6.1/6.3/6.10 VAT registers, and business analytics.",
     "exportExcel": "Export Excel",
     "startDate": "Start date",
     "endDate": "End date",
@@ -745,8 +763,72 @@
       "due_created": "Still due",
       "tooLong": "Choose at most 366 days."
     },
+    "books": {
+      "views": {
+        "profit-loss": "Profit and loss",
+        "balance-sheet": "Balance sheet",
+        "ledger": "Cash book",
+        "trial-balance": "Trial balance"
+      },
+      "hints": {
+        "profit-loss": "Sales are without VAT and less returns. Costs are below zero.",
+        "balance-sheet": "What the shop has and what it owes at the end of the last day. The two sides are always equal.",
+        "ledger": "Every amount that came in or went out, and what was left after it.",
+        "trial-balance": "Every account at the end of the last day. The debits always equal the credits. In \"Before\", an amount below zero is a credit."
+      },
+      "branch": "Branch",
+      "wholeShop": "Whole shop",
+      "account": "Account",
+      "total": "Total",
+      "money": {
+        "1000": "Cash",
+        "1001": "Bank",
+        "1002": "Mobile wallet",
+        "1003": "Card and gateway"
+      },
+      "sales": "Sales, without VAT",
+      "costOfGoods": "Cost of goods sold",
+      "grossProfit": "Gross profit",
+      "otherExpenses": "Other expenses",
+      "stockLoss": "Stock loss and gain",
+      "netProfit": "Net profit",
+      "totalAssets": "Total assets",
+      "totalLiabilities": "Total liabilities",
+      "earlierProfit": "Profit of earlier periods",
+      "periodProfit": "Profit of these dates",
+      "totalEquity": "Total equity",
+      "liabilitiesAndEquity": "Liabilities and equity",
+      "cash": {
+        "opening": "Opening balance",
+        "debit": "In",
+        "credit": "Out",
+        "closing": "Closing balance",
+        "balance": "Balance"
+      },
+      "trial": {
+        "closing_debit": "Debit balance",
+        "closing_credit": "Credit balance",
+        "opening": "Before",
+        "debit": "Debits in these dates",
+        "credit": "Credits in these dates"
+      },
+      "types": {
+        "payment": "Payment from customer",
+        "collection": "Due collected",
+        "refund": "Refund to customer",
+        "gateway_payment": "Online payment",
+        "gateway_refund": "Online refund",
+        "supplier_payment": "Payment to supplier",
+        "stock_in": "Goods bought",
+        "expense": "Expense",
+        "transfer": "Transfer",
+        "opening": "Opening balance",
+        "legacy": "Older entries"
+      }
+    },
     "tabs": {
       "sales": "Sales",
+      "books": "Accounts",
       "valuation": "Stock valuation",
       "aging": "Inventory aging",
       "vat": "VAT register (6.3)",

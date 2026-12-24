@@ -1,18 +1,31 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
+import { LocaleService } from '../../core/i18n/locale.service';
+import { DateRange, DateRangeComponent, quickRange } from '../../shared/components/date-range.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { shopToday } from '../../core/shop-date';
 import { PAY_METHODS, PayMethod, newRequestId } from '../invoices/invoice.service';
 
+interface CategoryTotal {
+  category_id: string;
+  name_en: string;
+  name_bn: string;
+  total: string;
+}
+
+/** Rows on one page of the list. */
+export const EXPENSE_PAGE = 50;
+
 @Component({
   selector: 'app-expenses-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, DateRangeComponent, ShopperDataGridComponent, ShopperButtonComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -83,19 +96,21 @@ import { PAY_METHODS, PayMethod, newRequestId } from '../invoices/invoice.servic
         </form>
       }
 
+      <app-date-range [range]="range()" (rangeChange)="setRange($event)" />
+
       <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
         <div class="lg:col-span-1 space-y-6">
           <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
-            <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'expenses.monthlyTotal' | transloco }}</p>
-            <h3 class="text-2xl font-black text-shopper-danger">৳ {{ totalExpenses() | number:'1.2-2' }}</h3>
+            <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'expenses.rangeTotal' | transloco }}</p>
+            <h3 class="text-2xl font-black text-shopper-danger">৳ {{ total() | number:'1.2-2' }}</h3>
           </div>
 
           <div class="p-6 rounded-3xl bg-shopper-bg border border-shopper-border shadow-sm">
             <h4 class="text-sm font-bold mb-4 uppercase tracking-tighter">{{ 'expenses.categories' | transloco }}</h4>
             <div class="space-y-3">
-              @for (cat of categories(); track cat.id) {
+              @for (cat of byCategory(); track cat.category_id) {
                 <div class="flex justify-between items-center text-sm">
-                  <span class="font-medium text-shopper-muted truncate max-w-[45%]">{{ cat.name_en }}</span>
+                  <span class="font-medium text-shopper-muted truncate max-w-[45%]">{{ locale.activeLang() === 'bn' ? cat.name_bn : cat.name_en }}</span>
                   <span class="h-1.5 flex-grow mx-3 rounded-full bg-shopper-surface overflow-hidden">
                     <span class="block h-full bg-shopper-primary" [style.width.%]="categoryShare(cat)"></span>
                   </span>
@@ -117,6 +132,16 @@ import { PAY_METHODS, PayMethod, newRequestId } from '../invoices/invoice.servic
                 [data]="expenses()"
                 [columns]="columns"
               />
+              @if (page() > 0 || hasNext()) {
+                <div class="mt-4 flex justify-end gap-2">
+                  <app-shopper-button variant="outline" [disabled]="page() === 0" (btnClick)="loadExpenses(page() - 1)">
+                    {{ 'common.previous' | transloco }}
+                  </app-shopper-button>
+                  <app-shopper-button variant="outline" [disabled]="!hasNext()" (btnClick)="loadExpenses(page() + 1)">
+                    {{ 'common.next' | transloco }}
+                  </app-shopper-button>
+                </div>
+              }
             }
           </div>
         </div>
@@ -124,9 +149,10 @@ import { PAY_METHODS, PayMethod, newRequestId } from '../invoices/invoice.servic
     </div>
   `
 })
-export class ExpensesPageComponent implements OnInit {
+export class ExpensesPageComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
+  readonly locale = inject(LocaleService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/expenses`;
 
   expenses = signal<any[]>([]);
@@ -134,7 +160,13 @@ export class ExpensesPageComponent implements OnInit {
   loading = signal(false);
   saving = signal(false);
   showForm = signal(false);
-  totalExpenses = signal(0);
+  range = signal<DateRange>(quickRange('thisMonth'));
+  page = signal(0);
+  hasNext = signal(false);
+  /** Both are of the whole range, as the API adds them up. */
+  total = signal(0);
+  byCategory = signal<CategoryTotal[]>([]);
+  private request?: Subscription;
   notice = signal<{ text: string; error: boolean } | null>(null);
 
   categoryId = '';
@@ -159,6 +191,16 @@ export class ExpensesPageComponent implements OnInit {
     this.loadData();
   }
 
+  ngOnDestroy() {
+    this.request?.unsubscribe();
+  }
+
+  setRange(range: DateRange) {
+    this.notice.set(null);
+    this.range.set(range);
+    this.loadExpenses();
+  }
+
   toggleForm() {
     this.requestId = newRequestId();
     this.method = 'cash';
@@ -167,7 +209,6 @@ export class ExpensesPageComponent implements OnInit {
   }
 
   loadData() {
-    this.loading.set(true);
     this.http.get<any>(`${this.base}/categories`).subscribe({
       next: (cats) => {
         this.categories.set(Array.isArray(cats) ? cats : (Array.isArray(cats?.items) ? cats.items : []));
@@ -175,26 +216,38 @@ export class ExpensesPageComponent implements OnInit {
       error: () => {}
     });
 
-    this.http.get<any>(this.base).subscribe({
-      next: (res) => {
-        const items = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
-        this.expenses.set(items);
-        let total = 0;
-        items.forEach((e: any) => total += parseFloat(e.amount) || 0);
-        this.totalExpenses.set(total);
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false)
+    this.loadExpenses();
+  }
+
+  loadExpenses(page = 0) {
+    this.page.set(page);
+    this.loading.set(true);
+    // A late answer for other dates must not replace this one.
+    this.request?.unsubscribe();
+    const { from, to } = this.range();
+    this.request = this.http.get<any>(this.base, {
+      // One more row than shown, to know whether there is a next page.
+      params: { date_from: from, date_to: to, limit: EXPENSE_PAGE + 1, offset: page * EXPENSE_PAGE },
+    }).subscribe({
+      next: (res) => this.show(res),
+      error: () => {
+        this.show(null);
+        this.notice.set({ text: this.i18n.translate('expenses.loadFailed'), error: true });
+      }
     });
   }
 
-  categoryShare(cat: any): number {
-    const total = this.totalExpenses();
-    if (total <= 0) return 0;
-    const sum = this.expenses()
-      .filter((e) => e.category_id === cat.id || e.category_name === cat.name_en)
-      .reduce((acc, e) => acc + (parseFloat(e.amount) || 0), 0);
-    return Math.round((sum / total) * 100);
+  private show(res: any) {
+    const items = Array.isArray(res?.items) ? res.items : [];
+    this.expenses.set(items.slice(0, EXPENSE_PAGE));
+    this.hasNext.set(items.length > EXPENSE_PAGE);
+    this.total.set(Number(res?.total ?? 0));
+    this.byCategory.set(res?.by_category ?? []);
+    this.loading.set(false);
+  }
+
+  categoryShare(cat: CategoryTotal): number {
+    return this.total() > 0 ? Math.round((Number(cat.total) / this.total()) * 100) : 0;
   }
 
   submitExpense() {
