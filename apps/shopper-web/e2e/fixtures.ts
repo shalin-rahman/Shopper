@@ -74,6 +74,14 @@ const COLLECTIONS = [
   },
 ];
 
+/** Before the owner has entered the opening money. */
+const ACCOUNTS = [
+  ['1000', 'Cash', 'নগদ', 'asset', '12345678.90'], ['1001', 'Bank', 'ব্যাংক', 'asset', '0.00'],
+  ['1002', 'Mobile wallet', 'মোবাইল ওয়ালেট', 'asset', '0.00'], ['2100', 'Accounts Payable', 'দেনা (AP)', 'liability', '-234567.00'],
+  ['3000', 'Equity', 'মূলধন', 'equity', '-12111111.90'],
+].map(([code, name_en, name_bn, account_type, current_balance]) => (
+  { id: code, code, name_en, name_bn, account_type, current_balance, opening_as_of: null }));
+
 function fakeJwt(role: string): string {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -165,6 +173,9 @@ export const test = base.extend<Fixtures>({
             (!query.has('buyer_missing') || 'buyer_number_missing' in i) &&
             (!customer || i.customer_id === customer)),
         });
+      }
+      if (pathname.endsWith('/v1/tenant/accounts')) {
+        return route.fulfill({ json: { items: ACCOUNTS } });
       }
       if (pathname.endsWith('/v1/tenant/reports/summary')) {
         return route.fulfill({ json: SUMMARY });

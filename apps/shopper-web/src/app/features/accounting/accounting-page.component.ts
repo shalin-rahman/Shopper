@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { AuthService } from '../../core/auth/auth.service';
+import { shopToday } from '../../core/shop-date';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
@@ -28,6 +30,11 @@ import { newRequestId } from '../invoices/invoice.service';
           <app-shopper-button variant="outline" [loading]="reconciling()" (btnClick)="reconcile()">
             {{ 'accounting.reconcile' | transloco }}
           </app-shopper-button>
+          @if (isAdmin()) {
+            <app-shopper-button variant="outline" (btnClick)="toggleOpening()">
+              {{ 'accounting.opening.title' | transloco }}
+            </app-shopper-button>
+          }
           <app-shopper-button variant="primary" (btnClick)="toggleTransfer()">
             {{ 'accounting.newJournal' | transloco }}
           </app-shopper-button>
@@ -41,6 +48,39 @@ import { newRequestId } from '../invoices/invoice.service';
         >
           {{ n.text }}
         </div>
+      }
+
+      @if (askOpening() && !showOpening()) {
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-shopper-primary px-4 py-3">
+          <p class="text-sm font-semibold text-shopper-text">{{ 'accounting.opening.ask' | transloco }}</p>
+          <app-shopper-button variant="primary" (btnClick)="toggleOpening()">
+            {{ 'accounting.opening.enter' | transloco }}
+          </app-shopper-button>
+        </div>
+      }
+
+      @if (showOpening()) {
+        <form (ngSubmit)="submitOpening()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <p class="md:col-span-4 text-sm text-shopper-muted">{{ 'accounting.opening.hint' | transloco }}</p>
+          @for (field of openingFields; track field) {
+            <div>
+              <label [for]="'opening-' + field" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.opening.' + field | transloco }}</label>
+              <input [id]="'opening-' + field" [(ngModel)]="opening[field]" [name]="'opening-' + field" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            </div>
+          }
+          <div>
+            <label for="opening-date" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.opening.asOf' | transloco }}</label>
+            <input id="opening-date" [(ngModel)]="openingDate" name="openingDate" type="date" [max]="today()" required class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
+            <app-shopper-button variant="outline" (btnClick)="showOpening.set(false)">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
+              {{ 'products.save' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
       }
 
       @if (showJournal()) {
@@ -120,15 +160,21 @@ import { newRequestId } from '../invoices/invoice.service';
 export class AccountingPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
+  private readonly auth = inject(AuthService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
   accounts = signal<any[]>([]);
   /** The API moves money only between these; every other account follows its own records. */
   readonly moneyAccounts = computed(() => this.accounts().filter((a) => ['1000', '1001', '1002', '1003', '3000'].includes(a.code)));
+  readonly isAdmin = computed(() => this.auth.role() === 'admin');
+  /** Until the owner has once entered what the shop had in cash, bank or wallet. */
+  readonly askOpening = computed(() =>
+    this.isAdmin() && this.accounts().length > 0 && !this.accounts().some((a) => a.opening_as_of));
   loading = signal(false);
   saving = signal(false);
   reconciling = signal(false);
   showJournal = signal(false);
+  showOpening = signal(false);
   notice = signal<{ text: string; error: boolean } | null>(null);
 
   totalAssets = signal(0);
@@ -138,6 +184,11 @@ export class AccountingPageComponent implements OnInit {
   toCode = '';
   transferAmount: number | null = null;
   transferDesc = '';
+
+  readonly openingFields = ['cash', 'bank', 'wallet'] as const;
+  readonly today = () => shopToday();
+  opening: Record<'cash' | 'bank' | 'wallet', number | null> = { cash: null, bank: null, wallet: null };
+  openingDate = '';
   /** Made when a form opens and kept on a retry, so the API records it once. */
   private requestId = '';
 
@@ -155,7 +206,15 @@ export class AccountingPageComponent implements OnInit {
 
   toggleTransfer() {
     this.requestId = newRequestId();
+    this.showOpening.set(false);
     this.showJournal.set(!this.showJournal());
+  }
+
+  toggleOpening() {
+    this.opening = { cash: null, bank: null, wallet: null };
+    this.openingDate = shopToday();
+    this.showJournal.set(false);
+    this.showOpening.set(!this.showOpening());
   }
 
   loadAccounts() {
@@ -170,7 +229,8 @@ export class AccountingPageComponent implements OnInit {
         items.forEach((a: any) => {
           const bal = parseFloat(a.current_balance) || 0;
           if (a.account_type === 'asset') assets += bal;
-          if (a.account_type === 'liability') liabilities += bal;
+          // Balances are debit less credit, so what the shop owes is below zero.
+          if (a.account_type === 'liability') liabilities -= bal;
         });
         this.totalAssets.set(assets);
         this.totalLiabilities.set(liabilities);
@@ -208,6 +268,29 @@ export class AccountingPageComponent implements OnInit {
       error: (err: unknown) => {
         this.saving.set(false);
         this.notice.set({ text: detailOf(err) ?? this.i18n.translate('accounting.transferFailed'), error: true });
+      }
+    });
+  }
+
+  submitOpening() {
+    this.notice.set(null);
+    const amounts = Object.values(this.opening).filter((v) => v != null);
+    if (!amounts.length || amounts.some((v) => v! < 0) || !this.openingDate) {
+      this.notice.set({ text: this.i18n.translate('accounting.opening.validation'), error: true });
+      return;
+    }
+    this.saving.set(true);
+    // The API posts only the difference from the books, so a retry needs no request id.
+    this.http.post(`${this.base}/accounts/opening`, { ...this.opening, as_of: this.openingDate }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.showOpening.set(false);
+        this.notice.set({ text: this.i18n.translate('accounting.opening.saved'), error: false });
+        this.loadAccounts();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.notice.set({ text: detailOf(err) ?? this.i18n.translate('accounting.opening.failed'), error: true });
       }
     });
   }

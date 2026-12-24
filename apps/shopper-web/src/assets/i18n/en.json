@@ -182,6 +182,19 @@
     "totalLiabilities": "Total liabilities",
     "netEquity": "Net equity",
     "chartOfAccounts": "Chart of accounts",
+    "opening": {
+      "title": "Opening balances",
+      "ask": "Enter how much cash, bank and mobile wallet money the shop has, so the accounts start right.",
+      "enter": "Enter now",
+      "hint": "Enter what the whole shop, all branches together, had at the end of this day. For today, enter what you have now. Leave a field empty to keep it as it is. The difference is added to or taken from the owner's capital.",
+      "cash": "Cash",
+      "bank": "Bank",
+      "wallet": "Mobile wallet",
+      "asOf": "At the end of",
+      "validation": "Choose a day and enter at least one amount, zero or more.",
+      "saved": "Opening balances saved.",
+      "failed": "Could not save the opening balances."
+    },
     "cols": {
       "code": "Code",
       "nameEn": "Name (EN)",
@@ -377,6 +390,7 @@
     "links": "Legal",
     "contact": "Contact",
     "owner": "owner",
+    "supportHours": "Support hours",
     "draft": "Draft. The owner has not approved this text yet, and it is not in force.",
     "privacy": {
       "title": "Privacy",
@@ -410,7 +424,7 @@
       },
       "requests": {
         "title": "Your data, your questions",
-        "body": "If you are a customer or supplier of a shop, ask that shop first: it decides what it stores about you. A shop can ask us for a copy, a correction or the deletion of its data by email. Tax law may require a shop to keep its sales and VAT records."
+        "body": "If you are a customer or supplier of a shop, ask that shop first: it decides what it stores about you. A shop can ask us for a copy, a correction or the deletion of its data by email. We answer within 30 days. We keep a closed shop's data for 90 days and then delete it. Tax law may require a shop to keep its sales and VAT records."
       },
       "changes": {
         "title": "Changes",
@@ -437,7 +451,7 @@
       },
       "fees": {
         "title": "Fees",
-        "body": "The fee and how it is paid are agreed with each shop directly."
+        "body": "The fee and how it is paid are agreed with each shop directly. We tell a shop at least 30 days before its fee changes. If a shop stops, we pay back the full months it has paid for and not used."
       },
       "use": {
         "title": "What is not allowed",
@@ -449,7 +463,11 @@
       },
       "ending": {
         "title": "Ending",
-        "body": "A shop can stop at any time; tell us by email. We may suspend a shop that breaks these terms or does not pay. Ask for a copy of your data before it is deleted, because a deleted shop cannot be brought back."
+        "body": "A shop can stop at any time; tell us by email. We may suspend a shop that breaks these terms or does not pay. We tell a shop at least 30 days before we end its service.\nWe keep a closed shop's data for 90 days and then delete it. Ask for a copy within that time, because a deleted shop cannot be brought back. The shop must keep the records that tax law requires."
+      },
+      "law": {
+        "title": "Law",
+        "body": "The law of Bangladesh applies to these terms."
       },
       "changes": {
         "title": "Changes",

@@ -126,6 +126,7 @@ EXCEPTIONS = {
     ("POST", f"{T}/staff"): "admin (D2)",
     ("PATCH", f"{T}/staff/{{staff_id}}"): "admin (D2)",
     ("POST", f"{T}/accounts/transfer"): "accountant (D2)",
+    ("POST", f"{T}/accounts/opening"): "admin (T3, test_opening_balances.py)",
     ("POST", f"{T}/procurement/payments"): "accountant (D2)",
     ("POST", f"{T}/customers/collections/{{collection_id}}/apply"): "accountant (S3)",
     ("POST", f"{T}/maintenance/ledger-reconcile"): "manager",

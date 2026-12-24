@@ -49,6 +49,25 @@ describe('LegalPageComponent', () => {
     const el: HTMLElement = open('privacy').nativeElement;
     expect(el.querySelector('address')!.textContent).toContain(LEGAL_INFO.name);
     expect(el.querySelector('a[href^="mailto:"]')!.getAttribute('href')).toBe(`mailto:${LEGAL_INFO.email}`);
+    expect(el.querySelector('a[href^="tel:"]')!.getAttribute('href')).toBe(`tel:${LEGAL_INFO.phone}`);
     expect(!!el.querySelector('[role=note]')).toBe(LEGAL_DRAFT);
+  });
+
+  it('shows support hours only when they are set', () => {
+    const before = LEGAL_INFO.supportHours;
+    const label = new RegExp(`${en.legal.supportHours}|${bn.legal.supportHours}`);
+    try {
+      LEGAL_INFO.supportHours = { en: '', bn: '' };
+      const fixture = open('terms');
+      const address = fixture.nativeElement.querySelector('address')!;
+      expect(address.textContent).not.toMatch(label);
+      LEGAL_INFO.supportHours = { en: 'Test hours', bn: 'Test hours' };
+      fixture.nativeElement.querySelector('button')!.click();
+      fixture.detectChanges();
+      expect(address.textContent).toMatch(label);
+      expect(address.textContent).toContain('Test hours');
+    } finally {
+      LEGAL_INFO.supportHours = before;
+    }
   });
 });

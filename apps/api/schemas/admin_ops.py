@@ -26,6 +26,29 @@ class AccountTransferCreate(BaseModel):
         return self
 
 
+class AccountOpeningSet(BaseModel):
+    """The money the whole shop has at the end of `as_of`. An amount left out stays as it is."""
+
+    cash: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    bank: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    wallet: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    # Left out, it is today.
+    as_of: date | None = None
+
+    @field_validator("as_of")
+    @classmethod
+    def _not_in_the_future(cls, value: date | None) -> date | None:
+        if value and value > shop_today():
+            raise ValueError("The date is in the future")
+        return value
+
+    @model_validator(mode="after")
+    def _something_to_set(self):
+        if self.cash is None and self.bank is None and self.wallet is None:
+            raise ValueError("Enter cash, bank or wallet")
+        return self
+
+
 class ExpenseCreate(BaseModel):
     category_id: UUID
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)

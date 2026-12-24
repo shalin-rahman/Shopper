@@ -52,7 +52,7 @@ def _stored(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
-def _line(code: str, amount: Decimal, text: str, branch_id: UUID | None) -> tuple:
+def signed_line(code: str, amount: Decimal, text: str, branch_id: UUID | None) -> tuple:
     """A line from a signed amount: above zero is a debit, below zero a credit."""
     return code, max(amount, ZERO), max(-amount, ZERO), text, branch_id
 
@@ -81,7 +81,9 @@ async def post(
         raise LedgerError(f"The debits and credits of this {ref_type} differ by {sum(by_branch.values(), ZERO)}")
     if not rows:
         return None
-    rows += [_line(BETWEEN_BRANCHES, -net, "Between branches", branch) for branch, net in by_branch.items() if net]
+    rows += [
+        signed_line(BETWEEN_BRANCHES, -net, "Between branches", branch) for branch, net in by_branch.items() if net
+    ]
 
     codes = sorted({row[0] for row in rows})
     found = await conn.fetch(
@@ -142,7 +144,7 @@ async def post_purchase_return(
     amounts = ((PAYABLE, credited), (INVENTORY, -cost), (STOCK_LOSS, cost - credited))
     await post(
         conn, ctx, ref_type="purchase_return", ref_id=note_id, entry_date=shop_today(), created_by=created_by,
-        lines=[_line(code, amount, text, branch_id) for code, amount in amounts],
+        lines=[signed_line(code, amount, text, branch_id) for code, amount in amounts],
     )
 
 
@@ -176,7 +178,7 @@ async def post_sale(
     )
     await post(
         conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=entry_date, branch_id=branch_id,
-        created_by=created_by, lines=[_line(code, sign * amount, text, branch_id) for code, amount in amounts],
+        created_by=created_by, lines=[signed_line(code, sign * amount, text, branch_id) for code, amount in amounts],
     )
 
 
@@ -196,7 +198,7 @@ async def post_money(
     await post(
         conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=entry_date, created_by=created_by,
         lines=[
-            _line(money_account(method), amount, text, money_branch_id),
-            _line(against, -amount, text, branch_id or money_branch_id),
+            signed_line(money_account(method), amount, text, money_branch_id),
+            signed_line(against, -amount, text, branch_id or money_branch_id),
         ],
     )

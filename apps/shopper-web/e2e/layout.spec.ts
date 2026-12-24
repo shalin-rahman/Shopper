@@ -158,6 +158,31 @@ test.describe('staff form at 360 px, Bangla', () => {
   });
 });
 
+test.describe('opening balances at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 }, authRole: 'admin' });
+
+  test('the owner is asked, and enters the money once', async ({ page, pageErrors }) => {
+    const sent: unknown[] = [];
+    await page.route('**/v1/tenant/accounts/opening', (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: { status: 'success', as_of: '2026-12-24' } });
+    });
+    await page.goto('/accounting');
+    const text = bn.accounting.opening;
+    await expect(page.getByText(text.ask)).toBeVisible();
+    await page.getByRole('button', { name: text.enter }).click();
+    await page.getByLabel(text.cash).fill('5000.50');
+    await page.getByLabel(text.asOf).fill('2026-12-20');
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-opening.png', fullPage: true });
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(extra).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: bn.products.save }).click();
+    await expect(page.getByText(text.saved)).toBeVisible();
+    expect(sent).toEqual([{ cash: 5000.5, bank: null, wallet: null, as_of: '2026-12-20' }]);
+    expect(pageErrors).toEqual([]);
+  });
+});
+
 test.describe('money forms at 360 px, Bangla', () => {
   test.use({ viewport: { width: 360, height: 800 }, authRole: 'accountant' });
 

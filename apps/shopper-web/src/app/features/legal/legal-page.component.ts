@@ -43,6 +43,9 @@ import { LEGAL_DRAFT, LEGAL_INFO, LEGAL_SECTIONS, LegalDoc } from './legal-info'
             @if (info.phone) {
               <br /><a [href]="'tel:' + info.phone" class="font-bold text-shopper-primary underline">{{ info.phone }}</a>
             }
+            @if (supportHours(); as hours) {
+              <br />{{ 'legal.supportHours' | transloco }}: {{ hours }}
+            }
           </address>
         </section>
 
@@ -69,6 +72,10 @@ export class LegalPageComponent {
 
   other(): { lang: 'en' | 'bn'; label: string } {
     return this.locale.activeLang() === 'bn' ? { lang: 'en', label: 'English' } : { lang: 'bn', label: 'বাংলা' };
+  }
+
+  supportHours(): string {
+    return this.info.supportHours[this.locale.activeLang() === 'bn' ? 'bn' : 'en'];
   }
 
   switchLanguage(): void {

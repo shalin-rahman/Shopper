@@ -91,6 +91,14 @@ def test_bad_transfer_is_422(client, body):
     assert r.status_code == 422
 
 
+@pytest.mark.parametrize("body", [
+    {}, {"cash": "-1"}, {"bank": "1.005"}, {"wallet": "x"}, {"as_of": "2026-01-01"}, {"cash": "1", "as_of": "2999-01-01"},
+])
+def test_bad_opening_balance_is_422(client, body):
+    r = client.post("/v1/tenant/accounts/opening", json=body, headers=_headers("admin"))
+    assert r.status_code == 422
+
+
 def test_cashier_cannot_transfer(client):
     r = client.post("/v1/tenant/accounts/transfer", json=TRANSFER, headers=_headers("cashier"))
     assert r.status_code == 403

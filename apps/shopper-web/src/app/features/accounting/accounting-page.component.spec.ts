@@ -3,18 +3,23 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
+import { AuthService } from '../../core/auth/auth.service';
+import { shopToday } from '../../core/shop-date';
 import { AccountingPageComponent } from './accounting-page.component';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe('AccountingPageComponent sending again', () => {
-  function make() {
+  function make(role = 'accountant') {
     TestBed.configureTestingModule({
       imports: [AccountingPageComponent, TranslocoTestingModule.forRoot({
         langs: { en: {} },
         translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
       })],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: AuthService, useValue: { role: () => role } },
+      ],
     });
     const page = TestBed.createComponent(AccountingPageComponent).componentInstance;
     const http = TestBed.inject(HttpTestingController);
@@ -24,7 +29,7 @@ describe('AccountingPageComponent sending again', () => {
       req.flush({}, { status, statusText: 'x' });
       return req.request.body.request_id;
     };
-    return { page, answer };
+    return { page, answer, http };
   }
 
   it('keeps the request id on a retry of a transfer and renews it after success', () => {
@@ -49,5 +54,44 @@ describe('AccountingPageComponent sending again', () => {
     const { page } = make();
     page.accounts.set(['1000', '1001', '1002', '1003', '1100', '2100', '3000', '4000'].map((code) => ({ code })));
     expect(page.moneyAccounts().map((a) => a.code)).toEqual(['1000', '1001', '1002', '1003', '3000']);
+  });
+
+  it('asks the owner for the opening money until it was entered once', () => {
+    const { page } = make('admin');
+    expect(page.askOpening()).withContext('accounts not loaded').toBeFalse();
+    page.accounts.set([{ code: '1000', opening_as_of: null }, { code: '1001', opening_as_of: null }]);
+    expect(page.askOpening()).toBeTrue();
+    page.accounts.set([{ code: '1000', opening_as_of: '2026-12-24' }, { code: '1001', opening_as_of: null }]);
+    expect(page.askOpening()).toBeFalse();
+  });
+
+  it('does not ask an accountant', () => {
+    const { page } = make();
+    page.accounts.set([{ code: '1000', opening_as_of: null }]);
+    expect(page.askOpening()).toBeFalse();
+  });
+
+  it('sends the opening money, zero included, and leaves empty amounts out of the change', () => {
+    const { page, http } = make('admin');
+    page.toggleOpening();
+    page.submitOpening();
+    expect(page.notice()?.error).toBeTrue();
+    page.opening.cash = 0;
+    page.opening.bank = 500;
+    page.submitOpening();
+    const req = http.expectOne('/api/v1/tenant/accounts/opening');
+    expect(req.request.body).toEqual({ cash: 0, bank: 500, wallet: null, as_of: shopToday() });
+    req.flush({});
+    expect(page.showOpening()).toBeFalse();
+  });
+
+  it('counts what the shop owes as a liability above zero', () => {
+    const { page, http } = make();
+    page.loadAccounts();
+    http.expectOne('/api/v1/tenant/accounts').flush({ items: [
+      { code: '1200', account_type: 'asset', current_balance: '500' },
+      { code: '2100', account_type: 'liability', current_balance: '-200' },
+    ] });
+    expect([page.totalAssets(), page.totalLiabilities()]).toEqual([500, 200]);
   });
 });

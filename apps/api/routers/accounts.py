@@ -1,10 +1,12 @@
 from __future__ import annotations
 from fastapi import APIRouter, HTTPException
+from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
-from core.dependencies import AccountantDep, BranchDep
-from schemas import AccountTransferCreate
-from services.ledger import post_pair
+from core.dependencies import AccountantDep, AdminDep, BranchDep
+from schemas import AccountOpeningSet, AccountTransferCreate
+from services.ledger import EQUITY, money_account, post, post_pair, signed_line
 from services.payment_settlement import once_per_request, request_id_used
+from services.stock import main_branch_id
 
 router = APIRouter(prefix="/v1/tenant/accounts", tags=["accounting"])
 
@@ -75,3 +77,48 @@ async def _save_transfer(ctx, body: AccountTransferCreate, auth, branch) -> dict
         )
 
     return {"status": "success", "transfer_id": str(tx_id)}
+
+
+@router.post("/opening")
+async def set_opening_money(ctx: TenantCtxDep, body: AccountOpeningSet, auth: AdminDep):
+    """
+    Sets what the shop has in cash, bank and mobile wallet at the end of a day. Only the difference
+    from the books is posted, against the owner's capital, so sending it again changes nothing.
+    """
+    as_of = body.as_of or shop_today()
+    wanted = {
+        money_account(method): amount
+        for method, amount in (("cash", body.cash), ("bank", body.bank), ("wallet", body.wallet))
+        if amount is not None
+    }
+    async with ctx.transaction() as conn:
+        # The audit trigger's lock, taken before reading: no journal can be half written, and a
+        # second request waits. Nothing else is locked yet, so this cannot deadlock with a sale.
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))", str(ctx.tenant_id))
+        entered = await conn.fetchval(
+            "SELECT max(opening_as_of) FROM tenant_data.accounts WHERE code = ANY($1::text[])", list(wanted)
+        )
+        if entered and as_of < entered:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Opening balances were entered for {entered:%d-%m-%Y}. Use that day or a later one",
+            )
+        rows = await conn.fetch(
+            """
+            SELECT account_code, SUM(debit - credit) AS net FROM tenant_data.ledger_entries
+            WHERE account_code = ANY($1::text[]) AND entry_date <= $2 GROUP BY account_code
+            """,
+            list(wanted), as_of,
+        )
+        booked = {row["account_code"]: row["net"] for row in rows}
+        changes = {code: amount - booked.get(code, 0) for code, amount in wanted.items()}
+        changes[EQUITY] = -sum(changes.values())
+        branch_id = await main_branch_id(conn)
+        await post(
+            conn, ctx, ref_type="opening", ref_id=ctx.tenant_id, entry_date=as_of, created_by=auth["uid"],
+            lines=[signed_line(code, change, "Opening balance", branch_id) for code, change in changes.items()],
+        )
+        await conn.execute(
+            "UPDATE tenant_data.accounts SET opening_as_of = $1 WHERE code = ANY($2::text[])", as_of, list(wanted)
+        )
+    return {"status": "success", "as_of": as_of.isoformat()}

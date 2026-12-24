@@ -162,8 +162,9 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Tax numbers for customers and suppliers, the buyer kept on the invoice, and a list of big till sales without a buyer number (V1, migration 047).
 - [x] An expense, a supplier return or an account transfer sent again counted twice (S12, migration 048).
 - [x] A manager can correct a buyer number stored on an invoice (left over from V1).
-- [x] Sales, payments, refunds and returns were missing from the ledger; only collections were posted (T1, migration 049). Not to be released before T2 and T3.
-- [x] Purchases, supplier payments, stock changes and expenses were missing from the ledger or posted one-sided (T2, migration 050). Not to be released before T3.
+- [x] Sales, payments, refunds and returns were missing from the ledger; only collections were posted (T1, migration 049).
+- [x] Purchases, supplier payments, stock changes and expenses were missing from the ledger or posted one-sided (T2, migration 050).
+- [x] Shops from before the ledger had no opening balances (T3, migration 051). T1 to T3 are released together (`docs/DEPLOY.md`).
 - [ ] Expenses page: "Spent this month" adds up every expense ever (S14).
 - [ ] The expiry panel and the new invoice number use the UTC date, so they are a day behind before 6 in the morning (S14).
 - [ ] The stock type choices ("receive", "damage") on the inventory page are English in Bangla (S14).
@@ -188,7 +189,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [ ] V10: the till says when its prices are old.
 - [ ] V11: CI fails on known security faults in dependencies and on lint errors.
 - [x] Draft privacy and terms pages in both languages with the owner's details, linked from sign-in, registration and checkout (part of V12, 2026-12-24).
-- [ ] V12, the rest: consent at registration; the monthly sales total in the platform report for shops that agreed. The user gives the legal details and approves the text.
+- [ ] V12, the rest: consent at registration; the monthly sales total in the platform report for shops that agreed. The user gave the legal details and rules (2026-12-24, in the draft); left for the user: support hours and approval of the text.
 - [x] The user agreed to D20 (cancel instead of overwrite, fees recorded by hand, platform reports with activity and, changed the same day, the monthly sales total of shops that agreed) and added D21 and D22 (2026-12-24).
 - [x] Fixed values that should be settings (D27, 2026-12-24): platform owner's login, shop addresses (`shopper.com`), default VAT on new and imported products, Redis off in Compose.
 - [ ] V15: server limits as settings, old owner accounts. V16: operator's details and the buyer-number limit from the server.
@@ -203,6 +204,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
+- 2026-12-24 (T3, migration 051; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 241 passed, 0 skipped (migrations 002 to 051); web 208 unit, 58 e2e, build ok; mobile not rerun (no change there). The next free migration number is 052. Next session: S13.
 - 2026-12-24 (settings instead of fixed values, D27, no session; not committed): API unit 584 passed, 12 skipped without `tests/integration`; integration 232 passed, 0 skipped; web 204 unit, 57 e2e, build ok; mobile 128, analyze clean; Render image smoke test ok. No built-in platform owner any more: `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD_HASH` are required, and the published password is refused. Next session: T3.
 - 2026-12-24 (planning, no code): every open item now has a session or an entry under "Blocked and deferred". New: S14, V13, V14 and decision D26. No checks rerun. Next session: T3.
 - 2026-12-24 (T2, migration 050; not committed): API unit 581 passed, 238 skipped; integration 232 passed, 0 skipped (migrations 002 to 050); web 198 unit, 54 e2e, build ok; mobile not rerun (no change there). Not to be released before T3. The next free migration number is 051. Next session: T3, then S13.

@@ -52,7 +52,7 @@ The skipped tests include the integration tests. They need a scratch PostgreSQL 
 | Catalog, inventory, procurement, suppliers, customers | `apps/api/routers` | Done |
 | Invoices, returns, receipts, expenses, VAT reports | `apps/api/routers` | Done |
 | Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoices.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
-| Accounts | `apps/api/routers` | Partly: sales, purchases, stock, expenses and transfers are posted; opening balances and account reports are not built yet (master plan T3 to T6) |
+| Accounts | `apps/api/routers` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; account reports are not built yet (master plan T4 to T6) |
 | Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: VAT registers, stock value, aging and monthly totals; accounts, sales, purchase, expense and platform admin reports are planned (master plan T4 to U16) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |

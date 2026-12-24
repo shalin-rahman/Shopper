@@ -1,6 +1,70 @@
 {
   "components": {
     "schemas": {
+      "AccountOpeningSet": {
+        "description": "The money the whole shop has at the end of `as_of`. An amount left out stays as it is.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "bank": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "cash": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash"
+          },
+          "wallet": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallet"
+          }
+        },
+        "title": "AccountOpeningSet",
+        "type": "object"
+      },
       "AccountTransferCreate": {
         "properties": {
           "amount": {
@@ -6336,6 +6400,51 @@
           }
         ],
         "summary": "List Accounts",
+        "tags": [
+          "accounting"
+        ]
+      }
+    },
+    "/v1/tenant/accounts/opening": {
+      "post": {
+        "description": "Sets what the shop has in cash, bank and mobile wallet at the end of a day. Only the difference\nfrom the books is posted, against the owner's capital, so sending it again changes nothing.",
+        "operationId": "set_opening_money_v1_tenant_accounts_opening_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountOpeningSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Opening Money",
         "tags": [
           "accounting"
         ]

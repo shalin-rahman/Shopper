@@ -1154,6 +1154,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `048_money_request_id.sql` | `request_id` on `expenses`, `supplier_payments`, `debit_notes` and `account_transfers`, unique per shop |
 | `049_ledger_posting.sql` | `ledger_entries.journal_id`, `entry_date`, `branch_id`, `created_by`; accounts `1002`, `1003`, `1200`, `1300`, `1900`, `2200`, `2300`, `5002`; collection trigger dropped |
 | `050_money_methods.sql` | `expenses.payment_method`, `supplier_payments.is_advance`, `stock_transactions.paid_by` |
+| `051_opening_balances.sql` | One opening entry per existing shop; `accounts.opening_as_of` |
 
 ### 5.4 RLS Policies
 
@@ -1354,7 +1355,8 @@ Routers access via:
 | `POST /v1/register` | `RegisterPageComponent` (`/register`) | *(not wired yet)* |
 | `GET /v1/tenant/staff`, `PATCH /v1/tenant/staff/{id}` | `StaffPageComponent` | *(not wired yet)* |
 | `GET /v1/tenant/accounts` | `AccountingDashboardComponent` | *(not wired yet)* |
-| `POST /v1/tenant/accounts/transfer` | `AccountingDashboardComponent` | *(not wired yet)* |
+| `POST /v1/tenant/accounts/transfer` | `AccountingPageComponent` | `submitTransfer()` |
+| `POST /v1/tenant/accounts/opening` | `AccountingPageComponent` | `submitOpening()` |
 | `GET /v1/tenant/receipts/{id}/pdf` | *(not wired yet)* | *(not wired yet)* |
 | `GET /v1/marketplace/search` | `MarketplacePageComponent` (`/marketplace`) | *(N/A)* |
 | `GET /health` | `ApiHealthStatusComponent` | *(N/A)* |
