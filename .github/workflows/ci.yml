@@ -121,10 +121,18 @@ jobs:
       - run: docker build -f infra/render/Dockerfile -t shopper-render .
       - run: bash infra/render/smoke.sh shopper-render
 
+  # Backs up, drops and restores scratch databases on servers the script starts itself.
+  backup-restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t shopper-backup infra/backup
+      - run: bash infra/backup/test.sh shopper-backup
+
   # Publishes to GitHub Packages with the workflow's own token, so no secrets are needed.
   docker-build-push:
     runs-on: ubuntu-latest
-    needs: [api-tests, api-integration, web-build, mobile, compose-config, render-image]
+    needs: [api-tests, api-integration, web-build, mobile, compose-config, render-image, backup-restore]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     permissions:
       contents: read

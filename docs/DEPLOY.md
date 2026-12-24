@@ -19,8 +19,9 @@
    - `ALLOW_TENANT_OVERRIDE`: Keep `false` in production. When `true`, any caller can pick a tenant with the `X-Shopper-Tenant` header, and localhost or a bare IP falls back to `demo`. docker-compose defaults to `false`; `.env.example` sets `true` for local dev.
    - `PLATFORM_ROOT_DOMAIN`: the bare root domain, for example `shop.example`. The API reads the tenant from the Host: `acme.shop.example` is tenant `acme`. Do not put a scheme or path in it.
    - `STOREFRONT_PUBLIC_BASE_URL`: root URL of the tenant sites, for example `https://shop.example`. Links get the tenant in front of the host (`https://acme.shop.example`), or fill a `{subdomain}` placeholder. Use host style with no path: gateway callbacks go to `/api/...` on that host, and OpenResty serves `/api/` only at the root. Use the same root as `PLATFORM_ROOT_DOMAIN`, and make sure wildcard DNS and TLS cover it. Empty means `https://<tenant>.shopper.com`.
-   - `SHOPPER_API_URL` (Flutter build-time `--dart-define`): template used by mobile POS (`defaultValue: https://{tenant}.shopper.com/api`). For local emulator dev against `ALLOW_TENANT_OVERRIDE=true`, run `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (requests send `X-Shopper-Tenant` and `X-Shopper-Branch`).
+   - `SHOPPER_API_URL` (Flutter build-time `--dart-define`): template used by mobile POS (`defaultValue: https://{tenant}.shopper.com/api`). For local emulator dev against `ALLOW_TENANT_OVERRIDE=true`, run `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (requests send `X-Shopper-Tenant` and `X-Shopper-Branch`). The signed APK for shops: `shopper-mobile/README.md`, "Release build".
    - `LETSENCRYPT_EMAIL`: for automated TLS.
+   - `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_PASSPHRASE`: Optional. They send an encrypted copy of each backup to S3-compatible storage. See "Backup and restore".
 
 ## Deployment Steps
 1. **Build and Start**:
@@ -66,7 +67,7 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
 3. Every start applies new migrations before the API takes requests. If one fails, the deploy fails and the old version keeps running. Take a Neon branch or backup before a release that rewrites data.
 4. **Own domain** (needed for more than one shop): in the Render service add the root domain and `*.<root>` as custom domains, then set `PLATFORM_ROOT_DOMAIN=<root>`. `STOREFRONT_PUBLIC_BASE_URL` follows from it. Render requires the root domain to point to it as well.
    **Without a domain** exactly one shop works: register it with the first part of the Render address as its subdomain (`my-shop` for `my-shop.onrender.com`), at `/register`.
-5. Optional settings from the list above (`SSLCOMMERZ_*`, `PRINTED_CHECKOUT_LINK_DAYS`) are added in the Render dashboard.
+5. Optional settings from the list above (`SSLCOMMERZ_*`, `PRINTED_CHECKOUT_LINK_DAYS`) are added in the Render dashboard. Keep a filled-in copy of the settings in `.env.preprod` in the project root if you want one; git ignores every `.env.*` file except `.env.example`.
 
 - Render deploys the `dev` branch after its GitHub checks pass (`autoDeployTrigger: checksPass`).
 - The free plan sleeps after 15 minutes without visitors and takes about a minute to wake, which includes payment callbacks. Use a paid plan for a real shop.
@@ -93,9 +94,30 @@ After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `
 - bKash and Nagad fail closed and Rocket returns 501 until provider contracts arrive.
 - Ensure `HMAC` secrets and `Store ID` credentials match your gateway dashboards.
 
-## Backup Strategy
-- Use `pg_dump` on the `shopper` database regularly.
-- Ensure `database/migrations/` are version-controlled alongside your code.
+## Backup and restore
+The `backup` service in Compose backs up the main database and every shop's own database each night after 02:00 (Bangladesh time) with `pg_dump -Fc`. If the server was off or a backup failed, it tries again within the hour. It keeps the copies of the last 7 days and the first copy of each of the last 4 weeks, in the volume `backup_data`: `/backups/<database>/daily` and `/backups/<database>/weekly`. It does not run on Render; there, use Neon's own backups.
+
+- **Back up now**, for example before a migration: `docker compose exec backup backup.sh`
+- **Is the newest backup fresh?** `docker compose exec backup backup.sh check` exits 1 and logs an error when a database has no backup from the last 26 hours. The service runs it every hour, so errors are in `docker compose logs backup`, and `docker compose ps` shows the service as unhealthy. `GET /health` does not report backups.
+- **Does it restore?** `docker compose exec backup restore-check.sh` restores the newest copy of each database to a throwaway database, compares the rows of every table with the counts taken during the backup, and drops it again. Run it once a month. It needs free space for one more copy of the largest database.
+- **Copy off this server.** The volume is on the same disk as the database, and `docker compose down -v` deletes both. Either set the `BACKUP_S3_*` variables and `BACKUP_PASSPHRASE` in `.env` (off by default; copies are encrypted with GnuPG, AES-256, before they leave, and kept 7 daily and 4 weekly there too), or copy the folder yourself: `docker compose cp backup:/backups ./shopper-backups`. Those files are not encrypted. Keep the passphrase somewhere other than this server.
+- Backups do not contain `.env`, the certificates or the database roles. Keep a copy of `.env`; the roles are made by `database/init` on a new server.
+- The folder of a database that no longer exists is not deleted by itself.
+
+**Restore.** This replaces the whole database with the copy; everything entered after it is lost. Take a backup first if the database still opens.
+1. On a new server, set up `.env`, run `docker compose up -d --build postgres backup`, and put the saved files back: `docker compose cp ./shopper-backups/. backup:/backups`, then `docker compose exec -u root backup chown -R backup:backup /backups`. The service has by then backed up the new, empty database too, so the newest file is not the one you want.
+2. Stop the API: `docker compose stop api`
+3. Choose a file: `docker compose exec backup ls /backups/shopper/daily`
+4. Restore it:
+   ```bash
+   docker compose exec backup pg_restore --exit-on-error --clean --if-exists --create -d postgres /backups/shopper/daily/<file>.dump
+   ```
+   Do the same for each shop with its own database, with a file from the same night.
+5. Apply newer migrations if the copy is older than the code (see "Apply Migrations"), then `docker compose start api`.
+
+A copy from S3 is opened with `gpg -d -o <file>.dump <file>.dump.gpg`, which asks for the passphrase.
+
+`infra/backup/test.sh <image>` tests all of this on a throwaway PostgreSQL and S3 server: it backs up, drops and restores scratch databases and compares every table. CI runs it on every push (job `backup-restore`). It has not yet been run against a real S3 provider.
 
 ---
 ## Before production (updated 2026-12-23)

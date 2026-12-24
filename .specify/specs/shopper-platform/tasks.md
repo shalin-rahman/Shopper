@@ -144,14 +144,15 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Web and mobile show each role only what it may do (S6).
 - [x] The API enforces the roles; a test fails when a new write route has no role rule (S7).
 - [x] Find any invoice (search, status, dates, pages), true totals on the home page, and the marketplace page shows its products (S8).
-- [ ] Backup and restore (V5).
+- [x] Backup and restore (V5, 2026-12-24, not committed): nightly copies of every database, a restore check, optional encrypted S3 copy. Not tried with a real S3 provider.
 - [x] Fixed in S10 (migration 041): full return of a till sale is refused when its VAT was rounded down; 4-decimal web totals cannot be paid off; two tills syncing at once can deadlock; the seller is not stored on a sale.
 - [x] Staff checked on every request, password reset, 12-hour sign-in, staff member recorded in the change log (S5, migration 042, 8b3e9e2).
 - [ ] The owner has no screen for the change log (U12).
 - [x] A second integration run on the same database failed: `test_commerce_flows.py` replayed migration 033 over 040's stock function. It now runs 040 again (S3).
 - [ ] Goods sent back to a paid supplier do not show as owed by them; goods received without a purchase order must ask how they were paid (T2).
 - [x] CI runs integration and e2e (V4). Green on GitHub on 8b3e9e2.
-- [ ] Android app is signed with a test key; the user must make and keep the real key (V7).
+- [x] Release builds of the Android app no longer use the debug key; `shopper-mobile/tool/build_release.sh` builds and checks the signed APK (V7, 2026-12-24).
+- [ ] The user must make the real signing key and keep two copies (V7).
 - [ ] Excel import of products, customers and suppliers (U11).
 - [ ] Receipts cut 1.5 to 1 (U1).
 - [x] Home showed a made-up sample amount (S8).
@@ -167,10 +168,12 @@ Each has its steps in the master plan; the session ID is in brackets.
 
 ### Open, waiting on outside input (2026-12-23)
 - CI (with the database and browser jobs) and CodeQL are green on bc94dee; 0371d18, 63e0b8a and 662cc9e are not pushed. The link check has not run on GitHub.
-- X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 first images on GitHub Packages (no secrets needed since 2026-12-24). Details in the master plan, "Blocked and deferred".
+- X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 is closed: CI published the images on 050515f. Details in the master plan, "Blocked and deferred".
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
+- 2026-12-24 (V7; not committed): mobile 121 passed, analyze clean; APK built and signed with a throwaway key in a container. Waits for the user's real key. Next session: V1.
+- 2026-12-24 (V5; not committed): `infra/backup/test.sh` passed; CI job `backup-restore` runs it (not yet run on GitHub); API unit 507 passed, 144 skipped. Next session: V7.
 - 2026-12-24 (S11, migration 046; not committed): API unit 502 passed, 143 skipped; integration 137 passed, 0 skipped (migrations 002 to 046); web 171 unit, 51 e2e, build ok; mobile 110 passed, analyze clean. The next free migration number is 047. Next session: V5.
 - 2026-12-24 (Render, Neon, GitHub Packages, migration 044; not committed): API unit 490 passed, 122 skipped; the Render image passed `infra/render/smoke.sh` on PostgreSQL 16 and 17. Not yet run on GitHub, Render or Neon. The next free migration number is 045.
 - 2026-12-24 (S9, not committed): API unit 480 passed, 122 skipped; integration 116 passed, 0 skipped (migrations 002 to 043); web and mobile not rerun (no change there). Next session: S11.

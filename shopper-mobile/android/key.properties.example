@@ -1,0 +1,7 @@
+# Copy to key.properties (ignored by git) and fill in. Never commit the copy or the key.
+# storeFile is relative to this folder. In passwords, write a backslash as \\.
+storeFile=shopper-release.jks
+storePassword=
+keyAlias=shopper
+# Same as storePassword for a key made with the command in the README.
+keyPassword=

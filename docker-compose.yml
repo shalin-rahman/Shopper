@@ -83,7 +83,34 @@ services:
       - redis_data:/data
     command: redis-server --appendonly yes
 
+  # Nightly backups; see "Backup and restore" in docs/DEPLOY.md.
+  backup:
+    build:
+      context: ./infra/backup
+    environment:
+      PGHOST: postgres
+      PGUSER: ${SHOPPER_POSTGRES_USER:-shopper}
+      PGPASSWORD: ${SHOPPER_POSTGRES_PASSWORD:-shopper_dev_change_me}
+      PGDATABASE: ${SHOPPER_POSTGRES_DB:-shopper}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+    volumes:
+      - backup_data:/backups
+    healthcheck:
+      test: ["CMD", "backup.sh", "check"]
+      interval: 10m
+      timeout: 30s
+      start_period: 10m
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   openresty_acme:
   redis_data:
+  backup_data:

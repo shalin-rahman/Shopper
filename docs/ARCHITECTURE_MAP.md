@@ -68,7 +68,7 @@ graph TB
 | Mobile | Flutter/Dart, BLoC, Drift (SQLite), GetIt DI | `shopper-mobile/` |
 | Database | PostgreSQL 15+, RLS, uuid-ossp, citext | `database/` |
 | Cache | Redis (async, optional) | via `redis_client.py` |
-| Infra | Docker Compose, OpenResty; or Render and Neon in one container | `infra/`, `docker-compose.yml`, `render.yaml` |
+| Infra | Docker Compose, OpenResty, nightly backups (`infra/backup`); or Render and Neon in one container | `infra/`, `docker-compose.yml`, `render.yaml` |
 
 ---
 
