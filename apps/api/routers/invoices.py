@@ -46,6 +46,7 @@ from services.buyer import (
 )
 from services.checkout_link import new_checkout_link
 from services.ledger import ADVANCES, RECEIVABLE, post_money, post_sale
+from services.packs import PAPER_LINES, find_pack, paper_price, paper_qty, piece_price, require_active
 from services.party import credit_exceeded, lock_customers
 from services.payment_settlement import (
     PENDING_PAYMENT_HOLD,
@@ -55,7 +56,7 @@ from services.payment_settlement import (
     request_id_used,
     settle_invoice,
 )
-from services.shop_print import draw_logo, footer_text, header_lines, payment_lines
+from services.shop_print import draw_fitted, draw_logo, footer_text, header_lines, payment_lines
 from services.stock import (
     lock_levels,
     lock_products,
@@ -64,7 +65,7 @@ from services.stock import (
     request_id_conflicts,
     same_qty,
 )
-from services.units import format_qty, line_money, require_qty
+from services.units import require_qty
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
 
@@ -94,7 +95,7 @@ def _calculate_invoice_totals(
 
     for line in lines:
         vat_rate = Decimal(str(line.vat_rate_pct))
-        line_subtotal = line_money(line.qty, line.unit_price)
+        line_subtotal = line.amount
         line_vat = _money(line_subtotal * vat_rate / Decimal("100"))
         line_total = line_subtotal + line_vat
 
@@ -248,7 +249,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 raise HTTPException(status_code=404, detail="Customer not found")
             require_number(total_amount, customer)
 
-            for line in body.lines:
+            for line, pline in zip(body.lines, processed_lines):
                 unit = None
                 if line.product_id:
                     unit = await conn.fetchval(
@@ -260,7 +261,13 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                             status_code=400,
                             detail=f"Product {line.product_id} is missing or inactive",
                         )
-                require_qty(unit, line.qty)
+                pline["pack_factor"] = None
+                if line.pack_id:
+                    pack = await find_pack(conn, line.product_id, line.pack_id)
+                    require_active(pack)
+                    factor = pline["pack_factor"] = pack["factor"]
+                    pline |= {"qty": line.pack_qty * factor, "unit_price": piece_price(line.pack_price, factor)}
+                require_qty(unit, pline["qty"])
 
             branch_id = await branch.resolve(conn)
             invoice_row = await conn.fetchrow(
@@ -289,8 +296,8 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                     """
                     INSERT INTO tenant_data.invoice_lines (
                         tenant_id, invoice_id, product_id, description, qty, unit_price,
-                        vat_rate_pct, vat_amount, line_total
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                        vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                     RETURNING *
                     """,
                     ctx.tenant_id,
@@ -302,6 +309,9 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                     pline["vat_rate_pct"],
                     pline["vat_amount"],
                     pline["line_total"],
+                    pline["pack_id"],
+                    pline["pack_qty"],
+                    pline["pack_factor"],
                 )
                 line_rows.append(lr)
     except asyncpg.exceptions.UniqueViolationError:
@@ -384,11 +394,12 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
                 SELECT l.id, l.product_id, l.qty, l.unit_price, l.vat_rate_pct, l.vat_amount, l.line_total, p.unit
                 FROM tenant_data.invoice_lines l
                 JOIN tenant_data.products p ON p.id = l.product_id
-                WHERE l.invoice_id = $1 AND l.product_id = $2
-                ORDER BY l.created_at, l.id
+                WHERE l.invoice_id = $1 AND l.product_id = $2 AND ($3::uuid IS NULL OR l.id = $3)
+                ORDER BY l.created_at, l.pack_id IS NOT NULL, l.id
                 """,
                 body.invoice_id,
                 item.product_id,
+                item.invoice_line_id,
             )
             item_allocations = _allocate_return_item(item, lines, returned_by_line, returned_money)
             allocations.extend(item_allocations)
@@ -1234,9 +1245,7 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
         refuse_opening(invoice_row)
         buyer = await buyer_on_paper(conn, invoice_row)
 
-        line_rows = await conn.fetch(
-            "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1", id
-        )
+        line_rows = await conn.fetch(PAPER_LINES, id)
 
         tenant_settings = await conn.fetchrow(
             "SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id
@@ -1287,8 +1296,8 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     c.setFont("Helvetica", 10)
     for lr in line_rows:
         c.drawString(1 * inch, y, str(lr['description'])[:30])
-        c.drawString(4 * inch, y, format_qty(lr['qty']))
-        c.drawString(5 * inch, y, str(lr['unit_price']))
+        draw_fitted(c, 4 * inch, y, paper_qty(lr), 0.95 * inch, "Helvetica", 10)
+        c.drawString(5 * inch, y, str(paper_price(lr)))
         c.drawString(6 * inch, y, str(lr['vat_amount']))
         c.drawString(7 * inch, y, str(lr['line_total']))
         y -= 0.2 * inch

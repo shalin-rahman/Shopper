@@ -62,6 +62,31 @@ export interface Brand {
   manufacturer: string | null;
 }
 
+/** A named number of a product's units, such as a box of 24. */
+export interface Pack {
+  id: string;
+  product_id: string;
+  name_en: string;
+  name_bn: string;
+  factor: string;
+  /** Empty: the factor times the product's price. */
+  sell_price: string | null;
+  barcode: string | null;
+  is_active: boolean;
+}
+
+export type PackBody = Partial<Omit<Pack, 'id' | 'product_id'>>;
+
+/** "box (24 pcs)" */
+export function packLabel(pack: Pack, unit: string, lang: string): string {
+  return `${lang === 'bn' ? pack.name_bn : pack.name_en} (${Number(pack.factor)} ${unit})`.replace(' )', ')');
+}
+
+/** What one pack sells for, as a number for a price field. */
+export function packPrice(pack: Pack, sellPrice: string | null): number {
+  return Number(pack.sell_price ?? (Number(pack.factor) * Number(sellPrice ?? 0)).toFixed(2));
+}
+
 /** Below the level the shop wants to reorder at. */
 export function isLowStock(p: Product): boolean {
   return p.reorder_level != null && Number(p.stock_quantity) <= Number(p.reorder_level);
@@ -103,6 +128,18 @@ export class ProductService {
 
   brands(): Observable<Brand[]> {
     return this.http.get<Brand[]>(`${this.base}/v1/tenant/products/brands`);
+  }
+
+  packs(productId: string): Observable<Pack[]> {
+    return this.http.get<Pack[]>(`${this.base}/v1/tenant/products/${productId}/packs`);
+  }
+
+  createPack(productId: string, body: PackBody): Observable<Pack> {
+    return this.http.post<Pack>(`${this.base}/v1/tenant/products/${productId}/packs`, body);
+  }
+
+  updatePack(productId: string, packId: string, body: PackBody): Observable<Pack> {
+    return this.http.patch<Pack>(`${this.base}/v1/tenant/products/${productId}/packs/${packId}`, body);
   }
 
   suppliers(): Observable<{ id: string; name_en: string }[]> {

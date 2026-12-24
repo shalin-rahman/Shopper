@@ -15,6 +15,9 @@ from schemas import (
     CategoryCreate,
     CategoryOut,
     LabelRequest,
+    PackCreate,
+    PackOut,
+    PackUpdate,
     ProductCreate,
     ProductOut,
     ProductUpdate,
@@ -65,6 +68,18 @@ async def _check_links(conn, fields: dict, product_id: UUID | None) -> None:
         )
         if other:
             raise HTTPException(status_code=409, detail=f"Barcode is already used by {other}")
+        await _check_pack_barcodes(conn, fields["barcode"])
+
+
+async def _check_pack_barcodes(conn, barcode: str, pack_id: UUID | None = None) -> None:
+    """A barcode names one thing in the shop: a product or a pack."""
+    other = await conn.fetchrow(
+        "SELECT k.name_en, p.sku FROM tenant_data.product_packs k JOIN tenant_data.products p ON p.id = k.product_id "
+        "WHERE k.barcode = $1 AND k.is_active AND k.id IS DISTINCT FROM $2::uuid LIMIT 1",
+        barcode, pack_id,
+    )
+    if other:
+        raise HTTPException(status_code=409, detail=f"Barcode is already used by {other['name_en']} of {other['sku']}")
 
 
 async def _update_row(conn, product_id: UUID, fields: dict):
@@ -182,6 +197,8 @@ async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: Setti
             if body.attributes:
                 details["attributes"] = body.attributes
             await _check_links(conn, {**details, "barcode": body.barcode}, None)
+            if not body.barcode:
+                await _check_pack_barcodes(conn, bc)
 
             row = await conn.fetchrow(
                 f"""
@@ -303,6 +320,113 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
                 ref_type="stock_opening" if raised else None, created_by=auth["uid"],
             )
     return _row_to_out(row)
+
+_PACK_COLUMNS = "id, product_id, name_en, name_bn, factor, sell_price, barcode, is_active"
+
+
+async def _pack_product(conn, product_id: UUID):
+    """The product, locked: two people changing its packs take turns."""
+    product = await conn.fetchrow("SELECT unit FROM tenant_data.products WHERE id = $1 FOR UPDATE", product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return product
+
+
+async def _check_barcode_free(conn, barcode: str, pack_id: UUID | None) -> None:
+    sku = await conn.fetchval(
+        "SELECT sku FROM tenant_data.products WHERE barcode = $1 AND is_active LIMIT 1", barcode
+    )
+    if sku:
+        raise HTTPException(status_code=409, detail=f"Barcode is already used by {sku}")
+    await _check_pack_barcodes(conn, barcode, pack_id)
+
+
+@router.get("/{product_id}/packs", response_model=list[PackOut])
+async def list_packs(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
+    """The boxes, cartons and sacks this product is bought and sold in, also the ones switched off."""
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            f"SELECT {_PACK_COLUMNS} FROM tenant_data.product_packs WHERE product_id = $1"
+            " ORDER BY is_active DESC, factor, name_en",
+            product_id,
+        )
+    return [PackOut(**dict(r)) for r in rows]
+
+
+@router.post("/{product_id}/packs", response_model=PackOut, status_code=201)
+async def create_pack(ctx: TenantCtxDep, product_id: UUID, body: PackCreate, _auth: ManagerDep):
+    try:
+        async with ctx.transaction() as conn:
+            product = await _pack_product(conn, product_id)
+            require_qty(product["unit"], body.factor)
+            if body.barcode:
+                await _check_barcode_free(conn, body.barcode, None)
+            row = await conn.fetchrow(
+                f"""
+                INSERT INTO tenant_data.product_packs (
+                    tenant_id, product_id, name_en, name_bn, factor, sell_price, barcode
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                RETURNING {_PACK_COLUMNS}
+                """,
+                ctx.tenant_id, product_id, body.name_en, body.name_bn or body.name_en, body.factor,
+                body.sell_price, body.barcode,
+            )
+    except asyncpg.exceptions.UniqueViolationError as exc:
+        raise _pack_taken(exc)
+    return PackOut(**dict(row))
+
+
+@router.patch("/{product_id}/packs/{pack_id}", response_model=PackOut)
+async def update_pack(ctx: TenantCtxDep, product_id: UUID, pack_id: UUID, body: PackUpdate, _auth: ManagerDep):
+    try:
+        async with ctx.transaction() as conn:
+            product = await _pack_product(conn, product_id)
+            old = await conn.fetchrow(
+                f"SELECT {_PACK_COLUMNS} FROM tenant_data.product_packs WHERE id = $1 AND product_id = $2",
+                pack_id, product_id,
+            )
+            if not old:
+                raise HTTPException(status_code=404, detail="Pack not found")
+            new = dict(old) | body.model_dump(exclude_unset=True)
+            if any(new[key] != old[key] for key in ("name_en", "name_bn", "factor")):
+                if await conn.fetchval(
+                    """
+                    SELECT EXISTS (SELECT 1 FROM tenant_data.po_lines WHERE pack_id = $1)
+                        OR EXISTS (SELECT 1 FROM tenant_data.invoice_lines WHERE pack_id = $1)
+                    """,
+                    pack_id,
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="This pack is on a purchase or a sale, so its name and size stay. "
+                               "Switch it off and make a new one.",
+                    )
+            if new["factor"] != old["factor"]:
+                require_qty(product["unit"], new["factor"])
+            if new["is_active"] and new["barcode"] and (
+                not old["is_active"] or new["barcode"] != old["barcode"]
+            ):
+                await _check_barcode_free(conn, new["barcode"], pack_id)
+            row = await conn.fetchrow(
+                f"""
+                UPDATE tenant_data.product_packs
+                SET name_en = $2, name_bn = $3, factor = $4, sell_price = $5, barcode = $6, is_active = $7,
+                    updated_at = now()
+                WHERE id = $1
+                RETURNING {_PACK_COLUMNS}
+                """,
+                pack_id, new["name_en"], new["name_bn"], new["factor"], new["sell_price"], new["barcode"],
+                new["is_active"],
+            )
+    except asyncpg.exceptions.UniqueViolationError as exc:
+        raise _pack_taken(exc)
+    return PackOut(**dict(row))
+
+
+def _pack_taken(exc: asyncpg.exceptions.UniqueViolationError) -> HTTPException:
+    what = "Barcode is already used" if "barcode" in (exc.constraint_name or "") else "This product already has a pack with this name"
+    return HTTPException(status_code=409, detail=what)
+
 
 @router.post("/{product_id}/variants", response_model=VariantResult, status_code=201)
 async def create_variants(

@@ -62,4 +62,6 @@
     <app-shopper-button variant="outline" (btnClick)="closed.emit()">{{ 'branches.cancel' | transloco }}</app-shopper-button>
     <app-shopper-button [loading]="saving()" (btnClick)="save()">{{ 'products.save' | transloco }}</app-shopper-button>
   </div>
+
+  <app-product-packs [product]="product" />
 </section>

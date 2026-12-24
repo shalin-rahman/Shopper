@@ -10,7 +10,8 @@ from schemas import (
     DebitNoteOut
 )
 from core.tenant_context import TenantCtxDep
-from services.ledger import INVENTORY, PAYABLE, money_account, post_pair
+from services.ledger import PAYABLE, money_account, post_pair, post_receipt
+from services.packs import find_pack, piece_price, require_active
 from services.payment_settlement import once_per_request, request_id_used
 from services.stock import lock_products, record_movement
 from services.units import require_qty
@@ -19,7 +20,7 @@ router = APIRouter(prefix="/v1/tenant/procurement", tags=["procurement"])
 
 @router.post("/po", response_model=POOut, status_code=201)
 async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: AccountantDep):
-    total_amount = sum(line.qty * line.unit_cost for line in body.lines)
+    total_amount = sum(line.amount for line in body.lines)
 
     try:
         async with ctx.transaction() as conn:
@@ -37,10 +38,20 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: Accoun
                     [line.product_id for line in body.lines],
                 )
             }
+            goods = []
             for line in body.lines:
+                qty, unit_cost, factor = line.qty, line.unit_cost, None
+                if line.pack_id and line.product_id in units:
+                    pack = await find_pack(conn, line.product_id, line.pack_id)
+                    require_active(pack)
+                    factor = pack["factor"]
+                    qty, unit_cost = line.pack_qty * factor, piece_price(line.pack_cost, factor)
                 # An unknown product gets its 404 from the foreign key below.
                 if line.product_id in units:
-                    require_qty(units[line.product_id], line.qty)
+                    require_qty(units[line.product_id], qty)
+                elif line.pack_id:
+                    raise HTTPException(status_code=404, detail="Referenced supplier or product not found")
+                goods.append((line, qty, unit_cost, factor))
 
             # Create PO
             po_row = await conn.fetchrow(
@@ -55,14 +66,15 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: Accoun
 
             po_id = po_row["id"]
             line_rows = []
-            for line in body.lines:
+            for line, qty, unit_cost, factor in goods:
                 lr = await conn.fetchrow(
                     """
-                    INSERT INTO tenant_data.po_lines (po_id, product_id, qty, unit_cost, line_total)
-                    VALUES ($1, $2, $3, $4, $5)
+                    INSERT INTO tenant_data.po_lines (
+                        po_id, product_id, qty, unit_cost, line_total, pack_id, pack_qty, pack_factor
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                     RETURNING *
                     """,
-                    po_id, line.product_id, line.qty, line.unit_cost, line.qty * line.unit_cost
+                    po_id, line.product_id, qty, unit_cost, line.amount, line.pack_id, line.pack_qty, factor
                 )
                 line_rows.append(lr)
     except asyncpg.exceptions.UniqueViolationError:
@@ -98,10 +110,10 @@ async def receive_po(ctx: TenantCtxDep, po_id: UUID, auth: AccountantDep, branch
             )
 
         await conn.execute("UPDATE tenant_data.purchase_orders SET status = 'received', updated_at = now() WHERE id = $1", po_id)
-        # The order's own total, not the sum of its rounded lines: what the shop owes comes from it.
-        await post_pair(
-            conn, ctx, ref_type="purchase", ref_id=po_id, debit=INVENTORY, credit=PAYABLE,
-            amount=po["total_amount"], text=f"Goods received, order {po['po_no']}",
+        # What the shop owes is the order's own total.
+        await post_receipt(
+            conn, ctx, ref_type="purchase", ref_id=po_id, against=PAYABLE, paid=po["total_amount"],
+            value=sum(line["qty"] * line["unit_cost"] for line in lines), text=f"Goods received, order {po['po_no']}",
             branch_id=branch_id, created_by=auth["uid"],
         )
 

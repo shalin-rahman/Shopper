@@ -58,6 +58,8 @@ class Conn:
             return self._product(args[14])
         if "SELECT sku, unit, stock_quantity, buy_price" in sql:
             return {"sku": "S1", "unit": "pcs", "stock_quantity": self.total(), "buy_price": Decimal("10")}
+        if "FROM tenant_data.product_packs" in sql:
+            return None
         if "UPDATE tenant_data.products" in sql:
             return self._product(self.total())
         raise AssertionError(sql)

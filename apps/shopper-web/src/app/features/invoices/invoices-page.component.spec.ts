@@ -5,7 +5,7 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { Subject, of, throwError } from 'rxjs';
 
-import { InvoiceRow, InvoiceService } from './invoice.service';
+import { InvoiceLineOut, InvoiceRow, InvoiceService } from './invoice.service';
 import { InvoicesPageComponent } from './invoices-page.component';
 import { environment } from '../../../environments/environment';
 
@@ -182,7 +182,8 @@ describe('InvoicesPageComponent', () => {
     const row = { ...draft, status };
     api.get.and.returnValue(of(row));
     page.openReturn(row);
-    page.returnProductId = 'p1';
+    page.returnLines.set([{ id: 'l1', product_id: 'p1' } as InvoiceLineOut]);
+    page.returnLineId = 'l1';
     page.returnReason = 'x';
     return page;
   }
@@ -209,7 +210,8 @@ describe('InvoicesPageComponent', () => {
     api.salesReturn.and.returnValue(of({}));
     page.submitReturn();
     page.openReturn({ ...draft, status: 'issued' });
-    page.returnProductId = 'p1';
+    page.returnLines.set([{ id: 'l1', product_id: 'p1' } as InvoiceLineOut]);
+    page.returnLineId = 'l1';
     page.returnReason = 'x';
     page.submitReturn();
 

@@ -168,6 +168,56 @@ class ProductOut(BaseModel):
 
     model_config = {"from_attributes": True}
 
+class PackBase(BaseModel):
+    name_en: str = Field(..., min_length=1, max_length=40)
+    name_bn: str | None = Field(default=None, max_length=40)
+    # How many base units it holds.
+    factor: Decimal = Field(..., gt=1, max_digits=18, decimal_places=4)
+    # Left out: the factor times the product's price.
+    sell_price: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=4)
+    barcode: str | None = Field(default=None, max_length=64)
+
+    @field_validator("barcode")
+    @classmethod
+    def check_barcode(cls, value: str | None) -> str | None:
+        return _barcode(value)
+
+    @field_validator("name_en", "name_bn")
+    @classmethod
+    def strip_name(cls, value: str | None) -> str | None:
+        return value and value.strip()
+
+class PackCreate(PackBase):
+    @field_validator("name_en")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Field must not be blank")
+        return value
+
+class PackUpdate(PackBase):
+    """Only what is sent changes. The names and the factor are fixed once a purchase or a sale names the pack."""
+    name_en: str | None = Field(default=None, max_length=40)
+    factor: Decimal | None = Field(default=None, gt=1, max_digits=18, decimal_places=4)
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def no_empty_values(self):
+        for name in ("name_en", "name_bn", "factor", "is_active"):
+            if name in self.model_fields_set and not getattr(self, name) and getattr(self, name) is not False:
+                raise ValueError(f"{name} cannot be empty")
+        return self
+
+class PackOut(BaseModel):
+    id: UUID
+    product_id: UUID
+    name_en: str
+    name_bn: str
+    factor: Decimal
+    sell_price: Decimal | None
+    barcode: str | None
+    is_active: bool
+
 class LabelItem(BaseModel):
     product_id: UUID
     copies: int = Field(default=1, ge=1, le=500)

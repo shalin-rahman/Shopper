@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import bn from '../../../assets/i18n/bn.json';
 import en from '../../../assets/i18n/en.json';
 import { ExpiryPanelComponent } from './expiry-panel.component';
+import { Pack } from '../products/product.service';
 import { InventoryPageComponent, STOCK_TYPES } from './inventory-page.component';
 
 describe('InventoryPageComponent receiving stock', () => {
@@ -34,6 +35,15 @@ describe('InventoryPageComponent receiving stock', () => {
     const req = TestBed.inject(HttpTestingController).expectOne('/api/v1/tenant/inventory/receive');
     expect(req.request.body.batch_no).toBe('B7');
     expect(req.request.body.expiry_date).toBe('2027-01-31');
+    expect(req.request.body.qty).toBe(5);
+    expect('pack_id' in req.request.body).toBeFalse();
+
+    page.pack = { id: 'k1' } as Pack;
+    page.unitCost = 100;
+    page.submitStockForm();
+    const body = TestBed.inject(HttpTestingController).expectOne('/api/v1/tenant/inventory/receive').request.body;
+    expect([body.pack_id, body.pack_qty, body.pack_cost]).toEqual(['k1', 5, 100]);
+    expect('qty' in body || 'unit_cost' in body).toBeFalse();
   });
 });
 

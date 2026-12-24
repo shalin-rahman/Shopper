@@ -6,6 +6,8 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { isManager } from '../../core/nav/nav-items';
+import { PackSelectComponent } from '../../shared/components/pack-select.component';
+import { Pack } from '../products/product.service';
 import { newRequestId } from '../invoices/invoice.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
@@ -28,7 +30,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -76,9 +78,12 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
               }
             </datalist>
           </div>
+          @if (formMode() === 'receive') {
+            <app-pack-select [productId]="chosen()?.id" [unit]="chosen()?.unit ?? ''" (packChange)="pack = $event" />
+          }
           <div>
             <label for="inventory-qty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input id="inventory-qty" [(ngModel)]="qty" name="qty" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <input id="inventory-qty" [(ngModel)]="qty" name="qty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
 
           @if (formMode() === 'adjust') {
@@ -102,7 +107,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
               </select>
             </div>
             <div>
-              <label for="inventory-unitCost" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.unitCost' | transloco }}</label>
+              <label for="inventory-unitCost" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ (pack ? 'packs.cost' : 'inventory.unitCost') | transloco }}</label>
               <input id="inventory-unitCost" [(ngModel)]="unitCost" name="unitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             </div>
             @if (asksPayment()) {
@@ -272,7 +277,9 @@ export class InventoryPageComponent implements OnInit {
   adjustType: (typeof ADJUST_TYPES)[number] = 'damage';
   readonly receiveTypes = RECEIVE_TYPES;
   receiveType: (typeof RECEIVE_TYPES)[number] = 'receive';
+  /** The cost of what is counted: one pack, or one unit. */
   unitCost: number | null = null;
+  pack: Pack | null = null;
   readonly paidByOptions = PAID_BY;
   paidBy: (typeof PAID_BY)[number] = 'owner';
   supplierId = '';
@@ -325,6 +332,11 @@ export class InventoryPageComponent implements OnInit {
     });
   }
 
+  chosen(): any {
+    const sku = this.sku.trim();
+    return sku ? this.products().find((p) => p.sku === sku) : undefined;
+  }
+
   /** Gifts and returned goods are not paid for. */
   asksPayment(): boolean {
     return this.receiveType === 'receive' || this.receiveType === 'in';
@@ -333,6 +345,7 @@ export class InventoryPageComponent implements OnInit {
   toggleMode(mode: InventoryFormMode) {
     this.paidBy = 'owner';
     this.supplierId = '';
+    this.pack = null;
     this.notice.set(null);
     this.requestId = newRequestId();
     this.formMode.set(this.formMode() === mode ? 'none' : mode);
@@ -365,9 +378,10 @@ export class InventoryPageComponent implements OnInit {
         batch_no: this.batchNo.trim() || null,
         expiry_date: this.expiryDate || null,
         sku: this.sku.trim(),
-        qty: this.qty,
         type: this.receiveType,
-        unit_cost: this.unitCost,
+        ...(this.pack
+          ? { pack_id: this.pack.id, pack_qty: this.qty, pack_cost: this.unitCost }
+          : { qty: this.qty, unit_cost: this.unitCost }),
         paid_by: paidBy,
         supplier_id: paidBy === 'supplier_credit' ? this.supplierId : null,
         notes: this.notes.trim() || null,

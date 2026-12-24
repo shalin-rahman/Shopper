@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field, computed_field, model_validator
 
 from core.tax_numbers import HIGH_VALUE, Bin, Nid, Tin
 from schemas.customer import CounterMethod, CustomerBase
+from services.packs import check_line
+from services.units import QTY_LIMIT, line_money
 
 class InvoiceLineBase(BaseModel):
     product_id: UUID | None = None
@@ -15,12 +17,35 @@ class InvoiceLineBase(BaseModel):
     vat_rate_pct: Decimal = Field(default=Decimal("0"), ge=0)
 
 class InvoiceLineCreate(InvoiceLineBase):
-    pass
+    """In base units (`qty`, `unit_price`), or in packs of the product (`pack_id`, `pack_qty`, `pack_price`)."""
+    qty: Decimal | None = Field(default=None, gt=0)
+    unit_price: Decimal | None = Field(default=None, ge=0)
+    pack_id: UUID | None = None
+    pack_qty: Decimal | None = Field(default=None, gt=0, lt=QTY_LIMIT)
+    pack_price: Decimal | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def base_or_pack(self):
+        if self.pack_id and not self.product_id:
+            raise ValueError("A pack needs its product")
+        check_line(self, ("qty", "unit_price"), ("pack_qty", "pack_price"))
+        return self
+
+    @property
+    def amount(self) -> Decimal:
+        """Before VAT."""
+        if self.pack_id:
+            return line_money(self.pack_qty, self.pack_price)
+        return line_money(self.qty, self.unit_price)
 
 class InvoiceLineOut(InvoiceLineBase):
     id: UUID
     vat_amount: Decimal
     line_total: Decimal
+    # Set on a line sold by pack: qty is then pack_qty * pack_factor.
+    pack_id: UUID | None = None
+    pack_qty: Decimal | None = None
+    pack_factor: Decimal | None = None
 
     model_config = {"from_attributes": True}
 
@@ -126,8 +151,12 @@ class SalesReturnCreate(BaseModel):
     request_id: UUID | None = None
 
 class SalesReturnLineCreate(BaseModel):
+    """In base units, also for goods sold by pack."""
     product_id: UUID
     qty: Decimal = Field(..., gt=0)
+    # Which line, when the product is on the invoice more than once: a piece from a box costs less.
+    # Left out, goods sold by piece go back before goods from a pack.
+    invoice_line_id: UUID | None = None
 
 class CreditNoteOut(BaseModel):
     id: UUID

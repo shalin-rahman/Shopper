@@ -72,3 +72,11 @@ def draw_logo(canvas, settings: Any, x: float, y: float, width: float, height: f
     image = logo_image(settings)
     if image:
         canvas.drawImage(image, x, y, width, height, preserveAspectRatio=True, mask="auto")
+
+
+def draw_fitted(c, x: float, y: float, text: str, width: float, font: str, size: float) -> None:
+    """Text in a column: smaller when it is too wide, such as "12 carton (1440 pcs)"."""
+    needed = c.stringWidth(text, font, size)
+    c.setFont(font, max(5, min(size, size * width / needed)) if needed else size)
+    c.drawString(x, y, text)
+    c.setFont(font, size)

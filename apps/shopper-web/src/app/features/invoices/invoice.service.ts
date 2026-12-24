@@ -60,8 +60,12 @@ export interface InvoiceCreatePayload {
   lines: {
     product_id?: string | null;
     description: string;
-    qty: number;
-    unit_price: number;
+    /** By unit, or by pack. */
+    qty?: number;
+    unit_price?: number;
+    pack_id?: string;
+    pack_qty?: number;
+    pack_price?: number;
     vat_rate_pct: number;
   }[];
 }
@@ -98,7 +102,7 @@ export interface CreditRefusal {
 export interface SalesReturnPayload {
   invoice_id: string;
   reason: string;
-  items: { product_id: string; qty: number }[];
+  items: { product_id: string; invoice_line_id?: string; qty: number }[];
   refund?: RefundDetails;
   /** The same id on a retry, so the API records the return once. */
   request_id: string;

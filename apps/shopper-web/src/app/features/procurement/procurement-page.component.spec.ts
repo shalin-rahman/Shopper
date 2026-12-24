@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
+import { Pack } from '../products/product.service';
 import { ProcurementPageComponent } from './procurement-page.component';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -83,6 +84,25 @@ describe('ProcurementPageComponent sending again', () => {
     expect(page.payAdvance).toBeFalse();
     page.payAdvance = true;
     expect(send('o1').is_advance).toBeFalse();
+  });
+
+  it('orders by pack with the cost of a pack, and by unit without one', () => {
+    const { page, http } = make();
+    const send = () => {
+      page.poNo = 'PO-1';
+      page.poSupplierId = 's1';
+      page.poProductId = 'p1';
+      page.poQty = 2;
+      page.poUnitCost = 100;
+      page.submitPo();
+      const req = http.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/tenant/procurement/po');
+      req.flush({}, { status: 201, statusText: 'x' });
+      return req.request.body.lines[0];
+    };
+    page.toggleForm('po');
+    page.poPack = { id: 'k1' } as Pack;
+    expect(send()).toEqual({ product_id: 'p1', pack_id: 'k1', pack_qty: 2, pack_cost: 100 });
+    expect(send()).toEqual({ product_id: 'p1', qty: 2, unit_cost: 100 });
   });
 
   it('offers an opening due for payment, but not as an order or for a return', () => {

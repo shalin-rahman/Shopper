@@ -255,6 +255,10 @@ export const test = base.extend<Fixtures>({
           },
         });
       }
+      if (pathname.endsWith('/packs')) {
+        const pack = { id: 'k1', product_id: 'p1', name_en: 'box', name_bn: 'বক্স', factor: '24.0000', sell_price: '1250.0000', barcode: '8941100501234', is_active: true };
+        return route.fulfill({ json: [pack, { ...pack, id: 'k2', name_en: 'carton', name_bn: 'কার্টন', factor: '144.0000', is_active: false }] });
+      }
       if (pathname.endsWith('/v1/tenant/products/brands')) {
         return route.fulfill({ json: [{ name: 'Radhuni', manufacturer: 'Square Food & Beverage' }] });
       }

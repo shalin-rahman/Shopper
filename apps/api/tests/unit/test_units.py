@@ -30,7 +30,11 @@ def _order(quantity, unit_price="10.00", subtotal="10.00", vat="0", rate="0"):
 
 
 @pytest.mark.parametrize("unit", ["kg", "KG", " Kg ", "g", "gm", "gram", "ltr", "L", "litre", "liter", "ml", "m",
-                                  "meter", "metre", "ft", "feet", "yard", "goj", None])
+                                  "meter", "metre", "ft", "feet", "yard", "goj", None,
+                                  "কেজি", " কেজি ", "কে.জি.", "কিলো", "কিলোগ্রাম", "গ্রাম", "লিটার", "মিলি",
+                                  "মিলিলিটার", "মিটার", "ফুট", "ফিট", "গজ",
+                                  # The same word with its vowel sign typed as two characters.
+                                  "কিল\u09c7\u09be"])
 def test_weighed_units_take_up_to_three_decimals(unit):
     assert allows_decimal(unit)
     for qty in ("1", "1.5", "0.333", "1.2550", "0"):
@@ -39,7 +43,7 @@ def test_weighed_units_take_up_to_three_decimals(unit):
         check_qty(unit, Decimal("1.2555"))
 
 
-@pytest.mark.parametrize("unit", ["pcs", "box", "dozen", "hali", "pkt", ""])
+@pytest.mark.parametrize("unit", ["pcs", "box", "dozen", "hali", "pkt", "", "পিস", "টি", "হালি", "ডজন", "প্যাকেট"])
 def test_other_units_take_whole_numbers(unit):
     assert not allows_decimal(unit)
     for qty in ("1", "2.000", "1E+2", "0"):

@@ -3,19 +3,24 @@
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
+from unicodedata import normalize
 
 from fastapi import HTTPException
 
 WEIGHED_UNITS = frozenset(
-    "kg g gm gram ltr l litre liter ml m meter metre ft feet yard goj".split()
+    "kg g gm gram ltr l litre liter ml m meter metre ft feet yard goj"
+    " কেজি কে.জি. কিলো কিলোগ্রাম গ্রাম লিটার মিলি মিলিলিটার মিটার ফুট ফিট গজ".split()
 )
 # Quantities are stored as NUMERIC(18, 4).
 QTY_LIMIT = Decimal(10) ** 14
 
 
 def allows_decimal(unit: str | None) -> bool:
-    """None is a line without a product, such as 1.5 hours of repair."""
-    return unit is None or unit.strip().lower() in WEIGHED_UNITS
+    """None is a line without a product, such as 1.5 hours of repair.
+
+    NFC, because keyboards write some Bangla vowel signs as one character or as two.
+    """
+    return unit is None or normalize("NFC", unit).strip().lower() in WEIGHED_UNITS
 
 
 def check_qty(unit: str | None, qty: Decimal) -> None:

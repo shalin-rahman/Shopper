@@ -15,6 +15,9 @@ from services.units import require_qty
 
 router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"])
 
+# Several returns of one order may each be rounded by half a paisa.
+_TOTAL_SLACK = Decimal("0.05")
+
 @router.get("")
 async def list_suppliers(ctx: TenantCtxDep, _auth: AccountantDep):
     from core.config import get_settings
@@ -175,7 +178,7 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
         on_po: dict[UUID, tuple[Decimal, Decimal]] = {}
         units = {}
         for line in await conn.fetch(
-            "SELECT l.product_id, l.qty, l.unit_cost, p.unit FROM tenant_data.po_lines l"
+            "SELECT l.product_id, l.qty, l.line_total, p.unit FROM tenant_data.po_lines l"
             " JOIN tenant_data.products p ON p.id = l.product_id WHERE l.po_id = $1", body.po_id
         ):
             units[line["product_id"]] = line["unit"]
@@ -183,7 +186,7 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
             line_qty = Decimal(str(line["qty"]))
             on_po[line["product_id"]] = (
                 qty_so_far + line_qty,
-                cost_so_far + line_qty * Decimal(str(line["unit_cost"])),
+                cost_so_far + Decimal(str(line["line_total"])),
             )
         returned = {
             row["product_id"]: Decimal(str(row["qty"]))
@@ -221,8 +224,17 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
             total_taxable += cost
             total_vat += vat
 
-        # As the order's total keeps it, so that the books and the order lose the same amount.
-        total_taxable = total_taxable.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        # In whole paisa, like the order, so that what is left of it can be paid in full.
+        total_taxable = total_taxable.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        back = dict(items)
+        if all(
+            returned.get(product_id, Decimal("0")) + back.get(product_id, Decimal("0")) == line_qty
+            for product_id, (line_qty, _) in on_po.items()
+        ):
+            # Everything is back, so the order must end at exactly 0.
+            slack = Decimal(str(po["total_amount"])) - total_taxable
+            if abs(slack) <= _TOTAL_SLACK:
+                total_taxable += slack
         total_adjustment = total_taxable + total_vat
         # note_no is unique per tenant, so it comes from the note's own id, not the PO's.
         note_id = uuid4()

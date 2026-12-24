@@ -111,6 +111,7 @@ After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `
     MIGRATE_DATABASE_URL=$(python -c "import os, sys; sys.path.insert(0, '/srv/render'); import start; print(start.api_env(dict(os.environ))['MIGRATE_DATABASE_URL'])") python scripts/check_books.py
     ```
   - Add `--shop <subdomain>` for one shop. A shop with its own database is checked there.
+  - The books keep 4 decimals, so each line on `1200` may be 0.00005 away from the stock (1.255 kg at 99.99). Change that with `--line-rounding <taka>`: `0` shows every rounding, and a larger amount can hide a fault.
   - Run it after 049 to 052 are applied and each owner has entered the opening money, after restoring a backup, after moving a shop to its own database, and then once a week.
   - Exit 0: all equal. Exit 1: a difference was found. Exit 2: something could not be checked (a missing setting, a database that does not open, a role that row-level security filters, an unknown shop); the other shops are still checked.
   - On exit 1, change nothing by hand. Keep the output, look for the first journal of the day the difference began (Accounting, or `ledger_entries` by `created_at`), and report both. A shop that took an online payment in another currency before 049 shows a difference on `1100` or `2300`, because such money is not in the books.

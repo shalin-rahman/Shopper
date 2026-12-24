@@ -1861,11 +1861,55 @@
         "type": "object"
       },
       "InvoiceLineCreate": {
+        "description": "In base units (`qty`, `unit_price`), or in packs of the product (`pack_id`, `pack_qty`, `pack_price`).",
         "properties": {
           "description": {
             "minLength": 1,
             "title": "Description",
             "type": "string"
+          },
+          "pack_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Id"
+          },
+          "pack_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Price"
+          },
+          "pack_qty": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100000000000000.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Qty"
           },
           "product_id": {
             "anyOf": [
@@ -1887,6 +1931,9 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Qty"
@@ -1899,6 +1946,9 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Unit Price"
@@ -1918,9 +1968,7 @@
           }
         },
         "required": [
-          "description",
-          "qty",
-          "unit_price"
+          "description"
         ],
         "title": "InvoiceLineCreate",
         "type": "object"
@@ -1940,6 +1988,40 @@
           "line_total": {
             "title": "Line Total",
             "type": "string"
+          },
+          "pack_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Factor"
+          },
+          "pack_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Id"
+          },
+          "pack_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Qty"
           },
           "product_id": {
             "anyOf": [
@@ -2638,7 +2720,51 @@
         "type": "object"
       },
       "POLineCreate": {
+        "description": "In base units (`qty`, `unit_cost`), or in packs of the product (`pack_id`, `pack_qty`, `pack_cost`).",
         "properties": {
+          "pack_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Cost"
+          },
+          "pack_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Id"
+          },
+          "pack_qty": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100000000000000.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Qty"
+          },
           "product_id": {
             "format": "uuid",
             "title": "Product Id",
@@ -2652,6 +2778,9 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Qty"
@@ -2664,15 +2793,16 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Unit Cost"
           }
         },
         "required": [
-          "product_id",
-          "qty",
-          "unit_cost"
+          "product_id"
         ],
         "title": "POLineCreate",
         "type": "object"
@@ -2687,6 +2817,40 @@
           "line_total": {
             "title": "Line Total",
             "type": "string"
+          },
+          "pack_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Factor"
+          },
+          "pack_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Id"
+          },
+          "pack_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Qty"
           },
           "product_id": {
             "format": "uuid",
@@ -2786,6 +2950,221 @@
           "updated_at"
         ],
         "title": "POOut",
+        "type": "object"
+      },
+      "PackCreate": {
+        "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Factor"
+          },
+          "name_bn": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Bn"
+          },
+          "name_en": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name En",
+            "type": "string"
+          },
+          "sell_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Price"
+          }
+        },
+        "required": [
+          "name_en",
+          "factor"
+        ],
+        "title": "PackCreate",
+        "type": "object"
+      },
+      "PackOut": {
+        "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "factor": {
+            "title": "Factor",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "sell_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Price"
+          }
+        },
+        "required": [
+          "id",
+          "product_id",
+          "name_en",
+          "name_bn",
+          "factor",
+          "sell_price",
+          "barcode",
+          "is_active"
+        ],
+        "title": "PackOut",
+        "type": "object"
+      },
+      "PackUpdate": {
+        "description": "Only what is sent changes. The names and the factor are fixed once a purchase or a sale names the pack.",
+        "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name_bn": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Bn"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "sell_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Price"
+          }
+        },
+        "title": "PackUpdate",
         "type": "object"
       },
       "PaymentCreate": {
@@ -4390,7 +4769,20 @@
         "type": "object"
       },
       "SalesReturnLineCreate": {
+        "description": "In base units, also for goods sold by pack.",
         "properties": {
+          "invoice_line_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Line Id"
+          },
           "product_id": {
             "format": "uuid",
             "title": "Product Id",
@@ -4884,6 +5276,7 @@
         "type": "object"
       },
       "StockReceiveRequest": {
+        "description": "In base units (`qty`, `unit_cost`), or in packs of the product (`pack_id`, `pack_qty`, `pack_cost`).",
         "properties": {
           "batch_no": {
             "anyOf": [
@@ -4920,6 +5313,49 @@
             ],
             "title": "Notes"
           },
+          "pack_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Cost"
+          },
+          "pack_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Id"
+          },
+          "pack_qty": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100000000000000.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Qty"
+          },
           "paid_by": {
             "default": "owner",
             "enum": [
@@ -4940,6 +5376,9 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Qty"
@@ -5012,8 +5451,7 @@
           }
         },
         "required": [
-          "sku",
-          "qty"
+          "sku"
         ],
         "title": "StockReceiveRequest",
         "type": "object"
@@ -10847,7 +11285,7 @@
     },
     "/v1/tenant/pos/sync": {
       "get": {
-        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.\nallow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.",
+        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.\nallow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.\npacks: boxes and the like. One without a sell_price costs its factor times the product's price.",
         "operationId": "pos_sync_data_v1_tenant_pos_sync_get",
         "parameters": [
           {
@@ -11626,6 +12064,183 @@
           }
         ],
         "summary": "Get Product Label",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/tenant/products/{product_id}/packs": {
+      "get": {
+        "description": "The boxes, cartons and sacks this product is bought and sold in, also the ones switched off.",
+        "operationId": "list_packs_v1_tenant_products__product_id__packs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PackOut"
+                  },
+                  "title": "Response List Packs V1 Tenant Products  Product Id  Packs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Packs",
+        "tags": [
+          "products"
+        ]
+      },
+      "post": {
+        "operationId": "create_pack_v1_tenant_products__product_id__packs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Pack",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/tenant/products/{product_id}/packs/{pack_id}": {
+      "patch": {
+        "operationId": "update_pack_v1_tenant_products__product_id__packs__pack_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pack Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Pack",
         "tags": [
           "products"
         ]

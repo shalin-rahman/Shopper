@@ -13,19 +13,24 @@ from reportlab.lib.units import inch
 from core.clock import SHOP_TZ, shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
-from services.ledger import EQUITY, INVENTORY, PAYABLE, STOCK_LOSS, money_account, post_pair, post_stock
+from services.ledger import EQUITY, PAYABLE, STOCK_LOSS, money_account, post_receipt, post_stock
+from services.packs import check_line, find_pack, piece_price, require_active
 from services.payment_settlement import request_id_used
 from services.stock import earlier_movement, lock_levels, record_movement, request_id_conflicts, same_qty
-from services.units import format_qty, require_qty
+from services.units import QTY_LIMIT, format_qty, line_money, require_qty
 
 router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"])
 
 
 class StockReceiveRequest(BaseModel):
+    """In base units (`qty`, `unit_cost`), or in packs of the product (`pack_id`, `pack_qty`, `pack_cost`)."""
     sku: str = Field(..., min_length=1)
-    qty: Decimal = Field(..., gt=0)
+    qty: Decimal | None = Field(default=None, gt=0)
     type: Literal["in", "receive", "return_in", "gift_in"] = "receive"
-    unit_cost: Decimal | None = Field(default=None, ge=0)
+    unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    pack_id: UUID | None = None
+    pack_qty: Decimal | None = Field(default=None, gt=0, lt=QTY_LIMIT)
+    pack_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
     # How goods without a purchase order were paid (D14). Gifts and returns have no payment.
     paid_by: Literal["cash", "bank", "wallet", "supplier_credit", "owner"] = "owner"
     supplier_id: UUID | None = None
@@ -38,14 +43,24 @@ class StockReceiveRequest(BaseModel):
 
     @model_validator(mode="after")
     def _payment(self):
+        check_line(self, ("qty",), ("pack_qty",))
+        if (self.unit_cost if self.pack_id else self.pack_cost) is not None:
+            raise ValueError("Give pack_cost with a pack, and unit_cost without one")
         if self.paid_by != "owner":
             if self.is_free:
                 raise ValueError("Gifts and returns are not paid for")
-            if not self.unit_cost:
+            if not (self.unit_cost or self.pack_cost):
                 raise ValueError("Goods that were paid for need a unit cost")
         if self.paid_by == "supplier_credit" and self.supplier_id is None:
             raise ValueError("Choose the supplier who gave the credit")
         return self
+
+    @property
+    def paid(self) -> Decimal:
+        """In whole paisa, like a purchase order."""
+        if self.pack_id:
+            return line_money(self.pack_qty, self.pack_cost)
+        return line_money(self.qty, self.unit_cost)
 
     @property
     def is_free(self) -> bool:
@@ -96,12 +111,12 @@ def _active_or_repeat(arg: int) -> str:
     )
 
 
-async def _same_delivery(conn, earlier, body: StockReceiveRequest) -> bool:
+async def _same_delivery(conn, earlier, body: StockReceiveRequest, unit_cost: Decimal | None) -> bool:
     """Whether a repeated request names the same cost and payment as the first one."""
-    if earlier["unit_cost"] is None or body.unit_cost is None:
-        same_cost = earlier["unit_cost"] is body.unit_cost
+    if earlier["unit_cost"] is None or unit_cost is None:
+        same_cost = earlier["unit_cost"] is unit_cost
     else:
-        same_cost = same_qty(earlier["unit_cost"], body.unit_cost)
+        same_cost = same_qty(earlier["unit_cost"], unit_cost)
     if not same_cost or (earlier["paid_by"] or "owner") != body.paid_by:
         return False
     return body.paid_by != "supplier_credit" or body.supplier_id == await conn.fetchval(
@@ -109,7 +124,7 @@ async def _same_delivery(conn, earlier, body: StockReceiveRequest) -> bool:
     )
 
 
-async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID):
+async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID, qty, unit_cost, factor):
     """A received order for goods taken on credit, so that they are paid and returned like any other."""
     if not await conn.fetchval("SELECT id FROM tenant_data.suppliers WHERE id = $1", body.supplier_id):
         raise HTTPException(status_code=404, detail="Supplier not found")
@@ -122,14 +137,15 @@ async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID):
         RETURNING id, po_no, total_amount
         """,
         order_id, ctx.tenant_id, body.supplier_id, f"DR-{shop_today():%y%m%d}-{order_id.hex[:6].upper()}",
-        body.qty * body.unit_cost,
+        body.paid,
     )
     await conn.execute(
         """
-        INSERT INTO tenant_data.po_lines (po_id, product_id, qty, unit_cost, line_total)
-        VALUES ($1, $2, $3, $4, $5)
+        INSERT INTO tenant_data.po_lines (
+            po_id, product_id, qty, unit_cost, line_total, pack_id, pack_qty, pack_factor
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         """,
-        order["id"], product_id, body.qty, body.unit_cost, order["total_amount"],
+        order["id"], product_id, qty, unit_cost, order["total_amount"], body.pack_id, body.pack_qty, factor,
     )
     return order
 
@@ -150,20 +166,30 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
             raise HTTPException(status_code=404, detail="Product SKU not found")
         branch_id = await branch.resolve(conn)
         reason = body.reason_code or body.type
+        qty, unit_cost, pack, factor = body.qty, body.unit_cost, None, None
+        if body.pack_id:
+            pack = await find_pack(conn, product["id"], body.pack_id)
+            factor = pack["factor"]
+            qty = body.pack_qty * factor
+            unit_cost = None if body.pack_cost is None else piece_price(body.pack_cost, factor)
         earlier = await earlier_movement(
-            conn, body.request_id, branch_id, product["id"], "in", body.qty, reason
+            conn, body.request_id, branch_id, product["id"], "in", qty, reason
         )
         if earlier:
-            if not await _same_delivery(conn, earlier, body):
+            if not await _same_delivery(conn, earlier, body, unit_cost):
                 raise request_id_used()
             return {"id": earlier["id"], "type": body.type, "status": "recorded"}
-        require_qty(product["unit"], body.qty)
+        if pack:
+            require_active(pack)
+        require_qty(product["unit"], qty)
 
-        order = await _credit_order(conn, ctx, body, product["id"]) if body.paid_by == "supplier_credit" else None
+        order = None
+        if body.paid_by == "supplier_credit":
+            order = await _credit_order(conn, ctx, body, product["id"], qty, unit_cost, factor)
         tx = await record_movement(
-            conn, ctx, branch_id, product["id"], "in", body.qty,
+            conn, ctx, branch_id, product["id"], "in", qty,
             "po" if order else "manual", order and order["id"], body.notes,
-            unit_cost=body.unit_cost, reason_code=reason, request_id=body.request_id,
+            unit_cost=unit_cost, reason_code=reason, request_id=body.request_id,
             paid_by=None if body.is_free else body.paid_by,
         )
         if body.batch_no or body.expiry_date:
@@ -173,16 +199,21 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
             )
         sku = body.sku.strip()
         if order:
-            await post_pair(
-                conn, ctx, ref_type="purchase", ref_id=order["id"], debit=INVENTORY, credit=PAYABLE,
-                amount=order["total_amount"], text=f"Goods on credit, order {order['po_no']}",
+            await post_receipt(
+                conn, ctx, ref_type="purchase", ref_id=order["id"], against=PAYABLE, paid=order["total_amount"],
+                value=qty * unit_cost, text=f"Goods on credit, order {order['po_no']}",
                 branch_id=branch_id, created_by=auth["uid"],
             )
         elif body.is_free:
             await post_stock(conn, ctx, tx, STOCK_LOSS, f"{sku}: {reason}", created_by=auth["uid"])
+        elif body.paid_by == "owner":
+            await post_stock(conn, ctx, tx, EQUITY, f"{sku}: received (owner)", created_by=auth["uid"])
         else:
-            against = EQUITY if body.paid_by == "owner" else money_account(body.paid_by)
-            await post_stock(conn, ctx, tx, against, f"{sku}: received ({body.paid_by})", created_by=auth["uid"])
+            await post_receipt(
+                conn, ctx, ref_type="stock_in", ref_id=tx["id"], against=money_account(body.paid_by),
+                paid=body.paid, value=qty * unit_cost, text=f"{sku}: received ({body.paid_by})",
+                branch_id=branch_id, created_by=auth["uid"],
+            )
         return {"id": tx["id"], "type": body.type, "status": "recorded"}
 
 

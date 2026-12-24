@@ -20,6 +20,7 @@
 - [ ] U1: Receipts cut 1.5 to 1.
 - [ ] U2: DB+API+web: buy by box, sell by piece.
 - [ ] U3: Mobile: decimals and packs.
+- [ ] U17: split `routers/invoices.py` into three routers and a shared service, so later sessions read less.
 - [ ] U7: Receipts with the shop's name.
 - [ ] U4: Web: full invoice and counter sale.
 - [ ] U5: Till: discount, customer, price limits.
@@ -59,7 +60,7 @@
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
-- 2026-12-24 (T6, no migration): API unit 614 passed, 12 skipped without `tests/integration`; integration 316 passed, 0 skipped (7 new); web and mobile not rerun (no change there). No fault was found in the API. The next free migration number is 053. Next session: U1.
+- 2026-12-24 (U1, no migration): API unit 691 passed, 12 skipped without `tests/integration`; integration 319 passed, 0 skipped (3 new); web and mobile not rerun (no change there). The next free migration number is 053. Next session: U2.
 - Last web run (T5): 264 unit, 66 e2e, build ok. Last mobile run (D27): 128 passed, analyze clean.
 
 ## Definition of done

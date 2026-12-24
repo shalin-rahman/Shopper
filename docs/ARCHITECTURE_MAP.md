@@ -199,7 +199,7 @@ graph TB
 | Router | Endpoint | Function | Notes |
 |--------|----------|----------|-------|
 | `/v1/tenant/auth` | `POST /login` | `login` | `{username, password}` → JWT |
-| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, categories, products (with brand and manufacturer) |
+| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, categories, products (with brand, manufacturer, unit and `allow_decimal`) |
 | `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice |
 | `/v1/marketplace` | `GET /search` | `search_marketplace` | Lists active, trialing, past_due |
 
@@ -392,6 +392,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
+| `services/units.py` | `allows_decimal`, `check_qty`, `require_qty`, `line_money`, `format_qty` | Quantities by unit (3 decimals for weighed goods, named in English or Bangla, else whole), the price of a sale line in whole paisa, quantities on papers |
 | `services/statement_pdf.py` | `StatementDep`, `answer_statement`, `statement_pdf` | Statement as JSON or PDF; one font per word, Bangla letters joined with `uharfbuzz` |
 | `services/ledger.py` | `post`, `post_sale`, `post_money`, `post_pair`, `post_stock`, `post_purchase_return`, `money_account`, `LedgerError` | One balanced journal per event, posted last in the transaction. When money is taken at another branch than the invoice's, `1900` balances each branch |
 | `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `drawer_branch`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
@@ -402,7 +403,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 |--------|-------------|
 | `tenant_storefront_url` | Builds host-style tenant storefront/gateway return URLs |
 | `export_openapi.py` | Exports FastAPI OpenAPI schema to `docs/openapi.json` |
-| `check_books.py` | `check_shop` compares a shop's ledger with its records; run as a script it checks every shop, read only (exit 0, 1 or 2) |
+| `check_books.py` | `check_shop` compares a shop's ledger with its records; run as a script it checks every shop, read only (exit 0, 1 or 2); `--line-rounding` sets the rounding allowed on `1200` |
 
 #### `core/superuser.py`
 | Function | Signature | Description |
@@ -1217,7 +1218,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_host_tenant.py` | Host-based subdomain resolution | Unit |
 | `test_redis_client.py` | IPN idempotency key building | Unit |
 | `test_billing.py` | VAT and Invoice math validation | Unit |
-| `test_pos_e2e.py` | Full transaction sync lifecycle | E2E |
+| `test_pos_e2e.py` | Full transaction sync lifecycle; weighed goods sold, printed and returned; the unit rule on every route with a quantity | E2E |
 | `test_isolation.py` | Cross-tenant data leakage prevention | Integration |
 | `test_integration_rls.py` | `test_tenant_a_cannot_see_tenant_b_products`, `test_tenant_product_fetch_isolation` | Integration (needs real DB) |
 | `test_openapi_current.py` | OpenAPI JSON freshness vs FastAPI app | Unit |
@@ -1233,6 +1234,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_books.py` | The books balance after a mixed run, per branch too; profit and loss, balance sheet and cash book against amounts worked out by hand; the Excel files | Integration (needs PostgreSQL) |
 | `test_check_books.py` | `check_books.py` finds each kind of fault, its exit codes and output, and no difference after 200 random events | Integration (needs PostgreSQL) |
 | `test_party_credit.py` | Statements, credit limit (part paid, override, two issues at once, shop default), opening dues left out of sales and VAT, each role | Integration (needs PostgreSQL) |
+| `test_units.py` | Quantities by unit, and the table `line_money.json` on invoices and at the till | Unit |
 | `test_statement_pdf.py` | Money format, both languages, one font per word | Unit |
 | `test_ledger.py` | The posting service refuses unbalanced journals and missing accounts | Unit |
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |

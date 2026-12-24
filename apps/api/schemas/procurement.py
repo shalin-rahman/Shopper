@@ -3,10 +3,12 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from core.tax_numbers import Bin, Nid, Tin
 from schemas.party import PartyDues
+from services.packs import check_line
+from services.units import QTY_LIMIT, line_money
 
 class DebitNoteOut(BaseModel):
     id: UUID
@@ -80,11 +82,33 @@ class POLineBase(BaseModel):
     unit_cost: Decimal = Field(..., ge=0)
 
 class POLineCreate(POLineBase):
-    pass
+    """In base units (`qty`, `unit_cost`), or in packs of the product (`pack_id`, `pack_qty`, `pack_cost`)."""
+    qty: Decimal | None = Field(default=None, gt=0)
+    # As the stock keeps it. A finer cost would make the goods worth something else than the books say.
+    unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    pack_id: UUID | None = None
+    pack_qty: Decimal | None = Field(default=None, gt=0, lt=QTY_LIMIT)
+    pack_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+
+    @model_validator(mode="after")
+    def base_or_pack(self):
+        check_line(self, ("qty", "unit_cost"), ("pack_qty", "pack_cost"))
+        return self
+
+    @property
+    def amount(self) -> Decimal:
+        """In whole paisa, so that the order can be paid in full."""
+        if self.pack_id:
+            return line_money(self.pack_qty, self.pack_cost)
+        return line_money(self.qty, self.unit_cost)
 
 class POLineOut(POLineBase):
     id: UUID
     line_total: Decimal
+    # Set on a line bought by pack: qty is then pack_qty * pack_factor.
+    pack_id: UUID | None = None
+    pack_qty: Decimal | None = None
+    pack_factor: Decimal | None = None
 
     model_config = {"from_attributes": True}
 

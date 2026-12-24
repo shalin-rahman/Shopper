@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@ngneat/transloco';
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { ProductPacksComponent } from './product-packs.component';
 import { Brand, Category, Product, ProductService } from './product.service';
 
 type Kind = 'text' | 'number';
@@ -33,7 +34,7 @@ const FIELDS: { key: keyof Product; label: string; kind: Kind; required?: boolea
 @Component({
   selector: 'app-product-edit',
   standalone: true,
-  imports: [FormsModule, TranslocoPipe, ShopperButtonComponent],
+  imports: [FormsModule, TranslocoPipe, ShopperButtonComponent, ProductPacksComponent],
   templateUrl: './product-edit.component.html',
 })
 export class ProductEditComponent implements OnInit {

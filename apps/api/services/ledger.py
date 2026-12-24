@@ -135,6 +135,22 @@ async def post_stock(
     )
 
 
+async def post_receipt(
+    conn, ctx, *, ref_type: str, ref_id: UUID, against: str, paid, value, text: str,
+    branch_id: UUID | None, created_by: UUID | None = None,
+) -> None:
+    """Goods bought. They enter stock at `value`, the quantities times their unit costs of 4 decimals.
+
+    `paid` is the money, in whole paisa. A box of 24 for 100 is worth 100.0008: the rest goes to 5002.
+    """
+    paid, value = _stored(paid), _stored(value)
+    amounts = ((INVENTORY, value), (against, -paid), (STOCK_LOSS, paid - value))
+    await post(
+        conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=shop_today(), created_by=created_by,
+        lines=[signed_line(code, amount, text, branch_id) for code, amount in amounts],
+    )
+
+
 async def post_purchase_return(
     conn, ctx, *, note_id: UUID, credited, text: str, branch_id: UUID | None, created_by: UUID | None = None,
 ) -> None:

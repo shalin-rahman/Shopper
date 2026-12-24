@@ -238,13 +238,15 @@ async def test_the_script_reports_by_exit_code_and_changes_nothing(shop):  # noq
 # The random run.
 
 
-SEED = 20261224
+SEED = 20261225
 EVENTS = 200
 METHODS = ("cash", "bank", "bkash", "nagad", "rocket")
 # sku: (cost, price, VAT %)
 GOODS = {"A": ("33.3333", "89.90", "7.5"), "B": ("12.5", "20", "0"), "C": ("7.7777", "11.35", "15")}
 # A and C are weighed, to 3 decimals; B is counted.
 UNITS = {"A": "kg", "B": "pcs", "C": "ltr"}
+# How many a pack holds: costs that do not divide into whole paisa.
+PACKS = {"A": "2.75", "B": "7", "C": "3"}
 OWED = "status NOT IN ('draft', 'cancelled')"
 # Opening dues of one day have the same time and a random end of their number.
 OLDEST = "created_at, left({no}, 9), total_amount"
@@ -272,6 +274,8 @@ class _Shop:
             self.goods[sku] = (await _made(self.client, "/products", {
                 "sku": sku, "name_en": sku, "name_bn": sku, "buy_price": cost, "sell_price": price,
                 "vat_rate_pct": vat, "unit": UNITS[sku], "stock_quantity": 12}))["id"]
+        self.packs = {sku: (await _made(self.client, f"/products/{self.goods[sku]}/packs", {
+            "name_en": "pack", "factor": factor}))["id"] for sku, factor in PACKS.items()}
 
     # Helpers.
 
@@ -371,6 +375,20 @@ class _Shop:
         await self.send(f"/invoices/{made['id']}/issue", body, branch)
         return True
 
+    async def invoice_by_pack(self) -> bool:
+        branch, sku = self.rng.choice(self.branches), self.rng.choice(list(PACKS))
+        held = await self.db.fetchval(
+            "SELECT quantity FROM tenant_data.stock_levels WHERE branch_id = $1 AND product_id = $2",
+            UUID(branch), UUID(self.goods[sku]))
+        if not held or held < D(PACKS[sku]):
+            return False
+        made = await self.send("/invoices", {
+            "invoice_no": self.name("PACK"), "customer_id": self.rng.choice([None, *self.customers]),
+            "lines": [{"product_id": self.goods[sku], "description": sku, "pack_id": self.packs[sku], "pack_qty": 1,
+                       "pack_price": self.money(200), "vat_rate_pct": GOODS[sku][2]}]}, branch)
+        await self.send(f"/invoices/{made['id']}/issue", {}, branch)
+        return True
+
     async def invoice_with_payment(self):
         return await self.invoice(paid=True)
 
@@ -437,6 +455,14 @@ class _Shop:
                  for sku in self.rng.sample(list(GOODS), self.rng.randint(1, 2))]
         order = await self.send("/procurement/po", {
             "supplier_id": self.rng.choice(self.suppliers), "po_no": self.name("PO"), "lines": lines})
+        return bool(await self.send(f"/procurement/po/{order['id']}/receive", {}))
+
+    async def order_by_pack(self):
+        sku = self.rng.choice(list(PACKS))
+        order = await self.send("/procurement/po", {
+            "supplier_id": self.rng.choice(self.suppliers), "po_no": self.name("PO"), "lines": [
+                {"product_id": self.goods[sku], "pack_id": self.packs[sku], "pack_qty": self.rng.randint(1, 3),
+                 "pack_cost": self.money(200)}]})
         return bool(await self.send(f"/procurement/po/{order['id']}/receive", {}))
 
     async def pay_supplier(self, supplier, amount, **extra) -> bool:
@@ -566,6 +592,7 @@ class _Shop:
 
 KINDS = [
     "till_paid", "till_part_paid", "till_credit", "invoice", "invoice_with_payment", "payment", "collection",
+    "invoice_by_pack", "order_by_pack",
     "sales_return", "refund", "cancel", "order_received", "supplier_payment", "supplier_advance", "supplier_return",
     "stock_paid_cash", "stock_paid_bank", "stock_paid_wallet", "stock_from_owner", "stock_on_credit", "gift_in",
     "gift_out", "damage", "branch_transfer", "expense", "account_transfer", "customer_opening",

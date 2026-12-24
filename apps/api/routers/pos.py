@@ -13,6 +13,7 @@ from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchDep, StaffDep
 from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money, post_sale
+from services.packs import check_count, piece_price
 from services.party import credit_exceeded, lock_customers
 from services.stock import lock_levels, lock_products, record_movement
 from services.units import QTY_LIMIT, allows_decimal, check_qty, line_money
@@ -29,11 +30,38 @@ class OfflinePunchLine(BaseModel):
     vat_rate_pct: Decimal = Field(default=Decimal("0"), ge=0, validation_alias=AliasChoices("vatRatePct", "vat_rate_pct"))
     vat_amount: Decimal = Field(default=Decimal("0"), ge=0, validation_alias=AliasChoices("vatAmount", "vat_amount"))
 
+    # Sold by pack: `quantity` still counts base units, and the money comes from the pack's price.
+    pack_id: UUID | None = Field(default=None, validation_alias=AliasChoices("packId", "pack_id"))
+    pack_qty: Decimal | None = Field(default=None, gt=0, validation_alias=AliasChoices("packQty", "pack_qty"))
+    pack_price: Decimal | None = Field(default=None, gt=0, validation_alias=AliasChoices("packPrice", "pack_price"))
+
     model_config = ConfigDict(populate_by_name=True)
+
+    @model_validator(mode="after")
+    def whole_packs(self):
+        given = [value is not None for value in (self.pack_id, self.pack_qty, self.pack_price)]
+        if any(given) and not all(given):
+            raise ValueError("A pack needs packId, packQty and packPrice")
+        if self.pack_id:
+            check_count(self.pack_qty)
+            if self.pack_factor <= 1 or self.pack_factor * self.pack_qty != self.quantity:
+                raise ValueError("The quantity does not match the number of packs")
+        return self
+
+    @property
+    def pack_factor(self) -> Decimal | None:
+        """As the till knew it. The goods are sold, so a pack changed since then does not matter."""
+        return round(self.quantity / self.pack_qty, 4) if self.pack_qty else None
+
+    @property
+    def stored_price(self) -> Decimal:
+        return piece_price(self.pack_price, self.pack_factor) if self.pack_id else self.unit_price
 
     @property
     def amount(self) -> Decimal:
         """Before VAT."""
+        if self.pack_id:
+            return line_money(self.pack_qty, self.pack_price)
         return line_money(self.quantity, self.unit_price)
 
     @property
@@ -159,6 +187,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
     Returns a consolidated payload of products and categories for local mobile caching.
     stock_quantity is what the till's branch holds, 0 when it has no row.
     allow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.
+    packs: boxes and the like. One without a sell_price costs its factor times the product's price.
     """
     async with ctx.transaction() as conn:
         branch_id = await branch.resolve(conn)
@@ -173,6 +202,14 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
             """,
             branch_id,
         )
+        packs: dict[UUID, list[dict]] = {}
+        for pack in await conn.fetch(
+            """
+            SELECT id, product_id, name_en, name_bn, factor, sell_price, barcode
+            FROM tenant_data.product_packs WHERE is_active ORDER BY factor, name_en
+            """
+        ):
+            packs.setdefault(pack["product_id"], []).append({k: v for k, v in pack.items() if k != "product_id"})
         # The till applies this rate to products that have none of their own.
         default_vat = await conn.fetchval(
             "SELECT default_vat_rate_pct FROM platform.tenant_settings WHERE tenant_id = $1",
@@ -183,7 +220,10 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
         "branch_id": branch_id,
         "default_vat_rate_pct": default_vat,
         "categories": [dict(c) for c in categories],
-        "products": [{**dict(p), "allow_decimal": allows_decimal(p["unit"])} for p in products]
+        "products": [
+            {**dict(p), "allow_decimal": allows_decimal(p["unit"]), "packs": packs.get(p["id"], [])}
+            for p in products
+        ]
     }
 
 @router.post("/offline-punch")
@@ -267,6 +307,12 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             raise ValueError(f"Insufficient stock for product {product_id}")
                     for item in order.items:
                         check_qty(product_by_id[item.product_id]["unit"], item.quantity)
+                    for item in order.items:
+                        if item.pack_id and not await conn.fetchval(
+                            "SELECT EXISTS (SELECT 1 FROM tenant_data.product_packs WHERE id = $1 AND product_id = $2)",
+                            item.pack_id, item.product_id,
+                        ):
+                            raise ValueError(f"{item.product_name} has no such pack")
 
                     invoice_id = await conn.fetchval(
                         """
@@ -327,18 +373,21 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             """
                             INSERT INTO tenant_data.invoice_lines (
                                 tenant_id, invoice_id, product_id, description, qty, unit_price,
-                                vat_rate_pct, vat_amount, line_total
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                                vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                             """,
                             ctx.tenant_id,
                             invoice_id,
                             item.product_id,
                             item.product_name,
                             item.quantity,
-                            item.unit_price,
+                            item.stored_price,
                             item.vat_rate_pct,
                             item.vat_amount,
                             item.line_total,
+                            item.pack_id,
+                            item.pack_qty,
+                            item.pack_factor,
                         )
 
                         await record_movement(

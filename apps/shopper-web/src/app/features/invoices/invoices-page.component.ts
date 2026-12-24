@@ -10,6 +10,8 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { OFFICE_ROLES } from '../../core/nav/nav-items';
+import { PackSelectComponent } from '../../shared/components/pack-select.component';
+import { Pack, packPrice } from '../products/product.service';
 import { InvoiceBuyerComponent } from './invoice-buyer.component';
 import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
 import {
@@ -20,7 +22,7 @@ import {
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceMoneyComponent, InvoiceBuyerComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceMoneyComponent, InvoiceBuyerComponent, PackSelectComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -34,7 +36,7 @@ import {
           <app-shopper-button variant="outline" (btnClick)="loadInvoices()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary" [disabled]="!!busyId()" (btnClick)="showCreate.set(!showCreate()); closeReturn(); money.set(null)">
+          <app-shopper-button variant="primary" [disabled]="!!busyId()" (btnClick)="showCreate.set(!showCreate()); newPack = null; closeReturn(); money.set(null)">
             {{ 'invoices.createManual' | transloco }}
           </app-shopper-button>
         </div>
@@ -73,16 +75,17 @@ import {
               }
             </select>
           </div>
+          <app-pack-select [productId]="newProductId" [unit]="product(newProductId)?.unit ?? ''" (packChange)="onPackSelect($event)" />
           <div>
             <label for="invoices-lineDesc" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
             <input id="invoices-lineDesc" [(ngModel)]="newLineDesc" name="lineDesc" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
             <label for="invoices-qty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input id="invoices-qty" [(ngModel)]="newQty" name="qty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <input id="invoices-qty" [(ngModel)]="newQty" name="qty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label for="invoices-unitPrice" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'products.sellPrice' | transloco }}</label>
+            <label for="invoices-unitPrice" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ (newPack ? 'packs.priceOne' : 'products.sellPrice') | transloco }}</label>
             <input id="invoices-unitPrice" [(ngModel)]="newUnitPrice" name="unitPrice" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div class="md:col-span-6 flex flex-wrap justify-end gap-2">
@@ -127,18 +130,18 @@ import {
           </div>
           <div>
             <label for="invoices-returnProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
-            <select id="invoices-returnProductId" [(ngModel)]="returnProductId" name="returnProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <select id="invoices-returnProductId" [(ngModel)]="returnLineId" name="returnLineId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (l of returnLines(); track l.id) {
                 @if (l.product_id) {
-                  <option [value]="l.product_id">{{ l.description }} ({{ l.qty }})</option>
+                  <option [value]="l.id">{{ l.description }} ({{ l.qty }})</option>
                 }
               }
             </select>
           </div>
           <div>
             <label for="invoices-returnQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input id="invoices-returnQty" [(ngModel)]="returnQty" name="returnQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <input id="invoices-returnQty" [(ngModel)]="returnQty" name="returnQty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
             <label for="invoices-returnReason" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
@@ -347,11 +350,13 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   newCustomerId = '';
   newProductId = '';
   newLineDesc = '';
+  newPack: Pack | null = null;
   newQty = 1;
   newUnitPrice = 0;
   newVatPct = 0;
 
-  returnProductId = '';
+  /** The line, not the product: a piece from a box costs less than a loose one. */
+  returnLineId = '';
   returnQty = 1;
   returnReason = '';
   /** How the money of a paid invoice goes back, or 'later'. */
@@ -443,8 +448,19 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     return { ...inv, customer_name: name || inv.customer_name || '—' };
   }
 
+  product(id: string): any {
+    return this.products().find((p) => p.id === id);
+  }
+
+  onPackSelect(pack: Pack | null) {
+    this.newPack = pack;
+    const price = this.product(this.newProductId)?.sell_price ?? null;
+    this.newUnitPrice = pack ? packPrice(pack, price) : parseFloat(price) || 0;
+  }
+
   onProductSelect(productId: string) {
-    const prod = this.products().find((p) => p.id === productId);
+    this.newPack = null;
+    const prod = this.product(productId);
     if (prod) {
       this.newLineDesc = prod.name_en || prod.sku;
       this.newUnitPrice = parseFloat(prod.sell_price) || 0;
@@ -465,8 +481,9 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
       lines: [{
         product_id: this.newProductId || null,
         description: this.newLineDesc.trim(),
-        qty: this.newQty,
-        unit_price: this.newUnitPrice,
+        ...(this.newPack
+          ? { pack_id: this.newPack.id, pack_qty: this.newQty, pack_price: this.newUnitPrice }
+          : { qty: this.newQty, unit_price: this.newUnitPrice }),
         vat_rate_pct: this.newVatPct,
       }],
     }).subscribe({
@@ -475,6 +492,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
         this.showCreate.set(false);
         this.newInvoiceNo = newInvoiceNumber();
         this.newLineDesc = '';
+        this.newPack = null;
         this.notice.set({ text: this.i18n.translate('invoices.createdOk'), error: false });
         this.loadInvoices(0);
       },
@@ -541,7 +559,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   closeReturn() {
     this.returnTarget.set(null);
     this.returnLines.set([]);
-    this.returnProductId = '';
+    this.returnLineId = '';
     this.returnQty = 1;
     this.returnReason = '';
     this.returnRefund = '';
@@ -550,7 +568,8 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
 
   submitReturn() {
     const target = this.returnTarget();
-    if (!target || !this.returnProductId || this.returnQty <= 0 || !this.returnReason.trim()) {
+    const line = this.returnLines().find((l) => l.id === this.returnLineId);
+    if (!target || !line?.product_id || this.returnQty <= 0 || !this.returnReason.trim()) {
       this.notice.set({ text: this.i18n.translate('invoices.returnValidation'), error: true });
       return;
     }
@@ -564,7 +583,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
       invoice_id: target.id,
       reason: this.returnReason.trim(),
       request_id: this.returnRequestId,
-      items: [{ product_id: this.returnProductId, qty: this.returnQty }],
+      items: [{ product_id: line.product_id, invoice_line_id: line.id, qty: this.returnQty }],
       ...(method && method !== 'later'
         ? {
             refund: {

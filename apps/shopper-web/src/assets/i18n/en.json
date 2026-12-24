@@ -226,6 +226,22 @@
     },
     "paidFrom": "Paid from"
   },
+  "packs": {
+    "title": "Boxes and other packs",
+    "hint": "Buy by the box and sell by the piece. A pack without a price costs its size times the product's price. Once used, its name and size stay.",
+    "factor": "How many {{unit}} in it",
+    "price": "Price of one pack",
+    "priceOne": "Price per pack",
+    "cost": "Cost per pack",
+    "add": "Add pack",
+    "change": "Save pack",
+    "on": "Switch on",
+    "off": "Switch off",
+    "countBy": "Count by",
+    "single": "Single",
+    "required": "Enter a name and how many it holds, more than 1.",
+    "failed": "The packs could not be loaded or saved."
+  },
   "products": {
     "subtitle": "Manage your product list and stock.",
     "quickActions": "Quick actions",

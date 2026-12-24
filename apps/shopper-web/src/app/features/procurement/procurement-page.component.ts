@@ -6,6 +6,8 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { PackSelectComponent } from '../../shared/components/pack-select.component';
+import { Pack } from '../products/product.service';
 import { newRequestId } from '../invoices/invoice.service';
 
 type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
@@ -15,7 +17,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
 @Component({
   selector: 'app-procurement-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -74,12 +76,13 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
               }
             </select>
           </div>
+          <app-pack-select [productId]="poProductId" [unit]="unitOf(poProductId)" (packChange)="poPack = $event" />
           <div>
             <label for="procurement-poQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input id="procurement-poQty" [(ngModel)]="poQty" name="poQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <input id="procurement-poQty" [(ngModel)]="poQty" name="poQty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label for="procurement-poUnitCost" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.unitCost' | transloco }}</label>
+            <label for="procurement-poUnitCost" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ (poPack ? 'packs.cost' : 'inventory.unitCost') | transloco }}</label>
             <input id="procurement-poUnitCost" [(ngModel)]="poUnitCost" name="poUnitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div class="md:col-span-5 flex flex-wrap justify-end gap-2">
@@ -115,7 +118,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
           </div>
           <div>
             <label for="procurement-retQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input id="procurement-retQty" [(ngModel)]="retQty" name="retQty" type="number" min="1" step="1" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <input id="procurement-retQty" [(ngModel)]="retQty" name="retQty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
             <label for="procurement-retReason" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
@@ -264,7 +267,9 @@ export class ProcurementPageComponent implements OnInit {
   poSupplierId = '';
   poProductId = '';
   poQty: number | null = 1;
+  /** The cost of what is counted: one pack, or one unit. */
   poUnitCost: number | null = null;
+  poPack: Pack | null = null;
 
   retPoId = '';
   retProductId = '';
@@ -311,6 +316,8 @@ export class ProcurementPageComponent implements OnInit {
   }
 
   toggleForm(mode: ProcFormMode) {
+    // The pack list starts again with the form.
+    this.poPack = null;
     this.notice.set(null);
     this.payAdvance = false;
     this.requestId = newRequestId();
@@ -365,6 +372,10 @@ export class ProcurementPageComponent implements OnInit {
     });
   }
 
+  unitOf(productId: string): string {
+    return this.products().find((p) => p.id === productId)?.unit ?? '';
+  }
+
   receivePo(po: any) {
     this.notice.set(null);
     this.receivingId.set(po.id);
@@ -391,13 +402,19 @@ export class ProcurementPageComponent implements OnInit {
     this.http.post(`${this.base}/procurement/po`, {
       supplier_id: this.poSupplierId,
       po_no: this.poNo.trim(),
-      lines: [{ product_id: this.poProductId, qty: this.poQty, unit_cost: this.poUnitCost }],
+      lines: [{
+        product_id: this.poProductId,
+        ...(this.poPack
+          ? { pack_id: this.poPack.id, pack_qty: this.poQty, pack_cost: this.poUnitCost }
+          : { qty: this.poQty, unit_cost: this.poUnitCost }),
+      }],
     }).subscribe({
       next: () => {
         this.saving.set(false);
         this.formMode.set('none');
         this.poNo = '';
         this.poUnitCost = null;
+        this.poPack = null;
         this.notice.set({ text: this.i18n.translate('procurement.saved'), error: false });
         this.loadAll();
       },

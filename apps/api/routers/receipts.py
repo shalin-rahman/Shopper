@@ -5,8 +5,8 @@ from core.clock import SHOP_TZ
 from core.tenant_context import TenantCtxDep
 from core.dependencies import StaffDep
 from services.buyer import buyer_on_paper, number_line, refuse_opening
-from services.shop_print import draw_logo, footer_text, header_lines, payment_lines
-from services.units import format_qty
+from services.packs import PAPER_LINES, paper_price, paper_qty
+from services.shop_print import draw_fitted, draw_logo, footer_text, header_lines, payment_lines
 
 router = APIRouter(prefix="/v1/tenant/receipts", tags=["pos"])
 
@@ -32,15 +32,7 @@ async def get_thermal_receipt(
         refuse_opening(inv)
         buyer = await buyer_on_paper(conn, inv)
             
-        lines = await conn.fetch(
-            """
-            SELECT l.*, p.name_en, p.name_bn 
-            FROM tenant_data.invoice_lines l
-            LEFT JOIN tenant_data.products p ON l.product_id = p.id
-            WHERE l.invoice_id = $1
-            """, 
-            invoice_id
-        )
+        lines = await conn.fetch(PAPER_LINES, invoice_id)
         tenant_settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id)
 
     cols = 42 # 80mm standard
@@ -86,20 +78,23 @@ async def get_thermal_receipt(
         
         # Multi-line item name support
         name_str = str(name)
-        if len(name_str) > 14:
+        if len(name_str) > 14 or line.get('pack_id'):
             res.append(name_str)
             name_display = ""
         else:
             name_display = name_str.ljust(14)
             
-        qty = format_qty(line['qty']).rjust(5)
-        price = f"{line['unit_price']:.0f}".rjust(9)
+        qty = paper_qty(line, is_bn).rjust(5)
+        price = f"{paper_price(line):.0f}".rjust(9)
         total = f"{line['line_total']:.0f}".rjust(10)
         
         if name_display:
             res.append(f"{name_display} {qty} {price} {total}")
+        elif len(qty) > 20:
+            res.append(qty)
+            res.append(f"{' ' * 20} {price} {total}")
         else:
-            res.append(f"{' ' * 14} {qty} {price} {total}")
+            res.append(f"{qty.rjust(20)} {price} {total}")
 
     res.append("-" * cols)
     
@@ -159,11 +154,7 @@ async def get_pdf_receipt(
         refuse_opening(inv)
         buyer = await buyer_on_paper(conn, inv)
         
-        lines = await conn.fetch(
-            "SELECT l.*, p.name_en, p.name_bn, p.sku FROM tenant_data.invoice_lines l "
-            "LEFT JOIN tenant_data.products p ON l.product_id = p.id WHERE l.invoice_id = $1",
-            invoice_id
-        )
+        lines = await conn.fetch(PAPER_LINES, invoice_id)
         settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id)
 
     is_bn = lang == "bn"
@@ -250,8 +241,8 @@ async def get_pdf_receipt(
         label = f"{item_name} ({sku})" if sku else item_name
         vat_val = line.get('vat_amount') or 0
         c.drawString(1.1*inch, y, label[:32])
-        c.drawString(3*inch, y, format_qty(line['qty']))
-        c.drawString(4*inch, y, f"{line['unit_price']:.2f}")
+        draw_fitted(c, 3*inch, y, paper_qty(line, use_unicode_bn), 0.95*inch, regular_font, 10)
+        c.drawString(4*inch, y, f"{paper_price(line):.2f}")
         c.drawString(5*inch, y, f"{vat_val:.2f}")
         c.drawString(6*inch, y, f"{line['line_total']:.2f}")
         y -= 0.25*inch

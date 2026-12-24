@@ -119,6 +119,9 @@ test.describe('product forms at 360 px, Bangla', () => {
     const edit = page.locator('app-product-edit');
     await expect(edit).toBeVisible();
     await edit.getByRole('button', { name: bn.products.addField }).click();
+    await expect(edit.getByText('বক্স (24')).toBeVisible();
+    await edit.getByRole('button', { name: bn.packs.on, exact: true }).click({ trial: true });
+    await edit.getByRole('button', { name: bn.packs.add, exact: true }).click({ trial: true });
     await noSidewaysScroll(page, 'edit');
     await edit.getByRole('button', { name: bn.products.save }).click({ trial: true });
     await edit.getByRole('button', { name: bn.branches.cancel }).click();
@@ -523,4 +526,31 @@ test.describe('credit, statements and opening dues at 360 px, Bangla', () => {
       expect(pageErrors).toEqual([]);
     });
   });
+});
+
+test.describe('packs at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  for (const [path, open, prefix, price] of [
+    ['/procurement', bn.procurement.newPo, 'procurement-po', 'UnitCost'],
+    ['/invoices', bn.invoices.createManual, 'invoices-', 'unitPrice'],
+  ] as const) {
+    test(`${path}: a line is counted in boxes`, async ({ page, pageErrors }) => {
+      await page.goto(path);
+      await page.getByRole('button', { name: open }).first().click();
+      const product = page.locator(`#${prefix}${prefix.endsWith('-') ? 'productId' : 'ProductId'}`);
+      await product.selectOption({ index: 1 });
+      const count = page.locator('app-pack-select select');
+      // The box that is off is not offered.
+      await expect(count.locator('option')).toHaveCount(2);
+      await count.selectOption('k1');
+      const label = page.locator(`label[for="${prefix}${price}"]`);
+      await expect(label).toHaveText(path === '/invoices' ? bn.packs.priceOne : bn.packs.cost);
+      if (path === '/invoices') await expect(page.locator(`#${prefix}${price}`)).toHaveValue('1250');
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(extra).toBeLessThanOrEqual(0);
+      if (process.env['E2E_SHOTS']) await page.screenshot({ path: `test-results/shots/360-packs${path.replace('/', '-')}.png`, fullPage: true });
+      expect(pageErrors).toEqual([]);
+    });
+  }
 });
