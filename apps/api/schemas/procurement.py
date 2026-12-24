@@ -6,6 +6,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from core.tax_numbers import Bin, Nid, Tin
+from schemas.party import PartyDues
 
 class DebitNoteOut(BaseModel):
     id: UUID
@@ -37,7 +38,7 @@ class SupplierBase(BaseModel):
     tin: Tin = None
 
 class SupplierCreate(SupplierBase):
-    pass
+    payment_terms_days: int | None = Field(default=None, ge=0, le=3650)
 
 class SupplierUpdate(BaseModel):
     name_en: str | None = Field(default=None, min_length=1)
@@ -50,10 +51,24 @@ class SupplierUpdate(BaseModel):
     bin: Bin = None
     nid: Nid = None
     tin: Tin = None
+    # The same: null removes it.
+    payment_terms_days: int | None = Field(default=None, ge=0, le=3650)
 
-class SupplierOut(SupplierBase):
+class SupplierOut(PartyDues):
     id: UUID
     tenant_id: UUID
+    code: str
+    name_en: str
+    name_bn: str
+    contact_person: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    address: str | None = None
+    bin: str | None = None
+    nid: str | None = None
+    tin: str | None = None
+    # Days to pay after goods are received, as agreed. Not used in any sum.
+    payment_terms_days: int | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -87,6 +102,8 @@ class POOut(BaseModel):
     total_amount: Decimal
     amount_paid: Decimal
     balance_due: Decimal
+    # What the shop owed before it used Shopper. Not a purchase.
+    is_opening: bool = False
     created_at: datetime
     updated_at: datetime
     lines: list[POLineOut] = []

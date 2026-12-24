@@ -196,9 +196,15 @@ async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch)
     return row
 
 @router.get("/po", response_model=list[POOut])
-async def list_purchase_orders(ctx: TenantCtxDep, _auth: AccountantDep):
+async def list_purchase_orders(
+    ctx: TenantCtxDep, _auth: AccountantDep,
+    with_opening: bool = Query(False, description="Also the opening dues, which can be paid but were never ordered"),
+):
     async with ctx.transaction() as conn:
-        rows = await conn.fetch("SELECT * FROM tenant_data.purchase_orders ORDER BY created_at DESC")
+        rows = await conn.fetch(
+            "SELECT * FROM tenant_data.purchase_orders WHERE $1 OR NOT is_opening ORDER BY created_at DESC",
+            with_opening,
+        )
         results = []
         for r in rows:
             lines = await conn.fetch("SELECT * FROM tenant_data.po_lines WHERE po_id = $1", r["id"])

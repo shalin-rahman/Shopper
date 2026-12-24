@@ -166,7 +166,9 @@ graph TB
 |--------|------|----------|
 | `GET` | `` | `list_customers` |
 | `POST` | `` | `create_customer` |
-| `PATCH` | `/{customer_id}` | `update_customer` |
+| `PATCH` | `/{customer_id}` | `update_customer` (credit terms: `ManagerDep` rule inside, 403) |
+| `POST` | `/{customer_id}/opening-due` | set or correct what was owed before Shopper (`ManagerDep`, `request_id`) |
+| `GET` | `/{customer_id}/statement` | `customer_statement` (`date_from`, `date_to`, at most 366 days; `format=pdf`, `lang=en` or `bn`; `StaffDep`) |
 | `GET` | `/collections` | `list_collections` (with `unapplied_amount`) |
 | `POST` | `/collections` | `create_collection` on one chosen invoice (`invoice_id`, `request_id` required); lowers its due and links a till sale without a customer. Posts the money account against AR `1100` |
 | `POST` | `/collections/{collection_id}/apply` | `apply_collection`: tie an old collection to an invoice (`AccountantDep`) |
@@ -278,6 +280,8 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `GET`  | `` | `list_suppliers` |
 | `POST` | `` | `create_supplier` (typed `SupplierCreate`; blank `name_bn` takes `name_en`) |
 | `PATCH` | `/{supplier_id}` | `update_supplier` |
+| `POST` | `/{supplier_id}/opening-due` | set or correct what was owed before Shopper (`ManagerDep`, `request_id`) |
+| `GET` | `/{supplier_id}/statement` | `supplier_statement` (as the customer's; `AccountantDep`) |
 
 #### `staff_router.py` — prefix `/v1/tenant/staff`
 | Method | Path | Function |
@@ -387,6 +391,8 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
+| `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
+| `services/statement_pdf.py` | `StatementDep`, `answer_statement`, `statement_pdf` | Statement as JSON or PDF; one font per word, Bangla letters joined with `uharfbuzz` |
 | `services/ledger.py` | `post`, `post_sale`, `post_money`, `post_pair`, `post_stock`, `post_purchase_return`, `money_account`, `LedgerError` | One balanced journal per event, posted last in the transaction. When money is taken at another branch than the invoice's, `1900` balances each branch |
 | `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `drawer_branch`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
 | `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
@@ -469,6 +475,8 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `shopper-button.component.ts` | `ShopperButtonComponent` | Reusable button with variants |
 | `shopper-data-grid.component.ts`| `ShopperDataGridComponent` | Reusable data table with sorting/pagination |
 | `date-range.component.ts` | `DateRangeComponent` | Two dates and quick ranges (week from Saturday), in Bangladesh days |
+| `party-statement.component.ts` | `PartyStatementComponent` | Statement of a customer or supplier, with PDF in both languages |
+| `opening-due.component.ts` | `OpeningDueComponent` | Enter or correct an opening due (managers) |
 | `api-health-status.component.ts` | `ApiHealthStatusComponent` | Header badge from `GET /health` (ok, degraded, down) |
 
 ### 3.3 Feature Components (UI Layer)
@@ -499,7 +507,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | File | Component | Purpose |
 |------|-----------|---------|
 | `invoices-page.component.ts` | `InvoicesPageComponent` | Sales ledger, returns with refund and Mushak 6.3 preview |
-| `invoice-money.component.ts` | `InvoiceMoneyComponent` | Take a payment or give a refund on one invoice |
+| `invoice-money.component.ts` | `InvoiceMoneyComponent` | Issue a draft with an optional payment, take a payment or give a refund on one invoice |
 
 #### Reports Feature (`features/reports/`)
 | File | Component | Purpose |
@@ -1093,6 +1101,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `name_en`, `name_bn` | `TEXT` | NOT NULL |
 | `phone`, `email` | `TEXT` | nullable |
 | `billing_address_en`, `billing_address_bn` | `TEXT` | nullable |
+| `credit_allowed`, `credit_unlimited` | `BOOLEAN` | NOT NULL, default true and false |
+| `credit_limit` | `NUMERIC(18,4)` | nullable: the shop's default counts |
 | `created_at`, `updated_at` | `TIMESTAMPTZ` | auto |
 
 #### `tenant_data.product_categories`
@@ -1180,6 +1190,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `049_ledger_posting.sql` | `ledger_entries.journal_id`, `entry_date`, `branch_id`, `created_by`; accounts `1002`, `1003`, `1200`, `1300`, `1900`, `2200`, `2300`, `5002`; collection trigger dropped |
 | `050_money_methods.sql` | `expenses.payment_method`, `supplier_payments.is_advance`, `stock_transactions.paid_by` |
 | `051_opening_balances.sql` | One opening entry per existing shop; `accounts.opening_as_of` |
+| `052_party_credit.sql` | Credit terms on `customers`, `suppliers.payment_terms_days`, `tenant_settings.default_credit_limit`, `is_opening` on `invoices` and `purchase_orders`, `invoices.over_credit_limit` |
 
 ### 5.4 RLS Policies
 
@@ -1219,6 +1230,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_ledger_purchases.py` | One journal per purchase, supplier payment, return, stock change, expense and transfer; `2100` equals what the shop owes, `1200` the stock at cost | Integration (needs PostgreSQL) |
 | `test_opening_balances.py` | Migration 051 on a shop with history, run twice; the money the owner enters | Integration (needs PostgreSQL) |
 | `test_books.py` | The books balance after a mixed run, per branch too; profit and loss, balance sheet and cash book against amounts worked out by hand; the Excel files | Integration (needs PostgreSQL) |
+| `test_party_credit.py` | Statements, credit limit (part paid, override, two issues at once, shop default), opening dues left out of sales and VAT, each role | Integration (needs PostgreSQL) |
+| `test_statement_pdf.py` | Money format, both languages, one font per word | Unit |
 | `test_ledger.py` | The posting service refuses unbalanced journals and missing accounts | Unit |
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
 | `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
@@ -1379,6 +1392,7 @@ Routers access via:
 | `GET /v1/tenant/reports/sales-by-day` | `SalesByDayComponent` (Reports page, first tab) | *(web only)* |
 | `GET /v1/tenant/books/*` | `BooksComponent` (Reports page, second tab) | *(web only)* |
 | `GET /v1/tenant/reports/inventory-aging` | `ReportsPageComponent` (also stock-valuation, business-analytics, vat-register, mushak-6-1, mushak-6-10) | *(mobile reports read local data)* |
+| `GET /v1/tenant/customers/{id}/statement`, `GET /v1/tenant/suppliers/{id}/statement`, `POST .../opening-due` | `PartyStatementComponent`, `OpeningDueComponent` (customers and suppliers pages) | *(web only)* |
 | `GET /v1/tenant/suppliers` | `SuppliersPageComponent`, `ProcurementPageComponent` | *(not wired yet)* |
 | `GET`, `POST /v1/tenant/expenses` | `ExpensesPageComponent` | *(not wired yet)* |
 | `POST /v1/register` | `RegisterPageComponent` (`/register`) | *(not wired yet)* |

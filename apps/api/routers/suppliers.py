@@ -2,12 +2,14 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 import asyncpg
 from fastapi import APIRouter, HTTPException
-from schemas import PurchaseReturnCreate, DebitNoteOut, SupplierCreate, SupplierUpdate
+from schemas import OpeningDueSet, PurchaseReturnCreate, DebitNoteOut, StatementOut, SupplierCreate, SupplierOut, SupplierUpdate
 from core.clock import shop_now
 from core.tenant_context import TenantCtxDep
-from core.dependencies import AccountantDep, BranchDep
+from core.dependencies import AccountantDep, BranchDep, ManagerDep
 from services.ledger import post_purchase_return
+from services.party import SUPPLIER, parties_with_dues, party_with_dues, set_opening_due
 from services.payment_settlement import once_per_request, request_id_used
+from services.statement_pdf import StatementDep, answer_statement
 from services.stock import lock_products, record_movement, return_items, same_qty
 
 router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"])
@@ -22,22 +24,22 @@ async def list_suppliers(ctx: TenantCtxDep, _auth: AccountantDep):
         return {"items": seed_suppliers(ctx.subdomain or "demo")}
 
     async with ctx.transaction() as conn:
-        rows = await conn.fetch("SELECT * FROM tenant_data.suppliers ORDER BY name_en")
-    return {"items": [dict(r) for r in rows]}
+        rows = await parties_with_dues(conn, SUPPLIER, "name_en")
+    return {"items": [SupplierOut(**dict(r)) for r in rows]}
 
-@router.post("", status_code=201)
+@router.post("", response_model=SupplierOut, status_code=201)
 async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: AccountantDep):
     name_en = body.name_en.strip()
     name_bn = (body.name_bn or "").strip() or name_en
     async with ctx.transaction() as conn:
         try:
-            row = await conn.fetchrow(
+            made = await conn.fetchrow(
                 """
                 INSERT INTO tenant_data.suppliers (
                     tenant_id, code, name_en, name_bn, contact_person, phone, email, address,
-                    bin, nid, tin
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-                RETURNING *
+                    bin, nid, tin, payment_terms_days
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                RETURNING id
                 """,
                 ctx.tenant_id,
                 body.code.strip(),
@@ -50,13 +52,14 @@ async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: Accoun
                 body.bin,
                 body.nid,
                 body.tin,
+                body.payment_terms_days,
             )
         except asyncpg.exceptions.UniqueViolationError:
             raise HTTPException(status_code=409, detail="Supplier code already exists")
-    return dict(row)
+        return dict(await party_with_dues(conn, SUPPLIER, made["id"]))
 
 
-@router.patch("/{supplier_id}")
+@router.patch("/{supplier_id}", response_model=SupplierOut)
 async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUpdate, _auth: AccountantDep):
     async with ctx.transaction() as conn:
         existing = await conn.fetchrow(
@@ -66,7 +69,7 @@ async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUp
         if not existing:
             raise HTTPException(status_code=404, detail="Supplier not found")
 
-        row = await conn.fetchrow(
+        await conn.execute(
             """
             UPDATE tenant_data.suppliers
             SET name_en = COALESCE($2, name_en),
@@ -78,9 +81,10 @@ async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUp
                 bin = CASE WHEN 'bin' = ANY($11::text[]) THEN $8 ELSE bin END,
                 nid = CASE WHEN 'nid' = ANY($11::text[]) THEN $9 ELSE nid END,
                 tin = CASE WHEN 'tin' = ANY($11::text[]) THEN $10 ELSE tin END,
+                payment_terms_days = CASE WHEN 'payment_terms_days' = ANY($11::text[]) THEN $12
+                                          ELSE payment_terms_days END,
                 updated_at = now()
             WHERE id = $1
-            RETURNING *
             """,
             supplier_id,
             body.name_en.strip() if body.name_en is not None else None,
@@ -93,8 +97,23 @@ async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUp
             body.nid,
             body.tin,
             list(body.model_fields_set),
+            body.payment_terms_days,
         )
-    return dict(row)
+        return dict(await party_with_dues(conn, SUPPLIER, supplier_id))
+
+
+@router.post("/{supplier_id}/opening-due", response_model=SupplierOut)
+async def set_supplier_opening_due(
+    ctx: TenantCtxDep, supplier_id: UUID, body: OpeningDueSet, auth: ManagerDep, branch: BranchDep
+):
+    """What the shop owed this supplier before it used Shopper. Paid like an order; send it again to correct it."""
+    return dict(await set_opening_due(ctx, SUPPLIER, supplier_id, body, auth, branch))
+
+
+@router.get("/{supplier_id}/statement", response_model=StatementOut)
+async def supplier_statement(ctx: TenantCtxDep, supplier_id: UUID, _auth: AccountantDep, choice: StatementDep):
+    """Every purchase, return and payment of a range of days, with the balance after each."""
+    return await answer_statement(ctx, SUPPLIER, supplier_id, choice)
 
 
 @router.post("/returns", response_model=DebitNoteOut, status_code=201)

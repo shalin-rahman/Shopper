@@ -68,7 +68,9 @@
       "shop": "Shop details",
       "shopHint": "Printed at the top and bottom of invoices and receipts. Empty fields are left out.",
       "payment": "Bank and mobile banking",
-      "paymentHint": "Printed on invoices so customers know where to pay."
+      "paymentHint": "Printed on invoices so customers know where to pay.",
+      "credit": "Selling on credit",
+      "creditHint": "How much a customer may owe the shop. Empty means no limit; 0 means no credit. A customer with their own setting keeps it."
     },
     "preview": {
       "title": "Receipt preview",
@@ -103,7 +105,9 @@
       "pay_bkash_no": "bKash number",
       "pay_nagad_no": "Nagad number",
       "pay_rocket_no": "Rocket number"
-    }
+    },
+    "creditLimit": "Default credit limit",
+    "creditRange": "The credit limit must be zero or more."
   },
   "admin": {
     "title": "Platform admin",
@@ -155,7 +159,9 @@
       "vatDue": "VAT to pay"
     },
     "trendStable": "Stable",
-    "trendLive": "Live"
+    "trendLive": "Live",
+    "overLimit": "Sales above a credit limit this month: {{count}}.",
+    "overLimitShow": "Show them"
   },
   "common": {
     "wrong": {
@@ -322,6 +328,16 @@
       "phone": "Phone",
       "email": "Email",
       "address": "Address"
+    },
+    "credit": {
+      "label": "Credit limit",
+      "useDefault": "Shop's default ({{limit}})",
+      "unlimited": "No limit",
+      "own": "Own limit",
+      "none": "No credit",
+      "amount": "May owe at most",
+      "amountRequired": "Enter how much this customer may owe.",
+      "managerOnly": "only a manager can change it"
     }
   },
   "payments": {
@@ -581,7 +597,15 @@
     },
     "issue": "Issue",
     "cancel": "Cancel",
-    "payLink": "Copy pay link"
+    "payLink": "Copy pay link",
+    "issueHint": "Total {{total}}. Enter what the customer pays now, or leave it empty to sell on credit.",
+    "paidNow": "Paid now (optional)",
+    "issued": "Invoice issued.",
+    "issueAnyway": "Issue above the limit",
+    "overLimit": "This customer owes {{owed}}. With {{unpaid}} more unpaid they pass their limit of {{limit}}.",
+    "overLimitAsk": "Take more money now, or ask a manager to allow it.",
+    "overLimitAllow": "Take more money now, or issue it above the limit.",
+    "overLimitFilter": "Above credit limit"
   },
   "checkout": {
     "gateways": {
@@ -726,7 +750,9 @@
       "phone": "Phone",
       "email": "Email",
       "address": "Address"
-    }
+    },
+    "terms": "Days to pay (optional)",
+    "termsInvalid": "Days to pay must be a whole number from 0 to 3650."
   },
   "dateRange": {
     "today": "Today",
@@ -889,5 +915,58 @@
     "done": "Added {{created}} items and {{expenses}} expense categories. {{skipped}} were already in the shop.",
     "loadFailed": "Could not load the standard items.",
     "importFailed": "Could not add the items."
+  },
+  "party": {
+    "statement": "Statement",
+    "close": "Close",
+    "what": "Details",
+    "credit": "Paid or returned",
+    "balance": "Balance",
+    "before": "Balance before these days",
+    "noLines": "Nothing on these days.",
+    "loadFailed": "Could not load the statement. Try again.",
+    "pdfBn": "PDF in Bangla",
+    "pdfEn": "PDF in English",
+    "settled": "Nothing is owed",
+    "owedBack": "{{amount}} to give back",
+    "oldest": "Unpaid since",
+    "setOpening": "Opening due",
+    "asOf": "Owed on",
+    "openingSaved": "Opening due saved.",
+    "openingInvalid": "Enter an amount of zero or more and a day up to today.",
+    "customers": {
+      "charge": "Billed",
+      "due": "Owes",
+      "owes": "The customer owes the shop",
+      "owed": "The shop owes the customer",
+      "minus": "A balance with a minus is owed by the shop to the customer.",
+      "openingHint": "What this customer already owed before the shop used Shopper. It is no sale: it adds no VAT and no stock. Record a collection when they pay. To correct a mistake, save the right amount here."
+    },
+    "suppliers": {
+      "charge": "Bought",
+      "due": "Shop owes",
+      "owes": "The shop owes the supplier",
+      "owed": "The supplier owes the shop",
+      "minus": "A balance with a minus is owed by the supplier to the shop.",
+      "openingHint": "What the shop already owed this supplier before it used Shopper. It is no purchase: it adds no VAT and no stock. Record a supplier payment when you pay. To correct a mistake, save the right amount here."
+    },
+    "kinds": {
+      "opening_due": "Opening due",
+      "invoice": "Invoice",
+      "purchase": "Goods received",
+      "return": "Return",
+      "payment": "Payment",
+      "refund": "Money given back"
+    },
+    "methods": {
+      "cash": "cash",
+      "bkash": "bKash",
+      "nagad": "Nagad",
+      "rocket": "Rocket",
+      "bank": "bank",
+      "check": "cheque",
+      "card": "card",
+      "sslcommerz": "SSLCommerz"
+    }
   }
 }

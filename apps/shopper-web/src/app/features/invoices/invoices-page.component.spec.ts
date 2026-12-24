@@ -37,28 +37,45 @@ describe('InvoicesPageComponent', () => {
     return page;
   }
 
-  it('replaces the row after a successful issue', () => {
+  it('asks for the money before it issues, then shows the issued row', () => {
     const page = make();
-    api.issue.and.returnValue(of({ ...draft, status: 'issued' }));
-    page.issue(draft);
+    page.openMoney('issue', draft);
+    expect(page.money()).toEqual({ mode: 'issue', invoice: draft });
+    page.moneySaved({ ...draft, status: 'issued' });
     expect(page.invoices()[0].status).toBe('issued');
+    expect(page.money()).toBeNull();
+  });
+
+  it('opens on the sales above a limit when the home page asks', () => {
+    make({ over_limit: 'true', date_from: '2026-12-01' });
+    expect(api.list).toHaveBeenCalledWith({ q: '', status: '', date_from: '2026-12-01', date_to: '', over_limit: true }, 0);
+  });
+
+  it('replaces the row after a successful cancel', () => {
+    const page = make();
+    spyOn(window, 'confirm').and.returnValue(true);
+    api.cancel.and.returnValue(of({ ...draft, status: 'cancelled' }));
+    page.cancel(draft);
+    expect(page.invoices()[0].status).toBe('cancelled');
     expect(page.busyId()).toBeNull();
   });
 
-  it('shows the API reason on the row when issue is refused', () => {
+  it('shows the API reason on the row when a cancel is refused', () => {
     const page = make();
-    api.issue.and.returnValue(
+    spyOn(window, 'confirm').and.returnValue(true);
+    api.cancel.and.returnValue(
       throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Not enough stock for SKU A' } })),
     );
-    page.issue(draft);
+    page.cancel(draft);
     expect(page.rowMessage()['a1']).toEqual({ text: 'Not enough stock for SKU A', error: true });
     expect(page.invoices()[0].status).toBe('draft');
   });
 
   it('shows a translated fallback when the API sends no reason', () => {
     const page = make();
-    api.issue.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
-    page.issue(draft);
+    spyOn(window, 'confirm').and.returnValue(true);
+    api.cancel.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    page.cancel(draft);
     expect(page.rowMessage()['a1']).toEqual({ text: 'Try again', error: true });
   });
 

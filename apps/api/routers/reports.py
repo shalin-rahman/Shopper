@@ -26,18 +26,18 @@ router = APIRouter(prefix="/v1/tenant/reports", tags=["reports"])
 
 # What the summary and the report by day are both made of, so they cannot differ. $1 and $2 are the
 # first and the last day.
-# Drafts and cancelled invoices are not sales. A return lowers its invoice's total but not its VAT, so
+# Drafts, cancelled invoices and opening dues are not sales. A return lowers its invoice's total but not its VAT, so
 # what was sold is the total plus the credit notes.
 _EVENTS_SQL = """
     WITH sold AS (
         SELECT i.created_at::date AS day, i.total_amount + COALESCE(c.returned, 0) AS total,
-               i.total_vat AS vat, i.balance_due AS due
+               i.total_vat AS vat, i.balance_due AS due, i.over_credit_limit
         FROM tenant_data.invoices i
         LEFT JOIN (
             SELECT invoice_id, SUM(total_adjustment) AS returned
             FROM tenant_data.credit_notes GROUP BY invoice_id
         ) c ON c.invoice_id = i.id
-        WHERE i.status NOT IN ('draft', 'cancelled')
+        WHERE i.status NOT IN ('draft', 'cancelled') AND NOT i.is_opening
           AND i.created_at >= $1::date AND i.created_at < $2::date + 1
     ),
     given_back AS (
@@ -82,7 +82,8 @@ _SALES_SQL = _EVENTS_SQL + """
     SELECT s.*, r.*,
            (SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0) FROM tenant_data.cost_layers) AS stock_value
     FROM (
-        SELECT COUNT(*) AS sales_count, COALESCE(SUM(total), 0) AS sales_total, COALESCE(SUM(due), 0) AS due_created
+        SELECT COUNT(*) AS sales_count, COALESCE(SUM(total), 0) AS sales_total, COALESCE(SUM(due), 0) AS due_created,
+               COUNT(*) FILTER (WHERE over_credit_limit) AS over_limit_count
         FROM sold
     ) s,
     (SELECT COUNT(*) AS returns_count, COALESCE(SUM(total), 0) AS returns_total FROM given_back) r
@@ -452,6 +453,7 @@ async def mushak_6_10_report(
                 AND EXTRACT(YEAR FROM i.created_at) = $2
                 AND i.total_amount >= $3
                 AND i.status NOT IN ('draft', 'cancelled')
+                AND NOT i.is_opening
             GROUP BY i.id, i.invoice_no, i.created_at, c.name_en, i.subtotal, i.total_vat, i.discount, i.total_amount
             ORDER BY i.created_at DESC
             """,
@@ -506,7 +508,7 @@ async def mushak_6_1_report(
             JOIN tenant_data.suppliers s ON po.supplier_id = s.id
             JOIN tenant_data.po_lines l ON l.po_id = po.id
             LEFT JOIN tenant_data.products p ON p.id = l.product_id
-            WHERE po.created_at::date BETWEEN $1 AND $2
+            WHERE po.created_at::date BETWEEN $1 AND $2 AND NOT po.is_opening
             GROUP BY po.id, po.po_no, po.created_at, s.name_en
             ORDER BY po.created_at DESC
             """,

@@ -1,18 +1,24 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
+import { AuthService } from '../../core/auth/auth.service';
+import { LocaleService } from '../../core/i18n/locale.service';
+import { isManager } from '../../core/nav/nav-items';
+import { OpeningDueComponent } from '../../shared/components/opening-due.component';
+import { PartyStatementComponent } from '../../shared/components/party-statement.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/tax-numbers.component';
 import { wrongContact } from '../../shared/contact';
+import { PartyRow, dayText, dueText } from '../../shared/party';
 
 @Component({
   selector: 'app-suppliers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, PartyStatementComponent, OpeningDueComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -68,6 +74,10 @@ import { wrongContact } from '../../shared/contact';
             <input id="suppliers-address" [(ngModel)]="formAddress" name="address" maxlength="500" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <app-tax-numbers [numbers]="formTax" />
+          <label class="field">
+            <span class="field__label">{{ 'suppliers.terms' | transloco }}</span>
+            <input [(ngModel)]="formTerms" name="terms" type="number" min="0" max="3650" step="1" class="field__control field__control--figures" />
+          </label>
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="cancelForm()">
               {{ 'branches.cancel' | transloco }}
@@ -79,6 +89,14 @@ import { wrongContact } from '../../shared/contact';
         </form>
       }
 
+      @if (panel(); as open) {
+        @if (open.show === 'statement') {
+          <app-party-statement kind="suppliers" [party]="open.party" (closed)="panel.set(null)" />
+        } @else {
+          <app-opening-due kind="suppliers" [party]="open.party" (saved)="openingSaved()" (closed)="panel.set(null)" />
+        }
+      }
+
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
         @if (loading()) {
           <div class="py-20 flex justify-center">
@@ -86,8 +104,29 @@ import { wrongContact } from '../../shared/contact';
           </div>
         } @else {
           <app-shopper-data-grid [data]="suppliers()" [columns]="columns">
+            <ng-template #cell let-row="row" let-col="col">
+              @switch (col.key) {
+                @case ('total_due') {
+                  <span class="whitespace-nowrap font-black">{{ due(row) }}</span>
+                }
+                @case ('oldest_due_date') {
+                  <span class="whitespace-nowrap">{{ day(row.oldest_due_date) }}</span>
+                }
+                @default {
+                  <span [class.font-black]="col.bold" [class.text-shopper-primary]="col.bold">{{ row[col.key] }}</span>
+                }
+              }
+            </ng-template>
             <ng-template #actions let-row="row">
               <div class="flex flex-wrap justify-end gap-2">
+                <app-shopper-button variant="secondary" size="sm" (btnClick)="openPanel('statement', row)">
+                  {{ 'party.statement' | transloco }}
+                </app-shopper-button>
+                @if (manager()) {
+                  <app-shopper-button variant="outline" size="sm" (btnClick)="openPanel('opening', row)">
+                    {{ 'party.setOpening' | transloco }}
+                  </app-shopper-button>
+                }
                 <app-shopper-button variant="outline" size="sm" (btnClick)="openEdit(row)">
                   {{ 'staff.edit' | transloco }}
                 </app-shopper-button>
@@ -102,6 +141,8 @@ import { wrongContact } from '../../shared/contact';
 export class SuppliersPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
+  private readonly auth = inject(AuthService);
+  private readonly locale = inject(LocaleService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/suppliers`;
 
   suppliers = signal<any[]>([]);
@@ -110,6 +151,10 @@ export class SuppliersPageComponent implements OnInit {
   showForm = signal(false);
   editingId = signal<string | null>(null);
   notice = signal<{ text: string; error: boolean } | null>(null);
+  /** What is open for one supplier, above the list. */
+  panel = signal<{ show: 'statement' | 'opening'; party: PartyRow } | null>(null);
+  /** The API lets these roles set an opening due. */
+  readonly manager = computed(() => isManager(this.auth.role()));
 
   formCode = '';
   formNameEn = '';
@@ -118,10 +163,13 @@ export class SuppliersPageComponent implements OnInit {
   formEmail = '';
   formAddress = '';
   formTax = taxForm();
+  formTerms: number | null = null;
 
   columns = [
     { key: 'code', label: 'suppliers.cols.code', bold: true },
     { key: 'name_en', label: 'suppliers.cols.nameEn' },
+    { key: 'total_due', label: 'party.suppliers.due', align: 'right' },
+    { key: 'oldest_due_date', label: 'party.oldest' },
     { key: 'phone', label: 'suppliers.cols.phone' },
     { key: 'email', label: 'suppliers.cols.email' },
     { key: 'address', label: 'suppliers.cols.address' }
@@ -152,6 +200,8 @@ export class SuppliersPageComponent implements OnInit {
     this.formEmail = '';
     this.formAddress = '';
     this.formTax = taxForm();
+    this.formTerms = null;
+    this.panel.set(null);
     this.showForm.set(!this.showForm());
   }
 
@@ -164,7 +214,29 @@ export class SuppliersPageComponent implements OnInit {
     this.formEmail = row.email ?? '';
     this.formAddress = row.address ?? '';
     this.formTax = taxForm(row);
+    this.formTerms = row.payment_terms_days ?? null;
+    this.panel.set(null);
     this.showForm.set(true);
+  }
+
+  openPanel(show: 'statement' | 'opening', party: PartyRow) {
+    this.cancelForm();
+    this.notice.set(null);
+    this.panel.set({ show, party });
+  }
+
+  openingSaved() {
+    this.panel.set(null);
+    this.notice.set({ text: this.i18n.translate('party.openingSaved'), error: false });
+    this.loadSuppliers();
+  }
+
+  due(row: PartyRow): string {
+    return dueText(row.total_due, this.i18n, this.locale);
+  }
+
+  day(value: string | null): string {
+    return dayText(value, this.locale);
   }
 
   cancelForm() {
@@ -191,6 +263,11 @@ export class SuppliersPageComponent implements OnInit {
       this.notice.set({ text: this.i18n.translate(`tax.wrong.${tax.wrong}`), error: true });
       return;
     }
+    const terms = this.formTerms;
+    if (terms !== null && !(Number.isInteger(terms) && terms >= 0 && terms <= 3650)) {
+      this.notice.set({ text: this.i18n.translate('suppliers.termsInvalid'), error: true });
+      return;
+    }
     this.saving.set(true);
     const call = id
       ? this.http.patch(`${this.base}/${id}`, {
@@ -200,6 +277,7 @@ export class SuppliersPageComponent implements OnInit {
           email: this.formEmail.trim() || null,
           address: this.formAddress.trim() || null,
           ...tax.numbers,
+          payment_terms_days: terms,
         })
       : this.http.post(this.base, {
           code,
@@ -209,6 +287,7 @@ export class SuppliersPageComponent implements OnInit {
           email: this.formEmail.trim() || null,
           address: this.formAddress.trim() || null,
           ...tax.numbers,
+          payment_terms_days: terms,
         });
 
     call.subscribe({

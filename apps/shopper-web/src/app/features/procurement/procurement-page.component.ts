@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -99,7 +99,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
             <label for="procurement-retPoId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poRef' | transloco }}</label>
             <select id="procurement-retPoId" [(ngModel)]="retPoId" name="retPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
-              @for (p of pos(); track p.id) {
+              @for (p of orders(); track p.id) {
                 <option [value]="p.id">{{ p.po_no }} ({{ p.status }})</option>
               }
             </select>
@@ -152,7 +152,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
             <select id="procurement-payPoId" [(ngModel)]="payPoId" name="payPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (p of pos(); track p.id) {
-                <option [value]="p.id">{{ p.po_no }}</option>
+                <option [value]="p.id">{{ p.is_opening ? ('party.kinds.opening_due' | transloco) + ' · ' + p.supplier_name : p.po_no }}</option>
               }
             </select>
           </div>
@@ -222,7 +222,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
           </div>
         } @else {
           @if (activeTab() === 'pos') {
-            <app-shopper-data-grid [data]="pos()" [columns]="poColumns">
+            <app-shopper-data-grid [data]="orders()" [columns]="poColumns">
               <ng-template #actions let-row="row">
                 @if (row.status === 'draft') {
                   <app-shopper-button variant="outline" size="sm" [loading]="receivingId() === row.id" (btnClick)="receivePo(row)">
@@ -248,7 +248,9 @@ export class ProcurementPageComponent implements OnInit {
 
   activeTab = signal<'pos' | 'returns' | 'payments'>('pos');
   formMode = signal<ProcFormMode>('none');
+  /** The orders, and the opening dues, which can be paid but were never ordered. */
   pos = signal<any[]>([]);
+  readonly orders = computed(() => this.pos().filter((po) => !po.is_opening));
   returns = signal<any[]>([]);
   payments = signal<any[]>([]);
   suppliers = signal<any[]>([]);
@@ -339,7 +341,7 @@ export class ProcurementPageComponent implements OnInit {
   }
 
   private fetchPosAndReturns(supById: Map<string, string>) {
-    this.http.get<any[]>(`${this.base}/procurement/po`).subscribe({
+    this.http.get<any[]>(`${this.base}/procurement/po`, { params: { with_opening: true } }).subscribe({
       next: (data) => {
         const poList = (Array.isArray(data) ? data : []).map((po) => ({
           ...po,

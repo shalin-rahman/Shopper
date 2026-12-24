@@ -84,4 +84,16 @@ describe('ProcurementPageComponent sending again', () => {
     page.payAdvance = true;
     expect(send('o1').is_advance).toBeFalse();
   });
+
+  it('offers an opening due for payment, but not as an order or for a return', () => {
+    const { page, http } = make();
+    page.loadAll();
+    http.expectOne('/api/v1/tenant/suppliers').flush({ items: [{ id: 's1', name_en: 'Mill' }] });
+    const po = { supplier_id: 's1', status: 'received', balance_due: '5' };
+    http.expectOne('/api/v1/tenant/procurement/po?with_opening=true').flush([
+      { ...po, id: 'o1', po_no: 'PO-1', is_opening: false }, { ...po, id: 'o2', po_no: 'OD-1', is_opening: true },
+    ]);
+    expect(page.pos().map((p) => p.id)).toEqual(['o1', 'o2']);
+    expect(page.orders().map((p) => p.id)).toEqual(['o1']);
+  });
 });

@@ -12,13 +12,18 @@ from schemas import (
     CustomerCreate,
     CustomerOut,
     CustomerUpdate,
+    OpeningDueSet,
+    StatementOut,
 )
+from schemas.customer import CreditTerms
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
-from core.dependencies import AccountantDep, BranchDep, StaffDep
+from core.dependencies import MANAGER_ROLES, AccountantDep, BranchDep, ManagerDep, StaffDep
 from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money
+from services.party import CUSTOMER, parties_with_dues, party_with_dues, set_opening_due
 from services.payment_settlement import drawer_branch, lock_invoice, request_id_used, settle_invoice
+from services.statement_pdf import StatementDep, answer_statement
 
 router = APIRouter(prefix="/v1/tenant/customers", tags=["customers"])
 
@@ -48,31 +53,31 @@ async def list_customers(ctx: TenantCtxDep, _auth: StaffDep):
         ]
 
     async with ctx.transaction() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT id, tenant_id, code, name_en, name_bn, phone, email,
-                   billing_address_en, billing_address_bn, bin, nid, tin, created_at
-            FROM tenant_data.customers
-            ORDER BY code
-            """
-        )
+        rows = await parties_with_dues(conn, CUSTOMER, "code")
     return [_row_to_out(r) for r in rows]
+
+
+def _check_may_set_terms(body: CreditTerms, auth: dict) -> None:
+    # Checked here, not on the route: every role may write the other fields.
+    if body.model_fields_set & CreditTerms.model_fields.keys() and auth.get("role") not in MANAGER_ROLES:
+        raise HTTPException(status_code=403, detail="Only a manager can set credit terms")
 
 
 @router.post("", response_model=CustomerOut, status_code=201)
 async def create_customer(ctx: TenantCtxDep, body: CustomerCreate, _auth: StaffDep):
+    _check_may_set_terms(body, _auth)
     name_en = body.name_en.strip()
     name_bn = (body.name_bn or "").strip() or name_en
     async with ctx.transaction() as conn:
         try:
-            row = await conn.fetchrow(
+            made = await conn.fetchrow(
                 """
                 INSERT INTO tenant_data.customers (
                     tenant_id, code, name_en, name_bn, phone, email,
-                    billing_address_en, billing_address_bn, bin, nid, tin
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-                RETURNING id, tenant_id, code, name_en, name_bn, phone, email,
-                          billing_address_en, billing_address_bn, bin, nid, tin, created_at
+                    billing_address_en, billing_address_bn, bin, nid, tin,
+                    credit_allowed, credit_unlimited, credit_limit
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                RETURNING id
                 """,
                 ctx.tenant_id,
                 body.code.strip(),
@@ -85,14 +90,18 @@ async def create_customer(ctx: TenantCtxDep, body: CustomerCreate, _auth: StaffD
                 body.bin,
                 body.nid,
                 body.tin,
+                body.credit_allowed,
+                body.credit_unlimited,
+                body.credit_limit,
             )
         except asyncpg.exceptions.UniqueViolationError:
             raise HTTPException(status_code=409, detail="Customer code already exists")
-    return _row_to_out(row)
+        return _row_to_out(await party_with_dues(conn, CUSTOMER, made["id"]))
 
 
 @router.patch("/{customer_id}", response_model=CustomerOut)
 async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUpdate, _auth: StaffDep):
+    _check_may_set_terms(body, _auth)
     async with ctx.transaction() as conn:
         existing = await conn.fetchrow(
             "SELECT id FROM tenant_data.customers WHERE id = $1 FOR UPDATE",
@@ -101,7 +110,7 @@ async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUp
         if not existing:
             raise HTTPException(status_code=404, detail="Customer not found")
 
-        row = await conn.fetchrow(
+        await conn.execute(
             """
             UPDATE tenant_data.customers
             SET name_en = COALESCE($2, name_en),
@@ -113,10 +122,14 @@ async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUp
                 bin = CASE WHEN 'bin' = ANY($11::text[]) THEN $8 ELSE bin END,
                 nid = CASE WHEN 'nid' = ANY($11::text[]) THEN $9 ELSE nid END,
                 tin = CASE WHEN 'tin' = ANY($11::text[]) THEN $10 ELSE tin END,
+                credit_allowed = CASE WHEN 'credit_allowed' = ANY($11::text[]) THEN $12 ELSE credit_allowed END,
+                -- An amount and "no limit" replace each other.
+                credit_unlimited = CASE WHEN 'credit_unlimited' = ANY($11::text[]) THEN $13
+                                        ELSE credit_unlimited AND $14::numeric IS NULL END,
+                credit_limit = CASE WHEN 'credit_limit' = ANY($11::text[]) THEN $14
+                                    WHEN $13 THEN NULL ELSE credit_limit END,
                 updated_at = now()
             WHERE id = $1
-            RETURNING id, tenant_id, code, name_en, name_bn, phone, email,
-                      billing_address_en, billing_address_bn, bin, nid, tin, created_at
             """,
             customer_id,
             body.name_en.strip() if body.name_en is not None else None,
@@ -129,8 +142,25 @@ async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUp
             body.nid,
             body.tin,
             list(body.model_fields_set),
+            body.credit_allowed,
+            body.credit_unlimited,
+            body.credit_limit,
         )
-    return _row_to_out(row)
+        return _row_to_out(await party_with_dues(conn, CUSTOMER, customer_id))
+
+
+@router.post("/{customer_id}/opening-due", response_model=CustomerOut)
+async def set_customer_opening_due(
+    ctx: TenantCtxDep, customer_id: UUID, body: OpeningDueSet, auth: ManagerDep, branch: BranchDep
+):
+    """What this customer owed before the shop used Shopper. Collected like an invoice; send it again to correct it."""
+    return _row_to_out(await set_opening_due(ctx, CUSTOMER, customer_id, body, auth, branch))
+
+
+@router.get("/{customer_id}/statement", response_model=StatementOut)
+async def customer_statement(ctx: TenantCtxDep, customer_id: UUID, _auth: StaffDep, choice: StatementDep):
+    """Every invoice, return and payment of a range of days, with the balance after each."""
+    return await answer_statement(ctx, CUSTOMER, customer_id, choice)
 
 
 _COLLECTION_SQL = """

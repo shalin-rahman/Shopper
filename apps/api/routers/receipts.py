@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Response, Query
 from core.clock import SHOP_TZ
 from core.tenant_context import TenantCtxDep
 from core.dependencies import StaffDep
-from services.buyer import buyer_on_paper, number_line
+from services.buyer import buyer_on_paper, number_line, refuse_opening
 from services.shop_print import draw_logo, footer_text, header_lines, payment_lines
 
 router = APIRouter(prefix="/v1/tenant/receipts", tags=["pos"])
@@ -28,6 +28,7 @@ async def get_thermal_receipt(
         )
         if not inv:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        refuse_opening(inv)
         buyer = await buyer_on_paper(conn, inv)
             
         lines = await conn.fetch(
@@ -154,6 +155,7 @@ async def get_pdf_receipt(
         )
         if not inv:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        refuse_opening(inv)
         buyer = await buyer_on_paper(conn, inv)
         
         lines = await conn.fetch(

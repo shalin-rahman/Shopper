@@ -32,6 +32,8 @@ class TenantSettingsOut(BaseModel):
     pay_bkash_no: str | None = None
     pay_nagad_no: str | None = None
     pay_rocket_no: str | None = None
+    # What a customer without a limit of their own may owe. Null: no limit.
+    default_credit_limit: Decimal | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -64,6 +66,7 @@ class TenantSettingsUpdate(BaseModel):
     pay_bkash_no: str | None = Field(default=None, max_length=32)
     pay_nagad_no: str | None = Field(default=None, max_length=32)
     pay_rocket_no: str | None = Field(default=None, max_length=32)
+    default_credit_limit: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
 
     @field_validator("logo_url")
     @classmethod

@@ -19,6 +19,7 @@ from schemas import (
     CreditNoteOut,
     InvoiceBuyerUpdate,
     InvoiceCreate,
+    InvoiceIssue,
     InvoiceLineCreate,
     InvoiceLineOut,
     InvoiceOut,
@@ -38,12 +39,14 @@ from services.buyer import (
     buyer_on_paper,
     customer_as_buyer,
     number_line,
+    refuse_opening,
     require_number,
     store_buyer,
     store_late_buyer,
 )
 from services.checkout_link import new_checkout_link
 from services.ledger import ADVANCES, RECEIVABLE, post_money, post_sale
+from services.party import credit_exceeded, lock_customers
 from services.payment_settlement import (
     PENDING_PAYMENT_HOLD,
     drawer_branch,
@@ -497,7 +500,8 @@ async def list_invoices(
     offset: int = Query(0, ge=0),
     customer_id: UUID | None = None,
     no_customer: bool = Query(False, description="Only invoices without a customer, such as till sales"),
-    unpaid: bool = Query(False, description="Only issued invoices with a balance due"),
+    unpaid: bool = Query(False, description="Only issued invoices with a balance due, opening dues included"),
+    over_limit: bool = Query(False, description="Only sales that left a customer above their credit limit"),
     buyer_missing: bool = Query(
         False, description="Only sales of 200,000 or more without the buyer's BIN, NID or TIN"
     ),
@@ -582,6 +586,10 @@ async def list_invoices(
         where.append("customer_id IS NULL")
     if unpaid:
         where.append("balance_due > 0 AND status NOT IN ('draft', 'cancelled')")
+    else:
+        where.append("NOT is_opening")
+    if over_limit:
+        where.append("over_credit_limit AND status <> 'cancelled'")
     if buyer_missing:
         where.append(NUMBER_MISSING_SQL)
     if q and q.strip():
@@ -799,75 +807,143 @@ async def _set_invoice_status(conn, id: UUID, status: str):
 
 
 @router.post("/{id}/issue", response_model=InvoiceOut)
-async def issue_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep):
-    """Issue a draft: take the stock out of the invoice's branch and write the Mushak 6.3 lines."""
-    async with ctx.transaction() as conn:
-        invoice = await _lock_invoice(conn, id)
-        if invoice["status"] != "draft":
-            raise HTTPException(status_code=409, detail="Only draft invoices can be issued")
-        # Again, as on creation: the customer may have changed since.
-        customer = await customer_as_buyer(conn, invoice["customer_id"])
-        require_number(Decimal(str(invoice["total_amount"])), customer)
+async def issue_invoice(
+    ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep, body: InvoiceIssue | None = None
+):
+    """Issue a draft: take the stock out of the invoice's branch and write the Mushak 6.3 lines.
 
-        # Drafts made before migration 034 have no branch: they take the issuer's branch, as before.
-        if invoice.get("branch_id"):
-            branch_id = await branch.resolve_for(conn, invoice["branch_id"])
-        else:
-            branch_id = await branch.resolve(conn)
+    `payment` is money taken in the same step. Only what is then left unpaid counts against the customer's
+    credit limit; above it the answer is 409 with the figures, unless a manager sends `over_limit`.
+    """
+    body = body or InvoiceIssue()
+    if body.over_limit and _auth.get("role") not in MANAGER_ROLES:
+        raise HTTPException(status_code=403, detail="Only a manager can go above a credit limit")
+    try:
+        async with ctx.transaction() as conn:
+            return await issue_draft(conn, ctx, id, body, _auth, branch)
+    except asyncpg.exceptions.UniqueViolationError:
+        # Two invoices sent the same request id at the same moment.
+        if not body.payment:
+            raise
+        raise request_id_used()
 
-        lines = await conn.fetch(
-            "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id", id
+
+async def _issued_before(conn, id: UUID, payment: InvoicePaymentCreate) -> bool:
+    """Whether this very request already issued the invoice. The caller holds the invoice lock."""
+    earlier = await conn.fetchrow(
+        """
+        SELECT invoice_id, amount, payment_method FROM tenant_data.invoice_settlements
+        WHERE source = 'counter' AND source_reference = $1
+        """,
+        str(payment.request_id),
+    )
+    if not earlier:
+        return False
+    if tuple(earlier) != (id, payment.amount, payment.payment_method):
+        raise request_id_used()
+    return True
+
+
+async def _check_credit(conn, invoice, body: InvoiceIssue) -> bool:
+    """Refuse an invoice that takes its customer above their limit. True when a manager allows it.
+
+    The customer's lock makes two invoices issued at once count each other.
+    """
+    if not await lock_customers(conn, [invoice["customer_id"]]):
+        raise HTTPException(status_code=404, detail="Customer not found")
+    unpaid = invoice["total_amount"] - (body.payment.amount if body.payment else 0)
+    exceeded = await credit_exceeded(conn, invoice["customer_id"], unpaid) if unpaid > 0 else None
+    if exceeded and not body.over_limit:
+        raise HTTPException(status_code=409, detail={
+            "code": "credit_limit", "message": "This takes the customer above their credit limit", **exceeded,
+        })
+    return exceeded is not None
+
+
+async def issue_draft(conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, branch) -> InvoiceOut:
+    """The whole of one issue, with its payment if there is one, in the caller's transaction."""
+    invoice = await _lock_invoice(conn, id)
+    if invoice["status"] != "draft":
+        if body.payment and await _issued_before(conn, id, body.payment):
+            return await _read_invoice(conn, id)
+        raise HTTPException(status_code=409, detail="Only draft invoices can be issued")
+    over_limit = bool(invoice["customer_id"]) and await _check_credit(conn, invoice, body)
+    # Again, as on creation: the customer may have changed since.
+    customer = await customer_as_buyer(conn, invoice["customer_id"])
+    require_number(Decimal(str(invoice["total_amount"])), customer)
+
+    # Drafts made before migration 034 have no branch: they take the issuer's branch, as before.
+    if invoice.get("branch_id"):
+        branch_id = await branch.resolve_for(conn, invoice["branch_id"])
+    else:
+        branch_id = await branch.resolve(conn)
+
+    lines = await conn.fetch(
+        "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id", id
+    )
+    demand: dict[UUID, Decimal] = {}
+    for line in lines:
+        if line["product_id"]:
+            demand[line["product_id"]] = demand.get(line["product_id"], Decimal("0")) + Decimal(str(line["qty"]))
+
+    if demand:
+        products = await conn.fetch(
+            """
+            SELECT id, is_active
+            FROM tenant_data.products
+            WHERE id = ANY($1::uuid[])
+            ORDER BY id
+            FOR UPDATE
+            """,
+            list(demand),
         )
-        demand: dict[UUID, Decimal] = {}
-        for line in lines:
-            if line["product_id"]:
-                demand[line["product_id"]] = demand.get(line["product_id"], Decimal("0")) + Decimal(str(line["qty"]))
+        by_id = {p["id"]: p for p in products}
+        for product_id in demand:
+            product = by_id.get(product_id)
+            if not product or not product["is_active"]:
+                raise HTTPException(status_code=400, detail=f"Product {product_id} is missing or inactive")
+        levels = await lock_levels(conn, branch_id, list(demand))
+        for product_id, qty in demand.items():
+            if levels[product_id] < qty:
+                raise HTTPException(status_code=409, detail=f"Insufficient stock for product {product_id}")
 
-        if demand:
-            products = await conn.fetch(
-                """
-                SELECT id, is_active
-                FROM tenant_data.products
-                WHERE id = ANY($1::uuid[])
-                ORDER BY id
-                FOR UPDATE
-                """,
-                list(demand),
-            )
-            by_id = {p["id"]: p for p in products}
-            for product_id in demand:
-                product = by_id.get(product_id)
-                if not product or not product["is_active"]:
-                    raise HTTPException(status_code=400, detail=f"Product {product_id} is missing or inactive")
-            levels = await lock_levels(conn, branch_id, list(demand))
-            for product_id, qty in demand.items():
-                if levels[product_id] < qty:
-                    raise HTTPException(status_code=409, detail=f"Insufficient stock for product {product_id}")
-
-        for line in lines:
-            if not line["product_id"]:
-                continue
-            await record_movement(
-                conn, ctx, branch_id, line["product_id"], "out", Decimal(str(line["qty"])),
-                "sale", id, f"Invoice issued: {invoice['invoice_no']}",
-            )
-
-        if customer:
-            invoice = await store_buyer(conn, invoice, customer)
-        await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("1"))
-        if not invoice.get("branch_id"):
-            # Store it so a later cancel or return restocks the branch the goods left.
-            await conn.execute(
-                "UPDATE tenant_data.invoices SET branch_id = $2 WHERE id = $1", id, branch_id
-            )
-        updated = await _set_invoice_status(conn, id, "issued")
-        await post_sale(
-            conn, ctx, ref_type="sale", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
-            entry_date=shop_today(), movements="sale", text=f"Sale {invoice['invoice_no']}",
-            branch_id=branch_id, created_by=_auth.get("uid"),
+    for line in lines:
+        if not line["product_id"]:
+            continue
+        await record_movement(
+            conn, ctx, branch_id, line["product_id"], "out", Decimal(str(line["qty"])),
+            "sale", id, f"Invoice issued: {invoice['invoice_no']}",
         )
 
-    return _row_to_out(updated, lines)
+    if customer:
+        invoice = await store_buyer(conn, invoice, customer)
+    await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("1"))
+    if not invoice.get("branch_id"):
+        # Store it so a later cancel or return restocks the branch the goods left.
+        await conn.execute(
+            "UPDATE tenant_data.invoices SET branch_id = $2 WHERE id = $1", id, branch_id
+        )
+    if over_limit:
+        await conn.execute("UPDATE tenant_data.invoices SET over_credit_limit = true WHERE id = $1", id)
+    updated = await _set_invoice_status(conn, id, "issued")
+    settlement_id = body.payment and await settle_invoice(
+        conn, id, body.payment.amount, body.payment.payment_method, "counter", body.payment.request_id,
+        UUID(str(_auth["uid"])), body.payment.reference_no,
+    )
+    await post_sale(
+        conn, ctx, ref_type="sale", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
+        entry_date=shop_today(), movements="sale", text=f"Sale {invoice['invoice_no']}",
+        branch_id=branch_id, created_by=_auth.get("uid"),
+    )
+    if not settlement_id:
+        return _row_to_out(updated, lines)
+    await post_money(
+        conn, ctx, ref_type="payment", ref_id=settlement_id, method=body.payment.payment_method,
+        amount=body.payment.amount, entry_date=shop_today(), against=RECEIVABLE, branch_id=branch_id,
+        money_branch_id=await drawer_branch(conn, branch, {**dict(invoice), "branch_id": branch_id}),
+        created_by=_auth["uid"],
+    )
+    return await _read_invoice(conn, id)
 
 
 @router.post("/{id}/cancel", response_model=InvoiceOut)
@@ -881,6 +957,7 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
         invoice = await _lock_invoice(conn, id)
         if invoice.get("branch_id"):
             await branch.check_access(conn, invoice["branch_id"])
+        refuse_opening(invoice)
         status = invoice["status"]
         if status == "cancelled":
             raise HTTPException(status_code=409, detail="Invoice is already cancelled")
@@ -1147,6 +1224,7 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
         )
         if not invoice_row:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        refuse_opening(invoice_row)
         buyer = await buyer_on_paper(conn, invoice_row)
 
         line_rows = await conn.fetch(

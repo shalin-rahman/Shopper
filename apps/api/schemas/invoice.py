@@ -5,7 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, computed_field, model_validator
 
 from core.tax_numbers import HIGH_VALUE, Bin, Nid, Tin
-from schemas.customer import CounterMethod, CustomerCreate
+from schemas.customer import CounterMethod, CustomerBase
 
 class InvoiceLineBase(BaseModel):
     product_id: UUID | None = None
@@ -26,7 +26,7 @@ class InvoiceLineOut(InvoiceLineBase):
 
 class InvoiceCreate(BaseModel):
     customer_id: UUID | None = None
-    customer_data: CustomerCreate | None = None # Smart inline saving
+    customer_data: CustomerBase | None = None # Smart inline saving
     invoice_no: str = Field(..., min_length=1, max_length=128)
     lines: list[InvoiceLineCreate] = Field(..., min_length=1)
     discount: Decimal = Field(default=Decimal("0"), ge=0)
@@ -52,6 +52,10 @@ class InvoiceOut(BaseModel):
     amount_paid: Decimal
     balance_due: Decimal
     status: str
+    # What the customer owed before the shop used Shopper. Not a sale.
+    is_opening: bool = False
+    # Left the customer owing more than their limit: allowed by a manager, or sold at a till.
+    over_credit_limit: bool = False
     notes: str | None
     created_at: datetime
     updated_at: datetime
@@ -72,6 +76,7 @@ class InvoiceOut(BaseModel):
         """A sale that Mushak 6.10 lists, without the buyer's number (services/buyer.py has the SQL)."""
         return (
             self.total_amount >= HIGH_VALUE
+            and not self.is_opening
             and self.status not in ("draft", "cancelled")
             and not (self.buyer_bin or self.buyer_nid or self.buyer_tin)
         )
@@ -95,6 +100,12 @@ class InvoicePaymentCreate(BaseModel):
     payment_method: CounterMethod
     reference_no: str | None = Field(default=None, max_length=128)
     request_id: UUID
+
+class InvoiceIssue(BaseModel):
+    # Money taken now. The invoice and its payment are saved together or not at all.
+    payment: InvoicePaymentCreate | None = None
+    # A manager lets the customer owe more than their limit.
+    over_limit: bool = False
 
 class ReturnRefund(BaseModel):
     payment_method: CounterMethod

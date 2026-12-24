@@ -34,6 +34,10 @@ def _money(**extra):
     return {"amount": "100", "payment_method": "cash", "request_id": str(uuid4()), **extra}
 
 
+def _opening(_f):
+    return {"amount": "10", "request_id": str(uuid4())}
+
+
 def _lines(f):
     return [{"product_id": f["product"], "description": "A", "qty": "1", "unit_price": "100"}]
 
@@ -62,6 +66,18 @@ ROWS = {
         ("GET", f"{T}/expenses", {}, None, 200),
         ("GET", f"{T}/expenses/categories", {}, None, 200),
         ("POST", f"{T}/expenses", {}, lambda f: {"category_id": f["expense_category"], "amount": "10"}, 201),
+    ]),
+    "customer statement": (EVERYONE, [
+        ("GET", f"{T}/customers/{{customer_id}}/statement?date_from=2026-12-01&date_to=2026-12-31",
+         {"customer_id": "customer"}, None, 200),
+    ]),
+    "supplier statement": (OFFICE, [
+        ("GET", f"{T}/suppliers/{{supplier_id}}/statement?date_from=2026-12-01&date_to=2026-12-31",
+         {"supplier_id": "supplier"}, None, 200),
+    ]),
+    "opening dues": (MANAGERS, [
+        ("POST", f"{T}/customers/{{customer_id}}/opening-due", {"customer_id": "customer"}, _opening, 200),
+        ("POST", f"{T}/suppliers/{{supplier_id}}/opening-due", {"supplier_id": "supplier"}, _opening, 200),
     ]),
     "products: list and labels": (EVERYONE, [
         ("GET", f"{T}/products", {}, None, 200),

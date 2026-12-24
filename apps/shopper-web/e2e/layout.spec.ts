@@ -410,3 +410,117 @@ test.describe('money forms at 360 px, Bangla', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test.describe('credit, statements and opening dues at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  const fits = async (page: import('@playwright/test').Page, step: string) => {
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: `test-results/shots/360-credit-${step}.png`, fullPage: true });
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(extra, `${step}: page is too wide`).toBeLessThanOrEqual(0);
+  };
+
+  test('statements of a customer and a supplier, and their paper', async ({ page, pageErrors }) => {
+    for (const [path, owed] of [['/customers', bn.party.customers.owed], ['/suppliers', bn.party.suppliers.owed]] as const) {
+      await page.goto(path);
+      await page.getByRole('button', { name: bn.party.statement }).first().click();
+      const statement = page.locator('app-party-statement');
+      await expect(statement).toContainText('CN-20261207-A1B2C3D4');
+      await expect(statement).toContainText(owed);
+      // The title is not under the page header, and the balances show without scrolling sideways.
+      await expect(statement.getByRole('heading')).toBeInViewport();
+      expect(await statement.locator('.overflow-x-auto').evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+      await fits(page, `statement-${path.slice(1)}`);
+    }
+    await page.route('**/statement?*format=pdf*', (route) => route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4' }));
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: bn.party.pdfBn }).click(),
+    ]);
+    expect(file.suggestedFilename()).toMatch(/^statement_SUP-0001_.*\.pdf$/);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a manager sets an opening due and a credit limit', async ({ page, pageErrors }) => {
+    const sent: Record<string, unknown>[] = [];
+    await page.route('**/v1/tenant/customers/c1', (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: {} });
+    });
+    await page.route('**/v1/tenant/customers/c1/opening-due', (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: {} });
+    });
+    await page.goto('/customers');
+    await page.getByRole('button', { name: bn.party.setOpening }).first().click();
+    const opening = page.locator('app-opening-due');
+    await expect(opening.getByLabel(bn.invoices.moneyAmount)).toHaveValue('250000');
+    await opening.getByLabel(bn.invoices.moneyAmount).fill('25000');
+    await fits(page, 'opening');
+    await opening.getByRole('button', { name: bn.customers.save }).click();
+    await expect(opening).toHaveCount(0);
+    expect(sent.pop()).toEqual({ amount: '25000.00', as_of: '2026-10-05', previous: '250000.00', request_id: expect.any(String) });
+
+    await page.getByRole('button', { name: bn.staff.edit }).first().click();
+    const credit = page.getByLabel(bn.customers.credit.label);
+    await expect(credit.locator('option').first()).toContainText('৫০,০০০');
+    await credit.selectOption('own');
+    await page.getByLabel(bn.customers.credit.amount).fill('20000');
+    await fits(page, 'terms');
+    await page.locator('form').getByRole('button', { name: bn.customers.save }).click();
+    await expect(credit).toHaveCount(0);
+    expect(sent.pop()).toEqual(expect.objectContaining({ credit_allowed: true, credit_unlimited: false, credit_limit: '20000.00' }));
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('issue with a payment, and above the limit as a manager', async ({ page, pageErrors }) => {
+    const draft = { ...INVOICES[0], id: 'd1', invoice_no: 'INV-DRAFT-1', status: 'draft', amount_paid: '0.00', balance_due: '1558.75' };
+    const sent: Record<string, any>[] = [];
+    await page.route('**/v1/tenant/invoices?*', (route) => route.fulfill({ json: [draft] }));
+    await page.route('**/v1/tenant/invoices/d1/issue', (route) => {
+      const body = route.request().postDataJSON();
+      sent.push(body);
+      return body.over_limit
+        ? route.fulfill({ json: { ...draft, status: 'partially_paid', amount_paid: '500.00', balance_due: '1058.75', over_credit_limit: true } })
+        : route.fulfill({ status: 409, json: { detail: { code: 'credit_limit', message: 'x', owed: '49500.00', unpaid: '1058.75', limit: '50000.00' } } });
+    });
+    await page.goto('/invoices');
+    await page.getByRole('button', { name: bn.invoices.issue, exact: true }).click();
+    const form = page.locator('app-invoice-money');
+    await fits(page, 'issue');
+    await form.getByLabel(bn.invoices.paidNow).fill('500');
+    await form.getByRole('button', { name: bn.invoices.issue, exact: true }).click();
+    await expect(form.getByRole('alert')).toContainText('৪৯,৫০০');
+    await fits(page, 'issue-refused');
+    await form.getByRole('button', { name: bn.invoices.issueAnyway }).click();
+    await expect(form).toHaveCount(0);
+    await expect(page.locator('tbody')).toContainText(bn.invoices.overLimitFilter);
+    expect(sent.map((body) => [body['over_limit'], body['payment'].amount])).toEqual([[false, '500.00'], [true, '500.00']]);
+    expect(sent[1]['payment'].request_id).toBe(sent[0]['payment'].request_id);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('the home page leads to the sales above a limit', async ({ page, pageErrors }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: bn.home.overLimitShow, exact: true }).click();
+    await expect(page).toHaveURL(/over_limit=true/);
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await expect(page.getByLabel(bn.invoices.overLimitFilter)).toBeChecked();
+    await fits(page, 'over-limit');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test.describe('as a cashier', () => {
+    test.use({ authRole: 'cashier' });
+
+    test('sees the terms and dues, and cannot change them', async ({ page, pageErrors }) => {
+      await page.goto('/customers');
+      await expect(page.getByRole('button', { name: bn.party.setOpening })).toHaveCount(0);
+      await page.getByRole('button', { name: bn.staff.edit }).first().click();
+      await expect(page.locator('form')).toContainText(bn.customers.credit.managerOnly);
+      await expect(page.locator('form select')).toHaveCount(0);
+      await fits(page, 'cashier');
+      expect(pageErrors).toEqual([]);
+    });
+  });
+});

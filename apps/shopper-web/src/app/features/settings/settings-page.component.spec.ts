@@ -171,6 +171,18 @@ describe('SettingsPageComponent', () => {
     expect(page.message()?.key).toBe('settings.vatRange');
   });
 
+  it('keeps "no limit" and a limit of 0 apart', () => {
+    const page = create();
+    expect(page.form!.default_credit_limit).toBeNull();
+    page.form!.default_credit_limit = 0;
+    expect(page.changes()).toEqual({ default_credit_limit: 0 });
+    page.form!.default_credit_limit = -1;
+    page.save();
+    expect(page.message()?.key).toBe('settings.creditRange');
+    page.form!.default_credit_limit = null;
+    expect(page.changes()).toEqual({});
+  });
+
   it('picks the receipt name by the same rule as the server', () => {
     const page = create();
     expect(page.receiptTitle()).toBe('Acme Ltd');

@@ -3,9 +3,10 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from core.tax_numbers import Bin, Nid, Tin
+from schemas.party import PartyDues
 
 # How money is taken or given back at the counter.
 CounterMethod = Literal["cash", "bkash", "nagad", "rocket", "bank", "card"]
@@ -22,10 +23,26 @@ class CustomerBase(BaseModel):
     nid: Nid = None
     tin: Tin = None
 
-class CustomerCreate(CustomerBase):
+class CreditTerms(BaseModel):
+    """How much a customer may owe. Only managers send these fields.
+
+    Not allowed: nothing. Unlimited: any amount. Else the customer's own limit, or without one the
+    shop's default.
+    """
+    credit_allowed: bool = True
+    credit_unlimited: bool = False
+    credit_limit: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+
+    @model_validator(mode="after")
+    def one_limit(self):
+        if self.credit_unlimited and self.credit_limit is not None:
+            raise ValueError("Send a credit limit or no limit, not both")
+        return self
+
+class CustomerCreate(CustomerBase, CreditTerms):
     pass
 
-class CustomerUpdate(BaseModel):
+class CustomerUpdate(CreditTerms):
     name_en: str | None = Field(default=None, min_length=1)
     name_bn: str | None = Field(default=None, min_length=1)
     phone: str | None = None
@@ -37,7 +54,7 @@ class CustomerUpdate(BaseModel):
     nid: Nid = None
     tin: Tin = None
 
-class CustomerOut(BaseModel):
+class CustomerOut(PartyDues):
     id: UUID
     tenant_id: UUID
     code: str
@@ -50,6 +67,9 @@ class CustomerOut(BaseModel):
     bin: str | None = None
     nid: str | None = None
     tin: str | None = None
+    credit_allowed: bool = True
+    credit_unlimited: bool = False
+    credit_limit: Decimal | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

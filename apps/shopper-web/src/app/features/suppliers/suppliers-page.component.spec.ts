@@ -26,5 +26,15 @@ describe('SuppliersPageComponent', () => {
     page.saveSupplier();
     const sent = http.expectOne(`${BASE}/s1`).request.body;
     expect([sent.bin, sent.nid, sent.tin]).toEqual(['0001234560101', null, '123456789012']);
+    expect(sent.payment_terms_days).toBeNull();
+
+    page.saving.set(false);
+    page.openEdit({ id: 's1', code: 'S1', name_en: 'Mill', payment_terms_days: 30 });
+    page.saveSupplier();
+    expect(http.expectOne(`${BASE}/s1`).request.body.payment_terms_days).toBe(30);
+    page.saving.set(false);
+    page.formTerms = 1.5;
+    page.saveSupplier();
+    http.expectNone(`${BASE}/s1`);
   });
 });

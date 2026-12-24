@@ -51,6 +51,8 @@ class FakeConn:
 
     async def fetchrow(self, sql, *args):
         self.calls.append(("fetchrow", sql, args))
+        if "AS total_due" in sql:
+            return self.rows.get("default")  # a customer or supplier with its dues
         if "FROM tenant_data.purchase_orders" in sql:
             return self.po_row
         if "FROM tenant_data.invoices" in sql:

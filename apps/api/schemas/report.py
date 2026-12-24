@@ -70,6 +70,8 @@ class SalesSummaryOut(BaseModel):
     returns_total: Decimal
     # What is still owed today on the sales of these dates.
     due_created: Decimal
+    # Sales that left a customer above their credit limit.
+    over_limit_count: int
     collected: list[MethodMoneyOut]
     # The stock held now, at what it cost.
     stock_value: Decimal

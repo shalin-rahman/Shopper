@@ -61,6 +61,18 @@ describe('HomeComponent', () => {
     expect(page.formattedValue('vatDue')).not.toBe('—');
   });
 
+  it('leads to the sales above a credit limit, when there are any', () => {
+    for (const [count, shown] of [[0, false], [3, true]] as const) {
+      TestBed.resetTestingModule();
+      const fixture = make('accountant');
+      report('summary').flush({ ...SUMMARY, over_limit_count: count });
+      fixture.detectChanges();
+      const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector('a[href*="over_limit=true"]');
+      expect(!!link).withContext(`${count}`).toBe(shown);
+      if (link) expect(link.getAttribute('href')).toContain(`date_from=${shopToday().slice(0, 8)}01`);
+    }
+  });
+
   it('shows a cashier no totals and asks for none', () => {
     const fixture = make('cashier');
     http.verify();

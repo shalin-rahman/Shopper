@@ -149,7 +149,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - [x] Staff checked on every request, password reset, 12-hour sign-in, staff member recorded in the change log (S5, migration 042, 8b3e9e2).
 - [ ] The owner has no screen for the change log (U12).
 - [x] A second integration run on the same database failed: `test_commerce_flows.py` replayed migration 033 over 040's stock function. It now runs 040 again (S3).
-- [x] Goods sent back to a paid supplier are booked as owed by them, and goods received without a purchase order ask how they were paid (T2). The supplier's statement shows it in T5.
+- [x] Goods sent back to a paid supplier are booked as owed by them, and goods received without a purchase order ask how they were paid (T2). The supplier's statement shows it (T5).
 - [x] CI runs integration and e2e (V4). Green on GitHub on 8b3e9e2.
 - [x] Release builds of the Android app no longer use the debug key; `shopper-mobile/tool/build_release.sh` builds and checks the signed APK (V7, 2026-12-24).
 - [ ] The user must make the real signing key and keep two copies (V7).
@@ -180,7 +180,8 @@ Each has its steps in the master plan; the session ID is in brackets.
 
 ### Missing reports and actions (checked 2026-12-24, sessions in the master plan)
 - [x] T4: profit and loss, balance sheet, trial balance and cash book, per branch and in Excel (2026-12-24).
-- [ ] T5, U6, U8, U9, U12, V2: statements, day-end, low stock, sales reports, change log, purchase VAT (already planned).
+- [x] T5: customer and supplier statements with PDF in both languages, credit limit with a shop default, opening dues (2026-12-24, migration 052).
+- [ ] U6, U8, U9, U12, V2: day-end, low stock, sales reports, change log, purchase VAT (already planned).
 - [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
 - [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
 - [ ] U15: trial end date, subscription payments, a dry run before shops are suspended.
@@ -207,6 +208,7 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ### Handoff notes
+- 2026-12-24 (T5, migration 052; not committed): API unit 614 passed, 12 skipped without `tests/integration`; integration 309 passed, 0 skipped (migrations 002 to 052); web 264 unit, 66 e2e, build ok; mobile not rerun (no change there). The next free migration number is 053. Next session: T6.
 - 2026-12-24 (T4, no migration; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 263 passed, 0 skipped; web 244 unit, 61 e2e, build ok; mobile not rerun (no change there). Next session: T5.
 - 2026-12-24 (S14, no migration; not committed): API unit 598 passed, 12 skipped without `tests/integration`; integration 249 passed, 0 skipped; web 236 unit, 60 e2e, build ok; mobile not rerun (no change there). Next session: T4.
 - 2026-12-24 (S13, no migration; committed in c6a131e): API unit 598 passed, 12 skipped without `tests/integration`; integration 247 passed, 0 skipped; web 226 unit, 59 e2e, build ok; mobile not rerun (no change there).

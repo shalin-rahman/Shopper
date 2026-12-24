@@ -7,18 +7,32 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { LocaleService } from '../../core/i18n/locale.service';
+import { isManager } from '../../core/nav/nav-items';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
+import { OpeningDueComponent } from '../../shared/components/opening-due.component';
+import { PartyStatementComponent } from '../../shared/components/party-statement.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/tax-numbers.component';
 import { wrongContact } from '../../shared/contact';
+import { PartyRow, dayText, dueText } from '../../shared/party';
 import {
   INVOICE_PAGE_MAX, InvoiceRow, InvoiceService, PAY_METHODS, PayMethod, apiError, moneyText, newRequestId,
 } from '../invoices/invoice.service';
 
+/** Whose limit counts for a customer: the shop's, none, their own, or no credit at all. */
+type CreditChoice = 'default' | 'unlimited' | 'own' | 'none';
+
+function creditChoice(row: any): CreditChoice {
+  if (row?.credit_allowed === false) return 'none';
+  if (row?.credit_unlimited) return 'unlimited';
+  return row?.credit_limit == null ? 'default' : 'own';
+}
+
 @Component({
   selector: 'app-customers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, PartyStatementComponent, OpeningDueComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -77,6 +91,28 @@ import {
             <input id="customers-address" [(ngModel)]="formAddress" name="address" maxlength="500" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <app-tax-numbers [numbers]="formTax" />
+          @if (manager()) {
+            <label class="field">
+              <span class="field__label">{{ 'customers.credit.label' | transloco }}</span>
+              <select [(ngModel)]="formCredit" name="credit" class="field__control">
+                <option value="default">{{ 'customers.credit.useDefault' | transloco: { limit: shopLimit() } }}</option>
+                <option value="unlimited">{{ 'customers.credit.unlimited' | transloco }}</option>
+                <option value="own">{{ 'customers.credit.own' | transloco }}</option>
+                <option value="none">{{ 'customers.credit.none' | transloco }}</option>
+              </select>
+            </label>
+            @if (formCredit === 'own') {
+              <label class="field">
+                <span class="field__label">{{ 'customers.credit.amount' | transloco }}</span>
+                <input [(ngModel)]="formLimit" name="creditLimit" type="number" min="0" step="0.01" class="field__control field__control--figures" />
+              </label>
+            }
+          } @else {
+            <p class="field md:col-span-3">
+              <span class="field__label">{{ 'customers.credit.label' | transloco }}</span>
+              <span class="text-sm text-shopper-text">{{ creditText(formRow) }} · {{ 'customers.credit.managerOnly' | transloco }}</span>
+            </p>
+          }
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="cancelCustomerForm()">
               {{ 'branches.cancel' | transloco }}
@@ -161,6 +197,14 @@ import {
         </form>
       }
 
+      @if (panel(); as open) {
+        @if (open.show === 'statement') {
+          <app-party-statement kind="customers" [party]="open.party" (closed)="panel.set(null)" />
+        } @else {
+          <app-opening-due kind="customers" [party]="open.party" (saved)="openingSaved()" (closed)="panel.set(null)" />
+        }
+      }
+
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
         @if (loading()) {
           <div class="py-20 flex justify-center">
@@ -171,8 +215,32 @@ import {
             [data]="customers()"
             [columns]="columns"
           >
+            <ng-template #cell let-row="row" let-col="col">
+              @switch (col.key) {
+                @case ('total_due') {
+                  <span class="whitespace-nowrap font-black">{{ due(row) }}</span>
+                }
+                @case ('oldest_due_date') {
+                  <span class="whitespace-nowrap">{{ day(row.oldest_due_date) }}</span>
+                }
+                @case ('credit') {
+                  <span class="whitespace-nowrap">{{ creditText(row) }}</span>
+                }
+                @default {
+                  <span [class.font-black]="col.bold" [class.text-shopper-primary]="col.bold">{{ row[col.key] }}</span>
+                }
+              }
+            </ng-template>
             <ng-template #actions let-row="row">
               <div class="flex flex-wrap justify-end gap-2">
+                <app-shopper-button variant="secondary" size="sm" (btnClick)="openPanel('statement', row)">
+                  {{ 'party.statement' | transloco }}
+                </app-shopper-button>
+                @if (manager()) {
+                  <app-shopper-button variant="outline" size="sm" (btnClick)="openPanel('opening', row)">
+                    {{ 'party.setOpening' | transloco }}
+                  </app-shopper-button>
+                }
                 <app-shopper-button variant="outline" size="sm" (btnClick)="openEdit(row)">
                   {{ 'staff.edit' | transloco }}
                 </app-shopper-button>
@@ -212,6 +280,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   private readonly i18n = inject(TranslocoService);
   private readonly auth = inject(AuthService);
   private readonly locale = inject(LocaleService);
+  private readonly shop = inject(TenantSettingsStore);
   private readonly invoiceApi = inject(InvoiceService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/customers`;
 
@@ -227,6 +296,10 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   invoicesLoaded = signal(false);
   editingId = signal<string | null>(null);
   notice = signal<{ text: string; error: boolean } | null>(null);
+  /** What is open for one customer, above the list. */
+  panel = signal<{ show: 'statement' | 'opening'; party: PartyRow } | null>(null);
+  /** The API lets these roles set credit terms and an opening due. */
+  readonly manager = computed(() => isManager(this.auth.role()));
 
   formCode = '';
   formNameEn = '';
@@ -235,6 +308,10 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   formEmail = '';
   formAddress = '';
   formTax = taxForm();
+  /** The customer being edited, as listed, or null for a new one. */
+  formRow: any = null;
+  formCredit: CreditChoice = 'default';
+  formLimit: number | null = null;
 
   colCustomerId = '';
   colSearch = '';
@@ -258,6 +335,9 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   columns = [
     { key: 'code', label: 'customers.cols.code', bold: true },
     { key: 'name_en', label: 'customers.cols.nameEn' },
+    { key: 'total_due', label: 'party.customers.due', align: 'right' },
+    { key: 'oldest_due_date', label: 'party.oldest' },
+    { key: 'credit', label: 'customers.credit.label' },
     { key: 'phone', label: 'customers.cols.phone' },
     { key: 'email', label: 'customers.cols.email' },
     { key: 'billing_address_en', label: 'customers.cols.address' }
@@ -292,6 +372,14 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** What each customer owes, after money came in. */
+  private refreshDues() {
+    this.http.get<any[]>(this.base).subscribe({
+      next: (rows) => this.customers.set(Array.isArray(rows) ? rows : []),
+      error: () => {}
+    });
+  }
+
   private loadCollections(custList: any[]) {
     const byId = new Map(custList.map((c) => [c.id, c.name_en || c.code]));
     this.http.get<any[]>(`${this.base}/collections`).subscribe({
@@ -312,6 +400,8 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.formEmail = '';
     this.formAddress = '';
     this.formTax = taxForm();
+    this.fillCredit(null);
+    this.panel.set(null);
     this.closeCollection();
     this.showAddForm.set(!this.showAddForm());
   }
@@ -325,8 +415,59 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.formEmail = row.email ?? '';
     this.formAddress = row.billing_address_en ?? '';
     this.formTax = taxForm(row);
+    this.fillCredit(row);
+    this.panel.set(null);
     this.closeCollection();
     this.showAddForm.set(true);
+  }
+
+  openPanel(show: 'statement' | 'opening', party: PartyRow) {
+    this.cancelCustomerForm();
+    this.closeCollection();
+    this.notice.set(null);
+    this.panel.set({ show, party });
+  }
+
+  openingSaved() {
+    this.panel.set(null);
+    this.notice.set({ text: this.i18n.translate('party.openingSaved'), error: false });
+    this.loadAll();
+  }
+
+  due(row: PartyRow): string {
+    return dueText(row.total_due, this.i18n, this.locale);
+  }
+
+  day(value: string | null): string {
+    return dayText(value, this.locale);
+  }
+
+  /** The shop's default as the form names it, so it is never mistaken for a customer's own "no limit". */
+  shopLimit(): string {
+    const limit = this.shop.settings()?.default_credit_limit;
+    return limit == null ? this.i18n.translate('customers.credit.unlimited') : this.taka(limit);
+  }
+
+  creditText(row: any): string {
+    const choice = creditChoice(row);
+    if (choice === 'own') return this.taka(row.credit_limit);
+    return this.i18n.translate(`customers.credit.${choice === 'default' ? 'useDefault' : choice}`, { limit: this.shopLimit() });
+  }
+
+  private fillCredit(row: any) {
+    this.formRow = row;
+    this.formCredit = creditChoice(row);
+    this.formLimit = row?.credit_limit == null ? null : Number(row.credit_limit);
+  }
+
+  /** Nothing for the roles that may not set them: the API refuses the whole form otherwise. */
+  private creditTerms(): object {
+    if (!this.manager()) return {};
+    return {
+      credit_allowed: this.formCredit !== 'none',
+      credit_unlimited: this.formCredit === 'unlimited',
+      credit_limit: this.formCredit === 'own' ? this.formLimit!.toFixed(2) : null,
+    };
   }
 
   cancelCustomerForm() {
@@ -353,6 +494,10 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
       this.notice.set({ text: this.i18n.translate(`tax.wrong.${tax.wrong}`), error: true });
       return;
     }
+    if (this.manager() && this.formCredit === 'own' && (this.formLimit === null || !(this.formLimit >= 0))) {
+      this.notice.set({ text: this.i18n.translate('customers.credit.amountRequired'), error: true });
+      return;
+    }
     this.saving.set(true);
     const call = id
       ? this.http.patch(`${this.base}/${id}`, {
@@ -362,6 +507,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
           email: this.formEmail.trim() || null,
           billing_address_en: this.formAddress.trim() || null,
           ...tax.numbers,
+          ...this.creditTerms(),
         })
       : this.http.post(this.base, {
           code,
@@ -371,6 +517,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
           email: this.formEmail.trim() || null,
           billing_address_en: this.formAddress.trim() || null,
           ...tax.numbers,
+          ...this.creditTerms(),
         });
 
     call.subscribe({
@@ -392,6 +539,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     if (this.saving()) return;
     this.notice.set(null);
     this.showAddForm.set(false);
+    this.panel.set(null);
     this.colRequestId = newRequestId();
     this.colCustomerId = applying?.customer_id ?? '';
     this.colMethod = 'cash';
@@ -488,7 +636,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   /** Number, date and balance; for a till sale also who bought, as far as the till took it down. */
   describe(invoice: InvoiceRow): string {
     return [
-      invoice.invoice_no,
+      invoice.is_opening ? this.i18n.translate('party.kinds.opening_due') : invoice.invoice_no,
       this.locale.formatDate(new Date(invoice.created_at)),
       this.locale.formatCurrency(Number(invoice.balance_due)),
       ...(invoice.customer_id ? [] : [invoice.buyer_name_en, invoice.phone]),
@@ -547,6 +695,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
           error: false,
         });
         this.loadCollections(this.customers());
+        this.refreshDues();
       },
       error: (err: unknown) => {
         this.saving.set(false);

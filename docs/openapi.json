@@ -658,6 +658,115 @@
         "title": "CreditNoteOut",
         "type": "object"
       },
+      "CustomerBase": {
+        "properties": {
+          "billing_address_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Address Bn"
+          },
+          "billing_address_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Address En"
+          },
+          "bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin"
+          },
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "name_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Bn"
+          },
+          "name_en": {
+            "minLength": 1,
+            "title": "Name En",
+            "type": "string"
+          },
+          "nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nid"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
+          }
+        },
+        "required": [
+          "code",
+          "name_en"
+        ],
+        "title": "CustomerBase",
+        "type": "object"
+      },
       "CustomerCollectionCreate": {
         "properties": {
           "amount": {
@@ -838,6 +947,31 @@
             "title": "Code",
             "type": "string"
           },
+          "credit_allowed": {
+            "default": true,
+            "title": "Credit Allowed",
+            "type": "boolean"
+          },
+          "credit_limit": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Limit"
+          },
+          "credit_unlimited": {
+            "default": false,
+            "title": "Credit Unlimited",
+            "type": "boolean"
+          },
           "email": {
             "anyOf": [
               {
@@ -950,6 +1084,27 @@
             "title": "Created At",
             "type": "string"
           },
+          "credit_allowed": {
+            "default": true,
+            "title": "Credit Allowed",
+            "type": "boolean"
+          },
+          "credit_limit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Limit"
+          },
+          "credit_unlimited": {
+            "default": false,
+            "title": "Credit Unlimited",
+            "type": "boolean"
+          },
           "email": {
             "anyOf": [
               {
@@ -985,6 +1140,35 @@
             ],
             "title": "Nid"
           },
+          "oldest_due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Due Date"
+          },
+          "opening_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening As Of"
+          },
+          "opening_due": {
+            "default": "0",
+            "title": "Opening Due",
+            "type": "string"
+          },
           "phone": {
             "anyOf": [
               {
@@ -1011,6 +1195,11 @@
               }
             ],
             "title": "Tin"
+          },
+          "total_due": {
+            "default": "0",
+            "title": "Total Due",
+            "type": "string"
           }
         },
         "required": [
@@ -1062,6 +1251,31 @@
               }
             ],
             "title": "Bin"
+          },
+          "credit_allowed": {
+            "default": true,
+            "title": "Credit Allowed",
+            "type": "boolean"
+          },
+          "credit_limit": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Limit"
+          },
+          "credit_unlimited": {
+            "default": false,
+            "title": "Credit Unlimited",
+            "type": "boolean"
           },
           "email": {
             "anyOf": [
@@ -1560,7 +1774,7 @@
           "customer_data": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CustomerCreate"
+                "$ref": "#/components/schemas/CustomerBase"
               },
               {
                 "type": "null"
@@ -1623,6 +1837,27 @@
           "lines"
         ],
         "title": "InvoiceCreate",
+        "type": "object"
+      },
+      "InvoiceIssue": {
+        "properties": {
+          "over_limit": {
+            "default": false,
+            "title": "Over Limit",
+            "type": "boolean"
+          },
+          "payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoicePaymentCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "InvoiceIssue",
         "type": "object"
       },
       "InvoiceLineCreate": {
@@ -1861,6 +2096,11 @@
             "title": "Invoice No",
             "type": "string"
           },
+          "is_opening": {
+            "default": false,
+            "title": "Is Opening",
+            "type": "boolean"
+          },
           "lines": {
             "default": [],
             "items": {
@@ -1879,6 +2119,11 @@
               }
             ],
             "title": "Notes"
+          },
+          "over_credit_limit": {
+            "default": false,
+            "title": "Over Credit Limit",
+            "type": "boolean"
           },
           "phone": {
             "anyOf": [
@@ -2310,6 +2555,58 @@
         "title": "MigrateTenantBody",
         "type": "object"
       },
+      "OpeningDueSet": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Previous"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "request_id"
+        ],
+        "title": "OpeningDueSet",
+        "type": "object"
+      },
       "POCreate": {
         "properties": {
           "lines": {
@@ -2434,6 +2731,11 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "is_opening": {
+            "default": false,
+            "title": "Is Opening",
+            "type": "boolean"
           },
           "lines": {
             "default": [],
@@ -4135,6 +4437,10 @@
             "title": "Due Created",
             "type": "string"
           },
+          "over_limit_count": {
+            "title": "Over Limit Count",
+            "type": "integer"
+          },
           "returns_count": {
             "title": "Returns Count",
             "type": "integer"
@@ -4164,6 +4470,7 @@
           "returns_count",
           "returns_total",
           "due_created",
+          "over_limit_count",
           "collected",
           "stock_value"
         ],
@@ -4345,6 +4652,162 @@
           }
         },
         "title": "StaffUpdate",
+        "type": "object"
+      },
+      "StatementLineOut": {
+        "properties": {
+          "balance": {
+            "title": "Balance",
+            "type": "string"
+          },
+          "charge": {
+            "title": "Charge",
+            "type": "string"
+          },
+          "credit": {
+            "title": "Credit",
+            "type": "string"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "opening_due",
+              "invoice",
+              "purchase",
+              "return",
+              "payment",
+              "refund"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          }
+        },
+        "required": [
+          "day",
+          "kind",
+          "reference",
+          "method",
+          "charge",
+          "credit",
+          "balance"
+        ],
+        "title": "StatementLineOut",
+        "type": "object"
+      },
+      "StatementOut": {
+        "description": "Balances above zero are owed by the customer, or to the supplier.",
+        "properties": {
+          "charged": {
+            "title": "Charged",
+            "type": "string"
+          },
+          "closing": {
+            "title": "Closing",
+            "type": "string"
+          },
+          "credited": {
+            "title": "Credited",
+            "type": "string"
+          },
+          "date_from": {
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "title": "Date To",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StatementLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "string"
+          },
+          "party": {
+            "$ref": "#/components/schemas/StatementParty"
+          }
+        },
+        "required": [
+          "party",
+          "date_from",
+          "date_to",
+          "opening",
+          "lines",
+          "charged",
+          "credited",
+          "closing"
+        ],
+        "title": "StatementOut",
+        "type": "object"
+      },
+      "StatementParty": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name_en",
+          "name_bn"
+        ],
+        "title": "StatementParty",
         "type": "object"
       },
       "StockAdjustRequest": {
@@ -4920,6 +5383,19 @@
             ],
             "title": "Nid"
           },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
+          },
           "phone": {
             "anyOf": [
               {
@@ -4948,6 +5424,175 @@
           "name_en"
         ],
         "title": "SupplierCreate",
+        "type": "object"
+      },
+      "SupplierOut": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "contact_person": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Person"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nid"
+          },
+          "oldest_due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Due Date"
+          },
+          "opening_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening As Of"
+          },
+          "opening_due": {
+            "default": "0",
+            "title": "Opening Due",
+            "type": "string"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "tenant_id": {
+            "format": "uuid",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "tin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tin"
+          },
+          "total_due": {
+            "default": "0",
+            "title": "Total Due",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tenant_id",
+          "code",
+          "name_en",
+          "name_bn",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SupplierOut",
         "type": "object"
       },
       "SupplierPaymentCreate": {
@@ -5195,6 +5840,19 @@
             ],
             "title": "Nid"
           },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
+          },
           "phone": {
             "anyOf": [
               {
@@ -5315,6 +5973,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "default_credit_limit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Credit Limit"
           },
           "default_language": {
             "title": "Default Language",
@@ -5600,6 +6269,21 @@
               }
             ],
             "title": "Bin"
+          },
+          "default_credit_limit": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Credit Limit"
           },
           "default_language": {
             "anyOf": [
@@ -8117,6 +8801,178 @@
         ]
       }
     },
+    "/v1/tenant/customers/{customer_id}/opening-due": {
+      "post": {
+        "description": "What this customer owed before the shop used Shopper. Collected like an invoice; send it again to correct it.",
+        "operationId": "set_customer_opening_due_v1_tenant_customers__customer_id__opening_due_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Customer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningDueSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Customer Opening Due",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/v1/tenant/customers/{customer_id}/statement": {
+      "get": {
+        "description": "Every invoice, return and payment of a range of days, with the balance after each.",
+        "operationId": "customer_statement_v1_tenant_customers__customer_id__statement_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Customer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "pdf"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "bn"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Customer Statement",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
     "/v1/tenant/expenses": {
       "get": {
         "operationId": "list_expenses_v1_tenant_expenses_get",
@@ -8752,14 +9608,26 @@
             }
           },
           {
-            "description": "Only issued invoices with a balance due",
+            "description": "Only issued invoices with a balance due, opening dues included",
             "in": "query",
             "name": "unpaid",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Only issued invoices with a balance due",
+              "description": "Only issued invoices with a balance due, opening dues included",
               "title": "Unpaid",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only sales that left a customer above their credit limit",
+            "in": "query",
+            "name": "over_limit",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only sales that left a customer above their credit limit",
+              "title": "Over Limit",
               "type": "boolean"
             }
           },
@@ -9255,7 +10123,7 @@
     },
     "/v1/tenant/invoices/{id}/issue": {
       "post": {
-        "description": "Issue a draft: take the stock out of the invoice's branch and write the Mushak 6.3 lines.",
+        "description": "Issue a draft: take the stock out of the invoice's branch and write the Mushak 6.3 lines.\n\n`payment` is money taken in the same step. Only what is then left unpaid counts against the customer's\ncredit limit; above it the answer is 409 with the figures, unless a manager sends `over_limit`.",
         "operationId": "issue_invoice_v1_tenant_invoices__id__issue_post",
         "parameters": [
           {
@@ -9285,6 +10153,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/InvoiceIssue"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -10108,6 +10993,20 @@
     "/v1/tenant/procurement/po": {
       "get": {
         "operationId": "list_purchase_orders_v1_tenant_procurement_po_get",
+        "parameters": [
+          {
+            "description": "Also the opening dues, which can be paid but were never ordered",
+            "in": "query",
+            "name": "with_opening",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also the opening dues, which can be paid but were never ordered",
+              "title": "With Opening",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -10122,6 +11021,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -11605,7 +12514,9 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -11726,7 +12637,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -11748,6 +12661,178 @@
           }
         ],
         "summary": "Update Supplier",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/v1/tenant/suppliers/{supplier_id}/opening-due": {
+      "post": {
+        "description": "What the shop owed this supplier before it used Shopper. Paid like an order; send it again to correct it.",
+        "operationId": "set_supplier_opening_due_v1_tenant_suppliers__supplier_id__opening_due_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supplier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Supplier Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningDueSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Supplier Opening Due",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/v1/tenant/suppliers/{supplier_id}/statement": {
+      "get": {
+        "description": "Every purchase, return and payment of a range of days, with the balance after each.",
+        "operationId": "supplier_statement_v1_tenant_suppliers__supplier_id__statement_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supplier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Supplier Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "pdf"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "bn"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Supplier Statement",
         "tags": [
           "procurement"
         ]

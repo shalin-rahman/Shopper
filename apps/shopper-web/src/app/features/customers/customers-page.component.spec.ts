@@ -4,6 +4,8 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { TenantSettingsDto } from '../../core/tenant/tenant-settings.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { CustomersPageComponent } from './customers-page.component';
 
 const OWN = { id: 'i1', invoice_no: 'INV-1', customer_id: 'c1', balance_due: '60.0000', status: 'issued', created_at: '2026-12-23T00:00:00Z' };
@@ -222,5 +224,51 @@ describe('CustomersPageComponent collections', () => {
     page.saveCustomer();
     const sent = http.expectOne(`${BASE}/c1`).request.body;
     expect([sent.bin, sent.nid, sent.tin]).toEqual(['0001234560101', null, null]);
+  });
+
+  it('sends the chosen credit terms, for a manager only', () => {
+    make('manager');
+    TestBed.inject(TenantSettingsStore).settings.set({ default_credit_limit: '5000.0000' } as unknown as TenantSettingsDto);
+    const sent = (terms: () => void) => {
+      page.openEdit({ id: 'c1', code: 'C1', name_en: 'Rahim', credit_allowed: true, credit_unlimited: false, credit_limit: null });
+      terms();
+      page.saveCustomer();
+      const { credit_allowed, credit_unlimited, credit_limit } = http.expectOne(`${BASE}/c1`).request.body;
+      page.saving.set(false);
+      return [credit_allowed, credit_unlimited, credit_limit];
+    };
+    expect(sent(() => expect(page.formCredit).toBe('default'))).toEqual([true, false, null]);
+    expect(sent(() => (page.formCredit = 'unlimited'))).toEqual([true, true, null]);
+    expect(sent(() => (page.formCredit = 'none'))).toEqual([false, false, null]);
+    expect(sent(() => { page.formCredit = 'own'; page.formLimit = 0; })).toEqual([true, false, '0.00']);
+
+    // The two choices read differently, and an own limit needs an amount.
+    page.openEdit({ id: 'c1', code: 'C1', name_en: 'Rahim', credit_allowed: true, credit_unlimited: true, credit_limit: null });
+    fixture.detectChanges();
+    expect(page.formCredit).toBe('unlimited');
+    const options = [...fixture.nativeElement.querySelectorAll('[name=credit] option')].map((o) => o.textContent.trim());
+    expect(options).toEqual(['customers.credit.useDefault', 'customers.credit.unlimited', 'customers.credit.own', 'customers.credit.none']);
+    page.formCredit = 'own';
+    page.formLimit = null;
+    page.saveCustomer();
+    http.expectNone(`${BASE}/c1`);
+    expect(page.notice()?.error).toBeTrue();
+  });
+
+  it('shows a cashier the terms and sends none of them', () => {
+    make('cashier');
+    page.openEdit({ id: 'c1', code: 'C1', name_en: 'Rahim', credit_allowed: false, credit_unlimited: false, credit_limit: null });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[name=credit]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('customers.credit.none');
+    expect(fixture.nativeElement.textContent).not.toContain('party.setOpening');
+    page.saveCustomer();
+    const body = http.expectOne(`${BASE}/c1`).request.body;
+    expect(Object.keys(body).filter((key) => key.startsWith('credit'))).toEqual([]);
+  });
+
+  it('names an opening due in the list of what can be paid', () => {
+    make();
+    expect(page.describe({ ...OWN, total_amount: 60, amount_paid: 0, is_opening: true })).toContain('party.kinds.opening_due');
   });
 });

@@ -25,6 +25,7 @@ interface SalesSummary {
   due_created: string;
   collected: { received: string; refunded: string }[];
   stock_value: string;
+  over_limit_count: number;
 }
 
 @Component({
@@ -53,6 +54,9 @@ export class HomeComponent implements OnInit {
   ];
   /** A total that has not arrived is missing here, so it is never shown as 0. */
   readonly stats = signal<Partial<Record<StatKey, number>>>({});
+  /** This month's sales above a customer's credit limit, and the list of them. */
+  readonly overLimit = signal(0);
+  readonly overLimitList = { over_limit: true, date_from: `${shopToday().slice(0, 8)}01`, date_to: shopToday() };
 
   ngOnInit(): void {
     if (this.showStats) this.loadStats();
@@ -65,7 +69,8 @@ export class HomeComponent implements OnInit {
     this.http
       .get<SalesSummary>(`${this.reports}/summary`, { params: { date_from: monthStart, date_to: today } })
       .subscribe({
-        next: (s) =>
+        next: (s) => {
+          this.overLimit.set(s.over_limit_count ?? 0);
           this.add({
             sales: Number(s.sales_total),
             salesCount: s.sales_count,
@@ -73,7 +78,8 @@ export class HomeComponent implements OnInit {
             collected: s.collected.reduce((sum, m) => sum + Number(m.received) - Number(m.refunded), 0),
             dueCreated: Number(s.due_created),
             inventoryValue: Number(s.stock_value),
-          }),
+          });
+        },
         error: () => {},
       });
 

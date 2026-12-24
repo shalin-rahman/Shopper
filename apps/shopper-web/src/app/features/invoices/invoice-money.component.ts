@@ -1,16 +1,22 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, OnChanges, Output, inject, signal,
+  ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, OnChanges, Output, computed, inject, signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 
+import { AuthService } from '../../core/auth/auth.service';
 import { LocaleService } from '../../core/i18n/locale.service';
+import { isManager } from '../../core/nav/nav-items';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
-import { InvoiceRow, InvoiceService, PAY_METHODS, PayMethod, apiError, moneyText, newRequestId } from './invoice.service';
+import {
+  InvoiceRow, InvoiceService, MoneyPayload, PAY_METHODS, PayMethod, apiError, creditRefusal, moneyText, newRequestId,
+} from './invoice.service';
 
-export type MoneyMode = 'pay' | 'refund';
+export type MoneyMode = 'pay' | 'refund' | 'issue';
 
-/** Takes money for one invoice, or gives back what the shop holds above its total. */
+const TITLES: Record<MoneyMode, string> = { pay: 'invoices.takePayment', refund: 'invoices.refund', issue: 'invoices.issue' };
+
+/** Takes money for one invoice, gives back what the shop holds above its total, or issues a draft with what is paid now. */
 @Component({
   selector: 'app-invoice-money',
   standalone: true,
@@ -20,10 +26,13 @@ export type MoneyMode = 'pay' | 'refund';
   template: `
     <form (ngSubmit)="submit()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
       <h3 class="md:col-span-3 text-sm font-black text-shopper-text break-words">
-        {{ (mode === 'pay' ? 'invoices.takePayment' : 'invoices.refund') | transloco }} · {{ invoice.invoice_no }}
+        {{ titles[mode] | transloco }} · {{ invoice.invoice_no }}
       </h3>
+      @if (mode === 'issue') {
+        <p class="md:col-span-3 text-sm text-shopper-muted">{{ 'invoices.issueHint' | transloco: { total: taka(invoice.balance_due) } }}</p>
+      }
       <label class="field">
-        <span class="field__label">{{ 'invoices.moneyAmount' | transloco }}</span>
+        <span class="field__label">{{ (mode === 'issue' ? 'invoices.paidNow' : 'invoices.moneyAmount') | transloco }}</span>
         <input [(ngModel)]="amount" name="amount" type="number" min="0.01" step="0.01" class="field__control field__control--figures" />
       </label>
       <label class="field">
@@ -45,8 +54,13 @@ export type MoneyMode = 'pay' | 'refund';
         <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="closed.emit()">
           {{ 'branches.cancel' | transloco }}
         </app-shopper-button>
+        @if (limitPassed() && manager()) {
+          <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="submit(true)">
+            {{ 'invoices.issueAnyway' | transloco }}
+          </app-shopper-button>
+        }
         <app-shopper-button type="submit" variant="primary" [loading]="saving()">
-          {{ (mode === 'pay' ? 'invoices.takePayment' : 'invoices.refund') | transloco }}
+          {{ titles[mode] | transloco }}
         </app-shopper-button>
       </div>
     </form>
@@ -56,6 +70,7 @@ export class InvoiceMoneyComponent implements OnChanges {
   private readonly api = inject(InvoiceService);
   private readonly i18n = inject(TranslocoService);
   private readonly locale = inject(LocaleService);
+  private readonly auth = inject(AuthService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   @Input({ required: true }) invoice!: InvoiceRow;
@@ -69,6 +84,10 @@ export class InvoiceMoneyComponent implements OnChanges {
   readonly methods = PAY_METHODS;
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  /** The last answer was that the customer's credit limit is passed. */
+  readonly limitPassed = signal(false);
+  readonly manager = computed(() => isManager(this.auth.role()));
+  readonly titles = TITLES;
 
   amount: number | null = null;
   method: PayMethod = 'cash';
@@ -76,40 +95,52 @@ export class InvoiceMoneyComponent implements OnChanges {
   private requestId = '';
 
   ngOnChanges() {
-    this.amount = Number(moneyText(this.limit()));
+    // An issue may go without any payment, so nothing is filled in.
+    this.amount = this.mode === 'issue' ? null : Number(moneyText(this.limit()));
     this.method = 'cash';
     this.reference = '';
     this.requestId = newRequestId();
     this.error.set(null);
+    this.limitPassed.set(false);
     // The form opens above the list, out of sight of a button further down.
     setTimeout(() => this.host.nativeElement.scrollIntoView({ block: 'center' }));
   }
 
   private limit(): number {
-    return Number(this.mode === 'pay' ? this.invoice.balance_due : this.invoice.refund_due);
+    return Number(this.mode === 'refund' ? this.invoice.refund_due : this.invoice.balance_due);
   }
 
-  submit() {
+  taka(amount: string | number): string {
+    return this.locale.formatCurrency(Number(amount));
+  }
+
+  submit(overLimit = false) {
     if (this.saving()) return;
+    this.limitPassed.set(false);
     const amount = moneyText(this.amount);
+    const nothingPaid = this.mode === 'issue' && !this.amount;
     const max = moneyText(this.limit());
-    if (!amount) {
+    if (!amount && !nothingPaid) {
       this.error.set(this.i18n.translate('invoices.amountRequired'));
       return;
     }
     if (Number(amount) > Number(max)) {
-      this.error.set(this.i18n.translate('invoices.amountTooHigh', { max: this.locale.formatCurrency(Number(max)) }));
+      this.error.set(this.i18n.translate('invoices.amountTooHigh', { max: this.taka(max ?? 0) }));
       return;
     }
     this.error.set(null);
     this.setSaving(true);
-    const body = {
-      amount,
+    const body: MoneyPayload = {
+      amount: amount ?? '',
       payment_method: this.method,
       reference_no: this.reference.trim() || null,
       request_id: this.requestId,
     };
-    const call = this.mode === 'pay' ? this.api.takePayment(this.invoice.id, body) : this.api.refund(this.invoice.id, body);
+    const id = this.invoice.id;
+    const call =
+      this.mode === 'issue' ? this.api.issue(id, { payment: nothingPaid ? null : body, over_limit: overLimit })
+      : this.mode === 'pay' ? this.api.takePayment(id, body)
+      : this.api.refund(id, body);
     call.subscribe({
       next: (invoice) => {
         this.setSaving(false);
@@ -117,6 +148,14 @@ export class InvoiceMoneyComponent implements OnChanges {
       },
       error: (err: unknown) => {
         this.setSaving(false);
+        const refused = creditRefusal(err);
+        if (refused) {
+          this.limitPassed.set(true);
+          const figures = { owed: this.taka(refused.owed), unpaid: this.taka(refused.unpaid), limit: this.taka(refused.limit) };
+          const advice = this.manager() ? 'invoices.overLimitAllow' : 'invoices.overLimitAsk';
+          this.error.set(`${this.i18n.translate('invoices.overLimit', figures)} ${this.i18n.translate(advice)}`);
+          return;
+        }
         this.error.set(apiError(err) ?? this.i18n.translate('invoices.requestFailed'));
       },
     });

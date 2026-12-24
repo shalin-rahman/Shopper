@@ -211,6 +211,10 @@ import {
             {{ 'invoices.buyerMissingFilter' | transloco }}
           </label>
         }
+        <label class="flex items-center gap-2 py-2 text-sm font-semibold text-shopper-text">
+          <input [(ngModel)]="filter.over_limit" name="overLimit" type="checkbox" class="h-5 w-5" />
+          {{ 'invoices.overLimitFilter' | transloco }}
+        </label>
         <div class="flex gap-2">
           <app-shopper-button type="submit" variant="primary">{{ 'invoices.search' | transloco }}</app-shopper-button>
           <app-shopper-button variant="ghost" (btnClick)="clearSearch()">{{ 'invoices.clearFilters' | transloco }}</app-shopper-button>
@@ -227,7 +231,7 @@ import {
             <ng-template #actions let-row="row">
               <div class="flex flex-wrap justify-end gap-2">
                 @if (can(row).issue) {
-                  <app-shopper-button variant="outline" [loading]="busyId() === row.id" [disabled]="!!busyId()" (btnClick)="issue(row)">
+                  <app-shopper-button variant="outline" [disabled]="!!busyId()" (btnClick)="openMoney('issue', row)">
                     {{ 'invoices.issue' | transloco }}
                   </app-shopper-button>
                 }
@@ -277,6 +281,9 @@ import {
               </div>
               @if (row.buyer_number_missing) {
                 <p class="mt-2 text-right text-xs font-semibold text-shopper-danger">{{ 'invoices.buyerMissing' | transloco }}</p>
+              }
+              @if (row.over_credit_limit) {
+                <p class="mt-2 text-right text-xs font-semibold text-shopper-danger">{{ 'invoices.overLimitFilter' | transloco }}</p>
               }
               @if (rowMessage()[row.id]; as msg) {
                 <p class="mt-2 max-w-xs break-all text-right text-xs font-semibold" [class.text-shopper-danger]="msg.error" [class.text-shopper-primary]="!msg.error">
@@ -363,10 +370,11 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   ];
 
   ngOnInit() {
-    // The sales report opens the list on one day.
+    // The sales report opens the list on one day, the home page on sales above a credit limit.
     const asked = this.route?.snapshot.queryParamMap;
     const day = (name: string) => asked?.get(name)?.match(/^\d{4}-\d\d-\d\d$/)?.[0] ?? '';
     this.filter = { ...NO_FILTER, date_from: day('date_from'), date_to: day('date_to') };
+    if (asked?.get('over_limit') === 'true') this.filter.over_limit = true;
     this.applied = { ...this.filter };
     this.loadInvoices();
   }
@@ -504,7 +512,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   moneySaved(updated: InvoiceRow) {
-    const done = this.money()?.mode === 'refund' ? 'invoices.refundSaved' : 'invoices.paymentSaved';
+    const done = { refund: 'invoices.refundSaved', pay: 'invoices.paymentSaved', issue: 'invoices.issued' }[this.money()?.mode ?? 'pay'];
     this.money.set(null);
     this.notice.set({ text: this.i18n.translate(done), error: false });
     this.replaceRow(updated);
@@ -612,10 +620,6 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     const prev = this.qrPreview();
     if (prev) URL.revokeObjectURL(prev.url);
     this.qrPreview.set(null);
-  }
-
-  issue(row: InvoiceRow) {
-    this.runOnRow(row, this.api.issue(row.id));
   }
 
   cancel(row: InvoiceRow) {

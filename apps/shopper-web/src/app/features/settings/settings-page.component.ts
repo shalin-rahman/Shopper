@@ -26,6 +26,8 @@ interface SettingsForm extends Record<ProfileField, string> {
   legal_title_bn: string;
   bin: string;
   default_vat_rate_pct: number | null;
+  /** Null: no limit. */
+  default_credit_limit: number | null;
   module_access: Record<string, boolean>;
 }
 
@@ -45,6 +47,7 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     legal_title_bn: s.legal_title_bn ?? '',
     bin: s.bin ?? '',
     default_vat_rate_pct: Number(s.default_vat_rate_pct),
+    default_credit_limit: s.default_credit_limit == null ? null : Number(s.default_credit_limit),
     module_access: modules,
     ...(Object.fromEntries(PROFILE_FIELDS.map((k) => [k, s[k] ?? ''])) as Record<ProfileField, string>),
   };
@@ -231,6 +234,7 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     if (f.default_vat_rate_pct !== o.default_vat_rate_pct && f.default_vat_rate_pct !== null) {
       out.default_vat_rate_pct = f.default_vat_rate_pct;
     }
+    if (f.default_credit_limit !== o.default_credit_limit) out.default_credit_limit = f.default_credit_limit;
     if (JSON.stringify(f.module_access) !== JSON.stringify(o.module_access)) {
       out.module_access = { ...f.module_access };
     }
@@ -246,6 +250,10 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     const vat = f.default_vat_rate_pct;
     if (vat === null || !(vat >= 0 && vat <= 100)) {
       this.message.set({ key: 'settings.vatRange', error: true });
+      return;
+    }
+    if (f.default_credit_limit !== null && !(f.default_credit_limit >= 0)) {
+      this.message.set({ key: 'settings.creditRange', error: true });
       return;
     }
     const body = this.changes();

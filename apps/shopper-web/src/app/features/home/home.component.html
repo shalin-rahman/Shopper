@@ -26,6 +26,12 @@
 
   <!-- Metric Grid -->
   @if (showStats) {
+  @if (overLimit(); as count) {
+    <p class="notice notice--error">
+      {{ 'home.overLimit' | transloco: { count: locale.formatDecimal(count, 0) } }}
+      <a routerLink="/invoices" [queryParams]="overLimitList" class="font-bold underline">{{ 'home.overLimitShow' | transloco }}</a>
+    </p>
+  }
   <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
     @for (c of cards; track c.key) {
       <div class="group cursor-default rounded-3xl border border-shopper-border bg-shopper-bg p-6 transition-all hover:border-shopper-primary hover:shadow-xl hover:shadow-shopper-primary/5">

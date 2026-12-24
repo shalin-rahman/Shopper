@@ -84,6 +84,7 @@ def _require_checkout_token(ctx, invoice_id: UUID, settings: Settings, t: str | 
 # The buyer's details are for staff: anyone holding the link can open this.
 _BUYER_FIELDS = {
     "buyer_name_en", "phone", "buyer_address_en", "buyer_bin", "buyer_nid", "buyer_tin", "buyer_number_missing",
+    "over_credit_limit",
 }
 
 

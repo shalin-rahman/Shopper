@@ -11,7 +11,9 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 from core.clock import sale_time
 from core.tenant_context import TenantCtxDep
 from core.dependencies import BranchDep, StaffDep
+from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money, post_sale
+from services.party import credit_exceeded, lock_customers
 from services.stock import lock_levels, lock_products, record_movement
 
 logger = logging.getLogger(__name__)
@@ -47,6 +49,8 @@ class OfflinePunchOrder(BaseModel):
         decimal_places=2,
         validation_alias=AliasChoices("amountPaid", "amount_paid"),
     )
+    # The till's customer, when one was chosen. The sale is then theirs, and may count against their limit.
+    customer_id: UUID | None = Field(default=None, validation_alias=AliasChoices("customerId", "customer_id"))
     customer_name: str | None = Field(default=None, validation_alias=AliasChoices("customerName", "customer_name"))
     customer_phone: str | None = Field(default=None, validation_alias=AliasChoices("customerPhone", "customer_phone"))
     payment_method: Literal["cash", "bkash", "nagad", "rocket", "bank", "card", "credit", "other"] = Field(
@@ -187,6 +191,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
 
     async with ctx.transaction() as conn:
         branch_id = await branch.resolve(conn)
+        customers = await lock_customers(conn, [order.customer_id for order in orders if order.customer_id])
         # Every product of the batch, before the first write: the audit trigger then holds a
         # shop-wide lock until commit, and locking more products after it can deadlock.
         await lock_products(conn, [item.product_id for order in orders for item in order.items])
@@ -209,6 +214,14 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         ):
                             raise ValueError("This local order ID was already synced with another invoice number")
                         raise _AlreadySyncedOrder
+
+                    if order.customer_id and order.customer_id not in customers:
+                        raise ValueError("This customer does not exist")
+                    unpaid = order.total - order.collected_amount
+                    # The goods are already sold, so the sale is marked and never refused.
+                    over_limit = bool(order.customer_id) and unpaid > 0 and bool(
+                        await credit_exceeded(conn, order.customer_id, unpaid)
+                    )
 
                     invoice_no = order.order_number
                     taken = await conn.fetchrow(
@@ -252,8 +265,8 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         INSERT INTO tenant_data.invoices (
                             tenant_id, branch_id, invoice_no, source_order_id, total_amount, subtotal, discount,
                             total_vat, buyer_name_en, phone, status, amount_paid, balance_due, notes, pos_tender,
-                            created_at, created_by
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13, $14)
+                            created_at, created_by, over_credit_limit
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13, $14, $15)
                         RETURNING id
                         """,
                         ctx.tenant_id,
@@ -270,6 +283,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         order.payment_method,
                         made_at,
                         auth["uid"],
+                        over_limit,
                     )
                     settlement_id = None
                     if order.collected_amount > 0:
@@ -342,6 +356,11 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             item.line_total - line_discount,
                             item.product_id,
                         )
+
+                    if order.customer_id:
+                        sale = {"id": invoice_id, "invoice_no": invoice_no, "phone": order.customer_phone,
+                                "buyer_name_en": order.customer_name}
+                        await link_customer(conn, sale, order.customer_id)
 
                     # The VAT of the lines, as in the VAT register: the order's own sum may be 0.01 away.
                     await post_sale(

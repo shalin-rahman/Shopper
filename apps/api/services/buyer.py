@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from core.tax_numbers import HIGH_VALUE
 
 # The same test as InvoiceOut.buyer_number_missing, for a query on tenant_data.invoices.
-NUMBER_MISSING_SQL = f"""(total_amount >= {HIGH_VALUE} AND status NOT IN ('draft', 'cancelled')
+NUMBER_MISSING_SQL = f"""(total_amount >= {HIGH_VALUE} AND status NOT IN ('draft', 'cancelled') AND NOT is_opening
     AND COALESCE(buyer_bin, buyer_nid, buyer_tin) IS NULL)"""
 
 FIELDS = (
@@ -72,6 +72,12 @@ def number_line(buyer: dict, bn: bool = False) -> str:
         if buyer.get(key):
             return f"{label_bn if bn else en}: {buyer[key]}"
     return ""
+
+
+def refuse_opening(invoice: Any) -> None:
+    """An opening due is money owed, not a sale: it has no tax invoice and cannot be cancelled."""
+    if dict(invoice).get("is_opening"):
+        raise HTTPException(status_code=409, detail="This is an opening due, not a sale")
 
 
 async def store_buyer(conn, invoice: Any, buyer: dict) -> dict:

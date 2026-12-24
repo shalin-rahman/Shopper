@@ -31,6 +31,10 @@ export interface InvoiceRow {
   buyer_tin?: string | null;
   /** A sale of 200,000 or more without the buyer's BIN, NID or TIN. */
   buyer_number_missing?: boolean;
+  /** It left the customer owing more than their credit limit. */
+  over_credit_limit?: boolean;
+  /** What the customer owed before the shop used Shopper: it can be collected, but is no sale. */
+  is_opening?: boolean;
   total_amount: string | number;
   amount_paid: string | number;
   balance_due: string | number;
@@ -77,6 +81,20 @@ export interface MoneyPayload extends RefundDetails {
   amount: string;
 }
 
+export interface IssuePayload {
+  /** Money taken in the same step: the API saves both or neither. */
+  payment?: MoneyPayload | null;
+  /** A manager lets the customer owe more than their limit. */
+  over_limit?: boolean;
+}
+
+/** Why the API refused to issue: what the customer owes, what this invoice leaves unpaid, and their limit. */
+export interface CreditRefusal {
+  owed: string;
+  unpaid: string;
+  limit: string;
+}
+
 export interface SalesReturnPayload {
   invoice_id: string;
   reason: string;
@@ -95,6 +113,7 @@ export interface InvoiceFilter {
   date_from: string;
   date_to: string;
   buyer_missing?: boolean;
+  over_limit?: boolean;
 }
 
 export interface BuyerPayload {
@@ -153,8 +172,8 @@ export class InvoiceService {
     return this.http.post<InvoiceRow>(this.base, body);
   }
 
-  issue(id: string): Observable<InvoiceRow> {
-    return this.http.post<InvoiceRow>(`${this.base}/${id}/issue`, {});
+  issue(id: string, body: IssuePayload = {}): Observable<InvoiceRow> {
+    return this.http.post<InvoiceRow>(`${this.base}/${id}/issue`, body);
   }
 
   cancel(id: string): Observable<InvoiceRow> {
@@ -237,4 +256,10 @@ export function newRequestId(): string {
 export function apiError(err: unknown): string | null {
   if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
   return null;
+}
+
+/** The figures when the customer's credit limit stopped an issue, else null. */
+export function creditRefusal(err: unknown): CreditRefusal | null {
+  const detail = err instanceof HttpErrorResponse ? err.error?.detail : null;
+  return detail?.code === 'credit_limit' ? detail : null;
 }

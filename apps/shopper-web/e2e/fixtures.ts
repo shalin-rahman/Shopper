@@ -10,6 +10,7 @@ export const SETTINGS = {
   legal_title_bn: null,
   bin: '123',
   default_vat_rate_pct: '15.00',
+  default_credit_limit: '50000.0000',
   module_access: {},
   created_at: '2026-11-01T00:00:00Z',
   updated_at: '2026-11-01T00:00:00Z',
@@ -50,12 +51,13 @@ export const INVOICES = [
     buyer_name_en: 'মোহাম্মদ আব্দুল করিম', status: 'paid', total_amount: '250000.00', amount_paid: '250000.00',
     balance_due: '0.00', buyer_number_missing: true,
   }),
+  invoice('i5', 'POS-20261223-0A1B2C3F', { customer_id: 'c1', status: 'cancelled', over_credit_limit: true }),
 ];
 
 /** Large sums, to test the width of the home cards. */
 const SUMMARY = {
   date_from: '01-12-2026', date_to: '23-12-2026', sales_count: 1204, sales_total: '12345678.90', returns_count: 3,
-  returns_total: '23456.00', due_created: '1234567.50', stock_value: '98765432.10',
+  returns_total: '23456.00', due_created: '1234567.50', stock_value: '98765432.10', over_limit_count: 12,
   collected: [{ payment_method: 'cash', received: '11111111.40', refunded: '23456.00' }],
 };
 
@@ -63,8 +65,37 @@ const CUSTOMERS = [
   {
     id: 'c1', code: 'CUST-0001', name_en: 'Rahim General Store and Wholesale Traders', name_bn: 'রহিম স্টোর',
     phone: '01711000000', email: null, billing_address_en: null, created_at: '2026-11-01T00:00:00Z',
+    credit_allowed: true, credit_unlimited: false, credit_limit: null, total_due: '1234567.5000', oldest_due_date: '2026-10-05',
+    opening_due: '250000.0000', opening_as_of: '2026-10-05',
+  },
+  {
+    id: 'c2', code: 'CUST-0002', name_en: 'মেসার্স আব্দুল করিম ট্রেডার্স অ্যান্ড সন্স', name_bn: 'মেসার্স আব্দুল করিম ট্রেডার্স অ্যান্ড সন্স',
+    phone: '01811000000', email: null, billing_address_en: null, created_at: '2026-11-01T00:00:00Z',
+    credit_allowed: true, credit_unlimited: true, credit_limit: null, total_due: '-558.7500', oldest_due_date: null,
+    opening_due: '0', opening_as_of: null,
   },
 ];
+
+const SUPPLIERS = [
+  {
+    id: 's1', code: 'SUP-0001', name_en: 'মেসার্স আব্দুল করিম ট্রেডার্স অ্যান্ড সন্স', name_bn: 'মেসার্স আব্দুল করিম ট্রেডার্স অ্যান্ড সন্স',
+    phone: '01911000000', email: null, address: null, payment_terms_days: 30, total_due: '234567.0000', oldest_due_date: '2026-11-05',
+    opening_due: '0', opening_as_of: null,
+  },
+];
+
+const line = (day: string, kind: string, reference: string | null, method: string | null, charge: string, credit: string, balance: string) => (
+  { day, kind, reference, method, charge, credit, balance });
+/** Money the customer paid too much at the end, so the shop owes them. */
+const STATEMENT = {
+  party: { id: 'c1', code: 'CUST-0001', name_en: 'Rahim', name_bn: 'রহিম', phone: null }, date_from: '01-12-2026', date_to: '24-12-2026',
+  opening: '1234567.5000', charged: '1558.7500', credited: '1236685.0000', closing: '-558.7500',
+  lines: [
+    line('05-12-2026', 'invoice', 'INV-20261205-101', null, '1558.7500', '0', '1236126.2500'),
+    line('06-12-2026', 'payment', 'INV-20261205-101, POS-20261223-0A1B2C3D', 'nagad', '0', '1236126.2500', '0.0000'),
+    line('07-12-2026', 'return', 'CN-20261207-A1B2C3D4', null, '0', '558.7500', '-558.7500'),
+  ],
+};
 
 /** Made before collections named an invoice. */
 const COLLECTIONS = [
@@ -243,6 +274,7 @@ export const test = base.extend<Fixtures>({
           json: INVOICES.filter((i) =>
             (!query.has('unpaid') || Number(i.balance_due) > 0) &&
             (!query.has('no_customer') || !i.customer_id) &&
+            (!query.has('over_limit') || 'over_credit_limit' in i) &&
             (!query.has('buyer_missing') || 'buyer_number_missing' in i) &&
             (!query.get('q') || i.invoice_no.includes(query.get('q')!)) &&
             (!customer || i.customer_id === customer)),
@@ -271,6 +303,12 @@ export const test = base.extend<Fixtures>({
       }
       if (pathname.endsWith('/v1/tenant/customers') && req.method() === 'GET') {
         return route.fulfill({ json: CUSTOMERS });
+      }
+      if (pathname.endsWith('/v1/tenant/suppliers') && req.method() === 'GET') {
+        return route.fulfill({ json: { items: SUPPLIERS } });
+      }
+      if (pathname.endsWith('/statement')) {
+        return route.fulfill({ json: STATEMENT });
       }
       if (pathname.endsWith('/v1/tenant/customers/collections') && req.method() === 'GET') {
         return route.fulfill({ json: COLLECTIONS });
