@@ -300,6 +300,9 @@ class ApiClient {
             await preferences.setDefaultVatRate(toDouble(data['default_vat_rate_pct']));
           }
           await _keepRounding(data);
+          // An older server does not send it: keep what is there.
+          final shop = data['shop'];
+          if (shop is Map<String, dynamic>) await preferences.setShopPapers(shop);
 
           final categoryMap = <String, String>{};
           final rawCategories = data['categories'];

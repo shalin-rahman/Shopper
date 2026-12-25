@@ -1,0 +1,101 @@
+"""The receipt of a sale: what it says, and that every row fits the paper."""
+
+import re
+from datetime import UTC, datetime
+from decimal import Decimal as D
+
+import pytest
+
+from routers import receipts
+from services import statement_pdf
+
+SHOP = {"legal_title_en": "Rahim Store", "legal_title_bn": "রহিম স্টোর", "address_en": "12 Road", "bin": "000123456-0101"}
+BUYER = {"buyer_name_en": "Karim", "buyer_name_bn": None, "buyer_address_en": None, "buyer_address_bn": None,
+         "phone": "017", "buyer_bin": None, "buyer_nid": None}
+
+
+def _line(name="Rice", qty="1", price="100.00", vat="15.00", **more):
+    amount = D(more.pop("amount", None) or price)
+    return {"name_en": name, "name_bn": "চাল", "description": name, "sku": "S1", "unit": "kg", "qty": D(qty),
+            "unit_price": D(price), "vat_amount": D(vat), "line_total": amount + D(vat), "pack_id": None, **more}
+
+
+def _sale(*lines, **more):
+    invoice = {
+        "invoice_no": "INV-1", "created_at": datetime(2026, 12, 1, 6, 5, tzinfo=UTC), "subtotal": D("100.00"),
+        "discount": D("10.00"), "total_vat": D("15.00"), "rounding": D(0), "total_amount": D("105.00"),
+        "amount_paid": D("60.00"), "balance_due": D("45.00"), **more,
+    }
+    return receipts.Sale(invoice, BUYER, list(lines) or [_line()], SHOP, "rahim", "Salma Begum")
+
+
+def _rows(sale, bn=False):
+    return receipts.receipt_text(sale, bn).splitlines()
+
+
+def _row(rows, start):
+    [row] = [row for row in rows if row.startswith(start)]
+    return row.split()
+
+
+def test_money_has_two_decimals_and_the_line_is_without_vat():
+    rows = _rows(_sale(_line(qty="0.333", price="89.50", amount="29.80", vat="4.47")))
+    assert _row(rows, "Rice") == ["Rice", "0.333", "89.50", "29.80"]
+
+
+@pytest.mark.parametrize("line", [
+    _line(qty="123.456", price="99999.99", amount="999999.99"),
+    _line(name="A very long product name", qty="1234567.123", amount="321.00"),
+    _line(price="12345678.99", amount="123456789.99"),
+    _line(name="Soap", qty="1440", pack_id=1, pack_name_en="large carton", pack_name_bn="বড় কার্টন", pack_qty=D(12),
+          amount="1560"),
+])
+def test_every_row_keeps_to_the_paper_with_the_amount_at_the_right(line):
+    for bn in (False, True):
+        rows = _rows(_sale(line), bn)
+        assert max(map(len, rows)) <= receipts.COLS
+        amount = f"{line['line_total'] - line['vat_amount']:.2f}"
+        assert [len(row) for row in rows if row.endswith(" " + amount)] == [receipts.COLS]
+
+
+def test_the_totals_add_up_on_paper():
+    rows = _rows(_sale())
+    figures = {row.split(":")[0]: D(row.split()[-1]) for row in rows if re.match(r"[A-Z ]+:  ", row)}
+    assert figures == {
+        "SUBTOTAL": 100, "DISCOUNT": -10, "TOTAL VAT": 15, "TOTAL": 105, "PAID": 60, "DUE": 45,
+    }
+    assert "Cashier: Salma Begum" in rows and "Date: 2026-12-01 12:05" in rows
+
+
+def test_no_discount_and_no_cashier_leave_no_row():
+    sale = _sale(discount=D(0))._replace(cashier=None)
+    for bn, words in ((False, ("DISCOUNT", "Cashier")), (True, ("ছাড়", "ক্যাশিয়ার"))):
+        text = receipts.receipt_text(sale, bn)
+        assert not any(word in text for word in words)
+        assert all(word in receipts.receipt_text(_sale(), bn) for word in words)
+
+
+@pytest.mark.parametrize("bn, words", [
+    (False, ("Rahim Store", "Cashier: Salma Begum", "Discount", "-10.00", "Paid", "60.00", "Due", "45.00")),
+    (True, ("রহিম স্টোর", "ক্যাশিয়ার: Salma Begum", "ছাড়", "-১০.০০", "পরিশোধিত", "৬০.০০", "বকেয়া", "৪৫.০০")),
+])
+def test_the_a4_paper_says_the_same(monkeypatch, bn, words):
+    if bn and statement_pdf._fonts() is None:
+        pytest.skip("The Noto fonts are not installed")
+    said = []
+    write = statement_pdf._Paper.write
+    monkeypatch.setattr(
+        statement_pdf._Paper, "write", lambda self, text, *args, **kw: said.append(text) or write(self, text, *args, **kw))
+    assert receipts.receipt_pdf(_sale(), bn).startswith(b"%PDF")
+    assert set(words) <= set(said)
+
+
+@pytest.mark.skipif(statement_pdf._fonts() is None, reason="The Noto fonts are not installed")
+def test_the_bangla_paper_has_a_font_for_latin_letters_too():
+    pdf = receipts.receipt_pdf(_sale(), True)
+    assert b"+NotoSans-Regular" in pdf and b"+NotoSansBengali-Regular" in pdf
+
+
+def test_a_long_sale_goes_on_to_more_pages():
+    pdf = receipts.receipt_pdf(_sale(*[_line(name="Item & <b>")] * 90), False)
+    assert len(re.findall(rb"/Type /Page\b", pdf)) > 1

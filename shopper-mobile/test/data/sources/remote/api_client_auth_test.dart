@@ -596,6 +596,9 @@ void main() {
               'default_vat_rate_pct': '7.50',
               'sale_line_decimals': 1,
               'bill_total_decimals': 0,
+              'shop': {
+                'bn': {'name': 'রহিম স্টোর'},
+              },
               'categories': [
                 {'id': 'cat-1', 'name_en': 'Beverages', 'name_bn': 'পানীয়'},
               ],
@@ -646,6 +649,9 @@ void main() {
       expect(await preferences.getBranchId(), 'branch-99');
       expect(await preferences.getDefaultVatRate(), 7.5);
       expect((await preferences.getSaleLineDecimals(), await preferences.getBillTotalDecimals()), (1, 0));
+      expect(await preferences.getShopPapers(), {
+        'bn': {'name': 'রহিম স্টোর'},
+      });
 
       final products = result.getOrElse(() => throw AssertionError());
       expect(products.length, 2);

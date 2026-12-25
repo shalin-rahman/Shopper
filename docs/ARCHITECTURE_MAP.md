@@ -351,8 +351,8 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 #### `receipt_router.py` — prefix `/v1/tenant/receipts`
 | Method | Path | Function | Notes |
 |--------|------|----------|-------|
-| `GET` | `/{id}/pdf` | `generate_mushak_6_3` | Bilingual Mushak 6.3 PDF |
-| `GET` | `/{id}/thermal`| `generate_thermal` | ESC/POS Thermal Receipt |
+| `GET` | `/{id}` | `get_thermal_receipt` | Text receipt: shop header, cashier, lines, discount, VAT, total, received, due |
+| `GET` | `/{id}/pdf` | `get_pdf_receipt` | The same as a PDF, in English or Bangla (`?lang=bn`) |
 
 **Request Bodies:**
 - `TenantStatusBody` — `status: Literal["pending","active","suspended","deleted","trialing","past_due","canceled"]`
@@ -554,6 +554,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details with brand and manufacturer, choice of pack, add to cart |
 | `widgets/quantity_pad.dart` | `askQuantity` | Quantity of weighed goods, or the money to spend |
 | `core/money.dart` | `lineMoney`, `vatOf`, `roundBill`, `qtyForMoney`, `SaleLine` | Exact line money and bill rounding, by the value table shared with the API |
+| `core/receipt.dart` | `buildReceipt`, `receiptText`, `receiptImages` | The till's receipt for 58 and 80 mm paper, used by checkout and the sales register ("Copy") |
 | `screens/cart_screen.dart` | `CartScreen` | Subtotal & adjustment view |
 | `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion |
 | `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift), manager or admin only |
@@ -831,6 +832,7 @@ Methods: `validate()`
 | `syncIntervalMinutes` | `int` | `15` |
 | `printerAddress` | `String?` | `null` |
 | `receiptPrinterType` | `String?` | `null` |
+| `paperWidthMm` | `int` | `58` |
 | `enableAutoBackup` | `bool` | `true` |
 | `backupIntervalDays` | `int` | `7` |
 | `currencySymbol` | `String` | `'৳'` |
@@ -843,7 +845,7 @@ Methods: `validate()`
 **class `PrinterService`**
 - `connect(address)` — Bluetooth/IP connection
 - `disconnect()`
-- `printReceipt(invoice)` — Render ESC/POS commands
+- `printReceipt(rows, paperMm)` — prints the rows of `core/receipt.dart` as text, or as images when they hold Bangla letters
 - `isConnected` (getter)
 
 Methods: `copyWith(...)`, `validate()`
@@ -970,7 +972,7 @@ Methods: `copyWith(...)`, `validate()`
 |--------|------------------|---------|
 | `ApiConfig.baseFor` | `String Function(String tenant)` | Resolves `SHOPPER_API_URL` (for example `https://{tenant}.shop.example/api`; no default) |
 | `login` | `({tenant, username, password}) -> Either<Failure, AuthToken>` | Saves `tenant_code`, POST `/v1/tenant/auth/login`, decodes JWT claims |
-| `fetchPosCatalog` | `() -> Either<Failure, List<Product>>` | GET `/v1/tenant/pos/sync`, saves `branch_id`, maps categories, brand, manufacturer & Decimal prices |
+| `fetchPosCatalog` | `() -> Either<Failure, List<Product>>` | GET `/v1/tenant/pos/sync`, saves `branch_id` and `shop` (header, payment lines and footer for receipts), maps categories, brand, manufacturer & Decimal prices |
 | `offlinePunchOrders` | `(orders) -> Either<Failure, Map>` | POST `/v1/tenant/pos/offline-punch` |
 | `adjustStock` | `({adjustmentData}) -> Either<Failure, void>` | POST `/v1/tenant/inventory/adjust` |
 
@@ -1260,6 +1262,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
 | `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
 | `test_api_fixes.py` | Health breakdown, customer/supplier/staff updates, collection and expense double entry, Bangla PDF receipt, export tables | Unit |
+| `test_receipts.py` | Text and PDF receipts: discount, received, cashier, decimals, Bangla letters | Unit |
 | `test_own_database.py` | A shop with sales moves to its own database (provision-db, migrate, export) | Integration |
 | `test_reports_and_admin.py` | Reports, sales by day, dunning on a real DB | Integration (needs PostgreSQL) |
 | `conftest.py` | Shared fixtures | Config |
@@ -1274,6 +1277,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `core/config/api_config_test.dart` | URL template & headers | Verifies `ApiConfig.baseFor` and tenant/branch headers |
 | `data/sources/remote/api_client_auth_test.dart` | Login payload & endpoint | Verifies `MockClient` POST `/v1/tenant/auth/login` with `{username, password}` |
 | `data/repositories/product_repository_test.dart` | Catalog sync mapping | Verifies `/pos/sync` numeric/string prices & `branch_id` storage |
+| `core/receipt_test.dart` | Till receipt | Lines without VAT, totals, widths, Bangla as image, "Copy" |
 | `validation_test.dart` | **Entity Validation:** User, AuthToken, Cart, Order, Settings | All entity `validate()` methods |
 | | **UseCase Validation:** LoginParams, AddToCartParams, GetProductsParams | Params validation |
 | | **ValidationFailure:** multiple/single errors | Error aggregation |

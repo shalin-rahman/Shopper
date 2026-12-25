@@ -222,6 +222,6 @@ Future<void> setupDependencyInjection() async {
   );
 
   getIt.registerFactory<PrinterBloc>(
-    () => PrinterBloc(getIt<PrinterService>()),
+    () => PrinterBloc(getIt<PrinterService>(), getIt<AppPreferences>(), getIt<ProductRepository>()),
   );
 }

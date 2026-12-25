@@ -21,6 +21,10 @@ def _pick(settings: Any, key: str, bn: bool) -> str:
     return (_get(settings, f"{key}_bn") if bn else "") or _get(settings, f"{key}_en")
 
 
+def shop_name(settings: Any, bn: bool = False, fallback: str = "") -> str:
+    return _pick(settings, "legal_title", bn) or fallback
+
+
 def header_lines(settings: Any, bn: bool = False) -> list[str]:
     """Lines under the shop name: address, contacts and tax numbers."""
     labels = (
@@ -53,6 +57,19 @@ def payment_lines(settings: Any, bn: bool = False) -> list[str]:
 
 def footer_text(settings: Any, bn: bool = False) -> str:
     return _pick(settings, "invoice_footer", bn)
+
+
+def till_papers(settings: Any, fallback_name: str) -> dict[str, dict]:
+    """What a till prints about its shop, in both languages. The BIN is one of the header lines."""
+    return {
+        lang: {
+            "name": shop_name(settings, bn, fallback_name),
+            "header": header_lines(settings, bn),
+            "payment": payment_lines(settings, bn),
+            "footer": footer_text(settings, bn),
+        }
+        for lang, bn in (("en", False), ("bn", True))
+    }
 
 
 def logo_image(settings: Any) -> ImageReader | None:

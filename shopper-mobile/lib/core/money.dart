@@ -71,9 +71,4 @@ mixin SaleLine {
 
   /// Before VAT and discount.
   double get amount => lineMoney(count, countPrice, lineDecimals);
-
-  /// As printed: `1.5`, or `2 box (48 pcs)`.
-  String get quantityText => pack == null
-      ? formatQty(quantity)
-      : '${formatQty(count)} ${pack!.nameEn} (${formatQty(quantity)} ${pack!.unit ?? 'pcs'})';
 }

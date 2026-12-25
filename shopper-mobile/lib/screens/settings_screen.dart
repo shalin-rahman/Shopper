@@ -145,6 +145,24 @@ class SettingsScreen extends StatelessWidget {
                 title: l10n.thermalPrinter,
                 subtitle: l10n.bluetoothPrinterSubtitle,
               ),
+              BlocBuilder<SettingsBloc, SettingsState>(
+                builder: (context, settings) {
+                  final current = _currentSettings(settings);
+                  return ShopperDropdown<int>(
+                    key: const Key('paper-width'),
+                    label: l10n.paperWidth,
+                    value: current.paperWidthMm,
+                    items: [
+                      for (final mm in const [58, 80])
+                        DropdownMenuItem(value: mm, child: Text(l10n.paperWidthMm('$mm'))),
+                    ],
+                    onChanged: (mm) {
+                      if (mm == null || mm == current.paperWidthMm) return;
+                      context.read<SettingsBloc>().add(SettingsUpdated(current.copyWith(paperWidthMm: mm)));
+                    },
+                  );
+                },
+              ),
               if (state is PrinterConnected) ...[
                 Row(
                   children: [
@@ -164,7 +182,7 @@ class SettingsScreen extends StatelessWidget {
                       child: ShopperSecondaryButton(
                         text: l10n.testPrint,
                         onPressed: () {
-                          context.read<PrinterBloc>().add(PrinterTestPrintRequested());
+                          context.read<PrinterBloc>().add(PrinterTestPrintRequested(l10n));
                         },
                       ),
                     ),
@@ -239,7 +257,11 @@ class SettingsScreen extends StatelessWidget {
           Text(label,
               style: const TextStyle(
                   color: Colors.grey, fontWeight: FontWeight.bold)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w900)),
+          const SizedBox(width: kSpacing8),
+          Flexible(
+            child: Text(value,
+                textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w900)),
+          ),
         ],
       ),
     );

@@ -13,6 +13,7 @@ class AppPreferences {
   static const String _defaultVatRateKey = 'default_vat_rate_pct';
   static const String _saleLineDecimalsKey = 'sale_line_decimals';
   static const String _billTotalDecimalsKey = 'bill_total_decimals';
+  static const String _shopPapersKey = 'shop_papers';
   static const String _usernameKey = 'username';
 
   static const String _themeModeKey = 'theme_mode';
@@ -23,6 +24,7 @@ class AppPreferences {
   static const String _vibrationEnabledKey = 'vibration_enabled';
   static const String _autoSyncEnabledKey = 'auto_sync_enabled';
   static const String _syncIntervalKey = 'sync_interval_minutes';
+  static const String _paperWidthKey = 'paper_width_mm';
 
   final SharedPreferences _sharedPreferences;
   final FlutterSecureStorage _secureStorage;
@@ -90,12 +92,23 @@ class AppPreferences {
     await _sharedPreferences.setInt(_billTotalDecimalsKey, decimals);
   }
 
+  /// What the shop prints on a receipt, by language: name, header, payment and footer.
+  Future<Map<String, dynamic>?> getShopPapers() async {
+    final text = _sharedPreferences.getString(_shopPapersKey);
+    return text == null ? null : json.decode(text) as Map<String, dynamic>;
+  }
+
+  Future<void> setShopPapers(Map<String, dynamic> papers) async {
+    await _sharedPreferences.setString(_shopPapersKey, json.encode(papers));
+  }
+
   Future<void> clearTenantContext() async {
     await _sharedPreferences.remove(_tenantCodeKey);
     await _sharedPreferences.remove(_branchIdKey);
     await _sharedPreferences.remove(_defaultVatRateKey);
     await _sharedPreferences.remove(_saleLineDecimalsKey);
     await _sharedPreferences.remove(_billTotalDecimalsKey);
+    await _sharedPreferences.remove(_shopPapersKey);
   }
 
   Future<String?> getUsername() async =>
@@ -164,6 +177,7 @@ class AppPreferences {
     await _sharedPreferences.setBool(_vibrationEnabledKey, settings.enableVibration);
     await _sharedPreferences.setBool(_autoSyncEnabledKey, settings.autoSync);
     await _sharedPreferences.setInt(_syncIntervalKey, settings.syncIntervalMinutes);
+    await _sharedPreferences.setInt(_paperWidthKey, settings.paperWidthMm);
   }
 
   Future<AppSettings> getSettings() async {
@@ -180,6 +194,7 @@ class AppPreferences {
       enableVibration: _sharedPreferences.getBool(_vibrationEnabledKey) ?? true,
       autoSync: _sharedPreferences.getBool(_autoSyncEnabledKey) ?? true,
       syncIntervalMinutes: _sharedPreferences.getInt(_syncIntervalKey) ?? 15,
+      paperWidthMm: _sharedPreferences.getInt(_paperWidthKey) ?? 58,
     );
   }
 

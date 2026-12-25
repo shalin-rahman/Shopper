@@ -37,13 +37,14 @@ void main() {
       final streamed = <AppSettings>[];
       final sub = repository.watchSettings().listen(streamed.add);
 
-      final updatedSettings = initial.copyWith(language: Language.bengali, themeMode: ThemeMode.dark);
+      final updatedSettings = initial.copyWith(language: Language.bengali, themeMode: ThemeMode.dark, paperWidthMm: 80);
       final updateRes = await repository.updateSettings(updatedSettings);
       expect(updateRes.isRight(), isTrue);
 
       final reloaded = (await repository.getSettings()).getOrElse(() => throw AssertionError());
       expect(reloaded.language, Language.bengali);
       expect(reloaded.themeMode, ThemeMode.dark);
+      expect((initial.paperWidthMm, reloaded.paperWidthMm), (58, 80));
 
       final resetRes = await repository.resetSettings();
       expect(resetRes.isRight(), isTrue);

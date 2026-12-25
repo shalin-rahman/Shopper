@@ -83,7 +83,7 @@ Acceptance criteria:
 - Staff see the buyer's name and phone on a till sale; the public payment link does not show them.
 - An issued invoice keeps the buyer's name, address and BIN, NID or TIN; a sale of 200,000 or more without a number is refused on the web and listed for completion from the till (V1, migration 047, `test_party_tax.py`, tested on PostgreSQL 2026-12-24).
 - Each new sale records the staff member who made it (for a till sale, the one signed in on the phone when it was made, also when another one syncs it; U3).
-- Printed invoices and receipts show the shop's own details: address, contacts, tax numbers, payment details and, on A4 papers, the logo.
+- Printed invoices and receipts show the shop's own details: address, contacts, tax numbers, payment details and, on A4 papers, the logo. The till prints them too, also offline, on 58 or 80 mm paper, in English or Bangla; a reprint says "Copy" (U7).
 
 Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid, an invoice keeps the branch it was created in when issued from another) and `test_pos_e2e.py`. Tested on PostgreSQL (2026-12-23): `test_sale_integrity.py` (full and part returns, paying off an old total with 4 decimals, the seller, two tills syncing at once) and `test_invoice_money.py` (payments, collections, refunds, retries; API only, the web screens are S4).
 

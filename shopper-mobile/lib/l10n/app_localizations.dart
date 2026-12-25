@@ -515,7 +515,7 @@ abstract class AppLocalizations {
   /// No description provided for @bluetoothPrinterSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Pair 80mm Bluetooth ESC/POS printer'**
+  /// **'Pair a 58 mm or 80 mm Bluetooth receipt printer'**
   String get bluetoothPrinterSubtitle;
 
   /// No description provided for @scanPrinters.
@@ -1261,6 +1261,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove from the cart'**
   String get removeLine;
+
+  /// No description provided for @receiptInvoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice'**
+  String get receiptInvoice;
+
+  /// No description provided for @receiptDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get receiptDate;
+
+  /// No description provided for @receiptCashier.
+  ///
+  /// In en, this message translates to:
+  /// **'Cashier'**
+  String get receiptCashier;
+
+  /// No description provided for @receiptCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer'**
+  String get receiptCustomer;
+
+  /// No description provided for @receiptDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'Discount'**
+  String get receiptDiscount;
+
+  /// No description provided for @receiptVat.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT'**
+  String get receiptVat;
+
+  /// No description provided for @receiptReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get receiptReceived;
+
+  /// No description provided for @receiptChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get receiptChange;
+
+  /// No description provided for @receiptPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get receiptPaid;
+
+  /// No description provided for @receiptDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Due'**
+  String get receiptDue;
+
+  /// No description provided for @receiptCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get receiptCopy;
+
+  /// No description provided for @receiptThanks.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you for shopping!'**
+  String get receiptThanks;
+
+  /// No description provided for @paperWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Paper width'**
+  String get paperWidth;
+
+  /// No description provided for @paperWidthMm.
+  ///
+  /// In en, this message translates to:
+  /// **'{mm} mm'**
+  String paperWidthMm(String mm);
 }
 
 class _AppLocalizationsDelegate

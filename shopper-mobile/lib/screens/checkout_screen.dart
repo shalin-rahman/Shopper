@@ -10,7 +10,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/bloc/cart/cart_bloc.dart';
 import '../core/bloc/orders/orders_bloc.dart';
 import '../core/bloc/printer/printer_bloc.dart';
-import '../domain/entities/order.dart';
 import '../widgets/index.dart';
 
 // From this total on, Mushak 6.10 needs the buyer's BIN, NID or TIN.
@@ -116,34 +115,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         amountPaid: math.min(_received, _total),
       ));
     }
-  }
-
-  String _formatOrderReceipt(Order order) {
-    final buffer = StringBuffer();
-    buffer.writeln('SHOPPER POS');
-    buffer.writeln('Order: ${order.orderNumber}');
-    if (order.customerName != null && order.customerName!.isNotEmpty) {
-      buffer.writeln('Customer: ${order.customerName}');
-    }
-    buffer.writeln('--------------------------------');
-    for (final item in order.items) {
-      buffer.writeln(item.productName);
-      buffer.writeln(
-        '  ${item.quantityText} x ${item.countPrice.toStringAsFixed(2)} = ${item.total.toStringAsFixed(2)}',
-      );
-    }
-    buffer.writeln('--------------------------------');
-    buffer.writeln('Subtotal: ${order.subtotal.toStringAsFixed(2)}');
-    buffer.writeln('VAT: ${(order.taxAmount ?? 0).toStringAsFixed(2)}');
-    if (order.rounding != 0) buffer.writeln('Rounding: ${order.rounding.toStringAsFixed(2)}');
-    buffer.writeln('Total: ${order.total.toStringAsFixed(2)}');
-    if (!_onCredit) {
-      buffer.writeln('Received: ${_received.toStringAsFixed(2)}');
-      buffer.writeln('Change: ${_change.toStringAsFixed(2)}');
-    }
-    buffer.writeln('');
-    buffer.writeln('');
-    return buffer.toString();
   }
 
   Widget _buildCustomerCard(AppLocalizations l10n) {
@@ -261,7 +232,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       listener: (context, state) {
         if (state is OrderCreatedSuccess) {
           context.read<PrinterBloc>().add(
-            PrinterReceiptRequested(_formatOrderReceipt(state.order)),
+            PrinterReceiptRequested(
+              order: state.order,
+              l10n: l10n,
+              received: _onCredit ? null : _received,
+            ),
           );
           context.read<CartBloc>().add(CartCleared());
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.orderPlacedSuccess)));

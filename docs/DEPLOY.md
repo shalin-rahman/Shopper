@@ -119,7 +119,7 @@ After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `
   - Exit 0: all equal. Exit 1: a difference was found. Exit 2: something could not be checked (a missing setting, a database that does not open, a role that row-level security filters, an unknown shop); the other shops are still checked.
   - On exit 1, change nothing by hand. Keep the output, look for the first journal of the day the difference began (Accounting, or `ledger_entries` by `created_at`), and report both. A shop that took an online payment in another currency before 049 shows a difference on `1100` or `2300`, because such money is not in the books.
 
-- **Bangla receipts**: the Mushak 6.3 PDF (`?lang=bn`) uses Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels. Customer and supplier statements use the same font, and `uharfbuzz` to join the letters.
+- **Bangla receipts**: the Mushak 6.3 and receipt PDFs (`?lang=bn`) use Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels. Customer and supplier statements use the same font, and `uharfbuzz` to join the letters.
 
 ## Payment & Webhook Configuration
 - The IPN route is `POST /v1/tenant/payments/ipn/{gateway}?tenant=<subdomain>`. Behind OpenResty it is reached at `https://<tenant>.<root>/api/v1/tenant/payments/ipn/sslcommerz?tenant=<tenant>` (OpenResty strips `/api`).

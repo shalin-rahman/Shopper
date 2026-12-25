@@ -56,6 +56,7 @@ void main() {
         (failure) => fail('Should not fail: $failure'),
         (order) async {
           expect(order.total, 200.0);
+          expect(order.amountPaid, 200.0);
           expect(order.status, order_entity.OrderStatus.completed);
 
           // Verify DB
@@ -132,13 +133,15 @@ void main() {
         addedAt: DateTime.now(),
       );
       final cart = cart_entity.Cart(id: 'c1', items: [cartItem], createdAt: DateTime.now(), updatedAt: DateTime.now());
-      await repository.createOrder(cart: cart, paymentMethod: 'cash', amountPaid: 240.0);
+      await repository.createOrder(cart: cart, paymentMethod: 'cash', amountPaid: 500);
 
       final ordersRes = await repository.getOrders();
       expect(ordersRes.isRight(), isTrue);
       final orders = ordersRes.getOrElse(() => throw AssertionError());
       expect(orders.length, 1);
       expect(orders.single.total, 240.0);
+      // Of the 500 handed over, 260 went back as change.
+      expect(orders.single.amountPaid, 240.0);
       expect(orders.single.items.length, 1);
       expect(orders.single.items.single.productId, 'p1');
 

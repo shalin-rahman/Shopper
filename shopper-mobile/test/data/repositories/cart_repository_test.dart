@@ -91,7 +91,6 @@ void main() {
       expect(now.validate().errors.where((e) => e.contains('duplicate')), isEmpty);
       // The box has no price of its own: 24 x 6.10.
       expect([for (final i in now.items) (i.count, i.quantity, i.amount)], [(3, 3, 18.3), (2, 48, 292.8)]);
-      expect(now.items.last.quantityText, '2 box (48 pcs)');
       expect(now.totalItems, 5);
 
       // Seven for 100: the piece price does not divide, the money does.

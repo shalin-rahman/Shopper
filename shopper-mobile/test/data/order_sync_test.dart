@@ -325,6 +325,10 @@ void main() {
     final cart = (await carts.addToCart(productId: 'soap', quantity: 2, packId: 'k1')).getOrElse(() => fail('cart'));
     final sale = await CreateOrderUseCase(orders)(CreateOrderParams(cart: cart, amountPaid: cart.total));
     expect(sale.getOrElse(() => fail('$sale')).total, 289.8);
+    final kept = (await orders.getOrders()).getOrElse(() => fail('orders')).single;
+    for (final made in [sale.getOrElse(() => fail('$sale')), kept]) {
+      expect((made.amountPaid, made.soldBy), (289.8, 'cashier-1'));
+    }
     expect((await database.getProductById('dal'))!.stockQuantity, 6.917);
     expect((await database.getProductById('soap'))!.stockQuantity, 52);
 

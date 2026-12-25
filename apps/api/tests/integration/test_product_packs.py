@@ -86,7 +86,7 @@ async def test_buy_two_boxes_sell_one_and_five_pieces(shop):  # noqa: F811
     for lang in ("en", "bn"):
         receipt = await client.get(f"{T}/receipts/{sale['id']}?lang={lang}")
         [text] = [row for row in receipt.text.splitlines() if "1 box (24 pcs)" in row]
-        assert text.split()[-2:] == ["130", "130"] and len(text) <= 42
+        assert text.split()[-2:] == ["130.00", "130.00"] and len(text) <= 42
         assert (await client.get(f"{T}/receipts/{sale['id']}/pdf?lang={lang}")).status_code == 200
     assert (await client.get(f"{T}/invoices/{sale['id']}/mushak")).status_code == 200
 

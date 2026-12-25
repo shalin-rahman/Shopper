@@ -216,7 +216,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get thermalPrinter => 'Thermal Printer';
 
   @override
-  String get bluetoothPrinterSubtitle => 'Pair 80mm Bluetooth ESC/POS printer';
+  String get bluetoothPrinterSubtitle =>
+      'Pair a 58 mm or 80 mm Bluetooth receipt printer';
 
   @override
   String get scanPrinters => 'Scan Printers';
@@ -623,4 +624,48 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removeLine => 'Remove from the cart';
+
+  @override
+  String get receiptInvoice => 'Invoice';
+
+  @override
+  String get receiptDate => 'Date';
+
+  @override
+  String get receiptCashier => 'Cashier';
+
+  @override
+  String get receiptCustomer => 'Customer';
+
+  @override
+  String get receiptDiscount => 'Discount';
+
+  @override
+  String get receiptVat => 'VAT';
+
+  @override
+  String get receiptReceived => 'Received';
+
+  @override
+  String get receiptChange => 'Change';
+
+  @override
+  String get receiptPaid => 'Paid';
+
+  @override
+  String get receiptDue => 'Due';
+
+  @override
+  String get receiptCopy => 'Copy';
+
+  @override
+  String get receiptThanks => 'Thank you for shopping!';
+
+  @override
+  String get paperWidth => 'Paper width';
+
+  @override
+  String paperWidthMm(String mm) {
+    return '$mm mm';
+  }
 }

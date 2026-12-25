@@ -116,6 +116,12 @@ class Order extends Equatable {
   final String? notes;
   final bool isSynced;
   final String? serverInvoiceId;
+
+  /// Kept for the bill when it was sold, without the change given back.
+  final double amountPaid;
+
+  /// The staff id of the seller.
+  final String? soldBy;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -137,6 +143,8 @@ class Order extends Equatable {
     this.notes,
     this.isSynced = false,
     this.serverInvoiceId,
+    this.amountPaid = 0,
+    this.soldBy,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -162,6 +170,8 @@ class Order extends Equatable {
         customerName,
         customerPhone,
         notes,
+        amountPaid,
+        soldBy,
         createdAt,
         updatedAt,
       ];

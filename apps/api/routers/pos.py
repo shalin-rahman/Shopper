@@ -15,6 +15,7 @@ from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money, post_sale
 from services.packs import check_count, piece_price
 from services.party import credit_exceeded, lock_customers
+from services.shop_print import till_papers
 from services.stock import lock_levels, lock_products, record_movement
 from services.units import QTY_LIMIT, allows_decimal, check_qty, line_money, round_bill, shop_rounding
 
@@ -235,18 +236,16 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
             """
         ):
             packs.setdefault(pack["product_id"], []).append({k: v for k, v in pack.items() if k != "product_id"})
-        # The till applies this rate to products that have none of their own.
-        default_vat = await conn.fetchval(
-            "SELECT default_vat_rate_pct FROM platform.tenant_settings WHERE tenant_id = $1",
-            ctx.tenant_id,
-        )
+        settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id)
         decimals = await shop_rounding(conn, ctx.tenant_id)
 
     return {
         "branch_id": branch_id,
-        "default_vat_rate_pct": default_vat,
+        # The till applies this rate to products that have none of their own.
+        "default_vat_rate_pct": settings and settings["default_vat_rate_pct"],
         "sale_line_decimals": decimals.sale_line,
         "bill_total_decimals": decimals.bill_total,
+        "shop": till_papers(settings, ctx.subdomain or ""),
         "categories": [dict(c) for c in categories],
         "products": [
             {**dict(p), "allow_decimal": allows_decimal(p["unit"]), "packs": packs.get(p["id"], [])}

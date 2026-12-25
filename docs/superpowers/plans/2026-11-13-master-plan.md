@@ -40,7 +40,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-25):** API unit `735 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `341 passed, 0 skipped`. Web: `ng test` 289 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 143 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-26):** API unit `750 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `342 passed, 0 skipped`. Web: `ng test` 289 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 162 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -176,7 +176,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | U17 | API: split `routers/invoices.py` | U2 | done | 2026-12-25 |
 | U18 | DB+API+web: rounding as a shop setting | U2, U17 | done | 2026-12-25 |
 | U19 | Mobile: the shop's rounding at the till | U3, U18 | done | 2026-12-25 |
-| U7 | Receipts with the shop's name | U3, U19 | todo |  |
+| U7 | Receipts with the shop's name | U3, U19 | done | 2026-12-26 |
 | U4 | Web: full invoice and counter sale | S8, U2, U17, U18 | todo |  |
 | U5 | Till: discount, customer, price limits | U3, U19, T5 | todo |  |
 | U6 | Shifts and day-end | T6, U5, U17 | todo |  |
@@ -338,14 +338,6 @@ Every report and write route was compared with what a shop and the platform admi
 **Read first:** `routers/pos.py` (`pos_offline_punch`); `routers/invoice_payments.py` (`take_payment`, `refund_invoice`); `services/invoice_lines.py` (`_insert_refund`); `routers/customers.py` (`create_collection`); `routers/expenses.py` (`create_expense`, `_save_expense`); `services/migration_service.py` (`TENANT_EXPORT_TABLES`). Test to copy: `test_repeated_requests.py` (`test_a_repeated_money_entry_counts_once`); for the migration, `test_migration_052.py`.
 
 **Rules:** `shifts(id, tenant_id, branch_id, staff_id, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, note, closed_by)`; one open shift per staff member. Payments, refunds, collections, expenses and till sales store `shift_id` (null is allowed for old tills and for managers). Expected cash = opening + cash in - cash refunds - cash expenses - goods bought with cash (T2) - drops to bank. Close posts a difference to `5002` against `1000`. A late sale for a closed shift is kept, the shift is marked "changed after close" and the closing figures are kept beside the new ones. Day-end report per branch and per cashier: sales, returns, by method, due, discount, expected, counted, difference; print and Excel. The till can open and close offline; closing asks to sync first.
-
-## U7. Receipts with the shop's name
-
-**Needs:** U3, U19. **Files:** `apps/api/routers/pos.py`, `receipts.py`; mobile receipt builder (one function used by checkout and register), printer service, settings cache; `.arb`; tests.
-
-**Read first:** `services/shop_print.py` (`header_lines`, `footer_text`, `draw_logo`); `routers/receipts.py` (`get_thermal_receipt`); `services/statement_pdf.py` (`_fonts`, `_marked`); `routers/pos.py` (`pos_sync_data`); mobile `printer_service.dart`. Test to copy: `test_shop_print.py`.
-
-**Rules:** `/pos/sync` sends the shop header, footer, payment lines and BIN from `services/shop_print.py`. The till caches them and prints: shop name, address, BIN, invoice number, date, cashier, customer, lines with unit, subtotal, discount, VAT, total, received, change, due. No "SHOPPER POS". 58 mm and 80 mm widths. Bangla prints as an image when the printer has no Bangla font. API receipts gain discount, received and cashier. Reprints say "Copy". The Bangla PDF in `routers/receipts.py` uses a font without Latin letters and does not join Bangla letters (seen in T5): use the font helpers of `services/statement_pdf.py`. The text receipt prints prices and line totals without paisa, so 0.333 kg at 89.50 reads 90 and 30, and a quantity of 6 characters or more moves its row (seen in U1): print 2 decimals and make room. The till's receipt lines (`_formatOrderReceipt` in `checkout_screen.dart`, `_formatReceipt` in `daily_sales_register_screen.dart`) print `item.total`, which includes VAT, after quantity x price: with 15% VAT a line reads "1 x 100.00 = 115.00" and the lines do not add up to the printed subtotal (older than U3, seen while checking it): print the line amount without VAT, and test it with a VAT product.
 
 ## U8. Low stock, stock count, cost rules
 

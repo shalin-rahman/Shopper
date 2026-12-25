@@ -57,6 +57,9 @@ class AppSettings extends Equatable {
   final String currencySymbol;
   final int decimalPlaces;
 
+  /// Of this till's receipt printer: 58 or 80.
+  final int paperWidthMm;
+
   const AppSettings({
     this.themeMode = ThemeMode.system,
     this.language = Language.english,
@@ -72,6 +75,7 @@ class AppSettings extends Equatable {
     this.backupIntervalDays = 7,
     this.currencySymbol = '৳',
     this.decimalPlaces = 2,
+    this.paperWidthMm = 58,
   });
 
   AppSettings copyWith({
@@ -89,6 +93,7 @@ class AppSettings extends Equatable {
     int? backupIntervalDays,
     String? currencySymbol,
     int? decimalPlaces,
+    int? paperWidthMm,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -105,6 +110,7 @@ class AppSettings extends Equatable {
       backupIntervalDays: backupIntervalDays ?? this.backupIntervalDays,
       currencySymbol: currencySymbol ?? this.currencySymbol,
       decimalPlaces: decimalPlaces ?? this.decimalPlaces,
+      paperWidthMm: paperWidthMm ?? this.paperWidthMm,
     );
   }
 
@@ -197,5 +203,6 @@ class AppSettings extends Equatable {
         backupIntervalDays,
         currencySymbol,
         decimalPlaces,
+        paperWidthMm,
       ];
 }

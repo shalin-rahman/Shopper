@@ -205,6 +205,8 @@ class OrderRepositoryImpl implements OrderRepository {
           createdAt: now,
           updatedAt: now,
           isSynced: false,
+          amountPaid: _collected(method, amountPaid ?? 0, cart.total),
+          soldBy: seller,
         );
       });
       
@@ -241,6 +243,8 @@ class OrderRepositoryImpl implements OrderRepository {
         notes: order.notes,
         isSynced: order.isSynced,
         serverInvoiceId: order.serverInvoiceId,
+        amountPaid: order.amountPaid,
+        soldBy: order.soldBy,
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
       ));
@@ -291,6 +295,8 @@ class OrderRepositoryImpl implements OrderRepository {
           notes: order.notes,
           isSynced: order.isSynced,
           serverInvoiceId: order.serverInvoiceId,
+          amountPaid: order.amountPaid,
+          soldBy: order.soldBy,
           createdAt: order.createdAt,
           updatedAt: order.updatedAt,
         ),

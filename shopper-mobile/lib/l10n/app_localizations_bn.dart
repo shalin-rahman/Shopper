@@ -218,7 +218,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get bluetoothPrinterSubtitle =>
-      '৮০ মিমি ব্লুটুথ রসিদ প্রিন্টার যুক্ত করুন';
+      '৫৮ বা ৮০ মিমি ব্লুটুথ রসিদ প্রিন্টার যুক্ত করুন';
 
   @override
   String get scanPrinters => 'প্রিন্টার খুঁজুন';
@@ -625,4 +625,48 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get removeLine => 'কার্ট থেকে বাদ দিন';
+
+  @override
+  String get receiptInvoice => 'চালান নং';
+
+  @override
+  String get receiptDate => 'তারিখ';
+
+  @override
+  String get receiptCashier => 'ক্যাশিয়ার';
+
+  @override
+  String get receiptCustomer => 'গ্রাহক';
+
+  @override
+  String get receiptDiscount => 'ছাড়';
+
+  @override
+  String get receiptVat => 'মূসক';
+
+  @override
+  String get receiptReceived => 'নেওয়া হয়েছে';
+
+  @override
+  String get receiptChange => 'ফেরত';
+
+  @override
+  String get receiptPaid => 'পরিশোধিত';
+
+  @override
+  String get receiptDue => 'বকেয়া';
+
+  @override
+  String get receiptCopy => 'কপি';
+
+  @override
+  String get receiptThanks => 'কেনাকাটার জন্য ধন্যবাদ!';
+
+  @override
+  String get paperWidth => 'কাগজের মাপ';
+
+  @override
+  String paperWidthMm(String mm) {
+    return '$mm মিমি';
+  }
 }

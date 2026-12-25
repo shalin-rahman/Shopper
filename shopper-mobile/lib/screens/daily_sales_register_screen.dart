@@ -24,30 +24,6 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
     context.read<OrdersBloc>().add(const OrdersLoaded());
   }
 
-  String _formatReceipt(Order order) {
-    final buffer = StringBuffer();
-    buffer.writeln('SHOPPER POS');
-    buffer.writeln('Order: ${order.orderNumber}');
-    if (order.customerName != null && order.customerName!.isNotEmpty) {
-      buffer.writeln('Customer: ${order.customerName}');
-    }
-    buffer.writeln('--------------------------------');
-    for (final item in order.items) {
-      buffer.writeln(item.productName);
-      buffer.writeln(
-        '  ${item.quantityText} x ${item.countPrice.toStringAsFixed(2)} = ${item.total.toStringAsFixed(2)}',
-      );
-    }
-    buffer.writeln('--------------------------------');
-    buffer.writeln('Subtotal: ${order.subtotal.toStringAsFixed(2)}');
-    buffer.writeln('VAT: ${(order.taxAmount ?? 0).toStringAsFixed(2)}');
-    if (order.rounding != 0) buffer.writeln('Rounding: ${order.rounding.toStringAsFixed(2)}');
-    buffer.writeln('Total: ${order.total.toStringAsFixed(2)}');
-    buffer.writeln('');
-    buffer.writeln('');
-    return buffer.toString();
-  }
-
   // Sales the server refused. They are never deleted from here.
   Widget _buildRejected(
     AppLocalizations l10n,
@@ -175,7 +151,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                                 tooltip: l10n.printReceipt,
                                 onPressed: () {
                                   context.read<PrinterBloc>().add(
-                                    PrinterReceiptRequested(_formatReceipt(order)),
+                                    PrinterReceiptRequested(order: order, l10n: l10n, copy: true),
                                   );
                                 },
                               ),
@@ -203,7 +179,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(l10n.totalAmount, style: kBodyMedium),
+                          Flexible(child: Text(l10n.totalAmount, style: kBodyMedium)),
                           Text('৳${order.total.toStringAsFixed(2)}', style: kHeadline6.copyWith(color: kPrimaryColor, fontWeight: FontWeight.w900)),
                         ],
                       ),

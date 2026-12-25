@@ -6,6 +6,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
 import 'package:shopper_mobile/core/bloc/orders/orders_bloc.dart';
 import 'package:shopper_mobile/core/bloc/printer/printer_bloc.dart';
+import 'package:shopper_mobile/core/receipt.dart';
 import 'package:shopper_mobile/domain/entities/cart.dart';
 import 'package:shopper_mobile/domain/entities/order.dart';
 import 'package:shopper_mobile/domain/repositories/order_repository.dart';
@@ -41,7 +42,7 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(const OrdersSyncRequested());
-    registerFallbackValue(const PrinterReceiptRequested(''));
+    registerFallbackValue(PrinterScanRequested());
   });
 
   setUp(() {
@@ -103,7 +104,8 @@ void main() {
 
     await tester.pump(const Duration(seconds: 2));
     final receipt = verify(() => printer.add(captureAny())).captured.single as PrinterReceiptRequested;
-    expect(receipt.toString() + receipt.props.join(), allOf(contains('Received: 1000.00'), contains('Change: 200.00')));
+    expect((receipt.order, receipt.received, receipt.copy), (order, 1000, false));
+    expect(receipt.l10n.localeName, 'bn');
     expect(tester.takeException(), isNull);
   });
 
@@ -142,7 +144,12 @@ void main() {
     expect(placed().single.amountPaid, 34);
     await tester.pump(const Duration(seconds: 2));
     final receipt = verify(() => printer.add(captureAny())).captured.single as PrinterReceiptRequested;
-    expect(receipt.props.join(), allOf(contains('Rounding: -0.27\nTotal: 34.00'), contains('Change: 16.00')));
+    final printed = receiptText(
+      buildReceipt(order: receipt.order, l10n: receipt.l10n, received: receipt.received),
+      58,
+    );
+    expect(printed, matches(RegExp(r'Rounding +-0\.27\nTotal +34\.00\n')));
+    expect(printed, matches(RegExp(r'Change +16\.00\n')));
   });
 
   testWidgets('less than the total asks first', (tester) async {
@@ -218,6 +225,28 @@ void main() {
       expect(find.text(l10n.amountInvalid), findsWidgets, reason: text);
     }
     verifyNever(() => orders.add(any()));
+  });
+
+  testWidgets('a sale on credit prints without cash received', (tester) async {
+    whenListen(orders, Stream.fromFuture(
+      Future.delayed(const Duration(seconds: 1), () => OrderCreatedSuccess(order)),
+    ), initialState: OrdersInitial());
+    final l10n = await pump(tester, const CheckoutScreen());
+    await tester.tap(find.text(l10n.payCredit));
+    await tester.pump();
+    await tester.tap(find.text(l10n.placeOrder));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    final receipt = verify(() => printer.add(captureAny())).captured.single as PrinterReceiptRequested;
+    expect(receipt.received, isNull);
+  });
+
+  testWidgets('the register prints a copy', (tester) async {
+    when(() => orders.state).thenReturn(OrdersLoadSuccess(orders: [order]));
+    final l10n = await pump(tester, const DailySalesRegisterScreen());
+    await tester.tap(find.byTooltip(l10n.printReceipt));
+    final receipt = verify(() => printer.add(captureAny())).captured.single as PrinterReceiptRequested;
+    expect((receipt.order, receipt.received, receipt.copy), (order, null, true));
   });
 
   testWidgets('register lists a rejected sale with its reason at 360 px in Bangla', (tester) async {

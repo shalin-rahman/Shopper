@@ -283,8 +283,11 @@ async def test_pdf_receipt_reads_vat_amount_and_supports_bn_lang():
         "buyer_name_bn": "নগদ ক্রেতা",
         "phone": "017",
         "subtotal": Decimal("100.00"),
+        "discount": Decimal("0"),
         "total_vat": Decimal("15.00"),
         "total_amount": Decimal("115.00"),
+        "amount_paid": Decimal("115.00"),
+        "balance_due": Decimal("0"),
     }
     lines = [
         {
