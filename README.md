@@ -14,6 +14,7 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 
 - Ready-made product catalog a shop can import in full, by category, by brand or item by item, with common Bangladeshi brands and their manufacturers.
 - Shop logo, address, tax numbers and bank or wallet details on invoices and receipts, also on the till's Bluetooth printer (58 or 80 mm, English or Bangla).
+- Retail and wholesale customers with a delivery address, supplier bank and wallet details shown when paying, and your own fields on both.
 - Price tag printing, and product scanning in the mobile app, which shows the brand and manufacturer.
 - Size and colour variants, custom product fields, batch and expiry tracking.
 - Goods sold by weight, volume or length in decimals (1.5 kg), and goods bought by the box and sold by the piece, in the API and on the web.

@@ -2745,3 +2745,23 @@ Closes the REQ-BR-009 "non-empty marketplace results" check and REQ-BR-010 "susp
 **Read first:** `services/shop_print.py` (`header_lines`, `footer_text`, `draw_logo`); `routers/receipts.py` (`get_thermal_receipt`); `services/statement_pdf.py` (`_fonts`, `_marked`); `routers/pos.py` (`pos_sync_data`); mobile `printer_service.dart`. Test to copy: `test_shop_print.py`.
 
 **Rules:** `/pos/sync` sends the shop header, footer, payment lines and BIN from `services/shop_print.py`. The till caches them and prints: shop name, address, BIN, invoice number, date, cashier, customer, lines with unit, subtotal, discount, VAT, total, received, change, due. No "SHOPPER POS". 58 mm and 80 mm widths. Bangla prints as an image when the printer has no Bangla font. API receipts gain discount, received and cashier. Reprints say "Copy". The Bangla PDF in `routers/receipts.py` uses a font without Latin letters and does not join Bangla letters (seen in T5): use the font helpers of `services/statement_pdf.py`. The text receipt prints prices and line totals without paisa, so 0.333 kg at 89.50 reads 90 and 30, and a quantity of 6 characters or more moves its row (seen in U1): print 2 decimals and make room. The till's receipt lines (`_formatOrderReceipt` in `checkout_screen.dart`, `_formatReceipt` in `daily_sales_register_screen.dart`) print `item.total`, which includes VAT, after quantity x price: with 15% VAT a line reads "1 x 100.00 = 115.00" and the lines do not add up to the printed subtotal (older than U3, seen while checking it): print the line amount without VAT, and test it with a VAT product.
+
+---
+
+## R1. Customers: type, delivery address, custom fields
+
+**One session with R2 (D34):** read both sections first; customers first, then suppliers. **Needs:** V1, T5. **Files:** new `database/migrations/<MIG>_party_details.sql` (customers and suppliers) and its static test; `apps/api/routers/customers.py`; `apps/api/schemas/customer.py`; web customers page; `en.json`, `bn.json`; an integration test; `docs/openapi.json`.
+
+**Read first:** `routers/customers.py` (`create_customer`, `update_customer`, `_row_to_out`); `schemas/product.py` (`_attributes`); the edit form in web `customers-page.component.ts`. Test to copy: `test_party_tax.py` (one test).
+
+**Rules:** customers gain `customer_type TEXT NOT NULL DEFAULT 'retail'` (`retail`, `wholesale`), `delivery_address`, and `attributes JSONB` with the limits of products (`_attributes` in `schemas/product.py`; move it to a shared place). The type is a label and a list filter: it changes no price. **Tests:** old rows read as retail; filter; 21 custom fields 422.
+
+## R2. Suppliers: bank and wallet details, custom fields
+
+**One session with R1 (D34).** **Needs:** V1, T5. **Files:** the migration of R1, `<MIG>_party_details.sql`, and its static test; `apps/api/routers/suppliers.py`; supplier schemas; web supplier form and payment form; `en.json`, `bn.json`; an integration test; `docs/openapi.json`.
+
+**Read first:** `routers/suppliers.py` (`create_supplier`, `update_supplier`); `schemas/product.py` (`_attributes`), and what R1 made for customers; the edit form in web `suppliers-page.component.ts`. Test to copy: the one R1 adds.
+
+**Rules:** suppliers gain `trade_license_no`, `bank_name`, `bank_branch`, `bank_account_name`, `bank_account_no`, `bank_routing_no`, `wallet_type` (bkash, nagad, rocket), `wallet_no`, `attributes`. The payment form shows the account or wallet that fits the chosen method. Only roles that may open suppliers now see them. **Tests:** save, read back, clear a field; cashier 403.
+
+Done 2026-12-26 (one session, D34), migration `056_party_details.sql`. API unit 752 passed, 12 skipped; integration 347 passed, 0 skipped; web 294 unit and 68 e2e passed, `ng build` passes; `docs/openapi.json` exported. Decided here: every new text field is trimmed, at most 300 characters, and empty means none; custom fields have the limits of products and share their check (`schemas/common.py`) and, on the web, one component (`custom-fields.component.ts`); the customer type filter is `?customer_type=` on the list; a cashier may set a customer's type. One old e2e assertion (cashier sees no `select` in the customer form) now names the credit field only.

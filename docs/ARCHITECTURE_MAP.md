@@ -166,7 +166,7 @@ graph TB
 #### `customers_router.py` — prefix `/v1/tenant/customers`
 | Method | Path | Function |
 |--------|------|----------|
-| `GET` | `` | `list_customers` |
+| `GET` | `` | `list_customers`; `?customer_type=retail` or `wholesale` |
 | `POST` | `` | `create_customer` |
 | `PATCH` | `/{customer_id}` | `update_customer` (credit terms: `ManagerDep` rule inside, 403) |
 | `POST` | `/{customer_id}/opening-due` | set or correct what was owed before Shopper (`ManagerDep`, `request_id`) |
@@ -490,6 +490,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `shopper-data-grid.component.ts`| `ShopperDataGridComponent` | Reusable data table with sorting/pagination |
 | `date-range.component.ts` | `DateRangeComponent` | Two dates and quick ranges (week from Saturday), in Bangladesh days |
 | `party-statement.component.ts` | `PartyStatementComponent` | Statement of a customer or supplier, with PDF in both languages |
+| `custom-fields.component.ts` | `CustomFieldsComponent` | Up to 20 own name and value fields, on the customer and supplier forms |
 | `opening-due.component.ts` | `OpeningDueComponent` | Enter or correct an opening due (managers) |
 | `api-health-status.component.ts` | `ApiHealthStatusComponent` | Header badge from `GET /health` (ok, degraded, down) |
 
@@ -1214,6 +1215,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `053_product_packs.sql` | `product_packs`; `pack_id`, `pack_qty`, `pack_factor` on purchase and invoice lines; `invoice_counters` (used by U4) |
 | `054_rounding.sql` | `sale_line_decimals`, `purchase_line_decimals`, `bill_total_decimals` on `tenant_settings`; `invoices.rounding`; system account `5003` "Rounding" (removed by 055) |
 | `055_rounding_in_sales.sql` | Moves the ledger lines of `5003` to sales income (`4000`) and removes that account |
+| `056_party_details.sql` | `customer_type`, `delivery_address`, `attributes` on `customers`; `trade_license_no`, bank and wallet fields, `attributes` on `suppliers` |
 
 ### 5.4 RLS Policies
 

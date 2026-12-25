@@ -17,7 +17,6 @@
 - [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
 ## Open (in the order of the master plan Tracker)
-- [ ] R1 + R2 (one session): customer type, delivery address and custom fields; supplier bank and wallet details and custom fields. Before the pilot.
 - [ ] U4: Web: full invoice and counter sale.
 - [ ] U5: Till: discount, customer, price limits.
 - [ ] U6: day-end.

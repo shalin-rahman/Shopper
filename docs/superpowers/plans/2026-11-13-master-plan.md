@@ -40,7 +40,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-26):** API unit `750 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `342 passed, 0 skipped`. Web: `ng test` 289 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 162 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-26):** API unit `752 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `347 passed, 0 skipped`. Web: `ng test` 294 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 162 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -178,8 +178,8 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | U18 | DB+API+web: rounding as a shop setting | U2, U17 | done | 2026-12-25 |
 | U19 | Mobile: the shop's rounding at the till | U3, U18 | done | 2026-12-25 |
 | U7 | Receipts with the shop's name | U3, U19 | done | 2026-12-26 |
-| R1 | Customers: type, delivery address, custom fields | V1, T5 | todo | One session with R2 (D34) |
-| R2 | Suppliers: bank and wallet details, custom fields | V1, T5 | todo | One session with R1 (D34) |
+| R1 | Customers: type, delivery address, custom fields | V1, T5 | done | 2026-12-26 |
+| R2 | Suppliers: bank and wallet details, custom fields | V1, T5 | done | 2026-12-26 |
 | U4 | Web: full invoice and counter sale | S8, U2, U17, U18 | todo |  |
 | U5 | Till: discount, customer, price limits | U3, U19, T5 | todo |  |
 | U6 | Shifts and day-end | T6, U5, U17 | todo |  |
@@ -703,22 +703,6 @@ Every report and write route was compared with what a shop and the platform admi
 Asked for on 2026-12-23; written as sessions on 2026-12-24, after the user chose to have them before the pilot (D15 to D18). Contract form and "Shared rules" as S to V. R6 (purchases) is V2. Run them in Tracker order. Every new text field is optional, trimmed, and empty on old rows; every form is checked at 360 px in Bangla.
 
 Left out on purpose: discount per line (U4 has line prices and one invoice discount), batch and expiry per branch (stays shop-wide), a BIN per branch (D17), staff NID (D16).
-
-## R1. Customers: type, delivery address, custom fields
-
-**One session with R2 (D34):** read both sections first; customers first, then suppliers. **Needs:** V1, T5. **Files:** new `database/migrations/<MIG>_party_details.sql` (customers and suppliers) and its static test; `apps/api/routers/customers.py`; `apps/api/schemas/customer.py`; web customers page; `en.json`, `bn.json`; an integration test; `docs/openapi.json`.
-
-**Read first:** `routers/customers.py` (`create_customer`, `update_customer`, `_row_to_out`); `schemas/product.py` (`_attributes`); the edit form in web `customers-page.component.ts`. Test to copy: `test_party_tax.py` (one test).
-
-**Rules:** customers gain `customer_type TEXT NOT NULL DEFAULT 'retail'` (`retail`, `wholesale`), `delivery_address`, and `attributes JSONB` with the limits of products (`_attributes` in `schemas/product.py`; move it to a shared place). The type is a label and a list filter: it changes no price. **Tests:** old rows read as retail; filter; 21 custom fields 422.
-
-## R2. Suppliers: bank and wallet details, custom fields
-
-**One session with R1 (D34).** **Needs:** V1, T5. **Files:** the migration of R1, `<MIG>_party_details.sql`, and its static test; `apps/api/routers/suppliers.py`; supplier schemas; web supplier form and payment form; `en.json`, `bn.json`; an integration test; `docs/openapi.json`.
-
-**Read first:** `routers/suppliers.py` (`create_supplier`, `update_supplier`); `schemas/product.py` (`_attributes`), and what R1 made for customers; the edit form in web `suppliers-page.component.ts`. Test to copy: the one R1 adds.
-
-**Rules:** suppliers gain `trade_license_no`, `bank_name`, `bank_branch`, `bank_account_name`, `bank_account_no`, `bank_routing_no`, `wallet_type` (bkash, nagad, rocket), `wallet_no`, `attributes`. The payment form shows the account or wallet that fits the chosen method. Only roles that may open suppliers now see them. **Tests:** save, read back, clear a field; cashier 403.
 
 ## R3. Staff: contact details, salary and salary payments (D16)
 
