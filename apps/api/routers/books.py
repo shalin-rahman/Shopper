@@ -18,7 +18,7 @@ from core.tenant_context import TenantCtxDep
 from routers.reports import MAX_REPORT_DAYS, _check_range, _workbook, _xlsx
 from schemas import BalanceSheetOut, LedgerViewOut, ProfitLossOut, TrialBalanceOut
 from schemas.report import LedgerLineOut, TrialBalanceTotals
-from services.ledger import COST_OF_GOODS, EXPENSES, SALES, STOCK_LOSS, ZERO
+from services.ledger import COST_OF_GOODS, EXPENSES, ROUNDING, SALES, STOCK_LOSS, ZERO
 
 router = APIRouter(prefix="/v1/tenant/books", tags=["books"])
 
@@ -137,17 +137,19 @@ async def trial_balance(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodD
 
 @router.get("/profit-loss", response_model=ProfitLossOut)
 async def profit_loss(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodDep, format: Format = "json"):
-    """Sales less the cost of the goods, the expenses by category and the lost stock."""
+    """Sales less the cost of the goods, the expenses by category, the lost stock and the rounding of bills."""
     async with ctx.transaction() as conn:
         await period.check_branch(conn)
         rows = await conn.fetch(_ACCOUNTS_SQL, *period.args)
         expenses = [dict(row) for row in await conn.fetch(_EXPENSES_SQL, *period.args)]
     moved = {row["code"]: row["debit"] - row["credit"] for row in rows}
     sales, cost, lost = -moved.get(SALES, ZERO), moved.get(COST_OF_GOODS, ZERO), moved.get(STOCK_LOSS, ZERO)
+    rounding = moved.get(ROUNDING, ZERO)
     spent = sum((row["amount"] for row in expenses), ZERO)
     report = ProfitLossOut(
         **period.dates, sales=sales, cost_of_goods=cost, gross_profit=sales - cost, expenses=expenses,
-        expenses_total=spent, stock_loss=lost, net_profit=sales - cost - spent - lost,
+        expenses_total=spent, stock_loss=lost, rounding=rounding,
+        net_profit=sales - cost - spent - lost - rounding,
     )
     if format == "xlsx":
         return await period.file("Profit loss", ["Item", "Amount"], [
@@ -156,6 +158,7 @@ async def profit_loss(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodDep
             ["Gross profit", report.gross_profit],
             *([row["name_en"] or "Other expenses", -row["amount"]] for row in expenses),
             ["Stock loss and gain", -lost],
+            ["Rounding", -rounding],
             ["Net profit", report.net_profit],
         ])
     return report

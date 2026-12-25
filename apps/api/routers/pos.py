@@ -16,7 +16,7 @@ from services.ledger import RECEIVABLE, post_money, post_sale
 from services.packs import check_count, piece_price
 from services.party import credit_exceeded, lock_customers
 from services.stock import lock_levels, lock_products, record_movement
-from services.units import QTY_LIMIT, allows_decimal, check_qty, line_money
+from services.units import QTY_LIMIT, allows_decimal, check_qty, line_money, round_bill, shop_rounding
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/tenant/pos", tags=["pos"])
@@ -57,22 +57,20 @@ class OfflinePunchLine(BaseModel):
     def stored_price(self) -> Decimal:
         return piece_price(self.pack_price, self.pack_factor) if self.pack_id else self.unit_price
 
-    @property
-    def amount(self) -> Decimal:
+    def amount(self, decimals: int = 2) -> Decimal:
         """Before VAT."""
         if self.pack_id:
-            return line_money(self.pack_qty, self.pack_price)
-        return line_money(self.quantity, self.unit_price)
+            return line_money(self.pack_qty, self.pack_price, decimals)
+        return line_money(self.quantity, self.unit_price, decimals)
 
-    @property
-    def line_total(self) -> Decimal:
-        return self.amount + self.vat_amount
+    def line_total(self, decimals: int = 2) -> Decimal:
+        return self.amount(decimals) + self.vat_amount
 
 
 class OfflinePunchOrder(BaseModel):
     id: UUID | str = Field(...)
     order_number: str = Field(..., min_length=1, validation_alias=AliasChoices("orderNumber", "order_number"))
-    total: Decimal = Field(..., gt=0)
+    total: Decimal = Field(..., ge=0)
     subtotal: Decimal = Field(..., ge=0)
     discount: Decimal = Field(default=Decimal("0"), ge=0)
     tax_amount: Decimal = Field(default=Decimal("0"), ge=0, validation_alias=AliasChoices("taxAmount", "tax_amount"))
@@ -91,6 +89,11 @@ class OfflinePunchOrder(BaseModel):
         default="cash",
         validation_alias=AliasChoices("paymentMethod", "payment_method"),
     )
+    # How the till rounded this sale. It is checked against these, not against the shop's setting, which
+    # may have changed since the sale. A till that does not know them rounds to whole paisa.
+    line_decimals: int = Field(default=2, ge=0, le=2, validation_alias=AliasChoices("lineDecimals", "line_decimals"))
+    total_decimals: int = Field(default=2, ge=0, le=2, validation_alias=AliasChoices("totalDecimals", "total_decimals"))
+    rounding: Decimal = Decimal("0")
     items: list[OfflinePunchLine] = Field(default_factory=list)
     notes: str | None = None
     created_at: datetime | None = Field(default=None, validation_alias=AliasChoices("createdAt", "created_at"))
@@ -114,7 +117,7 @@ class OfflinePunchOrder(BaseModel):
 
     @property
     def item_total(self) -> Decimal:
-        return sum((item.line_total for item in self.items), Decimal("0"))
+        return sum((item.line_total(self.line_decimals) for item in self.items), Decimal("0"))
 
     @property
     def collected_amount(self) -> Decimal:
@@ -124,6 +127,8 @@ class OfflinePunchOrder(BaseModel):
     def validate_totals(self):
         if self.items and self.subtotal < Decimal("0"):
             raise ValueError("subtotal must be non-negative")
+        if self.total == 0 and self.rounding == 0:
+            raise ValueError("total must be greater than 0")
         if self.discount > self.subtotal:
             raise ValueError("discount cannot exceed subtotal")
         if self.amount_paid is not None and self.amount_paid > self.total:
@@ -131,12 +136,12 @@ class OfflinePunchOrder(BaseModel):
         if self.payment_method == "credit" and self.collected_amount != 0:
             raise ValueError("credit orders cannot include a collected amount")
         if self.items:
-            expected_subtotal = sum((item.amount for item in self.items), Decimal("0"))
+            expected_subtotal = sum((item.amount(self.line_decimals) for item in self.items), Decimal("0"))
             if abs(self.subtotal - expected_subtotal) > Decimal("0.01"):
                 raise ValueError("subtotal does not match item totals")
             expected_tax = Decimal("0")
             for item in self.items:
-                calculated_vat = (item.amount * item.vat_rate_pct / Decimal("100")).quantize(
+                calculated_vat = (item.amount(self.line_decimals) * item.vat_rate_pct / Decimal("100")).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
                 if abs(item.vat_amount - calculated_vat) > Decimal("0.01"):
@@ -145,7 +150,16 @@ class OfflinePunchOrder(BaseModel):
             if abs(self.tax_amount - expected_tax) > Decimal("0.01"):
                 raise ValueError("tax amount does not match item VAT amounts")
             expected_total = (self.subtotal + self.tax_amount) - self.discount
-            if abs(self.total - expected_total) > Decimal("0.01"):
+            rounded_total, expected_rounding = round_bill(expected_total, self.total_decimals)
+            if self.total_decimals == 2:
+                # The total may be 0.01 away from its parts here, as from the first tills.
+                expected_rounding = Decimal("0")
+                right_total = abs(self.total - expected_total) <= Decimal("0.01")
+            else:
+                right_total = self.total == rounded_total
+            if self.rounding != expected_rounding:
+                raise ValueError("rounding does not match the order total")
+            if not right_total:
                 raise ValueError("total does not match subtotal, tax and discount")
         return self
 
@@ -226,10 +240,13 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
             "SELECT default_vat_rate_pct FROM platform.tenant_settings WHERE tenant_id = $1",
             ctx.tenant_id,
         )
+        decimals = await shop_rounding(conn, ctx.tenant_id)
 
     return {
         "branch_id": branch_id,
         "default_vat_rate_pct": default_vat,
+        "sale_line_decimals": decimals.sale_line,
+        "bill_total_decimals": decimals.bill_total,
         "categories": [dict(c) for c in categories],
         "products": [
             {**dict(p), "allow_decimal": allows_decimal(p["unit"]), "packs": packs.get(p["id"], [])}
@@ -337,8 +354,9 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         INSERT INTO tenant_data.invoices (
                             tenant_id, branch_id, invoice_no, source_order_id, total_amount, subtotal, discount,
                             total_vat, buyer_name_en, phone, status, amount_paid, balance_due, notes, pos_tender,
-                            created_at, created_by, over_credit_limit
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13, $14, $15)
+                            created_at, created_by, over_credit_limit, rounding
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13, $14, $15,
+                                  $16)
                         RETURNING id
                         """,
                         ctx.tenant_id,
@@ -356,6 +374,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         made_at,
                         seller,
                         over_limit,
+                        order.rounding,
                     )
                     settlement_id = None
                     if order.collected_amount > 0:
@@ -375,7 +394,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
 
                     discount_remaining = order.discount
                     for index, item in enumerate(order.items):
-                        line_subtotal = item.amount
+                        line_subtotal = item.amount(order.line_decimals)
                         if index == len(order.items) - 1:
                             line_discount = discount_remaining
                         elif not order.discount:
@@ -402,7 +421,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             item.stored_price,
                             item.vat_rate_pct,
                             item.vat_amount,
-                            item.line_total,
+                            item.line_total(order.line_decimals),
                             item.pack_id,
                             item.pack_qty,
                             item.pack_factor,
@@ -431,7 +450,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             line_subtotal,
                             item.vat_amount,
                             line_discount,
-                            item.line_total - line_discount,
+                            item.line_total(order.line_decimals) - line_discount,
                             item.product_id,
                         )
 
@@ -445,7 +464,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         conn, ctx, ref_type="sale", ref_id=invoice_id, total=order.total,
                         vat=sum((item.vat_amount for item in order.items), Decimal("0")),
                         entry_date=made_at.date(), movements="sale", text=f"Sale {invoice_no}",
-                        branch_id=branch_id, created_by=seller,
+                        branch_id=branch_id, created_by=seller, rounding=order.rounding,
                     )
                     if settlement_id:
                         await post_money(

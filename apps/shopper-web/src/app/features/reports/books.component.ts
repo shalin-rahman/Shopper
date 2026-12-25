@@ -39,6 +39,7 @@ interface ProfitLoss {
   gross_profit: string;
   expenses: Row[];
   stock_loss: string;
+  rounding: string;
   net_profit: string;
 }
 
@@ -70,7 +71,7 @@ interface Line {
   total?: boolean;
 }
 
-const line = (key: string, amount: number | string, total = false): Line => ({ key, amount: Number(amount), total });
+const line = (key: string, amount: number | string, total = false): Line => ({ key, amount: Number(amount) || 0, total }); // no -0
 const rows = (list: Row[], sign = 1): Line[] =>
   list.map((row) => ({ ...(row.name_en ? { named: row } : { key: 'otherExpenses' }), amount: sign * Number(row.amount) }));
 
@@ -328,6 +329,7 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
         line('grossProfit', r.gross_profit, true),
         ...rows(r.expenses, -1),
         line('stockLoss', -r.stock_loss),
+        line('rounding', -r.rounding),
         line('netProfit', r.net_profit, true),
       ]);
     } else if (book === 'balance-sheet') {

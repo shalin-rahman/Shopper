@@ -28,7 +28,7 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 053). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
+2. **Apply Migrations** (01 to 054). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
    - **Deploy the web app together with the API that needs 043.** Collections now name an invoice. A web build from before session S4 does not send one, so its collection form is refused (422).
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
@@ -52,6 +52,7 @@
    - 051 posts one opening entry for each existing shop, so the accounts for stock, customer dues, supplier dues and customer advances match the shop's records. **Back up first, and keep the API stopped while it runs.** It runs once per shop. Cash, bank and mobile wallet are not known to the system: after the start, the owner of each shop opens Accounting and enters them, best before the first sale of the day.
    - 052 adds credit terms to customers, payment terms to suppliers, a shop's default credit limit, and the marks for opening dues and for sales above the limit. Apply it before the new API: without it, the customer and supplier lists, the shop settings, every sale and most reports fail. Nothing changes for a shop until it sets a limit. The API image must be built again, because the Bangla statement PDF needs the new package `uharfbuzz`. Release the web app together with it.
    - 053 adds packs (box, carton, sack) and the columns for them on purchase and invoice lines. Apply it before the new API: without it, every purchase, sale and till sync fails. It changes no saved row. Release the web app together with it.
+   - 054 adds the shop's rounding (three settings, a rounding amount on invoices, and the account `5003` "Rounding"). Apply it before the new API: without it, the shop settings, every purchase, sale and till sync fail. No saved amount changes, and a shop rounds as before (2 decimals) until it changes a setting. Release the web app together with it.
    - Online payments are taken in BDT only since this version. Before the release, look for unfinished ones in another currency: `SELECT id, amount, currency FROM tenant_data.payments WHERE status = 'pending' AND upper(currency) <> 'BDT';`. One that completes later is recorded but not posted to the ledger; the API log names it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash

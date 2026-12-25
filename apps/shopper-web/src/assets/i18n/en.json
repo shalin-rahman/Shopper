@@ -1,4 +1,10 @@
 {
+  "formTotals": {
+    "line": "Line total",
+    "vat": "VAT",
+    "rounding": "Rounding",
+    "total": "Total"
+  },
   "app": {
     "title": "Shopper ERP",
     "language": "Language",
@@ -70,7 +76,9 @@
       "payment": "Bank and mobile banking",
       "paymentHint": "Printed on invoices so customers know where to pay.",
       "credit": "Selling on credit",
-      "creditHint": "How much a customer may owe the shop. Empty means no limit; 0 means no credit. A customer with their own setting keeps it."
+      "creditHint": "How much a customer may owe the shop. Empty means no limit; 0 means no credit. A customer with their own setting keeps it.",
+      "rounding": "Rounding",
+      "roundingHint": "How bills are rounded. A change counts for new sales and purchases only. VAT always keeps 2 decimals."
     },
     "preview": {
       "title": "Receipt preview",
@@ -107,6 +115,14 @@
       "pay_rocket_no": "Rocket number"
     },
     "creditLimit": "Default credit limit",
+    "rounding": {
+      "sale_line_decimals": "Each line of a sale",
+      "purchase_line_decimals": "Each line of a purchase",
+      "bill_total_decimals": "Total of a sale",
+      "to0": "Whole taka: 34.27 becomes 34",
+      "to1": "1 decimal: 34.27 becomes 34.3",
+      "to2": "2 decimals: 34.27 stays 34.27"
+    },
     "creditRange": "The credit limit must be zero or more."
   },
   "admin": {
@@ -833,6 +849,7 @@
       "grossProfit": "Gross profit",
       "otherExpenses": "Other expenses",
       "stockLoss": "Stock loss and gain",
+      "rounding": "Rounding",
       "netProfit": "Net profit",
       "totalAssets": "Total assets",
       "totalLiabilities": "Total liabilities",

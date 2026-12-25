@@ -13,10 +13,10 @@ from pydantic import ValidationError
 from services.invoice_lines import _calculate_invoice_totals
 from routers.pos import parse_offline_punch_orders
 from schemas import InvoiceLineCreate, ProductCreate
-from services.units import allows_decimal, check_qty, format_qty, line_money, require_qty
+from services.units import allows_decimal, check_qty, format_qty, line_money, require_qty, round_bill
 
 TABLE = json.loads((Path(__file__).parent / "line_money.json").read_text(encoding="utf-8"))
-ids = [f"{row['qty']} x {row['unit_price']}" for row in TABLE]
+ids = [f"{row['qty']} x {row['unit_price']}" + (f" at {row['decimals']} decimals" if 'decimals' in row else "") for row in TABLE]
 PRODUCT = "11111111-1111-4111-8111-111111111111"
 
 
@@ -78,18 +78,59 @@ def test_papers_print_a_quantity_without_empty_decimals(qty, text):
 
 @pytest.mark.parametrize("row", TABLE, ids=ids)
 def test_a_line_costs_the_same_on_an_invoice_and_at_the_till(row):
-    amount, vat = Decimal(row["amount"]), Decimal(row["vat"])
-    assert str(line_money(Decimal(row["qty"]), Decimal(row["unit_price"]))) == row["amount"]
+    amount, vat, decimals = Decimal(row["amount"]), Decimal(row["vat"]), row.get("decimals", 2)
+    assert str(line_money(Decimal(row["qty"]), Decimal(row["unit_price"]), decimals)) == row["amount"]
 
     line = InvoiceLineCreate(description="x", **{k: row[k] for k in ("qty", "unit_price", "vat_rate_pct")})
-    subtotal, total_vat, total, [made] = _calculate_invoice_totals([line])
+    subtotal, total_vat, total, [made] = _calculate_invoice_totals([line], decimals=decimals)
     assert (subtotal, total_vat, total, made["line_total"]) == (amount, vat, amount + vat, amount + vat)
 
     if amount:
         [order], rejected = parse_offline_punch_orders(
-            [_order(row["qty"], row["unit_price"], row["amount"], row["vat"], row["vat_rate_pct"])])
+            [_order(row["qty"], row["unit_price"], row["amount"], row["vat"], row["vat_rate_pct"])
+             | {"lineDecimals": decimals}])
         assert not rejected
-        assert (order.items[0].amount, order.items[0].line_total) == (amount, amount + vat)
+        assert (order.items[0].amount(decimals), order.items[0].line_total(decimals)) == (amount, amount + vat)
+
+
+@pytest.mark.parametrize(("exact", "decimals", "total", "rounding"), [
+    ("34.27", 2, "34.27", "0"), ("34.27", 1, "34.3", "0.03"), ("34.27", 0, "34", "-0.27"),
+    ("34.50", 0, "35", "0.50"), ("0.40", 0, "0", "-0.40"), ("34", 0, "34", "0"),
+])
+def test_a_bill_is_rounded_half_up_and_keeps_the_difference(exact, decimals, total, rounding):
+    assert round_bill(Decimal(exact), decimals) == (Decimal(total), Decimal(rounding))
+
+
+def _rounded(total, rounding, **fields):
+    return _order(1, "34.27", "34.27") | {"total": total, "rounding": rounding, "totalDecimals": 0} | fields
+
+
+@pytest.mark.parametrize("order", [
+    _rounded("34", "-0.27"),
+    _rounded("34.3", "0.03", totalDecimals=1),
+    # A sale of less than half a taka costs nothing after the rounding.
+    _order(1, "0.40", "0.40") | {"total": "0", "rounding": "-0.40", "totalDecimals": 0},
+    # A till from before the setting sends none of the three.
+    _order(1, "34.27", "34.27"),
+])
+def test_an_order_is_checked_against_the_rounding_it_carries(order):
+    [taken], rejected = parse_offline_punch_orders([order])
+    assert not rejected and taken.total == Decimal(order["total"])
+
+
+@pytest.mark.parametrize(("order", "message"), [
+    (_rounded("34", "0.27"), "rounding does not match"),
+    (_rounded("34", "0"), "rounding does not match"),
+    (_rounded("34.27", "-0.27"), "total does not match"),
+    (_rounded("34", "-0.27", totalDecimals=2), "rounding does not match"),
+    (_rounded("34.27", "0", lineDecimals=0, totalDecimals=2), "subtotal"),
+    (_rounded("34", "-0.27", totalDecimals=3), "less than or equal to 2"),
+    (_rounded("34", "-0.27", lineDecimals=3), "less than or equal to 2"),
+    (_rounded("0", "0", totalDecimals=2), "greater than 0"),
+])
+def test_an_order_with_a_wrong_rounding_is_rejected(order, message):
+    orders, [rejected] = parse_offline_punch_orders([order])
+    assert orders == [] and message in str(rejected["error"])
 
 
 @pytest.mark.parametrize("quantity", [1, 1.0, "1", "1.000"])

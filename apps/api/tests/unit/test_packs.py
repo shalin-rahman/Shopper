@@ -28,8 +28,8 @@ def _po_line(**fields):
     (_po_line, {"qty": 1, "unit_cost": 5}, {"pack_qty": 2, "pack_cost": 100}),
 ])
 def test_a_line_is_in_base_units_or_in_packs_and_never_both(make, base, pack):
-    assert make(**base).amount == 5
-    assert make(pack_id=PACK, **pack).amount == 200
+    assert make(**base).amount() == 5
+    assert make(pack_id=PACK, **pack).amount() == 200
     for wrong in ({}, {"qty": 1}, pack, {**base, **pack}, {"pack_id": PACK, **base}, {"pack_id": PACK, "pack_qty": 2},
                   {"pack_id": PACK, **pack, "qty": 48}, {"pack_id": PACK, **pack, "pack_qty": "1.5"}):
         with pytest.raises(ValidationError):
@@ -42,7 +42,7 @@ def test_a_pack_on_an_invoice_needs_its_product():
 
 
 def test_a_purchase_line_is_in_whole_paisa_and_its_cost_has_4_decimals():
-    assert _po_line(qty="1.255", unit_cost="99.99").amount == D("125.49")
+    assert _po_line(qty="1.255", unit_cost="99.99").amount() == D("125.49")
     with pytest.raises(ValidationError):
         _po_line(qty=1, unit_cost="1.23456")
     with pytest.raises(ValidationError):
@@ -67,7 +67,7 @@ def _till_line(**fields):
 
 def test_the_till_sends_pieces_and_the_money_comes_from_the_pack():
     line = _till_line()
-    assert (line.amount, line.pack_factor, line.stored_price) == (D(200), D(24), D("4.1667"))
+    assert (line.amount(), line.pack_factor, line.stored_price) == (D(200), D(24), D("4.1667"))
     for wrong in ({"packQty": None}, {"packPrice": None}, {"packId": None}, {"packQty": "1.5"}, {"quantity": "2"},
                   {"packQty": "3", "quantity": "10"}):
         with pytest.raises(ValidationError):

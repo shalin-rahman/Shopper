@@ -10,6 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { OFFICE_ROLES } from '../../core/nav/nav-items';
+import { FormTotalsComponent } from '../../shared/components/form-totals.component';
 import { PackSelectComponent } from '../../shared/components/pack-select.component';
 import { Pack, packPrice } from '../products/product.service';
 import { InvoiceBuyerComponent } from './invoice-buyer.component';
@@ -22,7 +23,7 @@ import {
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceMoneyComponent, InvoiceBuyerComponent, PackSelectComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceMoneyComponent, InvoiceBuyerComponent, PackSelectComponent, FormTotalsComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -88,6 +89,7 @@ import {
             <label for="invoices-unitPrice" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ (newPack ? 'packs.priceOne' : 'products.sellPrice') | transloco }}</label>
             <input id="invoices-unitPrice" [(ngModel)]="newUnitPrice" name="unitPrice" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
+          <app-form-totals class="md:col-span-6" [qty]="newQty" [price]="newUnitPrice" [vatPct]="newVatPct" />
           <div class="md:col-span-6 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="showCreate.set(false)">
               {{ 'branches.cancel' | transloco }}

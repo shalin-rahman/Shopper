@@ -123,6 +123,23 @@ def _apply_return_discount(allocations: list[dict], line_terms: dict[UUID, dict]
     return total
 
 
+async def _rounding_left(conn, invoice) -> Decimal:
+    """The invoice's bill rounding that no earlier return has taken back."""
+    rounding = Decimal(str(invoice.get("rounding") or 0))
+    if not rounding:
+        return rounding
+    # A credit note's total is its lines, less the discount, plus the rounding it took back.
+    taken_back = await conn.fetchval(
+        """
+        SELECT COALESCE(SUM(total_adjustment - adjustment_amount_taxable - adjustment_amount_vat
+                            + discount_amount), 0)
+        FROM tenant_data.credit_notes WHERE invoice_id = $1
+        """,
+        invoice["id"],
+    )
+    return rounding - Decimal(str(taken_back))
+
+
 @router.post("/returns", response_model=CreditNoteOut, status_code=201)
 async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth: StaffDep, branch: BranchDep):
     """
@@ -134,7 +151,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
         invoice = await conn.fetchrow(
             """
             SELECT id, branch_id, invoice_no, buyer_name_en, buyer_name_bn, buyer_bin, buyer_nid, buyer_tin,
-                   total_amount, amount_paid, discount, status
+                   total_amount, amount_paid, discount, rounding, status
             FROM tenant_data.invoices WHERE id = $1 FOR UPDATE
             """,
             body.invoice_id,
@@ -215,15 +232,25 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
 
         discount_amount = _apply_return_discount(allocations, line_terms)
         total_adjustment = total_taxable + total_vat - discount_amount
+        remaining = Decimal(str(invoice["total_amount"]))
+        rounding_left = await _rounding_left(conn, invoice)
+        rounding_back = Decimal("0")
         if all(returned_by_line.get(l["id"]) == Decimal(str(l["qty"])) for l in invoice_lines):
             # Everything is back, so the invoice must end at exactly 0.
-            slack = Decimal(str(invoice["total_amount"])) - total_adjustment
+            rounding_back = rounding_left
+            total_adjustment += rounding_back
+            slack = remaining - total_adjustment
             if slack and abs(slack) <= _TOTAL_SLACK:
                 allocations[-1]["taxable_amount"] += slack
                 allocations[-1]["total_amount"] += slack
                 total_taxable += slack
                 total_adjustment += slack
-        if total_adjustment > Decimal(str(invoice["total_amount"])):
+        elif 0 < total_adjustment - remaining <= -rounding_left:
+            # The bill was rounded down by more than the lines that stay are worth: this much of the
+            # rounding goes back now, or these goods could not be returned.
+            rounding_back = remaining - total_adjustment
+            total_adjustment = remaining
+        if total_adjustment > remaining:
             raise HTTPException(status_code=400, detail="Return exceeds the remaining invoice total")
 
         await lock_products(conn, [allocation["product_id"] for allocation in allocations])
@@ -280,7 +307,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
         await post_sale(
             conn, ctx, ref_type="credit_note", ref_id=cn_row["id"], total=total_adjustment, vat=total_vat,
             entry_date=shop_today(), movements="return", text=f"Return {note_no}",
-            branch_id=invoice["branch_id"], created_by=_auth.get("uid"), back=True,
+            branch_id=invoice["branch_id"], created_by=_auth.get("uid"), back=True, rounding=rounding_back,
         )
 
         await conn.execute(

@@ -14,14 +14,12 @@ from services.ledger import PAYABLE, money_account, post_pair, post_receipt
 from services.packs import find_pack, piece_price, require_active
 from services.payment_settlement import once_per_request, request_id_used
 from services.stock import lock_products, record_movement
-from services.units import require_qty
+from services.units import require_qty, shop_rounding
 
 router = APIRouter(prefix="/v1/tenant/procurement", tags=["procurement"])
 
 @router.post("/po", response_model=POOut, status_code=201)
 async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: AccountantDep):
-    total_amount = sum(line.amount for line in body.lines)
-
     try:
         async with ctx.transaction() as conn:
             supplier_exists = await conn.fetchval(
@@ -53,6 +51,9 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: Accoun
                     raise HTTPException(status_code=404, detail="Referenced supplier or product not found")
                 goods.append((line, qty, unit_cost, factor))
 
+            decimals = (await shop_rounding(conn, ctx.tenant_id)).purchase_line
+            total_amount = sum(line.amount(decimals) for line in body.lines)
+
             # Create PO
             po_row = await conn.fetchrow(
                 """
@@ -74,7 +75,7 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: Accoun
                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                     RETURNING *
                     """,
-                    po_id, line.product_id, qty, unit_cost, line.amount, line.pack_id, line.pack_qty, factor
+                    po_id, line.product_id, qty, unit_cost, line.amount(decimals), line.pack_id, line.pack_qty, factor
                 )
                 line_rows.append(lr)
     except asyncpg.exceptions.UniqueViolationError:

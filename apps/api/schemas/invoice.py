@@ -31,12 +31,11 @@ class InvoiceLineCreate(InvoiceLineBase):
         check_line(self, ("qty", "unit_price"), ("pack_qty", "pack_price"))
         return self
 
-    @property
-    def amount(self) -> Decimal:
+    def amount(self, decimals: int = 2) -> Decimal:
         """Before VAT."""
         if self.pack_id:
-            return line_money(self.pack_qty, self.pack_price)
-        return line_money(self.qty, self.unit_price)
+            return line_money(self.pack_qty, self.pack_price, decimals)
+        return line_money(self.qty, self.unit_price, decimals)
 
 class InvoiceLineOut(InvoiceLineBase):
     id: UUID
@@ -73,6 +72,8 @@ class InvoiceOut(BaseModel):
     subtotal: Decimal
     discount: Decimal = Decimal("0")
     total_vat: Decimal
+    # What rounding the bill added to the total; below 0 when it took off.
+    rounding: Decimal = Decimal("0")
     total_amount: Decimal
     amount_paid: Decimal
     balance_due: Decimal

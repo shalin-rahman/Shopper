@@ -183,6 +183,15 @@ describe('SettingsPageComponent', () => {
     expect(page.changes()).toEqual({});
   });
 
+  it('rounds to 2 decimals until told otherwise, and sends only the changed rounding', () => {
+    const page = create();
+    expect([page.form!.sale_line_decimals, page.form!.purchase_line_decimals, page.form!.bill_total_decimals]).toEqual([2, 2, 2]);
+    page.form!.bill_total_decimals = 0;
+    expect(page.changes()).toEqual({ bill_total_decimals: 0 });
+    page.form!.bill_total_decimals = 2;
+    expect(page.changes()).toEqual({});
+  });
+
   it('picks the receipt name by the same rule as the server', () => {
     const page = create();
     expect(page.receiptTitle()).toBe('Acme Ltd');

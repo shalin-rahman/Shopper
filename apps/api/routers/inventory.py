@@ -17,7 +17,7 @@ from services.ledger import EQUITY, PAYABLE, STOCK_LOSS, money_account, post_rec
 from services.packs import check_line, find_pack, piece_price, require_active
 from services.payment_settlement import request_id_used
 from services.stock import earlier_movement, lock_levels, record_movement, request_id_conflicts, same_qty
-from services.units import QTY_LIMIT, format_qty, line_money, require_qty
+from services.units import QTY_LIMIT, format_qty, line_money, require_qty, shop_rounding
 
 router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"])
 
@@ -55,12 +55,11 @@ class StockReceiveRequest(BaseModel):
             raise ValueError("Choose the supplier who gave the credit")
         return self
 
-    @property
-    def paid(self) -> Decimal:
-        """In whole paisa, like a purchase order."""
+    def paid(self, decimals: int = 2) -> Decimal:
+        """Rounded like a purchase order."""
         if self.pack_id:
-            return line_money(self.pack_qty, self.pack_cost)
-        return line_money(self.qty, self.unit_cost)
+            return line_money(self.pack_qty, self.pack_cost, decimals)
+        return line_money(self.qty, self.unit_cost, decimals)
 
     @property
     def is_free(self) -> bool:
@@ -124,7 +123,7 @@ async def _same_delivery(conn, earlier, body: StockReceiveRequest, unit_cost: De
     )
 
 
-async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID, qty, unit_cost, factor):
+async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID, qty, unit_cost, factor, paid):
     """A received order for goods taken on credit, so that they are paid and returned like any other."""
     if not await conn.fetchval("SELECT id FROM tenant_data.suppliers WHERE id = $1", body.supplier_id):
         raise HTTPException(status_code=404, detail="Supplier not found")
@@ -137,7 +136,7 @@ async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID, 
         RETURNING id, po_no, total_amount
         """,
         order_id, ctx.tenant_id, body.supplier_id, f"DR-{shop_today():%y%m%d}-{order_id.hex[:6].upper()}",
-        body.paid,
+        paid,
     )
     await conn.execute(
         """
@@ -183,9 +182,11 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
             require_active(pack)
         require_qty(product["unit"], qty)
 
-        order = None
+        order, paid = None, None
+        if not body.is_free and body.paid_by != "owner":
+            paid = body.paid((await shop_rounding(conn, ctx.tenant_id)).purchase_line)
         if body.paid_by == "supplier_credit":
-            order = await _credit_order(conn, ctx, body, product["id"], qty, unit_cost, factor)
+            order = await _credit_order(conn, ctx, body, product["id"], qty, unit_cost, factor, paid)
         tx = await record_movement(
             conn, ctx, branch_id, product["id"], "in", qty,
             "po" if order else "manual", order and order["id"], body.notes,
@@ -211,7 +212,7 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
         else:
             await post_receipt(
                 conn, ctx, ref_type="stock_in", ref_id=tx["id"], against=money_account(body.paid_by),
-                paid=body.paid, value=qty * unit_cost, text=f"{sku}: received ({body.paid_by})",
+                paid=paid, value=qty * unit_cost, text=f"{sku}: received ({body.paid_by})",
                 branch_id=branch_id, created_by=auth["uid"],
             )
         return {"id": tx["id"], "type": body.type, "status": "recorded"}

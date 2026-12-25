@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
+from typing import NamedTuple
 from unicodedata import normalize
 
 from fastapi import HTTPException
@@ -48,9 +49,38 @@ def require_qty(unit: str | None, qty: Decimal, left: Decimal | None = None) -> 
         raise HTTPException(status_code=422, detail=str(exc))
 
 
-def line_money(qty: Decimal, unit_price: Decimal) -> Decimal:
-    """A sale line before VAT, in whole paisa. The till and the web round the same way."""
-    return (qty * unit_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+def _rounded(amount: Decimal, decimals: int) -> Decimal:
+    return amount.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+
+
+def line_money(qty: Decimal, unit_price: Decimal, decimals: int = 2) -> Decimal:
+    """A line before VAT: in whole paisa, or in as many decimals as the shop chose (D33).
+
+    The till and the web round the same way.
+    """
+    return _rounded(qty * unit_price, decimals)
+
+
+def round_bill(exact: Decimal, decimals: int) -> tuple[Decimal, Decimal]:
+    """What a bill comes to, and what the rounding added to it (below 0 when it took off)."""
+    total = _rounded(exact, decimals)
+    return total, total - exact
+
+
+class Rounding(NamedTuple):
+    sale_line: int = 2
+    purchase_line: int = 2
+    bill_total: int = 2
+
+
+async def shop_rounding(conn, tenant_id) -> Rounding:
+    """The decimals the shop keeps now. They count for new papers only."""
+    row = await conn.fetchrow(
+        "SELECT sale_line_decimals, purchase_line_decimals, bill_total_decimals "
+        "FROM platform.tenant_settings WHERE tenant_id = $1",
+        tenant_id,
+    )
+    return Rounding(*row.values()) if row else Rounding()
 
 
 def format_qty(qty: Decimal) -> str:

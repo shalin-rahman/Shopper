@@ -95,12 +95,11 @@ class POLineCreate(POLineBase):
         check_line(self, ("qty", "unit_cost"), ("pack_qty", "pack_cost"))
         return self
 
-    @property
-    def amount(self) -> Decimal:
-        """In whole paisa, so that the order can be paid in full."""
+    def amount(self, decimals: int = 2) -> Decimal:
+        """Rounded like it is paid, so that the order can be paid in full."""
         if self.pack_id:
-            return line_money(self.pack_qty, self.pack_cost)
-        return line_money(self.qty, self.unit_cost)
+            return line_money(self.pack_qty, self.pack_cost, decimals)
+        return line_money(self.qty, self.unit_cost, decimals)
 
 class POLineOut(POLineBase):
     id: UUID

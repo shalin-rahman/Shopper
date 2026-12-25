@@ -6,6 +6,7 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { FormTotalsComponent } from '../../shared/components/form-totals.component';
 import { PackSelectComponent } from '../../shared/components/pack-select.component';
 import { Pack } from '../products/product.service';
 import { newRequestId } from '../invoices/invoice.service';
@@ -17,7 +18,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
 @Component({
   selector: 'app-procurement-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -85,6 +86,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
             <label for="procurement-poUnitCost" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ (poPack ? 'packs.cost' : 'inventory.unitCost') | transloco }}</label>
             <input id="procurement-poUnitCost" [(ngModel)]="poUnitCost" name="poUnitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
+          <app-form-totals class="md:col-span-5" [qty]="poQty" [price]="poUnitCost" [purchase]="true" />
           <div class="md:col-span-5 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
               {{ 'branches.cancel' | transloco }}

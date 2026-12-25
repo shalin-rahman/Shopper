@@ -11,6 +11,9 @@ export const SETTINGS = {
   bin: '123',
   default_vat_rate_pct: '15.00',
   default_credit_limit: '50000.0000',
+  sale_line_decimals: 2,
+  purchase_line_decimals: 2,
+  bill_total_decimals: 0,
   module_access: {},
   created_at: '2026-11-01T00:00:00Z',
   updated_at: '2026-11-01T00:00:00Z',
@@ -126,7 +129,7 @@ const cashLine = (entry_date: string, reference_type: string, description: strin
 const BOOKS: Record<string, object> = {
   'profit-loss': {
     sales: '12345678.9000', cost_of_goods: '9876543.2100', gross_profit: '2469135.6900', expenses_total: '2500000.0000',
-    stock_loss: '1234.5000', net_profit: '-32098.8100',
+    stock_loss: '1234.5000', rounding: '0.2700', net_profit: '-32099.0800',
     expenses: [
       { category_id: 'x1', name_en: 'Shop rent', name_bn: 'দোকান ভাড়া ও সার্ভিস চার্জ', amount: '2499750.0000' },
       { category_id: null, name_en: null, name_bn: null, amount: '250.0000' },

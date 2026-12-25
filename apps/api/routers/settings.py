@@ -32,10 +32,13 @@ PROFILE_FIELDS = (
 )
 _COLUMNS = (
     "tenant_id, theme_id, default_language, logo_url, legal_title_en, legal_title_bn, "
-    "bin, default_vat_rate_pct, module_access, default_credit_limit, created_at, updated_at, " + ", ".join(PROFILE_FIELDS)
+    "bin, default_vat_rate_pct, module_access, default_credit_limit, "
+    "sale_line_decimals, purchase_line_decimals, bill_total_decimals, created_at, updated_at, "
+    + ", ".join(PROFILE_FIELDS)
 )
 # These columns are NOT NULL in platform.tenant_settings.
-_REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access")
+_REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access",
+             "sale_line_decimals", "purchase_line_decimals", "bill_total_decimals")
 
 def _row_to_out(row: asyncpg.Record) -> TenantSettingsOut:
     d = dict(row)

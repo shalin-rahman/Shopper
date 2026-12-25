@@ -2224,6 +2224,11 @@
             "title": "Refund Due",
             "type": "string"
           },
+          "rounding": {
+            "default": "0",
+            "title": "Rounding",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -4472,6 +4477,10 @@
             "title": "Net Profit",
             "type": "string"
           },
+          "rounding": {
+            "title": "Rounding",
+            "type": "string"
+          },
           "sales": {
             "title": "Sales",
             "type": "string"
@@ -4490,6 +4499,7 @@
           "expenses",
           "expenses_total",
           "stock_loss",
+          "rounding",
           "net_profit"
         ],
         "title": "ProfitLossOut",
@@ -6396,6 +6406,11 @@
             ],
             "title": "Bank Routing No"
           },
+          "bill_total_decimals": {
+            "default": 2,
+            "title": "Bill Total Decimals",
+            "type": "integer"
+          },
           "bin": {
             "anyOf": [
               {
@@ -6546,6 +6561,16 @@
             ],
             "title": "Phone"
           },
+          "purchase_line_decimals": {
+            "default": 2,
+            "title": "Purchase Line Decimals",
+            "type": "integer"
+          },
+          "sale_line_decimals": {
+            "default": 2,
+            "title": "Sale Line Decimals",
+            "type": "integer"
+          },
           "tenant_id": {
             "format": "uuid",
             "title": "Tenant Id",
@@ -6695,6 +6720,19 @@
               }
             ],
             "title": "Bank Routing No"
+          },
+          "bill_total_decimals": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Total Decimals"
           },
           "bin": {
             "anyOf": [
@@ -6885,6 +6923,32 @@
               }
             ],
             "title": "Phone"
+          },
+          "purchase_line_decimals": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Line Decimals"
+          },
+          "sale_line_decimals": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Line Decimals"
           },
           "theme_id": {
             "anyOf": [
@@ -8527,7 +8591,7 @@
     },
     "/v1/tenant/books/profit-loss": {
       "get": {
-        "description": "Sales less the cost of the goods, the expenses by category and the lost stock.",
+        "description": "Sales less the cost of the goods, the expenses by category, the lost stock and the rounding of bills.",
         "operationId": "profit_loss_v1_tenant_books_profit_loss_get",
         "parameters": [
           {

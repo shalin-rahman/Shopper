@@ -40,7 +40,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-25):** API unit `706 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `329 passed, 0 skipped`. Web: `ng test` 268 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 137 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-25):** API unit `735 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `341 passed, 0 skipped`. Web: `ng test` 289 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 137 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -174,7 +174,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | U2 | DB+API+web: buy by box, sell by piece | U1 | done | 2026-12-25 |
 | U3 | Mobile: decimals and packs | U1, U2, S2 | done | 2026-12-25 |
 | U17 | API: split `routers/invoices.py` | U2 | done | 2026-12-25 |
-| U18 | DB+API+web: rounding as a shop setting | U2, U17 | todo |  |
+| U18 | DB+API+web: rounding as a shop setting | U2, U17 | done | 2026-12-25 |
 | U19 | Mobile: the shop's rounding at the till | U3, U18 | todo |  |
 | U7 | Receipts with the shop's name | U3, U19 | todo |  |
 | U4 | Web: full invoice and counter sale | S8, U2, U17, U18 | todo |  |
@@ -313,28 +313,6 @@ Every report and write route was compared with what a shop and the platform admi
 
 ---
 
-## U18. DB+API+web: rounding as a shop setting (D33)
-
-**Needs:** U2, U17. **Files:** new `database/migrations/<MIG>_rounding.sql` and its static test; `apps/api/services/units.py`, `invoice_lines.py`, `ledger.py`; `routers/settings.py`, `invoices.py`, `invoice_returns.py`, `invoice_payments.py`, `pos.py`, `procurement.py`, `inventory.py`, `receipts.py`, `books.py`; `schemas/tenant.py`, `invoice.py`, `procurement.py`; `line_money.json`; web settings page, tenant settings service, invoice and purchase forms; `en.json`, `bn.json`; new `tests/integration/test_rounding.py`; `test_check_books.py`, `test_units.py`; `docs/openapi.json`.
-
-**Read first:** `services/units.py`; `services/ledger.py` (`post_sale`, `post_receipt`); `routers/settings.py`; in `routers/pos.py` the class `OfflinePunchOrder`; in `invoice_returns.py` `create_sales_return` and `_TOTAL_SLACK`. Tests to copy: `test_sale_integrity.py`, `test_migration_052.py`.
-
-**Facts (read 2026-12-25):** `line_money` always gives 2 decimals. An invoice's total is subtotal + VAT - discount, with no place for a rounding amount. `post_sale` books income as total less VAT, so a rounded total would change `4000` silently. The profit and loss reads its accounts by code.
-
-**Rules**
-1. `platform.tenant_settings` gains `sale_line_decimals`, `purchase_line_decimals` and `bill_total_decimals`, each `SMALLINT NOT NULL DEFAULT 2 CHECK (BETWEEN 0 AND 2)`. `invoices` gains `rounding NUMERIC(18,4) NOT NULL DEFAULT 0`. Managers and admins change the settings, like the others on that page.
-2. `line_money(qty, price, decimals=2)`, half up. A line's VAT is taken on the rounded line and always keeps 2 decimals.
-3. Bill: exact = subtotal + VAT - discount; total = exact rounded to `bill_total_decimals`; `rounding` = total - exact, which may be below 0. The credit limit, payment and buyer-number rules use the total.
-4. A setting counts for new papers only. An invoice, order or draft keeps the amounts it was saved with.
-5. Purchases: `purchase_line_decimals` on each line; the rest between the line and its cost layer goes to `5002`, as in U2. There is no bill rounding for purchases.
-6. Till: an order may carry `lineDecimals`, `totalDecimals` and `rounding`. The server checks the order against what it carries, not against the present setting, because it may have been sold offline before a change. Without them they are 2, 2 and 0, so an old till's sale is never refused. `/pos/sync` sends `sale_line_decimals` and `bill_total_decimals`.
-7. Returns: a partial return gives back its lines in 2 decimals. The return that empties the invoice also takes back `rounding`, so the total ends at 0. A cancel reverses it.
-8. Books: new system account `5003` "Rounding" / "রাউন্ডিং", type expense, for new and existing shops. A rounding of +0.27 credits it, -0.27 debits it; `4000` stays total less VAT less rounding. Add it to the profit and loss. The VAT register and its lines do not contain the rounding.
-9. Papers (text receipt, 6.3 PDFs) show "Rounding" only when it is not 0.
-10. Web: three choices on the settings page (0, 1 or 2 decimals, with an example such as 34.27 to 34), and live totals in the invoice and purchase forms by the same rule.
-
-**Tests:** the three settings at 2 give the same results as before (the existing suites pass with no changed amount); 34.27 at 0 decimals is 34 with -0.27 on `5003`, paid in full with 34, and 0 after a full return in one and in two parts; a cancelled invoice leaves `5003` at 0; a purchase line at 0 decimals can be paid off; an order from an old till passes in a shop with 0 decimals; an order sold before a change passes after it; a wrong `rounding` is rejected; 3 decimals 422; a cashier 403. `line_money.json` gains rows with `decimals` 0 and 1. The random run of `test_check_books.py` changes the settings between events.
-
 ## U19. Mobile: the shop's rounding at the till (D33)
 
 **Needs:** U3, U18. **Files:** drift tables (the next schema) and `app_database.g.dart`; `app_preferences.dart`, `api_client.dart`; cart entity and repository, order repository, checkout; `.arb`; tests.
@@ -342,6 +320,8 @@ Every report and write route was compared with what a shop and the platform admi
 **Read first:** `api_client.dart` (where `default_vat_rate_pct` is saved, twice), `cart_repository_impl.dart`, `order_repository_impl.dart` (`syncOrders`). Test to copy: `test/data/sources/local/upgrade_test.dart`.
 
 **Rules:** the two settings come with `/pos/sync` and are kept in the preferences like the default VAT; 2 until then. The cart rounds lines and the total as in U18, on exact decimals, and shows "Rounding" when it is not 0. An order stores `lineDecimals`, `totalDecimals` and `rounding` when it is sold and sends them, so a later change of the setting does not alter it. Change due uses the rounded total.
+
+**From U18:** `shopper-mobile/test/core/money_test.dart` skips the rows of `line_money.json` that have `decimals`: take that skip out. The server checks an order against the three values it carries and takes 2, 2 and 0 when they are missing.
 
 **Tests:** the rows of `line_money.json`, with `decimals`; a bill of 34.27 at 0 decimals; an unsynced sale from before the upgrade is sent with 2, 2 and 0; a sale made before a change of the setting is sent with the old values.
 
@@ -351,7 +331,7 @@ Every report and write route was compared with what a shop and the platform admi
 
 **Read first:** web `invoice.service.ts`, and in `invoices-page.component.ts` only the inline form; `routers/invoices.py` (`create_invoice`, `issue_draft`). Tests to copy: `invoices-page.component.spec.ts`; the invoice part of `apps/shopper-web/e2e/layout.spec.ts`.
 
-**Rules:** many lines; add by search or by scanner (types and presses Enter); quantity by unit or pack; line prices; one invoice discount in taka or percent, sent as taka; live subtotal, VAT and total by the U1 table (`apps/api/tests/unit/line_money.json`); customer or walk-in; notes. Two ways to finish: "Save draft", or "Sell and take payment". Issuing and paying are one step since T5 (D29): reuse `issue_draft` in `routers/invoices.py` and the `issue` mode of `invoice-money.component.ts`, with the credit limit and its 409. If issuing fails, the draft stays and the page says so. The invoices page still has fixed English "Walk-in" and "Custom item" (seen in T5): translate them. The invoice number comes from the server when blank: `INV-<yyMMdd>-<running number>` per shop from the locked `invoice_counters` row (U2's migration). This is the web counter; no separate web POS is planned.
+**Rules:** many lines; add by search or by scanner (types and presses Enter); quantity by unit or pack; line prices; one invoice discount in taka or percent, sent as taka; live subtotal, VAT, rounding and total by the U1 table (`apps/api/tests/unit/line_money.json`) with `lineTotals` in `src/app/shared/line-money.ts` (U18; one line so far, shown by `form-totals.component.ts`); customer or walk-in; notes. Two ways to finish: "Save draft", or "Sell and take payment". Issuing and paying are one step since T5 (D29): reuse `issue_draft` in `routers/invoices.py` and the `issue` mode of `invoice-money.component.ts`, with the credit limit and its 409. If issuing fails, the draft stays and the page says so. The invoices page still has fixed English "Walk-in" and "Custom item" (seen in T5): translate them. The invoice number comes from the server when blank: `INV-<yyMMdd>-<running number>` per shop from the locked `invoice_counters` row (U2's migration). This is the web counter; no separate web POS is planned.
 
 ## U5. Till: discount, customer, price limits
 

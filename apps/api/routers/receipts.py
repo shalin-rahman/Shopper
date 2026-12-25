@@ -105,6 +105,8 @@ async def get_thermal_receipt(
 
     add_total("SUBTOTAL:", "সাবটোটাল:", inv['subtotal'])
     add_total("TOTAL VAT:", "মোট মূসক:", inv['total_vat'])
+    if inv.get('rounding'):
+        add_total("ROUNDING:", "রাউন্ডিং:", inv['rounding'])
     add_total("TOTAL:", "সর্বমোট:", inv['total_amount'])
     res.append("-" * cols)
     add_total("PAID:", "পরিশোধিত:", inv['amount_paid'])
@@ -258,6 +260,10 @@ async def get_pdf_receipt(
     y -= 0.2*inch
     c.drawString(4.5*inch, y, "মোট মূসক:" if use_unicode_bn else "Total VAT:")
     c.drawRightString(width - 1.1*inch, y, f"{inv['total_vat']:.2f}")
+    if inv.get('rounding'):
+        y -= 0.2*inch
+        c.drawString(4.5*inch, y, "রাউন্ডিং:" if use_unicode_bn else "Rounding:")
+        c.drawRightString(width - 1.1*inch, y, f"{inv['rounding']:.2f}")
     y -= 0.25*inch
     c.setFont(bold_font, 12)
     c.drawString(4.5*inch, y, "সর্বমোট:" if use_unicode_bn else "GRAND TOTAL:")

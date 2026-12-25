@@ -39,7 +39,7 @@ def test_parse_offline_punch_orders_accepts_valid_payload():
     assert rejected == []
     assert orders[0].order_number == "POS-100"
     assert orders[0].payment_method == "cash"
-    assert orders[0].items[0].line_total == Decimal("172.50")
+    assert orders[0].items[0].line_total() == Decimal("172.50")
 
 
 def test_parse_offline_punch_orders_accepts_explicit_payment_method():

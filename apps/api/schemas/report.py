@@ -139,6 +139,8 @@ class ProfitLossOut(BaseModel):
     expenses_total: Decimal
     # Below zero when more stock was found than lost.
     stock_loss: Decimal
+    # Of bills. Below zero when more was rounded up than down.
+    rounding: Decimal
     net_profit: Decimal
 
 class BalanceSheetLine(BookAccount):

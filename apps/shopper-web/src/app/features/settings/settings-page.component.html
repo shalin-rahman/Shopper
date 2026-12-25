@@ -54,6 +54,23 @@
           </div>
         </section>
 
+        <section aria-labelledby="settings-rounding">
+          <h3 id="settings-rounding" class="section-title">{{ 'settings.sections.rounding' | transloco }}</h3>
+          <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.roundingHint' | transloco }}</p>
+          <div class="mt-5 grid gap-5 sm:grid-cols-2">
+            @for (key of roundingFields; track key) {
+              <label class="field">
+                <span class="field__label">{{ 'settings.rounding.' + key | transloco }}</span>
+                <select [name]="key" [(ngModel)]="f[key]" class="field__control">
+                  @for (n of [2, 1, 0]; track n) {
+                    <option [ngValue]="n">{{ 'settings.rounding.to' + n | transloco }}</option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+        </section>
+
         <section aria-labelledby="settings-shop">
           <h3 id="settings-shop" class="section-title">{{ 'settings.sections.shop' | transloco }}</h3>
           <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.shopHint' | transloco }}</p>

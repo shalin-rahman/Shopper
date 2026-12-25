@@ -15,7 +15,7 @@ from yarl import URL
 from core.clock import shop_today
 from scripts.check_books import check_shop
 from services.migration_service import TENANT_EXPORT_TABLES
-from services.units import line_money
+from services.units import line_money, round_bill
 from tests.integration.test_invoice_money import COLLECTIONS, INVOICES, _customer, _pay
 from tests.integration.test_ledger_sales import _issued, gateway  # noqa: F401
 from tests.integration.test_opening_balances import _forget_the_ledger, _migrate, _old_line, _open, _shop_with_history
@@ -147,6 +147,9 @@ FAULTS = {
     "money on a cancelled invoice": (
         "UPDATE tenant_data.invoices SET amount_paid = 5 WHERE tenant_id = $1 AND status = 'cancelled'",
         {"2300 customer advances"}),
+    "the rounding of an invoice": (
+        "UPDATE tenant_data.invoices SET rounding = rounding + 0.01 WHERE tenant_id = $1 AND status = 'issued'",
+        {"5003 rounding"}),
 }
 
 
@@ -262,6 +265,7 @@ class _Shop:
     def __init__(self, client, db, tenant, rng):
         self.client, self.db, self.tenant, self.rng = client, db, tenant, rng
         self.number = 0
+        self.line_decimals = self.total_decimals = 2
 
     async def open(self) -> None:
         main = await self.db.fetchval("SELECT id FROM tenant_data.branches WHERE tenant_id = $1", self.tenant)
@@ -320,10 +324,23 @@ class _Shop:
         chosen = self.rng.sample(rows, min(len(rows), self.rng.randint(1, 2)))
         return branch, [(row["sku"], self.part(row["sku"], min(D(4), row["quantity"]), "0.1")) for row in chosen]
 
+    def lines(self, items) -> list[tuple[str, D, D]]:
+        """The goods with what each line costs in this shop now."""
+        return [(sku, qty, line_money(qty, D(GOODS[sku][1]), self.line_decimals)) for sku, qty in items]
+
     def discount(self, items) -> D:
         if self.rng.random() < 0.5:
             return D(0)
-        return D(self.money(sum(D(GOODS[sku][1]) * qty for sku, qty in items) / 4))
+        return D(self.money(sum(amount for *_rest, amount in self.lines(items)) / 4) or 0)
+
+    async def rounding_settings(self) -> bool:
+        """The owner changes how the shop rounds. Papers made before keep their amounts."""
+        self.line_decimals, self.total_decimals, bought = (self.rng.randint(0, 2) for _ in range(3))
+        got = await self.client.patch(f"{T}/settings", json={
+            "sale_line_decimals": self.line_decimals, "bill_total_decimals": self.total_decimals,
+            "purchase_line_decimals": bought})
+        assert got.status_code == 200, got.text
+        return True
 
     # Sales.
 
@@ -332,14 +349,17 @@ class _Shop:
         if not found:
             return False
         branch, items = found
-        lines = [(sku, qty, line_money(qty, D(GOODS[sku][1]))) for sku, qty in items]
+        lines = self.lines(items)
         vats = [line_money(amount, D(GOODS[sku][2]) / 100) for sku, _qty, amount in lines]
         subtotal, discount = sum(amount for *_rest, amount in lines), self.discount(items)
-        total = subtotal + sum(vats) - discount
+        total, rounding = round_bill(subtotal + sum(vats) - discount, self.total_decimals)
+        if total == rounding == 0:
+            return False  # Too little to cost anything.
         order = {
             "id": str(uuid4()), "orderNumber": self.name("TILL"), "subtotal": str(subtotal), "discount": str(discount),
             "taxAmount": str(sum(vats)), "total": str(total),
-            "amountPaid": str(total) if paid == "all" else self.money(total - 1) if paid == "part" else "0",
+            "lineDecimals": self.line_decimals, "totalDecimals": self.total_decimals, "rounding": str(rounding),
+            "amountPaid": str(total) if paid == "all" else (paid == "part" and self.money(total - 1)) or "0",
             "paymentMethod": self.rng.choice(METHODS) if paid else "credit",
             "customerId": self.rng.choice([None, *self.customers]),
             "createdAt": f"{self.day().isoformat()}T00:01:00",
@@ -370,8 +390,9 @@ class _Shop:
             "discount": str(self.discount(items)),
             "lines": [{"product_id": self.goods[sku], "description": sku, "qty": str(qty),
                        "unit_price": GOODS[sku][1], "vat_rate_pct": GOODS[sku][2]} for sku, qty in items]}, branch)
-        body = {"payment": {"amount": self.money(made["total_amount"]), "payment_method": self.rng.choice(METHODS),
-                            "request_id": str(uuid4())}} if paid else {}
+        amount = self.money(made["total_amount"])
+        body = {"payment": {"amount": amount, "payment_method": self.rng.choice(METHODS),
+                            "request_id": str(uuid4())}} if paid and amount else {}
         await self.send(f"/invoices/{made['id']}/issue", body, branch)
         return True
 
@@ -596,7 +617,7 @@ KINDS = [
     "sales_return", "refund", "cancel", "order_received", "supplier_payment", "supplier_advance", "supplier_return",
     "stock_paid_cash", "stock_paid_bank", "stock_paid_wallet", "stock_from_owner", "stock_on_credit", "gift_in",
     "gift_out", "damage", "branch_transfer", "expense", "account_transfer", "customer_opening",
-    "customer_opening_corrected", "supplier_opening", "supplier_opening_corrected",
+    "customer_opening_corrected", "supplier_opening", "supplier_opening_corrected", "rounding_settings",
 ]
 
 

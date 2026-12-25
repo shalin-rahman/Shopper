@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from services.ledger import SYSTEM_CODES
+from services.ledger import ROUNDING, SYSTEM_CODES
 
 SQL = (
     Path(__file__).resolve().parents[4] / "database" / "migrations" / "049_ledger_posting.sql"
@@ -38,7 +38,7 @@ def test_049_links_stay_inside_the_shop(column, parent):
 
 
 def test_049_gives_every_shop_every_account_the_service_posts_to():
-    for code in SYSTEM_CODES:
+    for code in set(SYSTEM_CODES) - {ROUNDING}:  # 054 adds that one.
         assert f"(tid, '{code}'," in FLAT, code
     assert "ON CONFLICT (tenant_id, code) DO NOTHING;" in FLAT
     assert "SELECT tenant_data.provision_system_accounts(id) FROM platform.tenants;" in FLAT

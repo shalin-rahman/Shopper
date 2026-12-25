@@ -36,6 +36,10 @@ class Conn:
         self.calls.append((_flat(sql), args))
         return Decimal("7.5")
 
+    async def fetchrow(self, sql, *args):
+        assert "sale_line_decimals" in sql
+        return {"sale_line_decimals": 1, "purchase_line_decimals": 2, "bill_total_decimals": 0}
+
 
 class Tx:
     def __init__(self, conn):
@@ -84,3 +88,4 @@ async def test_sync_sends_the_shop_default_vat_rate():
     assert sql == "SELECT default_vat_rate_pct FROM platform.tenant_settings WHERE tenant_id = $1"
     assert args == (TENANT,)
     assert out["default_vat_rate_pct"] == Decimal("7.5")
+    assert (out["sale_line_decimals"], out["bill_total_decimals"]) == (1, 0)

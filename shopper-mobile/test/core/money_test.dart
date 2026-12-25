@@ -9,6 +9,8 @@ void main() {
     final rows = jsonDecode(File('../apps/api/tests/unit/line_money.json').readAsStringSync()) as List;
     expect(rows, isNotEmpty);
     for (final row in rows) {
+      // The till rounds to whole paisa only, until it knows the shop's rounding (U19).
+      if (row['decimals'] != null) continue;
       double of(String key) => double.parse(row[key] as String);
       final amount = lineMoney(of('qty'), of('unit_price'));
       expect(amount.toStringAsFixed(2), row['amount'], reason: '$row');

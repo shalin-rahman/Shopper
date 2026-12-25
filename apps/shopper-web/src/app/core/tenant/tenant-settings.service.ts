@@ -36,6 +36,10 @@ export interface TenantSettingsDto extends Partial<Record<ProfileField, string |
   default_vat_rate_pct: string;
   /** What a customer without a limit of their own may owe. Null: no limit. */
   default_credit_limit?: string | null;
+  /** Decimals an amount is rounded to (0 to 2), for new papers only. Missing: 2. */
+  sale_line_decimals?: number;
+  purchase_line_decimals?: number;
+  bill_total_decimals?: number;
   module_access: Record<string, unknown>;
   created_at: string;
   updated_at: string;
@@ -50,6 +54,9 @@ export interface TenantSettingsUpdate extends Partial<Record<ProfileField, strin
   bin?: string | null;
   default_vat_rate_pct?: number;
   default_credit_limit?: number | null;
+  sale_line_decimals?: number;
+  purchase_line_decimals?: number;
+  bill_total_decimals?: number;
   module_access?: Record<string, boolean>;
 }
 

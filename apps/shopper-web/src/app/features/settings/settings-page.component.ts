@@ -18,7 +18,10 @@ import { MODULE_KEYS, isModuleKey } from '../../core/nav/nav-items';
 import { HasUnsavedChanges } from '../../core/nav/unsaved-changes.guard';
 import { ReceiptPreviewComponent } from './receipt-preview.component';
 
-interface SettingsForm extends Record<ProfileField, string> {
+const ROUNDING_FIELDS = ['sale_line_decimals', 'purchase_line_decimals', 'bill_total_decimals'] as const;
+type RoundingField = (typeof ROUNDING_FIELDS)[number];
+
+interface SettingsForm extends Record<ProfileField, string>, Record<RoundingField, number> {
   theme_id: string;
   default_language: 'en' | 'bn';
   logo_url: string;
@@ -48,6 +51,9 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     bin: s.bin ?? '',
     default_vat_rate_pct: Number(s.default_vat_rate_pct),
     default_credit_limit: s.default_credit_limit == null ? null : Number(s.default_credit_limit),
+    sale_line_decimals: s.sale_line_decimals ?? 2,
+    purchase_line_decimals: s.purchase_line_decimals ?? 2,
+    bill_total_decimals: s.bill_total_decimals ?? 2,
     module_access: modules,
     ...(Object.fromEntries(PROFILE_FIELDS.map((k) => [k, s[k] ?? ''])) as Record<ProfileField, string>),
   };
@@ -129,6 +135,7 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
   readonly themes = SHOPPER_THEMES;
   readonly shopFields = SHOP_FIELDS;
   readonly paymentFields = PAYMENT_FIELDS;
+  readonly roundingFields = ROUNDING_FIELDS;
   readonly banks = BANKS;
   readonly loaded = signal(false);
   /** The logo URL that last failed to load, so the preview can say so. */
@@ -235,6 +242,9 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
       out.default_vat_rate_pct = f.default_vat_rate_pct;
     }
     if (f.default_credit_limit !== o.default_credit_limit) out.default_credit_limit = f.default_credit_limit;
+    for (const key of ROUNDING_FIELDS) {
+      if (f[key] !== o[key]) out[key] = f[key];
+    }
     if (JSON.stringify(f.module_access) !== JSON.stringify(o.module_access)) {
       out.module_access = { ...f.module_access };
     }

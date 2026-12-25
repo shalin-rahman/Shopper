@@ -40,10 +40,10 @@ The API unit tests, run on 2026-12-25 from `apps/api`:
 ```text
 $ python -m pytest -q --ignore=tests/integration
 ...
-706 passed, 12 skipped
+735 passed, 12 skipped
 ```
 
-The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 329 passed, 0 skipped.
+The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 341 passed, 0 skipped.
 
 ## What works today
 

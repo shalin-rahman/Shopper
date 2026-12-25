@@ -34,6 +34,10 @@ class TenantSettingsOut(BaseModel):
     pay_rocket_no: str | None = None
     # What a customer without a limit of their own may owe. Null: no limit.
     default_credit_limit: Decimal | None = None
+    # How many decimals a line and a bill total keep. VAT always keeps 2.
+    sale_line_decimals: int = 2
+    purchase_line_decimals: int = 2
+    bill_total_decimals: int = 2
     created_at: datetime
     updated_at: datetime
 
@@ -67,6 +71,9 @@ class TenantSettingsUpdate(BaseModel):
     pay_nagad_no: str | None = Field(default=None, max_length=32)
     pay_rocket_no: str | None = Field(default=None, max_length=32)
     default_credit_limit: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    sale_line_decimals: int | None = Field(default=None, ge=0, le=2)
+    purchase_line_decimals: int | None = Field(default=None, ge=0, le=2)
+    bill_total_decimals: int | None = Field(default=None, ge=0, le=2)
 
     @field_validator("logo_url")
     @classmethod

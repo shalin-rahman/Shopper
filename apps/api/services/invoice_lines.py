@@ -29,15 +29,16 @@ def _lines_vat(lines) -> Decimal:
 
 
 def _calculate_invoice_totals(
-    lines: list[InvoiceLineCreate], discount: Decimal = Decimal("0")
+    lines: list[InvoiceLineCreate], discount: Decimal = Decimal("0"), decimals: int = 2
 ) -> tuple[Decimal, Decimal, Decimal, list[dict]]:
+    """Subtotal, VAT, the total before the bill is rounded, and the lines. Each line keeps `decimals`."""
     subtotal = Decimal("0")
     total_vat = Decimal("0")
     processed_lines = []
 
     for line in lines:
         vat_rate = Decimal(str(line.vat_rate_pct))
-        line_subtotal = line.amount
+        line_subtotal = line.amount(decimals)
         line_vat = _money(line_subtotal * vat_rate / Decimal("100"))
         line_total = line_subtotal + line_vat
 
@@ -196,7 +197,7 @@ async def _read_invoice(conn, id: UUID) -> InvoiceOut:
 def _row_to_out(invoice_row: asyncpg.Record, line_rows: list[asyncpg.Record] = None) -> InvoiceOut:
     d = dict(invoice_row)
     # Ensure decimals are correctly typed
-    for key in ["subtotal", "discount", "total_vat", "total_amount", "amount_paid", "balance_due"]:
+    for key in ["subtotal", "discount", "total_vat", "rounding", "total_amount", "amount_paid", "balance_due"]:
         if d.get(key) is not None:
             d[key] = Decimal(str(d[key]))
             

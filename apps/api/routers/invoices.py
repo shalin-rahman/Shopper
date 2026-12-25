@@ -48,7 +48,7 @@ from services.payment_settlement import (
     settle_invoice,
 )
 from services.stock import lock_levels, lock_products, record_movement
-from services.units import require_qty
+from services.units import require_qty, round_bill, shop_rounding
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
 
@@ -57,12 +57,15 @@ router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
 async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep, branch: BranchDep):
     customer_id = body.customer_id
     discount = _money(body.discount)
-    subtotal, total_vat, total_amount, processed_lines = _calculate_invoice_totals(
-        body.lines, discount
-    )
 
     try:
         async with ctx.transaction() as conn:
+            decimals = await shop_rounding(conn, ctx.tenant_id)
+            subtotal, total_vat, exact, processed_lines = _calculate_invoice_totals(
+                body.lines, discount, decimals.sale_line
+            )
+            total_amount, rounding = round_bill(exact, decimals.bill_total)
+
             if body.customer_data and not customer_id:
                 customer_row = await conn.fetchrow(
                     """
@@ -123,8 +126,8 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 """
                 INSERT INTO tenant_data.invoices (
                     tenant_id, branch_id, customer_id, invoice_no, subtotal, discount, total_vat,
-                    total_amount, amount_paid, balance_due, status, notes, created_by
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9, $10)
+                    total_amount, amount_paid, balance_due, status, notes, created_by, rounding
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9, $10, $11)
                 RETURNING *
                 """,
                 ctx.tenant_id,
@@ -137,6 +140,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 total_amount,
                 body.notes,
                 auth["uid"],
+                rounding,
             )
 
             line_rows = []
@@ -493,7 +497,7 @@ async def issue_draft(conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, bran
     await post_sale(
         conn, ctx, ref_type="sale", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
         entry_date=shop_today(), movements="sale", text=f"Sale {invoice['invoice_no']}",
-        branch_id=branch_id, created_by=_auth.get("uid"),
+        branch_id=branch_id, created_by=_auth.get("uid"), rounding=invoice.get("rounding") or 0,
     )
     if not settlement_id:
         return _row_to_out(updated, lines)
@@ -561,6 +565,7 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
                 conn, ctx, ref_type="sale_cancel", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
                 entry_date=shop_today(), movements="sale_cancel", text=f"Cancelled {invoice['invoice_no']}",
                 branch_id=invoice.get("branch_id"), created_by=_auth.get("uid"), back=True,
+                rounding=invoice.get("rounding") or 0,
             )
 
         updated = await _set_invoice_status(conn, id, "cancelled")

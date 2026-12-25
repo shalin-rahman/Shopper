@@ -202,6 +202,11 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     c.drawString(4 * inch, y, "Total VAT:")
     c.drawString(6 * inch, y, str(invoice_row['total_vat']))
     
+    if invoice_row.get('rounding'):
+        y -= 0.2 * inch
+        c.drawString(4 * inch, y, "Rounding:")
+        c.drawString(6 * inch, y, f"{invoice_row['rounding']:.2f}")
+
     y -= 0.2 * inch
     c.drawString(4 * inch, y, "Total Amount:")
     c.drawString(6 * inch, y, str(invoice_row['total_amount']))
