@@ -13,7 +13,7 @@ Older plans are finished and kept as history in [docs/archive](../../archive/).
 5. Set the row to `done` with the date; the test counts and notes go to the finished sessions file (below). Also update the other docs the session makes out of date (README, DEPLOY, ARCHITECTURE_MAP, tasks.md, spec.md; user, 2026-12-23), only the lines that changed. A session that adds an env var also updates `.env.example` and `docs/DEPLOY.md`.
 6. Commit only when the user asks. Use one commit per session, message `<type>(<area>): <session id> <summary>`.
 
-A session is sized for one sitting: at most about 6 files changed and one test file added. Do not merge sessions.
+A session is sized for one sitting: at most about 6 files changed and one test file added. Do not merge sessions, except the two pairs in D34.
 
 **Finished sessions** (their steps, test counts and "Decided here" notes) are in [2026-11-13-master-plan-done.md](2026-11-13-master-plan-done.md). Do not read it whole: search it for the session ID when an open session names one. When you finish a session, move its section and its long Tracker note there, and leave the row here with `done` and the date.
 
@@ -94,6 +94,7 @@ The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If t
 | D31 | (user, 2026-12-24) Only managers and admins set `credit_allowed`, `credit_limit` and an opening due; cashiers and accountants see them, and the API answers a change with 403. The other customer fields stay open to all staff. Assumed, not asked: the same rule for a supplier's opening due. | T5 |
 | D32 | (user, 2026-12-24) A purchase line is rounded the same way as a sale line: half up to 2 decimals. With it, as proposed in U1: a unit cost has at most 4 decimals, and the small rest between the line and its cost layer goes to `5002`. | U2 |
 | D33 | (user, 2026-12-25) Rounding is a setting of each shop: the number of decimals (0, 1 or 2, always half up), separately for sale lines, purchase lines and the bill total. All three start at 2, so nothing changes until a shop chooses. The difference on a bill is shown on the receipt and is part of sales income in the books, with no account of its own; VAT always keeps 2 decimals; a return worth more than what is left on a rounded bill takes the rounding back at once (user, 2026-12-25). D32 is the default for purchase lines. | U18, U19 |
+| D34 | (user, 2026-12-26) Two pairs of sessions change the same files and are done as one: R1 with R2, placed before U4, and U15 with V17, placed after V8. Each pair is one sitting with one migration, one full test run and one OpenAPI export. Both IDs stay, and both rows are set to `done` together. No other sessions are merged. | R1, R2, U15, V17 |
 
 ## Tracker
 
@@ -177,6 +178,8 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | U18 | DB+API+web: rounding as a shop setting | U2, U17 | done | 2026-12-25 |
 | U19 | Mobile: the shop's rounding at the till | U3, U18 | done | 2026-12-25 |
 | U7 | Receipts with the shop's name | U3, U19 | done | 2026-12-26 |
+| R1 | Customers: type, delivery address, custom fields | V1, T5 | todo | One session with R2 (D34) |
+| R2 | Suppliers: bank and wallet details, custom fields | V1, T5 | todo | One session with R1 (D34) |
 | U4 | Web: full invoice and counter sale | S8, U2, U17, U18 | todo |  |
 | U5 | Till: discount, customer, price limits | U3, U19, T5 | todo |  |
 | U6 | Shifts and day-end | T6, U5, U17 | todo |  |
@@ -184,8 +187,6 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | U9 | Sales reports | T6, U5 | todo |  |
 | U11 | Excel import: products, customers, suppliers | V1, T5, U2 | todo |  |
 | U12 | Change log screen for the owner | S5, T6 | todo |  |
-| R1 | Customers: type, delivery address, custom fields | V1, T5 | todo |  |
-| R2 | Suppliers: bank and wallet details, custom fields | V1, T5 | todo |  |
 | R4 | Branches: address and phone on papers | U7 | todo |  |
 | R3 | Staff: contact details, salary and salary payments | U6, U12 | todo |  |
 | R7 | Expenses: payee, reference, receipt photo, repeating | U6 | todo |  |
@@ -193,11 +194,12 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | R5 | Sales: delivery challan, salesperson, terms | U4, U7, U17, R1, R4 | todo |  |
 | U13 | DB+API+web: cancel or edit any saved entry, cancel a purchase order, manage categories, change own password | T6, U6, U12, R3, R7 | todo |  |
 | U14 | API+web: purchase, expense and stock reports; Excel and PDF for every report | U9, U13, R4 | todo |  |
-| U15 | DB+API+web: platform billing: trial end and subscription payments | S9 | todo |  |
+| V8 | API+web+mobile: error reports and an outside check | S9 | todo |  |
+| U15 | DB+API+web: platform billing: trial end and subscription payments | S9, V8 | todo | One session with V17 (D34) |
+| V17 | DB+API+web: reminder to delete a closed shop's data | V8, with U15 | todo | One session with U15 (D34) |
 | U16 | API+web: platform admin reports | U14, U15 | todo |  |
 | U10 | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, U13, U14, U17, U18, U19, R1, R2, R3, R4, R5, R7, R8 | todo |  |
 | V2 | Purchases with supplier invoice and input VAT | V1, T6 | todo |  |
-| V8 | API+web+mobile: error reports and an outside check | S9 | todo |  |
 | V9 | API+infra: security headers and a limit per account | U13 | todo |  |
 | V10 | Mobile: say when prices are old | U5, U6 | todo |  |
 | V11 | CI: known security faults and code checks | none | todo |  |
@@ -206,14 +208,13 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | V14 | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | todo |  |
 | V15 | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |
 | V16 | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | todo |  |
-| V17 | DB+API+web: reminder to delete a closed shop's data | U15, V8 | todo |  |
 | V3 | VAT consultant review | user | blocked | Waits for a VAT consultant. |
 | V6 | Gate: pilot shop | S11, U10, U15, U16, V2, V3, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, X4, X7 | todo |  |
 | K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | none | done | 2026-12-23 |
 
 Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, F3, H3, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6. H1 and H4 wait for the user's answer and may run any time after it.
 
-Then, for the stages added on 2026-12-23: S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V7, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, U4, U5, U6, U8, U9, U11, U12, R1, R2, R4, R3, R7, R8, R5, U13, U14, U15, U16, U10, V2, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V6. R6 is inside V2. The Tracker rows are in this same order, so "first `todo` row" and this list agree. V4 comes first so CI guards every later session; S10 comes before S2 because automatic sync makes its deadlock more frequent; V1 comes early because a sale of 200,000 or more cannot be invoiced on the web until then.
+Then, for the stages added on 2026-12-23: S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V7, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, R1 + R2, U4, U5, U6, U8, U9, U11, U12, R4, R3, R7, R8, R5, U13, U14, V8, U15 + V17, U16, U10, V2, V9, V10, V11, V12, V13, V14, V15, V16, V6. A plus sign means one session (D34). R6 is inside V2. The Tracker rows are in this same order, so "first `todo` row" and this list agree. V4 comes first so CI guards every later session; S10 comes before S2 because automatic sync makes its deadlock more frequent; V1 comes early because a sale of 200,000 or more cannot be invoiced on the web until then.
 
 Blocked on outside input (not in the tracker; see "Blocked and deferred"): X1 gateway contracts, X4 live deploy checks, X7 emulator checks, X8 first published images.
 
@@ -438,7 +439,7 @@ Every report and write route was compared with what a shop and the platform admi
 
 ## U15. DB+API+web: platform billing: trial end and subscription payments (D19, D20)
 
-**Needs:** S9. **Files:** new `database/migrations/<MIG>_platform_billing.sql` and its static test; new `apps/api/routers/platform_billing.py`; `apps/api/main.py`; `apps/api/routers/admin.py`, `registration.py`; `apps/api/core/config.py`; `services/tenant_delete.py`; web `features/admin/*`; `en.json`, `bn.json`; `.env.example`, `docs/DEPLOY.md`; new `apps/api/tests/integration/test_platform_billing.py`; `docs/openapi.json`.
+**One session with V17 (D34):** read both sections first. **Needs:** S9, V8. **Files:** new `database/migrations/<MIG>_platform_billing.sql` (also holds V17's `closed_at`) and its static test; new `apps/api/routers/platform_billing.py`; `apps/api/main.py`; `apps/api/routers/admin.py`, `registration.py`; `apps/api/core/config.py`; `services/tenant_delete.py`; web `features/admin/*`; `en.json`, `bn.json`; `.env.example`, `docs/DEPLOY.md`; new `apps/api/tests/integration/test_platform_billing.py`; `docs/openapi.json`.
 
 **Read first:** `routers/admin.py` (`require_platform_owner`, `_tenant_row`, `run_dunning_cron`); `routers/registration.py` (`register_tenant`); `services/tenant_delete.py` (`PLATFORM_CHILD_TABLES`); web `admin-platform.service.ts`. Test to copy: `test_admin_delete_tenant.py`.
 
@@ -672,7 +673,7 @@ Every report and write route was compared with what a shop and the platform admi
 
 ## V17. DB+API+web: reminder to delete a closed shop's data (D28)
 
-**Needs:** U15 (it changes the same status route and admin page) and V8 (its count sits on the same page). **Files:** new `database/migrations/<MIG>_tenant_closed_at.sql` and its static test; `apps/api/routers/admin.py`; schemas; web `features/admin/*`; `en.json`, `bn.json`; `docs/DEPLOY.md`; new `apps/api/tests/integration/test_closed_shops.py`; `docs/openapi.json`.
+**One session with U15 (D34):** it changes the same status route and admin page. **Needs:** V8 (its count sits on the same page). **Files:** the migration of U15, `<MIG>_platform_billing.sql`, and its static test; `apps/api/routers/admin.py`; schemas; web `features/admin/*`; `en.json`, `bn.json`; `docs/DEPLOY.md`; new `apps/api/tests/integration/test_closed_shops.py`; `docs/openapi.json`.
 
 **Read first:** `routers/admin.py` (`_tenant_row`, `list_tenants`, `set_tenant_status`, `delete_tenant`); web `admin-platform.service.ts`. Test to copy: `test_admin_delete_tenant.py`.
 
@@ -705,7 +706,7 @@ Left out on purpose: discount per line (U4 has line prices and one invoice disco
 
 ## R1. Customers: type, delivery address, custom fields
 
-**Needs:** V1, T5. **Files:** new `database/migrations/<MIG>_customer_details.sql` and its static test; `apps/api/routers/customers.py`; `apps/api/schemas/customer.py`; web customers page; `en.json`, `bn.json`; an integration test; `docs/openapi.json`.
+**One session with R2 (D34):** read both sections first; customers first, then suppliers. **Needs:** V1, T5. **Files:** new `database/migrations/<MIG>_party_details.sql` (customers and suppliers) and its static test; `apps/api/routers/customers.py`; `apps/api/schemas/customer.py`; web customers page; `en.json`, `bn.json`; an integration test; `docs/openapi.json`.
 
 **Read first:** `routers/customers.py` (`create_customer`, `update_customer`, `_row_to_out`); `schemas/product.py` (`_attributes`); the edit form in web `customers-page.component.ts`. Test to copy: `test_party_tax.py` (one test).
 
@@ -713,9 +714,9 @@ Left out on purpose: discount per line (U4 has line prices and one invoice disco
 
 ## R2. Suppliers: bank and wallet details, custom fields
 
-**Needs:** V1, T5. **Files:** new `database/migrations/<MIG>_supplier_details.sql` and its static test; `apps/api/routers/suppliers.py`; supplier schemas; web supplier form and payment form; `en.json`, `bn.json`; an integration test; `docs/openapi.json`.
+**One session with R1 (D34).** **Needs:** V1, T5. **Files:** the migration of R1, `<MIG>_party_details.sql`, and its static test; `apps/api/routers/suppliers.py`; supplier schemas; web supplier form and payment form; `en.json`, `bn.json`; an integration test; `docs/openapi.json`.
 
-**Read first:** `routers/suppliers.py` (`create_supplier`, `update_supplier`); `schemas/product.py` (`_attributes`), and what R1 made for customers; the edit form in web `suppliers-page.component.ts`. Test to copy: the one R1 added.
+**Read first:** `routers/suppliers.py` (`create_supplier`, `update_supplier`); `schemas/product.py` (`_attributes`), and what R1 made for customers; the edit form in web `suppliers-page.component.ts`. Test to copy: the one R1 adds.
 
 **Rules:** suppliers gain `trade_license_no`, `bank_name`, `bank_branch`, `bank_account_name`, `bank_account_no`, `bank_routing_no`, `wallet_type` (bkash, nagad, rocket), `wallet_no`, `attributes`. The payment form shows the account or wallet that fits the chosen method. Only roles that may open suppliers now see them. **Tests:** save, read back, clear a field; cashier 403.
 

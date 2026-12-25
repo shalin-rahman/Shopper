@@ -17,6 +17,7 @@
 - [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
 ## Open (in the order of the master plan Tracker)
+- [ ] R1 + R2 (one session): customer type, delivery address and custom fields; supplier bank and wallet details and custom fields. Before the pilot.
 - [ ] U4: Web: full invoice and counter sale.
 - [ ] U5: Till: discount, customer, price limits.
 - [ ] U6: day-end.
@@ -24,14 +25,15 @@
 - [ ] U9: sales reports.
 - [ ] U11: Excel import of products, customers and suppliers.
 - [ ] U12: The owner has no screen for the change log.
-- [ ] R1, R2, R4, R3, R7, R8, R5 (in this order; R6 is V2): other records (customers, suppliers, staff, branches, sales, purchases, expenses, till), to be done before the pilot.
+- [ ] R4, R3, R7, R8, R5 (in this order; R6 is V2): other records (staff, branches, sales, purchases, expenses, till), to be done before the pilot.
 - [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
 - [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
-- [ ] U15: trial end date, subscription payments, a dry run before shops are suspended.
+- [ ] V8: error reports from the API, the web and the phone on the platform admin page, and an outside check with e-mail alerts.
+- [ ] U15 (one session with V17): trial end date, subscription payments, a dry run before shops are suspended.
+- [ ] V17 (one session with U15): the platform admin page reminds the owner to delete a closed shop's data after 90 days, as the terms promise.
 - [ ] U16: platform admin reports: shops, billing, activity, changes.
 - [ ] U10: Gate: a grocery and a cloth shop.
 - [ ] V2: purchase VAT.
-- [ ] V8: error reports from the API, the web and the phone on the platform admin page, and an outside check with e-mail alerts.
 - [ ] V9: HSTS and CSP headers; a sign-in limit per account.
 - [ ] V10: the till says when its prices are old.
 - [ ] V11: CI fails on known security faults in dependencies and on lint errors.
@@ -40,7 +42,6 @@
 - [ ] V14: Sales sent to the server are never removed from the phone; a setting per shop, 30 days at first (D26).
 - [ ] V15: server limits as settings, old owner accounts.
 - [ ] V16: operator's details and the buyer-number limit from the server.
-- [ ] V17: the platform admin page reminds the owner to delete a closed shop's data after 90 days, as the terms promise.
 - [ ] V6: Gate: pilot shop.
 
 ### Waits for something outside
