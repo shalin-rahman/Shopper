@@ -213,7 +213,7 @@ test.describe('books at 360 px, Bangla', () => {
     await page.getByRole('button', { name: tabs.books, exact: true }).click();
     const main = page.locator('main');
     for (const [view, wanted] of [
-      ['profit-loss', '-32,099.08'], ['balance-sheet', '12,346,178.90'], ['ledger', books.types.payment], ['trial-balance', 'মূলধন'],
+      ['profit-loss', '-32,098.81'], ['balance-sheet', '12,346,178.90'], ['ledger', books.types.payment], ['trial-balance', 'মূলধন'],
     ] as const) {
       await page.getByRole('button', { name: books.views[view] }).click();
       await expect(main).toContainText(wanted);

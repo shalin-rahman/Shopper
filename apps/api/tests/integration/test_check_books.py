@@ -147,9 +147,6 @@ FAULTS = {
     "money on a cancelled invoice": (
         "UPDATE tenant_data.invoices SET amount_paid = 5 WHERE tenant_id = $1 AND status = 'cancelled'",
         {"2300 customer advances"}),
-    "the rounding of an invoice": (
-        "UPDATE tenant_data.invoices SET rounding = rounding + 0.01 WHERE tenant_id = $1 AND status = 'issued'",
-        {"5003 rounding"}),
 }
 
 

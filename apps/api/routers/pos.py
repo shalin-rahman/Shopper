@@ -464,7 +464,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         conn, ctx, ref_type="sale", ref_id=invoice_id, total=order.total,
                         vat=sum((item.vat_amount for item in order.items), Decimal("0")),
                         entry_date=made_at.date(), movements="sale", text=f"Sale {invoice_no}",
-                        branch_id=branch_id, created_by=seller, rounding=order.rounding,
+                        branch_id=branch_id, created_by=seller,
                     )
                     if settlement_id:
                         await post_money(

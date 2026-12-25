@@ -9,13 +9,20 @@ void main() {
     final rows = jsonDecode(File('../apps/api/tests/unit/line_money.json').readAsStringSync()) as List;
     expect(rows, isNotEmpty);
     for (final row in rows) {
-      // The till rounds to whole paisa only, until it knows the shop's rounding (U19).
-      if (row['decimals'] != null) continue;
       double of(String key) => double.parse(row[key] as String);
-      final amount = lineMoney(of('qty'), of('unit_price'));
-      expect(amount.toStringAsFixed(2), row['amount'], reason: '$row');
+      final decimals = row['decimals'] as int? ?? 2;
+      final amount = lineMoney(of('qty'), of('unit_price'), decimals);
+      expect(amount.toStringAsFixed(decimals), row['amount'], reason: '$row');
       expect(vatOf(amount, of('vat_rate_pct')).toStringAsFixed(2), row['vat'], reason: '$row');
     }
+  });
+
+  test('a bill is rounded half up to the decimals of the shop, and tells by how much', () {
+    expect(roundBill(34.27, 0), (total: 34, rounding: -0.27));
+    expect(roundBill(34.27, 1), (total: 34.3, rounding: 0.03));
+    expect(roundBill(34.27, 2), (total: 34.27, rounding: 0));
+    expect(roundBill(34.5, 0), (total: 35, rounding: 0.5));
+    expect(roundBill(0.4, 0), (total: 0, rounding: -0.4));
   });
 
   test('money to spend gives a quantity with 3 decimals, VAT included', () {

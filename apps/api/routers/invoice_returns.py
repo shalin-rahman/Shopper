@@ -234,11 +234,9 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
         total_adjustment = total_taxable + total_vat - discount_amount
         remaining = Decimal(str(invoice["total_amount"]))
         rounding_left = await _rounding_left(conn, invoice)
-        rounding_back = Decimal("0")
         if all(returned_by_line.get(l["id"]) == Decimal(str(l["qty"])) for l in invoice_lines):
             # Everything is back, so the invoice must end at exactly 0.
-            rounding_back = rounding_left
-            total_adjustment += rounding_back
+            total_adjustment += rounding_left
             slack = remaining - total_adjustment
             if slack and abs(slack) <= _TOTAL_SLACK:
                 allocations[-1]["taxable_amount"] += slack
@@ -248,7 +246,6 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
         elif 0 < total_adjustment - remaining <= -rounding_left:
             # The bill was rounded down by more than the lines that stay are worth: this much of the
             # rounding goes back now, or these goods could not be returned.
-            rounding_back = remaining - total_adjustment
             total_adjustment = remaining
         if total_adjustment > remaining:
             raise HTTPException(status_code=400, detail="Return exceeds the remaining invoice total")
@@ -307,7 +304,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
         await post_sale(
             conn, ctx, ref_type="credit_note", ref_id=cn_row["id"], total=total_adjustment, vat=total_vat,
             entry_date=shop_today(), movements="return", text=f"Return {note_no}",
-            branch_id=invoice["branch_id"], created_by=_auth.get("uid"), back=True, rounding=rounding_back,
+            branch_id=invoice["branch_id"], created_by=_auth.get("uid"), back=True,
         )
 
         await conn.execute(

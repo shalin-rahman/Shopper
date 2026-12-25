@@ -497,7 +497,7 @@ async def issue_draft(conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, bran
     await post_sale(
         conn, ctx, ref_type="sale", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
         entry_date=shop_today(), movements="sale", text=f"Sale {invoice['invoice_no']}",
-        branch_id=branch_id, created_by=_auth.get("uid"), rounding=invoice.get("rounding") or 0,
+        branch_id=branch_id, created_by=_auth.get("uid"),
     )
     if not settlement_id:
         return _row_to_out(updated, lines)
@@ -565,7 +565,6 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
                 conn, ctx, ref_type="sale_cancel", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
                 entry_date=shop_today(), movements="sale_cancel", text=f"Cancelled {invoice['invoice_no']}",
                 branch_id=invoice.get("branch_id"), created_by=_auth.get("uid"), back=True,
-                rounding=invoice.get("rounding") or 0,
             )
 
         updated = await _set_invoice_status(conn, id, "cancelled")

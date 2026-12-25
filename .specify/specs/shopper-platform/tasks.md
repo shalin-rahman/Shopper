@@ -17,6 +17,7 @@
 - [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
 ## Open (in the order of the master plan Tracker)
+- [ ] U19: Till: the shop's rounding setting; until then the till uses 2 decimals.
 - [ ] U7: Receipts with the shop's name.
 - [ ] U4: Web: full invoice and counter sale.
 - [ ] U5: Till: discount, customer, price limits.
@@ -56,7 +57,7 @@
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
-- 2026-12-25 (U18, migration 054): API unit 735 passed, 12 skipped; integration 341 passed, 0 skipped (12 new); web 289 unit, 68 e2e, build ok; mobile 137 passed, analyze clean. The next free migration number is 055. Next session: U19.
+- 2026-12-25 (U18, migration 054): API unit 735 passed, 12 skipped; integration 341 passed, 0 skipped (12 new; full run repeated after fixing `test_rls_isolation.py`, whose fixture made later files fail in some orders); web 289 unit, 68 e2e, build ok; mobile 137 passed, analyze clean. The next free migration number is 055. Next session: U19.
 - 2026-12-25 (U17, a pure move, no migration): API unit 706 passed, 12 skipped; integration 329 passed, 0 skipped; the same before and after the split. Next session: U18.
 - 2026-12-25 (U3, drift schema 7, no migration): mobile 137 passed, analyze clean; API unit 706 passed, 12 skipped; integration 329 passed, 0 skipped; web not rerun (no change there). Not tried on a phone (X7).
 - 2026-12-25 (U2, migration 053): API unit 706 passed, 12 skipped without `tests/integration`; integration 328 passed, 0 skipped (9 new); web 268 unit, 68 e2e, build ok. The next free migration number is 054.

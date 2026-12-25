@@ -594,6 +594,8 @@ void main() {
             json.encode({
               'branch_id': 'branch-99',
               'default_vat_rate_pct': '7.50',
+              'sale_line_decimals': 1,
+              'bill_total_decimals': 0,
               'categories': [
                 {'id': 'cat-1', 'name_en': 'Beverages', 'name_bn': 'পানীয়'},
               ],
@@ -638,10 +640,12 @@ void main() {
         connectivity: connectivity,
       );
 
+      expect((await preferences.getSaleLineDecimals(), await preferences.getBillTotalDecimals()), (2, 2));
       final result = await apiClient.fetchPosCatalog();
       expect(result.isRight(), isTrue);
       expect(await preferences.getBranchId(), 'branch-99');
       expect(await preferences.getDefaultVatRate(), 7.5);
+      expect((await preferences.getSaleLineDecimals(), await preferences.getBillTotalDecimals()), (1, 0));
 
       final products = result.getOrElse(() => throw AssertionError());
       expect(products.length, 2);

@@ -38,6 +38,44 @@ void _version6Sales(void Function(String) execute) {
 }
 
 void main() {
+  test('a phone on version 7 sends its unsynced sale with the rounding it was made with', () async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory(setup: (raw) {
+      raw.execute('''
+        CREATE TABLE orders (
+          id TEXT NOT NULL PRIMARY KEY, order_number TEXT NOT NULL, subtotal REAL NOT NULL, discount REAL,
+          tax_amount REAL, total REAL NOT NULL, status TEXT NOT NULL, payment_status TEXT NOT NULL,
+          customer_name TEXT, customer_phone TEXT, notes TEXT, is_synced INTEGER NOT NULL DEFAULT 0,
+          server_invoice_id TEXT, payment_method TEXT NOT NULL DEFAULT 'cash', amount_paid REAL NOT NULL DEFAULT 0.0,
+          sold_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)
+      ''');
+      raw.execute('''
+        CREATE TABLE order_items (
+          id TEXT NOT NULL PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+          product_id TEXT NOT NULL, product_name TEXT NOT NULL, quantity REAL NOT NULL, unit_price REAL NOT NULL,
+          pack TEXT, discount REAL, tax_amount REAL, vat_rate_pct REAL NOT NULL DEFAULT 0.0,
+          vat_amount REAL NOT NULL DEFAULT 0.0, notes TEXT)
+      ''');
+      raw.execute("INSERT INTO orders (id, order_number, subtotal, tax_amount, total, status, payment_status, "
+          "amount_paid, sold_by, created_at, updated_at) "
+          "VALUES ('o1', 'ORD-1', 34.27, 0, 34.27, 'completed', 'pending', 34.27, 'cashier-1', 0, 0)");
+      raw.execute("INSERT INTO order_items (id, order_id, product_id, product_name, quantity, unit_price) "
+          "VALUES ('i1', 'o1', 'p1', 'Rice', 1, 34.27)");
+      raw.execute('PRAGMA user_version = 7');
+    }));
+    addTearDown(database.close);
+
+    final api = MockApiClient();
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+        .thenAnswer((_) async => const Right({'synced_local_ids': ['o1'], 'rejected': []}));
+    await OrderRepositoryImpl(database, api).syncOrders();
+    final sent = (verify(() => api.offlinePunchOrders(captureAny(), keepSession: any(named: 'keepSession')))
+            .captured
+            .single as List<Map<String, dynamic>>)
+        .single;
+    expect((sent['total'], sent['soldBy']), ('34.27', 'cashier-1'));
+    expect((sent['lineDecimals'], sent['totalDecimals'], sent['rounding']), (2, 2, '0.00'));
+  });
+
   test('a phone on version 6 keeps and sends its unsynced sale, and then takes decimals', () async {
     final database = AppDatabase.forTesting(NativeDatabase.memory(setup: (raw) {
       raw.execute('''
@@ -71,6 +109,7 @@ void main() {
     final sent = verify(() => api.offlinePunchOrders(captureAny(), keepSession: any(named: 'keepSession')))
         .captured.single as List<Map<String, dynamic>>;
     expect((sent.single['total'], sent.single['soldBy']), ('228.38', null));
+    expect((sent.single['lineDecimals'], sent.single['totalDecimals'], sent.single['rounding']), (2, 2, '0.00'));
     final item = (sent.single['items'] as List).single as Map;
     expect((item['quantity'], item['unitPrice'], item['vatAmount']), ('3', '72.50', '10.88'));
     expect(item.containsKey('packId'), isFalse);

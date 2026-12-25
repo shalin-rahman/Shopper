@@ -49,14 +49,14 @@ describe('BooksComponent', () => {
     const { show, text } = make();
     const params = show('profit-loss', {
       sales: '264.80', cost_of_goods: '150', gross_profit: '114.80', expenses_total: '37.5', stock_loss: '100',
-      rounding: '0.27', net_profit: '-22.97',
+      net_profit: '-22.70',
       expenses: [
         { category_id: 'r', name_en: 'Rent', name_bn: 'ভাড়া', amount: '30' },
         { category_id: null, name_en: null, name_bn: null, amount: '7.5' },
       ],
     });
     expect([params.get('date_from'), params.get('date_to'), params.has('branch_id')]).toEqual(['2026-12-01', '2026-12-24', false]);
-    for (const part of ['264.80', '-150.00', '114.80', 'Rent', '-30.00', en.reports.books.otherExpenses, '-7.50', '-100.00', '-0.27', '-22.97']) {
+    for (const part of ['264.80', '-150.00', '114.80', 'Rent', '-30.00', en.reports.books.otherExpenses, '-7.50', '-100.00', '-22.70']) {
       expect(text()).toContain(part);
     }
   });

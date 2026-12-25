@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -28,6 +29,7 @@ pytestmark = pytest.mark.skipif(
 
 T = "/v1/tenant"
 D = Decimal
+MIGRATION = Path(__file__).resolve().parents[4] / "database" / "migrations" / "055_rounding_in_sales.sql"
 
 
 async def _set(client, headers=None, expected=200, **decimals):
@@ -86,7 +88,7 @@ async def test_a_new_shop_rounds_to_whole_paisa(shop):  # noqa: F811
     assert [now[f"{kind}_decimals"] for kind in ("sale_line", "purchase_line", "bill_total")] == [2, 2, 2]
     made = await _web(client, await _goods(client, "34.27"), ["34.27"])
     assert (D(made["total_amount"]), D(made["rounding"])) == (D("34.27"), 0)
-    assert await _booked(db, tenant, "5003") == 0
+    assert await _booked(db, tenant, "4000") == D("-34.27")
     assert await check_shop(db, tenant) == []
 
 
@@ -99,8 +101,8 @@ async def test_a_bill_of_34_27_is_34_and_a_full_return_ends_at_zero(shop, parts)
 
     made = await _web(client, goods, prices)
     assert (D(made["total_amount"]), D(made["rounding"])) == (34, D("-0.27"))
-    assert await _booked(db, tenant, "5003") == D("0.27")
-    assert await _booked(db, tenant, "4000") == D("-34.27")
+    # The rounding is inside sales income.
+    assert await _booked(db, tenant, "4000") == -34
     paid = await _pay(client, made["id"], "34")
     assert paid.status_code in (200, 201), paid.text
     assert (await _row(db, made["id"]))["balance_due"] == 0
@@ -108,13 +110,12 @@ async def test_a_bill_of_34_27_is_34_and_a_full_return_ends_at_zero(shop, parts)
 
     day = shop_today().isoformat()
     report = (await client.get(f"{T}/books/profit-loss", params={"date_from": day, "date_to": day})).json()
-    assert D(report["rounding"]) == D("0.27"), report
+    assert D(report["sales"]) == 34, report
 
     for product in goods:
         await _return(client, made["id"], product, "1")
         assert await check_shop(db, tenant) == []
     assert (await _row(db, made["id"]))["total_amount"] == 0
-    assert await _booked(db, tenant, "5003") == 0
     assert await _booked(db, tenant, "4000") == 0
 
 
@@ -130,7 +131,7 @@ async def test_a_part_worth_more_than_the_rounded_bill_can_be_returned(shop):  #
     assert await check_shop(db, tenant) == []
     await _return(client, made["id"], goods[1], "1")
     assert (await _row(db, made["id"]))["total_amount"] == 0
-    assert await _booked(db, tenant, "5003") == 0
+    assert await _booked(db, tenant, "4000") == 0
     assert await check_shop(db, tenant) == []
 
 
@@ -140,10 +141,10 @@ async def test_a_bill_rounded_up_is_income_and_a_cancel_reverses_it(shop):  # no
     await _set(client, bill_total_decimals=0)
     made = await _web(client, goods, ["33.73"])
     assert (D(made["total_amount"]), D(made["rounding"])) == (34, D("0.27"))
-    assert await _booked(db, tenant, "5003") == D("-0.27")
+    assert await _booked(db, tenant, "4000") == -34
 
     assert (await client.post(f"{INVOICES}/{made['id']}/cancel")).status_code == 200
-    assert await _booked(db, tenant, "5003") == 0
+    assert await _booked(db, tenant, "4000") == 0
     assert await check_shop(db, tenant) == []
 
 
@@ -218,7 +219,6 @@ async def test_a_purchase_line_in_whole_taka_can_be_paid_off(shop):  # noqa: F81
     await _pay_supplier(client, supplier, "34", po=order["id"])
     assert await _booked(db, tenant, "2100") == 0
     assert await _booked(db, tenant, "5002") - before == D("-0.27")
-    assert await _booked(db, tenant, "5003") == 0
     assert await check_shop(db, tenant) == []
 
 
@@ -257,3 +257,30 @@ async def test_who_may_change_it_and_to_what(shop):  # noqa: F811
     await _set(client, headers=cashier, expected=403, bill_total_decimals=0)
     _id, _name, manager = await _staff(client, "manager")
     assert (await _set(client, headers=manager, bill_total_decimals=0))["bill_total_decimals"] == 0
+
+
+async def test_055_moves_the_old_rounding_account_into_sales(shop):  # noqa: F811
+    client, db, tenant = shop
+    goods = await _goods(client, "34.27")
+    await _set(client, bill_total_decimals=0)
+    await _web(client, goods, ["34.27"])
+    # As the API of 054 booked it: 34.27 of sales and 0.27 of rounding.
+    await db.execute(
+        "INSERT INTO tenant_data.accounts (tenant_id, code, name_en, name_bn, account_type, is_system)"
+        " VALUES ($1, '5003', 'Rounding', 'Rounding', 'expense', true)", tenant)
+    await db.execute(
+        "INSERT INTO tenant_data.ledger_entries (tenant_id, journal_id, entry_date, reference_type, reference_id,"
+        " branch_id, account_code, debit, credit)"
+        " SELECT e.tenant_id, e.journal_id, e.entry_date, e.reference_type, e.reference_id, e.branch_id,"
+        " l.code, l.debit, l.credit FROM tenant_data.ledger_entries e,"
+        " (VALUES ('5003', 0.27, 0), ('4000', 0, 0.27)) AS l (code, debit, credit)"
+        " WHERE e.tenant_id = $1 AND e.reference_type = 'sale' AND e.account_code = '4000'", tenant)
+    assert (await _booked(db, tenant, "4000"), await _booked(db, tenant, "5003")) == (D("-34.27"), D("0.27"))
+    assert await check_shop(db, tenant) == []
+
+    for _ in range(2):
+        await db.execute(MIGRATION.read_text(encoding="utf-8"))
+        assert (await _booked(db, tenant, "4000"), await _booked(db, tenant, "5003")) == (-34, 0)
+        assert not await db.fetchval(
+            "SELECT COUNT(*) FROM tenant_data.accounts WHERE tenant_id = $1 AND code = '5003'", tenant)
+        assert await check_shop(db, tenant) == []

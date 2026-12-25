@@ -50,6 +50,7 @@ void main() {
     expect(find.text('= ৳29.80'), findsOneWidget);
     expect(find.text('= ৳260.00'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
+    expect(find.text('রাউন্ডিং'), findsNothing);
 
     await tester.tap(find.byIcon(Icons.add));
     await tester.tap(find.text('0.333 kg'));
@@ -69,5 +70,45 @@ void main() {
     verify(() => bloc.add(const CartItemUpdated(cartItemId: 'box', quantity: 3))).called(1);
     verify(() => bloc.add(const CartItemUpdated(cartItemId: 'kg', quantity: 1.255))).called(1);
     verify(() => bloc.add(const CartItemPackChanged(cartItemId: 'box'))).called(1);
+  });
+
+  testWidgets('the rounding of the bill is shown when there is some', (tester) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final now = DateTime(2026);
+    final bloc = _MockCartBloc();
+    when(() => bloc.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c',
+      items: [
+        CartItem(
+          id: 'i1',
+          product: Product(
+            id: 'p1', nameEn: 'Biscuit', price: 34.27, stockQuantity: 9, isActive: true, isTaxable: false,
+            createdAt: now, updatedAt: now,
+          ),
+          quantity: 1,
+          unitPrice: 34.27,
+          addedAt: now,
+        ),
+      ],
+      totalDecimals: 0,
+      createdAt: now,
+      updatedAt: now,
+    )));
+    await tester.pumpWidget(BlocProvider<CartBloc>.value(
+      value: bloc,
+      child: const MaterialApp(
+        locale: Locale('bn'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: CartScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('রাউন্ডিং'), findsOneWidget);
+    expect(find.text('-0.27'), findsOneWidget);
+    expect(find.text('34.00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

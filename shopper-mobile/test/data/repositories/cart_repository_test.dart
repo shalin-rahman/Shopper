@@ -1,10 +1,13 @@
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/drift.dart' hide isNull;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shopper_mobile/data/repositories/cart_repository_impl.dart';
 import 'package:shopper_mobile/core/error/failures.dart';
 import 'package:shopper_mobile/data/sources/local/database/app_database.dart' hide CartItem;
 import 'package:shopper_mobile/data/sources/local/pack_json.dart';
+import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
 import 'package:shopper_mobile/domain/entities/cart.dart';
 import 'package:shopper_mobile/domain/entities/product.dart' show ProductPack;
 
@@ -112,6 +115,31 @@ void main() {
       await repository.addToCart(productId: 'prod-1', quantity: 2);
       final cleared = await repository.clearCart();
       expect(cleared.getOrElse(() => throw AssertionError()).items, isEmpty);
+    });
+
+    test('lines and the bill are rounded as the shop has it', () async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage());
+      repository = CartRepositoryImpl(database, preferences: preferences);
+      await database.insertProduct(ProductsCompanion.insert(
+        id: 'prod-2', nameEn: 'Biscuit', price: 34.27, stockQuantity: 20,
+        createdAt: DateTime.utc(2026, 12, 1), updatedAt: DateTime.utc(2026, 12, 1),
+      ));
+      Future<Cart> load() async => (await repository.getCart()).getOrElse(() => fail('cart'));
+      await repository.addToCart(productId: 'prod-2', quantity: 1);
+      expect(((await load()).total, (await load()).rounding), (34.27, 0));
+
+      await preferences.setBillTotalDecimals(0);
+      var cart = await load();
+      expect((cart.subtotal, cart.total, cart.rounding), (34.27, 34, -0.27));
+
+      // VAT is taken on the rounded line, and keeps its 2 decimals.
+      await preferences.setSaleLineDecimals(0);
+      await database.updateProduct((await database.getProductById('prod-2'))!
+          .toCompanion(false)
+          .copyWith(taxRate: const Value(7.5)));
+      cart = await load();
+      expect((cart.subtotal, cart.taxAmount, cart.total, cart.rounding), (34, 2.55, 37, 0.45));
     });
   });
 }

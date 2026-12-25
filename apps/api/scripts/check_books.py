@@ -20,7 +20,7 @@ if str(API_DIR := Path(__file__).resolve().parents[1]) not in sys.path:
 
 from core.config import get_settings  # noqa: E402
 from services.ledger import (  # noqa: E402
-    ADVANCES, BETWEEN_BRANCHES, INVENTORY, PAYABLE, RECEIVABLE, ROUNDING, VAT_PAYABLE, ZERO,
+    ADVANCES, BETWEEN_BRANCHES, INVENTORY, PAYABLE, RECEIVABLE, VAT_PAYABLE, ZERO,
 )
 from services.migration_service import _target_admin_dsn  # noqa: E402
 
@@ -81,15 +81,6 @@ _RECORDS = """
         - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.payments
            WHERE tenant_id = $1 AND invoice_id IS NULL AND status = 'completed' AND upper(currency) = 'BDT')
             AS advances,
-        -- What the bills were rounded by, less what their returns took back: a credit note's total is
-        -- its lines, less the discount, plus the rounding.
-        (SELECT -COALESCE(SUM(rounding), 0) FROM tenant_data.invoices
-         WHERE tenant_id = $1 AND status NOT IN ('draft', 'cancelled'))
-        + (SELECT COALESCE(SUM(n.total_adjustment - n.adjustment_amount_taxable - n.adjustment_amount_vat
-                               + n.discount_amount), 0)
-           FROM tenant_data.credit_notes n
-           JOIN tenant_data.invoices i ON i.tenant_id = n.tenant_id AND i.id = n.invoice_id
-           WHERE n.tenant_id = $1 AND i.rounding <> 0) AS rounding,
         -- VAT from before the first journal is in the register only. Empty for a shop without journals.
         (SELECT -COALESCE(SUM(v.vat_amount), 0) FROM tenant_data.vat_sales_register_lines v
          WHERE v.tenant_id = $1 AND v.created_at >= first.at) AS vat
@@ -139,7 +130,6 @@ async def check_shop(
         Decimal("0.00005") * records["moved_out"] + line_rounding * records["stock_lines"] + Decimal("0.0001"),
     )
     compare(f"{ADVANCES} customer advances", booked.get(ADVANCES, ZERO), records["advances"])
-    compare(f"{ROUNDING} rounding", booked.get(ROUNDING, ZERO), records["rounding"])
     if records["vat"] is not None:
         compare(f"{VAT_PAYABLE} VAT", booked.get(VAT_PAYABLE, ZERO), records["vat"])
     compare(f"{BETWEEN_BRANCHES} between branches", booked.get(BETWEEN_BRANCHES, ZERO), ZERO)

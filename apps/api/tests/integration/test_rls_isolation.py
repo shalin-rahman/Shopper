@@ -11,10 +11,8 @@ Run from apps/api against a scratch Postgres with all migrations applied:
 from __future__ import annotations
 
 import asyncio
-import os
 import uuid
 from datetime import datetime, timedelta, timezone
-from importlib import reload
 
 import asyncpg
 import jwt
@@ -228,16 +226,18 @@ def seeded_tenants():
 
 @pytest.fixture(scope="module")
 def client():
-    os.environ.pop("TESTING", None)
-    from importlib import reload
-
-    import main
-
-    reload(main)
     from starlette.testclient import TestClient
 
-    with TestClient(main.app) as c:
-        yield c
+    from main import app
+
+    # conftest sets TESTING=1, which makes the app skip the database. This fixture lasts for the
+    # module, so it runs before the per-test cache reset, and must put TESTING back for later files.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TESTING", "0")
+        clear_settings_cache()
+        with TestClient(app) as c:
+            yield c
+    clear_settings_cache()
 
 
 def _tenant_auth_headers(subdomain: str, tenant_id: uuid.UUID) -> dict[str, str]:

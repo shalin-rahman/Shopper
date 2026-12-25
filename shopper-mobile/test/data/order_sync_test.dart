@@ -338,6 +338,42 @@ void main() {
     expect((packed['quantity'], packed['packId'], packed['packQty'], packed['packPrice']), ('48', 'k1', '2', '130.00'));
   });
 
+  test('a sale made before a change of the rounding is sent with the old one', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final preferences = AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage());
+    final repository = OrderRepositoryImpl(database, api, preferences);
+    final carts = CartRepositoryImpl(database, preferences: preferences);
+    await database.insertProduct(ProductsCompanion.insert(
+      id: 'p1', nameEn: 'Lentils', price: 34.27, stockQuantity: 10, createdAt: DateTime.now(), updatedAt: DateTime.now(),
+    ));
+
+    Future<void> sell() async {
+      final cart = (await carts.addToCart(productId: 'p1', quantity: 1)).getOrElse(() => fail('cart'));
+      expect((await repository.createOrder(cart: cart, amountPaid: 100)).isRight(), isTrue);
+    }
+
+    await preferences.setSaleLineDecimals(1);
+    await preferences.setBillTotalDecimals(0);
+    await sell();
+    await preferences.setSaleLineDecimals(2);
+    await preferences.setBillTotalDecimals(2);
+    await sell();
+
+    final stored = (await repository.getOrders()).getOrElse(() => fail('orders'));
+    expect({for (final o in stored) (o.total, o.rounding, o.items.single.amount)}, {(34.0, -0.3, 34.3), (34.27, 0.0, 34.27)});
+
+    answer({'synced_local_ids': <String>[], 'rejected': <dynamic>[]});
+    await repository.syncOrders();
+    expect(
+      {
+        for (final o in sent())
+          (o['lineDecimals'], o['totalDecimals'], o['subtotal'], o['rounding'], o['total'], o['amount_paid'])
+      },
+      {(1, 0, '34.30', '-0.30', '34.00', '34.00'), (2, 2, '34.27', '0.00', '34.27', '34.27')},
+    );
+  });
+
   test('1000 local ids made at once are unique', () {
     expect({for (var i = 0; i < 1000; i++) newLocalId()}.length, 1000);
   });

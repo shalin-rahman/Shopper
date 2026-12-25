@@ -238,7 +238,7 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | Method | Path | Function |
 |--------|------|----------|
 | `GET` | `/trial-balance` | `trial_balance` (per account: before, debits, credits, closing debit or credit) |
-| `GET` | `/profit-loss` | `profit_loss` (`4000` less `5000`, expenses by category, `5002`, `5003`) |
+| `GET` | `/profit-loss` | `profit_loss` (`4000` less `5000`, expenses by category, `5002`) |
 | `GET` | `/balance-sheet` | `balance_sheet` (at the end of `date_to`; profit before and in the dates under equity) |
 | `GET` | `/ledger` | `ledger_view` (`account`, default `1000`: the cash book; `limit`, `offset`; at most 366 days) |
 
@@ -1209,7 +1209,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `051_opening_balances.sql` | One opening entry per existing shop; `accounts.opening_as_of` |
 | `052_party_credit.sql` | Credit terms on `customers`, `suppliers.payment_terms_days`, `tenant_settings.default_credit_limit`, `is_opening` on `invoices` and `purchase_orders`, `invoices.over_credit_limit` |
 | `053_product_packs.sql` | `product_packs`; `pack_id`, `pack_qty`, `pack_factor` on purchase and invoice lines; `invoice_counters` (used by U4) |
-| `054_rounding.sql` | `sale_line_decimals`, `purchase_line_decimals`, `bill_total_decimals` on `tenant_settings`; `invoices.rounding`; system account `5003` "Rounding" for every shop |
+| `054_rounding.sql` | `sale_line_decimals`, `purchase_line_decimals`, `bill_total_decimals` on `tenant_settings`; `invoices.rounding`; system account `5003` "Rounding" (removed by 055) |
+| `055_rounding_in_sales.sql` | Moves the ledger lines of `5003` to sales income (`4000`) and removes that account |
 
 ### 5.4 RLS Policies
 

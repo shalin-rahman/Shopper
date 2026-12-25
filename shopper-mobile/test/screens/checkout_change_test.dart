@@ -107,6 +107,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('change is due on the rounded total, and the receipt shows the rounding', (tester) async {
+    when(() => cart.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c1',
+      items: [
+        CartItem(id: 'i1', product: DemoData.sampleProduct2, quantity: 1, unitPrice: 34.27, addedAt: now),
+      ],
+      totalDecimals: 0,
+      createdAt: now,
+      updatedAt: now,
+    )));
+    final rounded = Order(
+      id: 'r',
+      orderNumber: 'ORD-R',
+      items: const [],
+      subtotal: 34.27,
+      total: 34,
+      totalDecimals: 0,
+      rounding: -0.27,
+      status: OrderStatus.completed,
+      paymentStatus: PaymentStatus.pending,
+      createdAt: now,
+      updatedAt: now,
+    );
+    whenListen(orders, Stream.fromFuture(
+      Future.delayed(const Duration(seconds: 1), () => OrderCreatedSuccess(rounded)),
+    ), initialState: OrdersInitial());
+    final l10n = await pump(tester, const CheckoutScreen());
+    await tester.enterText(find.descendant(of: money, matching: find.byType(TextFormField)), '50');
+    await tester.pump();
+    expect(find.text('৳16.00'), findsOneWidget);
+    await tester.tap(find.text(l10n.placeOrder));
+    await tester.pump();
+    expect(placed().single.amountPaid, 34);
+    await tester.pump(const Duration(seconds: 2));
+    final receipt = verify(() => printer.add(captureAny())).captured.single as PrinterReceiptRequested;
+    expect(receipt.props.join(), allOf(contains('Rounding: -0.27\nTotal: 34.00'), contains('Change: 16.00')));
+  });
+
   testWidgets('less than the total asks first', (tester) async {
     final l10n = await pump(tester, const CheckoutScreen(), lang: 'bn');
     await tester.enterText(find.descendant(of: money, matching: find.byType(TextFormField)), '300');

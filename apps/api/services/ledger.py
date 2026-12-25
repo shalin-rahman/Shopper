@@ -25,12 +25,11 @@ SALES = "4000"
 COST_OF_GOODS = "5000"
 EXPENSES = "5001"
 STOCK_LOSS = "5002"
-ROUNDING = "5003"
 
-# The accounts tenant_data.provision_system_accounts (054) gives every shop.
+# The accounts tenant_data.provision_system_accounts (055) gives every shop.
 SYSTEM_CODES = (
     "1000", "1001", "1002", "1003", RECEIVABLE, INVENTORY, "1300", BETWEEN_BRANCHES, PAYABLE, VAT_PAYABLE,
-    ADVANCES, EQUITY, SALES, COST_OF_GOODS, EXPENSES, STOCK_LOSS, ROUNDING,
+    ADVANCES, EQUITY, SALES, COST_OF_GOODS, EXPENSES, STOCK_LOSS,
 )
 
 _MONEY_ACCOUNTS = {
@@ -180,19 +179,18 @@ async def _movement_cost(conn, reference_type: str, reference_id: UUID) -> Decim
 
 async def post_sale(
     conn, ctx, *, ref_type: str, ref_id: UUID, total, vat, entry_date: date, movements: str, text: str,
-    branch_id: UUID | None, created_by: UUID | None = None, back: bool = False, rounding=ZERO,
+    branch_id: UUID | None, created_by: UUID | None = None, back: bool = False,
 ) -> None:
     """A sale and the cost of its goods, or with `back` a credit note or a cancelled invoice.
 
     `movements` is the reference type of the stock movements that carry the cost; they must be written
-    already. Income is always the total less VAT and less the rounding in it: a till's total may be 0.01 away
-    from its parts.
+    already. Income is always the total less VAT, so the rounding of the bill is part of it.
     """
-    total, vat, rounding = _stored(total), _stored(vat), _stored(rounding)
+    total, vat = _stored(total), _stored(vat)
     cost = await _movement_cost(conn, movements, ref_id)
     sign = -1 if back else 1
     amounts = (
-        (RECEIVABLE, total), (VAT_PAYABLE, -vat), (SALES, vat + rounding - total), (ROUNDING, -rounding),
+        (RECEIVABLE, total), (VAT_PAYABLE, -vat), (SALES, vat - total),
         (COST_OF_GOODS, cost), (INVENTORY, -cost),
     )
     await post(

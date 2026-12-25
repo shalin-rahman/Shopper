@@ -131,7 +131,7 @@ class ExpenseLineOut(BaseModel):
 class ProfitLossOut(BaseModel):
     date_from: FormattedDate
     date_to: FormattedDate
-    # Without VAT, less returns.
+    # Without VAT, less returns, with the rounding of the bills.
     sales: Decimal
     cost_of_goods: Decimal
     gross_profit: Decimal
@@ -139,8 +139,6 @@ class ProfitLossOut(BaseModel):
     expenses_total: Decimal
     # Below zero when more stock was found than lost.
     stock_loss: Decimal
-    # Of bills. Below zero when more was rounded up than down.
-    rounding: Decimal
     net_profit: Decimal
 
 class BalanceSheetLine(BookAccount):

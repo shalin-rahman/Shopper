@@ -39,7 +39,6 @@ interface ProfitLoss {
   gross_profit: string;
   expenses: Row[];
   stock_loss: string;
-  rounding: string;
   net_profit: string;
 }
 
@@ -329,7 +328,6 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
         line('grossProfit', r.gross_profit, true),
         ...rows(r.expenses, -1),
         line('stockLoss', -r.stock_loss),
-        line('rounding', -r.rounding),
         line('netProfit', r.net_profit, true),
       ]);
     } else if (book === 'balance-sheet') {
