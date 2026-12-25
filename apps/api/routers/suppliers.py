@@ -1,3 +1,4 @@
+import json
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 import asyncpg
@@ -18,6 +19,13 @@ router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"])
 # Several returns of one order may each be rounded by half a paisa.
 _TOTAL_SLACK = Decimal("0.05")
 
+def _row_to_out(row: asyncpg.Record) -> dict:
+    d = dict(row)
+    if isinstance(d.get("attributes"), str):
+        d["attributes"] = json.loads(d["attributes"])
+    return d
+
+
 @router.get("")
 async def list_suppliers(ctx: TenantCtxDep, _auth: AccountantDep):
     from core.config import get_settings
@@ -29,7 +37,7 @@ async def list_suppliers(ctx: TenantCtxDep, _auth: AccountantDep):
 
     async with ctx.transaction() as conn:
         rows = await parties_with_dues(conn, SUPPLIER, "name_en")
-    return {"items": [SupplierOut(**dict(r)) for r in rows]}
+    return {"items": [SupplierOut(**_row_to_out(r)) for r in rows]}
 
 @router.post("", response_model=SupplierOut, status_code=201)
 async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: AccountantDep):
@@ -41,8 +49,11 @@ async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: Accoun
                 """
                 INSERT INTO tenant_data.suppliers (
                     tenant_id, code, name_en, name_bn, contact_person, phone, email, address,
-                    bin, nid, tin, payment_terms_days
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                    bin, nid, tin, payment_terms_days,
+                    trade_license_no, bank_name, bank_branch, bank_account_name, bank_account_no,
+                    bank_routing_no, wallet_type, wallet_no, attributes
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+                          $13, $14, $15, $16, $17, $18, $19, $20, $21::jsonb)
                 RETURNING id
                 """,
                 ctx.tenant_id,
@@ -57,10 +68,19 @@ async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: Accoun
                 body.nid,
                 body.tin,
                 body.payment_terms_days,
+                body.trade_license_no,
+                body.bank_name,
+                body.bank_branch,
+                body.bank_account_name,
+                body.bank_account_no,
+                body.bank_routing_no,
+                body.wallet_type,
+                body.wallet_no,
+                json.dumps(body.attributes),
             )
         except asyncpg.exceptions.UniqueViolationError:
             raise HTTPException(status_code=409, detail="Supplier code already exists")
-        return dict(await party_with_dues(conn, SUPPLIER, made["id"]))
+        return _row_to_out(await party_with_dues(conn, SUPPLIER, made["id"]))
 
 
 @router.patch("/{supplier_id}", response_model=SupplierOut)
@@ -87,6 +107,15 @@ async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUp
                 tin = CASE WHEN 'tin' = ANY($11::text[]) THEN $10 ELSE tin END,
                 payment_terms_days = CASE WHEN 'payment_terms_days' = ANY($11::text[]) THEN $12
                                           ELSE payment_terms_days END,
+                trade_license_no = CASE WHEN 'trade_license_no' = ANY($11::text[]) THEN $13 ELSE trade_license_no END,
+                bank_name = CASE WHEN 'bank_name' = ANY($11::text[]) THEN $14 ELSE bank_name END,
+                bank_branch = CASE WHEN 'bank_branch' = ANY($11::text[]) THEN $15 ELSE bank_branch END,
+                bank_account_name = CASE WHEN 'bank_account_name' = ANY($11::text[]) THEN $16 ELSE bank_account_name END,
+                bank_account_no = CASE WHEN 'bank_account_no' = ANY($11::text[]) THEN $17 ELSE bank_account_no END,
+                bank_routing_no = CASE WHEN 'bank_routing_no' = ANY($11::text[]) THEN $18 ELSE bank_routing_no END,
+                wallet_type = CASE WHEN 'wallet_type' = ANY($11::text[]) THEN $19 ELSE wallet_type END,
+                wallet_no = CASE WHEN 'wallet_no' = ANY($11::text[]) THEN $20 ELSE wallet_no END,
+                attributes = CASE WHEN 'attributes' = ANY($11::text[]) THEN $21::jsonb ELSE attributes END,
                 updated_at = now()
             WHERE id = $1
             """,
@@ -102,8 +131,17 @@ async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUp
             body.tin,
             list(body.model_fields_set),
             body.payment_terms_days,
+            body.trade_license_no,
+            body.bank_name,
+            body.bank_branch,
+            body.bank_account_name,
+            body.bank_account_no,
+            body.bank_routing_no,
+            body.wallet_type,
+            body.wallet_no,
+            json.dumps(body.attributes),
         )
-        return dict(await party_with_dues(conn, SUPPLIER, supplier_id))
+        return _row_to_out(await party_with_dues(conn, SUPPLIER, supplier_id))
 
 
 @router.post("/{supplier_id}/opening-due", response_model=SupplierOut)
@@ -111,7 +149,7 @@ async def set_supplier_opening_due(
     ctx: TenantCtxDep, supplier_id: UUID, body: OpeningDueSet, auth: ManagerDep, branch: BranchDep
 ):
     """What the shop owed this supplier before it used Shopper. Paid like an order; send it again to correct it."""
-    return dict(await set_opening_due(ctx, SUPPLIER, supplier_id, body, auth, branch))
+    return _row_to_out(await set_opening_due(ctx, SUPPLIER, supplier_id, body, auth, branch))
 
 
 @router.get("/{supplier_id}/statement", response_model=StatementOut)

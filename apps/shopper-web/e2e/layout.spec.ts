@@ -308,6 +308,9 @@ test.describe('money forms at 360 px, Bangla', () => {
       await page.goto(path);
       await page.getByRole('button', { name: path === '/customers' ? bn.customers.addTitle : bn.suppliers.addTitle }).click();
       await expect(page.getByLabel(bn.tax.bin)).toBeVisible();
+      await expect(page.getByLabel(path === '/customers' ? bn.customers.deliveryAddress : bn.suppliers.details.bank_account_no)).toBeVisible();
+      await page.getByRole('button', { name: bn.products.addField }).click();
+      await expect(page.getByLabel(bn.products.fieldName)).toBeVisible();
       await fits(page, `tax-${path.slice(1)}`);
     }
     expect(pageErrors).toEqual([]);
@@ -329,7 +332,11 @@ test.describe('money forms at 360 px, Bangla', () => {
 
     test('say how money left the shop: expense, received stock, supplier payment', async ({ page, pageErrors }) => {
       await page.route('**/v1/tenant/suppliers', (route) =>
-        route.fulfill({ json: { items: [{ id: 's1', code: 'S1', name_en: 'মেসার্স আব্দুল করিম ট্রেডার্স অ্যান্ড সন্স' }] } }));
+        route.fulfill({ json: { items: [{
+          id: 's1', code: 'S1', name_en: 'মেসার্স আব্দুল করিম ট্রেডার্স অ্যান্ড সন্স',
+          bank_name: 'ইসলামী ব্যাংক বাংলাদেশ', bank_branch: 'মুন্সীগঞ্জ শাখা', bank_account_no: '20501234567890123', bank_routing_no: '125590731',
+          wallet_type: 'nagad', wallet_no: '01711000000',
+        }] } }));
       await page.goto('/expenses');
       await page.getByRole('button', { name: bn.expenses.record }).click();
       await expect(page.locator('#expenses-method')).toBeVisible();
@@ -343,7 +350,12 @@ test.describe('money forms at 360 px, Bangla', () => {
 
       await page.goto('/procurement');
       await page.getByRole('button', { name: bn.procurement.recordPayment }).click();
+      await page.locator('#procurement-paySupplierId').selectOption('s1');
+      await page.locator('#procurement-payMethod').selectOption('bank');
+      await expect(page.getByText('20501234567890123')).toBeVisible();
+      await fits(page, 'supplier-payment-bank');
       await page.locator('#procurement-payMethod').selectOption('nagad');
+      await expect(page.getByText('01711000000')).toBeVisible();
       await page.getByText(bn.procurement.advance).click();
       await fits(page, 'supplier-payment');
       expect(pageErrors).toEqual([]);
@@ -521,7 +533,7 @@ test.describe('credit, statements and opening dues at 360 px, Bangla', () => {
       await expect(page.getByRole('button', { name: bn.party.setOpening })).toHaveCount(0);
       await page.getByRole('button', { name: bn.staff.edit }).first().click();
       await expect(page.locator('form')).toContainText(bn.customers.credit.managerOnly);
-      await expect(page.locator('form select')).toHaveCount(0);
+      await expect(page.locator('form select[name="credit"]')).toHaveCount(0);
       await fits(page, 'cashier');
       expect(pageErrors).toEqual([]);
     });

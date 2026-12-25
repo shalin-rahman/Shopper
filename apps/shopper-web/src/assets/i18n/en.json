@@ -361,6 +361,13 @@
       "email": "Email",
       "address": "Address"
     },
+    "deliveryAddress": "Delivery address (optional)",
+    "type": "Customer type",
+    "types": {
+      "all": "All customers",
+      "retail": "Retail",
+      "wholesale": "Wholesale"
+    },
     "credit": {
       "label": "Credit limit",
       "useDefault": "Shop's default ({{limit}})",
@@ -767,6 +774,7 @@
       "nagad": "Nagad",
       "rocket": "Rocket"
     },
+    "payTo": "Pay to",
     "advance": "This is an advance: it may be more than the shop owes this supplier."
   },
   "suppliers": {
@@ -782,6 +790,16 @@
       "phone": "Phone",
       "email": "Email",
       "address": "Address"
+    },
+    "details": {
+      "trade_license_no": "Trade licence number (optional)",
+      "bank_name": "Bank (optional)",
+      "bank_branch": "Bank branch (optional)",
+      "bank_account_name": "Account name (optional)",
+      "bank_account_no": "Account number (optional)",
+      "bank_routing_no": "Routing number (optional)",
+      "wallet_type": "Mobile wallet (optional)",
+      "wallet_no": "Wallet number (optional)"
     },
     "terms": "Days to pay (optional)",
     "termsInvalid": "Days to pay must be a whole number from 0 to 3650."

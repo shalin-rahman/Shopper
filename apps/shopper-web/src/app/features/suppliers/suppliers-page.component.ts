@@ -7,6 +7,7 @@ import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { LocaleService } from '../../core/i18n/locale.service';
 import { isManager } from '../../core/nav/nav-items';
+import { CustomField, CustomFieldsComponent, customFields, readCustomFields } from '../../shared/components/custom-fields.component';
 import { OpeningDueComponent } from '../../shared/components/opening-due.component';
 import { PartyStatementComponent } from '../../shared/components/party-statement.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
@@ -15,10 +16,23 @@ import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/t
 import { wrongContact } from '../../shared/contact';
 import { PartyRow, dayText, dueText } from '../../shared/party';
 
+/** Papers and where the shop pays this supplier: all optional, and named as the API names them. */
+const DETAILS = [
+  'trade_license_no', 'bank_name', 'bank_branch', 'bank_account_name', 'bank_account_no', 'bank_routing_no',
+  'wallet_type', 'wallet_no',
+] as const;
+type Details = Record<(typeof DETAILS)[number], string>;
+
+const WALLETS = ['bkash', 'nagad', 'rocket'] as const;
+
+function detailsForm(row?: any): Details {
+  return Object.fromEntries(DETAILS.map((key) => [key, row?.[key] ?? ''])) as Details;
+}
+
 @Component({
   selector: 'app-suppliers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, PartyStatementComponent, OpeningDueComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -78,6 +92,22 @@ import { PartyRow, dayText, dueText } from '../../shared/party';
             <span class="field__label">{{ 'suppliers.terms' | transloco }}</span>
             <input [(ngModel)]="formTerms" name="terms" type="number" min="0" max="3650" step="1" class="field__control field__control--figures" />
           </label>
+          @for (key of details; track key) {
+            <label class="field">
+              <span class="field__label">{{ 'suppliers.details.' + key | transloco }}</span>
+              @if (key === 'wallet_type') {
+                <select [(ngModel)]="formDetails[key]" [name]="key" class="field__control">
+                  <option value="">—</option>
+                  @for (w of wallets; track w) {
+                    <option [value]="w">{{ 'procurement.methods.' + w | transloco }}</option>
+                  }
+                </select>
+              } @else {
+                <input [(ngModel)]="formDetails[key]" [name]="key" type="text" maxlength="300" autocomplete="off" class="field__control" />
+              }
+            </label>
+          }
+          <app-custom-fields [fields]="formCustom" />
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="cancelForm()">
               {{ 'branches.cancel' | transloco }}
@@ -164,6 +194,10 @@ export class SuppliersPageComponent implements OnInit {
   formAddress = '';
   formTax = taxForm();
   formTerms: number | null = null;
+  readonly details = DETAILS;
+  readonly wallets = WALLETS;
+  formDetails = detailsForm();
+  formCustom: CustomField[] = [];
 
   columns = [
     { key: 'code', label: 'suppliers.cols.code', bold: true },
@@ -201,6 +235,8 @@ export class SuppliersPageComponent implements OnInit {
     this.formAddress = '';
     this.formTax = taxForm();
     this.formTerms = null;
+    this.formDetails = detailsForm();
+    this.formCustom = [];
     this.panel.set(null);
     this.showForm.set(!this.showForm());
   }
@@ -215,6 +251,8 @@ export class SuppliersPageComponent implements OnInit {
     this.formAddress = row.address ?? '';
     this.formTax = taxForm(row);
     this.formTerms = row.payment_terms_days ?? null;
+    this.formDetails = detailsForm(row);
+    this.formCustom = customFields(row.attributes);
     this.panel.set(null);
     this.showForm.set(true);
   }
@@ -269,26 +307,20 @@ export class SuppliersPageComponent implements OnInit {
       return;
     }
     this.saving.set(true);
+    const body = {
+      name_en: nameEn,
+      name_bn: this.formNameBn.trim() || nameEn,
+      phone: this.formPhone.trim() || null,
+      email: this.formEmail.trim() || null,
+      address: this.formAddress.trim() || null,
+      ...Object.fromEntries(DETAILS.map((key) => [key, this.formDetails[key].trim() || null])),
+      attributes: readCustomFields(this.formCustom),
+      ...tax.numbers,
+      payment_terms_days: terms,
+    };
     const call = id
-      ? this.http.patch(`${this.base}/${id}`, {
-          name_en: nameEn,
-          name_bn: this.formNameBn.trim() || nameEn,
-          phone: this.formPhone.trim() || null,
-          email: this.formEmail.trim() || null,
-          address: this.formAddress.trim() || null,
-          ...tax.numbers,
-          payment_terms_days: terms,
-        })
-      : this.http.post(this.base, {
-          code,
-          name_en: nameEn,
-          name_bn: this.formNameBn.trim() || nameEn,
-          phone: this.formPhone.trim() || null,
-          email: this.formEmail.trim() || null,
-          address: this.formAddress.trim() || null,
-          ...tax.numbers,
-          payment_terms_days: terms,
-        });
+      ? this.http.patch(`${this.base}/${id}`, body)
+      : this.http.post(this.base, { code, ...body });
 
     call.subscribe({
       next: () => {

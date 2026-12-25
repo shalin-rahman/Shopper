@@ -6,10 +6,14 @@ from datetime import datetime
 from pydantic import BaseModel, Field, model_validator
 
 from core.tax_numbers import Bin, Nid, Tin
+from schemas.common import Attributes, OptionalText
 from schemas.party import PartyDues
 
 # How money is taken or given back at the counter.
 CounterMethod = Literal["cash", "bkash", "nagad", "rocket", "bank", "card"]
+
+# A label for lists. It changes no price.
+CustomerType = Literal["retail", "wholesale"]
 
 class CustomerBase(BaseModel):
     code: str = Field(..., min_length=1, max_length=32)
@@ -40,7 +44,9 @@ class CreditTerms(BaseModel):
         return self
 
 class CustomerCreate(CustomerBase, CreditTerms):
-    pass
+    customer_type: CustomerType = "retail"
+    delivery_address: OptionalText = None
+    attributes: Attributes = Field(default_factory=dict)
 
 class CustomerUpdate(CreditTerms):
     name_en: str | None = Field(default=None, min_length=1)
@@ -53,6 +59,11 @@ class CustomerUpdate(CreditTerms):
     bin: Bin = None
     nid: Nid = None
     tin: Tin = None
+    # Left out or null, the type stays.
+    customer_type: CustomerType | None = None
+    # As the numbers above. Custom fields are replaced as a whole.
+    delivery_address: OptionalText = None
+    attributes: Attributes = None
 
 class CustomerOut(PartyDues):
     id: UUID
@@ -70,6 +81,9 @@ class CustomerOut(PartyDues):
     credit_allowed: bool = True
     credit_unlimited: bool = False
     credit_limit: Decimal | None = None
+    customer_type: CustomerType = "retail"
+    delivery_address: str | None = None
+    attributes: dict[str, str] = Field(default_factory=dict)
     created_at: datetime
 
     model_config = {"from_attributes": True}

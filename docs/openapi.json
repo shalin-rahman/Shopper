@@ -908,6 +908,20 @@
       },
       "CustomerCreate": {
         "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
           "billing_address_bn": {
             "anyOf": [
               {
@@ -971,6 +985,27 @@
             "default": false,
             "title": "Credit Unlimited",
             "type": "boolean"
+          },
+          "customer_type": {
+            "default": "retail",
+            "enum": [
+              "retail",
+              "wholesale"
+            ],
+            "title": "Customer Type",
+            "type": "string"
+          },
+          "delivery_address": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Address"
           },
           "email": {
             "anyOf": [
@@ -1042,6 +1077,13 @@
       },
       "CustomerOut": {
         "properties": {
+          "attributes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Attributes",
+            "type": "object"
+          },
           "billing_address_bn": {
             "anyOf": [
               {
@@ -1104,6 +1146,26 @@
             "default": false,
             "title": "Credit Unlimited",
             "type": "boolean"
+          },
+          "customer_type": {
+            "default": "retail",
+            "enum": [
+              "retail",
+              "wholesale"
+            ],
+            "title": "Customer Type",
+            "type": "string"
+          },
+          "delivery_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Address"
           },
           "email": {
             "anyOf": [
@@ -1219,6 +1281,20 @@
       },
       "CustomerUpdate": {
         "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
           "billing_address_bn": {
             "anyOf": [
               {
@@ -1276,6 +1352,33 @@
             "default": false,
             "title": "Credit Unlimited",
             "type": "boolean"
+          },
+          "customer_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "retail",
+                  "wholesale"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
+          "delivery_address": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Address"
           },
           "email": {
             "anyOf": [
@@ -5760,6 +5863,80 @@
             ],
             "title": "Address"
           },
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "bank_account_name": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Name"
+          },
+          "bank_account_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account No"
+          },
+          "bank_branch": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Branch"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "bank_routing_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Routing No"
+          },
           "bin": {
             "anyOf": [
               {
@@ -5860,6 +6037,46 @@
               }
             ],
             "title": "Tin"
+          },
+          "trade_license_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade License No"
+          },
+          "wallet_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallet No"
+          },
+          "wallet_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bkash",
+                  "nagad",
+                  "rocket"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallet Type"
           }
         },
         "required": [
@@ -5881,6 +6098,80 @@
               }
             ],
             "title": "Address"
+          },
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "bank_account_name": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Name"
+          },
+          "bank_account_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account No"
+          },
+          "bank_branch": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Branch"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "bank_routing_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Routing No"
           },
           "bin": {
             "anyOf": [
@@ -6020,10 +6311,50 @@
             "title": "Total Due",
             "type": "string"
           },
+          "trade_license_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade License No"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "wallet_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallet No"
+          },
+          "wallet_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bkash",
+                  "nagad",
+                  "rocket"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallet Type"
           }
         },
         "required": [
@@ -6215,6 +6546,80 @@
             ],
             "title": "Address"
           },
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "bank_account_name": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Name"
+          },
+          "bank_account_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account No"
+          },
+          "bank_branch": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Branch"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "bank_routing_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Routing No"
+          },
           "bin": {
             "anyOf": [
               {
@@ -6317,6 +6722,46 @@
               }
             ],
             "title": "Tin"
+          },
+          "trade_license_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade License No"
+          },
+          "wallet_no": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallet No"
+          },
+          "wallet_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bkash",
+                  "nagad",
+                  "rocket"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallet Type"
           }
         },
         "title": "SupplierUpdate",
@@ -8971,6 +9416,28 @@
     "/v1/tenant/customers": {
       "get": {
         "operationId": "list_customers_v1_tenant_customers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "customer_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "retail",
+                    "wholesale"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Type"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -8985,6 +9452,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [

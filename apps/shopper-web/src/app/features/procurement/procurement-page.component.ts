@@ -173,6 +173,11 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
               }
             </select>
           </div>
+          @if (payTo(); as to) {
+            <p class="md:col-span-5 text-sm text-shopper-text break-words">
+              <span class="font-bold">{{ 'procurement.payTo' | transloco }}:</span> {{ to }}
+            </p>
+          }
           @if (!payPoId) {
             <label class="md:col-span-5 flex items-center gap-2 text-sm text-shopper-text">
               <input [(ngModel)]="payAdvance" name="payAdvance" type="checkbox" />
@@ -284,6 +289,17 @@ export class ProcurementPageComponent implements OnInit {
   payAmount: number | null = null;
   readonly payMethods = SUPPLIER_PAY_METHODS;
   payMethod: (typeof SUPPLIER_PAY_METHODS)[number] = 'cash';
+
+  /** The chosen supplier's account or wallet that fits the method; empty when there is none. */
+  payTo(): string {
+    const s = this.suppliers().find((row) => row.id === this.paySupplierId);
+    if (!s) return '';
+    if (this.payMethod === 'bank' || this.payMethod === 'check') {
+      return [s.bank_name, s.bank_branch, s.bank_account_name, s.bank_account_no, s.bank_routing_no]
+        .filter(Boolean).join(' · ');
+    }
+    return s.wallet_type === this.payMethod ? s.wallet_no ?? '' : '';
+  }
   payAdvance = false;
   /** Made when a return or payment form opens and kept on a retry, so the API records it once. */
   private requestId = '';

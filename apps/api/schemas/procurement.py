@@ -6,6 +6,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, model_validator
 
 from core.tax_numbers import Bin, Nid, Tin
+from schemas.common import Attributes, OptionalText
 from schemas.party import PartyDues
 from services.packs import check_line
 from services.units import QTY_LIMIT, line_money
@@ -27,6 +28,21 @@ class PurchaseReturnCreate(BaseModel):
     # The same id on a retry, so it counts once.
     request_id: UUID | None = None
 
+class SupplierDetails(BaseModel):
+    """The licence, where the supplier is paid, and the shop's own fields.
+
+    On a change, null or empty removes a detail; left out, it stays. Custom fields are replaced as a whole.
+    """
+    trade_license_no: OptionalText = None
+    bank_name: OptionalText = None
+    bank_branch: OptionalText = None
+    bank_account_name: OptionalText = None
+    bank_account_no: OptionalText = None
+    bank_routing_no: OptionalText = None
+    wallet_type: Literal["bkash", "nagad", "rocket"] | None = None
+    wallet_no: OptionalText = None
+    attributes: Attributes = Field(default_factory=dict)
+
 class SupplierBase(BaseModel):
     code: str = Field(..., min_length=1, max_length=32)
     name_en: str = Field(..., min_length=1)
@@ -39,10 +55,10 @@ class SupplierBase(BaseModel):
     nid: Nid = None
     tin: Tin = None
 
-class SupplierCreate(SupplierBase):
+class SupplierCreate(SupplierBase, SupplierDetails):
     payment_terms_days: int | None = Field(default=None, ge=0, le=3650)
 
-class SupplierUpdate(BaseModel):
+class SupplierUpdate(SupplierDetails):
     name_en: str | None = Field(default=None, min_length=1)
     name_bn: str | None = Field(default=None, min_length=1)
     contact_person: str | None = None
@@ -56,7 +72,7 @@ class SupplierUpdate(BaseModel):
     # The same: null removes it.
     payment_terms_days: int | None = Field(default=None, ge=0, le=3650)
 
-class SupplierOut(PartyDues):
+class SupplierOut(PartyDues, SupplierDetails):
     id: UUID
     tenant_id: UUID
     code: str

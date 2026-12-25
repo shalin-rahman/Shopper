@@ -86,6 +86,26 @@ describe('ProcurementPageComponent sending again', () => {
     expect(send('o1').is_advance).toBeFalse();
   });
 
+  it('shows the account or wallet that fits the payment method', () => {
+    const { page } = make();
+    page.suppliers.set([
+      { id: 's1', name_en: 'Mill', bank_name: 'Sonali', bank_account_no: '123', wallet_type: 'nagad', wallet_no: '01711000000' },
+      { id: 's2', name_en: 'Farm' },
+    ] as never);
+    const shown = (supplier: string, method: string) => {
+      page.paySupplierId = supplier;
+      page.payMethod = method as never;
+      return page.payTo();
+    };
+    expect(shown('s1', 'bank')).toBe('Sonali · 123');
+    expect(shown('s1', 'check')).toBe('Sonali · 123');
+    expect(shown('s1', 'nagad')).toBe('01711000000');
+    expect(shown('s1', 'bkash')).toBe('');
+    expect(shown('s1', 'cash')).toBe('');
+    expect(shown('s2', 'bank')).toBe('');
+    expect(shown('', 'bank')).toBe('');
+  });
+
   it('orders by pack with the cost of a pack, and by unit without one', () => {
     const { page, http } = make();
     const send = () => {

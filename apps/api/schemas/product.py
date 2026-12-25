@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from schemas.common import clean_attributes
 from services.units import check_qty
 
 def _barcode(value: str | None) -> str | None:
@@ -15,12 +16,6 @@ def _barcode(value: str | None) -> str | None:
     if value and not all(" " <= ch <= "~" for ch in value):
         raise ValueError("A barcode can only have English letters, digits and symbols")
     return value or None
-
-def _attributes(value: dict[str, str]) -> dict[str, str]:
-    cleaned = {k.strip(): v.strip() for k, v in value.items() if k.strip() and v.strip()}
-    if len(cleaned) > 20 or any(len(k) > 40 or len(v) > 200 for k, v in cleaned.items()):
-        raise ValueError("At most 20 custom fields, with names up to 40 and values up to 200 characters")
-    return cleaned
 
 class ProductBase(BaseModel):
     sku: str = Field(..., min_length=1, max_length=128)
@@ -60,7 +55,7 @@ class ProductBase(BaseModel):
     @field_validator("attributes")
     @classmethod
     def check_attributes(cls, value: dict[str, str]) -> dict[str, str]:
-        return _attributes(value)
+        return clean_attributes(value)
 
     @field_validator("sku", "name_en", "name_bn", "unit")
     @classmethod
@@ -112,7 +107,7 @@ class ProductUpdate(BaseModel):
     @field_validator("attributes")
     @classmethod
     def check_attributes(cls, value: dict[str, str] | None) -> dict[str, str]:
-        return _attributes(value or {})
+        return clean_attributes(value)
 
     @field_validator("name_en", "name_bn", "unit")
     @classmethod

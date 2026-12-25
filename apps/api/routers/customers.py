@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from uuid import UUID
 
 import asyncpg
@@ -15,7 +16,7 @@ from schemas import (
     OpeningDueSet,
     StatementOut,
 )
-from schemas.customer import CreditTerms
+from schemas.customer import CreditTerms, CustomerType
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import MANAGER_ROLES, AccountantDep, BranchDep, ManagerDep, StaffDep
@@ -29,7 +30,7 @@ router = APIRouter(prefix="/v1/tenant/customers", tags=["customers"])
 
 
 @router.get("", response_model=list[CustomerOut])
-async def list_customers(ctx: TenantCtxDep, _auth: StaffDep):
+async def list_customers(ctx: TenantCtxDep, _auth: StaffDep, customer_type: CustomerType | None = None):
     from core.config import get_settings
     settings = get_settings()
 
@@ -54,7 +55,7 @@ async def list_customers(ctx: TenantCtxDep, _auth: StaffDep):
 
     async with ctx.transaction() as conn:
         rows = await parties_with_dues(conn, CUSTOMER, "code")
-    return [_row_to_out(r) for r in rows]
+    return [_row_to_out(r) for r in rows if customer_type in (None, r["customer_type"])]
 
 
 def _check_may_set_terms(body: CreditTerms, auth: dict) -> None:
@@ -75,8 +76,9 @@ async def create_customer(ctx: TenantCtxDep, body: CustomerCreate, _auth: StaffD
                 INSERT INTO tenant_data.customers (
                     tenant_id, code, name_en, name_bn, phone, email,
                     billing_address_en, billing_address_bn, bin, nid, tin,
-                    credit_allowed, credit_unlimited, credit_limit
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                    credit_allowed, credit_unlimited, credit_limit,
+                    customer_type, delivery_address, attributes
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb)
                 RETURNING id
                 """,
                 ctx.tenant_id,
@@ -93,6 +95,9 @@ async def create_customer(ctx: TenantCtxDep, body: CustomerCreate, _auth: StaffD
                 body.credit_allowed,
                 body.credit_unlimited,
                 body.credit_limit,
+                body.customer_type,
+                body.delivery_address,
+                json.dumps(body.attributes),
             )
         except asyncpg.exceptions.UniqueViolationError:
             raise HTTPException(status_code=409, detail="Customer code already exists")
@@ -128,6 +133,10 @@ async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUp
                                         ELSE credit_unlimited AND $14::numeric IS NULL END,
                 credit_limit = CASE WHEN 'credit_limit' = ANY($11::text[]) THEN $14
                                     WHEN $13 THEN NULL ELSE credit_limit END,
+                customer_type = COALESCE($15, customer_type),
+                delivery_address = CASE WHEN 'delivery_address' = ANY($11::text[]) THEN $16
+                                        ELSE delivery_address END,
+                attributes = CASE WHEN 'attributes' = ANY($11::text[]) THEN $17::jsonb ELSE attributes END,
                 updated_at = now()
             WHERE id = $1
             """,
@@ -145,6 +154,9 @@ async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUp
             body.credit_allowed,
             body.credit_unlimited,
             body.credit_limit,
+            body.customer_type,
+            body.delivery_address,
+            json.dumps(body.attributes or {}),
         )
         return _row_to_out(await party_with_dues(conn, CUSTOMER, customer_id))
 
@@ -294,4 +306,7 @@ async def list_collections(ctx: TenantCtxDep, _auth: StaffDep, customer_id: UUID
 
 
 def _row_to_out(row: asyncpg.Record) -> CustomerOut:
-    return CustomerOut(**dict(row))
+    d = dict(row)
+    if isinstance(d.get("attributes"), str):
+        d["attributes"] = json.loads(d["attributes"])
+    return CustomerOut(**d)

@@ -211,6 +211,26 @@ describe('CustomersPageComponent collections', () => {
     expect(fixture.nativeElement.textContent).not.toContain('customers.applyToInvoice');
   });
 
+  it('saves the type, delivery address and custom fields, and filters the list by type', () => {
+    make();
+    const row = { id: 'c1', code: 'C1', name_en: 'Rahim', customer_type: 'wholesale', delivery_address: 'Godown 2', attributes: { Route: 'North' } };
+    page.openEdit(row);
+    expect([page.formType, page.formDelivery, page.formCustom]).toEqual(['wholesale', 'Godown 2', [{ name: 'Route', value: 'North' }]]);
+    page.formDelivery = ' ';
+    page.formCustom.push({ name: ' Van ', value: ' 7 ' }, { name: 'Empty', value: '' });
+    page.saveCustomer();
+    const sent = http.expectOne(`${BASE}/c1`).request.body;
+    expect([sent.customer_type, sent.delivery_address, sent.attributes]).toEqual(['wholesale', null, { Route: 'North', Van: '7' }]);
+
+    page.customers.set([row, { id: 'c2', code: 'C2', name_en: 'Karim' }] as never);
+    const ids = () => page.shown().map((c) => c.id);
+    expect(ids()).toEqual(['c1', 'c2']);
+    page.typeFilter.set('wholesale');
+    expect(ids()).toEqual(['c1']);
+    page.typeFilter.set('retail');
+    expect(ids()).toEqual(['c2']);
+  });
+
   it('sends clean tax numbers, null for an empty one, and nothing for a wrong one', () => {
     make();
     page.openEdit({ id: 'c1', code: 'C1', name_en: 'Rahim', nid: '1234567890' });

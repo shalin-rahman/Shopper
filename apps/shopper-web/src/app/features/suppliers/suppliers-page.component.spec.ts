@@ -37,4 +37,22 @@ describe('SuppliersPageComponent', () => {
     page.saveSupplier();
     http.expectNone(`${BASE}/s1`);
   });
+
+  it('saves the bank, wallet and custom fields, and null for a cleared one', () => {
+    TestBed.configureTestingModule({
+      imports: [SuppliersPageComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const page = TestBed.createComponent(SuppliersPageComponent).componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+
+    page.openEdit({ id: 's1', code: 'S1', name_en: 'Mill', bank_name: 'Sonali', wallet_type: 'bkash', wallet_no: '01711000000', attributes: { Route: 'North' } });
+    page.formDetails.bank_name = '';
+    page.formDetails.trade_license_no = ' TL-9 ';
+    page.saveSupplier();
+    expect(http.expectOne(`${BASE}/s1`).request.body).toEqual(jasmine.objectContaining({
+      trade_license_no: 'TL-9', bank_name: null, bank_account_no: null,
+      wallet_type: 'bkash', wallet_no: '01711000000', attributes: { Route: 'North' },
+    }));
+  });
 });

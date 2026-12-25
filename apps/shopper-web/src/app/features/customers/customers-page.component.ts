@@ -9,6 +9,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { LocaleService } from '../../core/i18n/locale.service';
 import { isManager } from '../../core/nav/nav-items';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
+import { CustomField, CustomFieldsComponent, customFields, readCustomFields } from '../../shared/components/custom-fields.component';
 import { OpeningDueComponent } from '../../shared/components/opening-due.component';
 import { PartyStatementComponent } from '../../shared/components/party-statement.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
@@ -19,6 +20,10 @@ import { PartyRow, dayText, dueText } from '../../shared/party';
 import {
   INVOICE_PAGE_MAX, InvoiceRow, InvoiceService, PAY_METHODS, PayMethod, apiError, moneyText, newRequestId,
 } from '../invoices/invoice.service';
+
+/** A label and a list filter only: it changes no price. */
+const CUSTOMER_TYPES = ['retail', 'wholesale'] as const;
+type CustomerType = (typeof CUSTOMER_TYPES)[number];
 
 /** Whose limit counts for a customer: the shop's, none, their own, or no credit at all. */
 type CreditChoice = 'default' | 'unlimited' | 'own' | 'none';
@@ -32,7 +37,7 @@ function creditChoice(row: any): CreditChoice {
 @Component({
   selector: 'app-customers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, PartyStatementComponent, OpeningDueComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -90,6 +95,18 @@ function creditChoice(row: any): CreditChoice {
             <label for="customers-address" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'customers.address' | transloco }}</label>
             <input id="customers-address" [(ngModel)]="formAddress" name="address" maxlength="500" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
+          <label class="field">
+            <span class="field__label">{{ 'customers.deliveryAddress' | transloco }}</span>
+            <input [(ngModel)]="formDelivery" name="deliveryAddress" maxlength="300" type="text" class="field__control" />
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'customers.type' | transloco }}</span>
+            <select [(ngModel)]="formType" name="customerType" class="field__control">
+              @for (t of types; track t) {
+                <option [value]="t">{{ 'customers.types.' + t | transloco }}</option>
+              }
+            </select>
+          </label>
           <app-tax-numbers [numbers]="formTax" />
           @if (manager()) {
             <label class="field">
@@ -113,6 +130,7 @@ function creditChoice(row: any): CreditChoice {
               <span class="text-sm text-shopper-text">{{ creditText(formRow) }} · {{ 'customers.credit.managerOnly' | transloco }}</span>
             </p>
           }
+          <app-custom-fields [fields]="formCustom" />
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="cancelCustomerForm()">
               {{ 'branches.cancel' | transloco }}
@@ -211,8 +229,17 @@ function creditChoice(row: any): CreditChoice {
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
           </div>
         } @else {
+          <label class="field mb-4 max-w-xs">
+            <span class="field__label">{{ 'customers.type' | transloco }}</span>
+            <select [ngModel]="typeFilter()" (ngModelChange)="typeFilter.set($event)" class="field__control">
+              <option value="">{{ 'customers.types.all' | transloco }}</option>
+              @for (t of types; track t) {
+                <option [value]="t">{{ 'customers.types.' + t | transloco }}</option>
+              }
+            </select>
+          </label>
           <app-shopper-data-grid
-            [data]="customers()"
+            [data]="shown()"
             [columns]="columns"
           >
             <ng-template #cell let-row="row" let-col="col">
@@ -222,6 +249,9 @@ function creditChoice(row: any): CreditChoice {
                 }
                 @case ('oldest_due_date') {
                   <span class="whitespace-nowrap">{{ day(row.oldest_due_date) }}</span>
+                }
+                @case ('customer_type') {
+                  <span class="whitespace-nowrap">{{ 'customers.types.' + (row.customer_type ?? 'retail') | transloco }}</span>
                 }
                 @case ('credit') {
                   <span class="whitespace-nowrap">{{ creditText(row) }}</span>
@@ -285,6 +315,13 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/customers`;
 
   customers = signal<any[]>([]);
+  readonly types = CUSTOMER_TYPES;
+  typeFilter = signal<CustomerType | ''>('');
+  /** The list below the forms; the forms themselves offer every customer. */
+  readonly shown = computed(() => {
+    const type = this.typeFilter();
+    return type ? this.customers().filter((c) => (c.customer_type ?? 'retail') === type) : this.customers();
+  });
   collections = signal<any[]>([]);
   loading = signal(false);
   saving = signal(false);
@@ -307,6 +344,9 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   formPhone = '';
   formEmail = '';
   formAddress = '';
+  formDelivery = '';
+  formType: CustomerType = 'retail';
+  formCustom: CustomField[] = [];
   formTax = taxForm();
   /** The customer being edited, as listed, or null for a new one. */
   formRow: any = null;
@@ -335,6 +375,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   columns = [
     { key: 'code', label: 'customers.cols.code', bold: true },
     { key: 'name_en', label: 'customers.cols.nameEn' },
+    { key: 'customer_type', label: 'customers.type' },
     { key: 'total_due', label: 'party.customers.due', align: 'right' },
     { key: 'oldest_due_date', label: 'party.oldest' },
     { key: 'credit', label: 'customers.credit.label' },
@@ -399,6 +440,9 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.formPhone = '';
     this.formEmail = '';
     this.formAddress = '';
+    this.formDelivery = '';
+    this.formType = 'retail';
+    this.formCustom = [];
     this.formTax = taxForm();
     this.fillCredit(null);
     this.panel.set(null);
@@ -414,6 +458,9 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.formPhone = row.phone ?? '';
     this.formEmail = row.email ?? '';
     this.formAddress = row.billing_address_en ?? '';
+    this.formDelivery = row.delivery_address ?? '';
+    this.formType = row.customer_type ?? 'retail';
+    this.formCustom = customFields(row.attributes);
     this.formTax = taxForm(row);
     this.fillCredit(row);
     this.panel.set(null);
@@ -499,26 +546,21 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
       return;
     }
     this.saving.set(true);
+    const body = {
+      name_en: nameEn,
+      name_bn: this.formNameBn.trim() || nameEn,
+      phone: this.formPhone.trim() || null,
+      email: this.formEmail.trim() || null,
+      billing_address_en: this.formAddress.trim() || null,
+      delivery_address: this.formDelivery.trim() || null,
+      customer_type: this.formType,
+      attributes: readCustomFields(this.formCustom),
+      ...tax.numbers,
+      ...this.creditTerms(),
+    };
     const call = id
-      ? this.http.patch(`${this.base}/${id}`, {
-          name_en: nameEn,
-          name_bn: this.formNameBn.trim() || nameEn,
-          phone: this.formPhone.trim() || null,
-          email: this.formEmail.trim() || null,
-          billing_address_en: this.formAddress.trim() || null,
-          ...tax.numbers,
-          ...this.creditTerms(),
-        })
-      : this.http.post(this.base, {
-          code,
-          name_en: nameEn,
-          name_bn: this.formNameBn.trim() || nameEn,
-          phone: this.formPhone.trim() || null,
-          email: this.formEmail.trim() || null,
-          billing_address_en: this.formAddress.trim() || null,
-          ...tax.numbers,
-          ...this.creditTerms(),
-        });
+      ? this.http.patch(`${this.base}/${id}`, body)
+      : this.http.post(this.base, { code, ...body });
 
     call.subscribe({
       next: () => {
