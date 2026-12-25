@@ -16,6 +16,7 @@ Shopper is in active development and has no tagged release. The business require
 
 - **Shops cannot see each other's data.** PostgreSQL Row Level Security enforces isolation in the database, and the tenant is read from the request host (`<shop>.<root-domain>`).
 - **Built for the local market.** The web app has English and Bangla strings (`en.json`, `bn.json`) and is checked at phone width.
+- **Fits how shops sell.** Rice by the kilo in decimals, and boxes bought whole and sold by the piece, in the API and on the web.
 - **Sales keep working without a connection.** The POS app syncs products from `/pos/sync` and queues sales and stock adjustments for upload.
 - **One stack to run.** `docker compose` starts the API, the web app and the gateway.
 
@@ -34,7 +35,7 @@ Open <http://localhost> for the web app or <http://localhost:8000/docs> for the 
 
 ## Real output
 
-The API unit tests, run on 2026-12-24 from `apps/api`:
+The API unit tests, run on 2026-12-25 from `apps/api`:
 
 ```text
 $ python -m pytest -q --ignore=tests/integration
@@ -42,7 +43,7 @@ $ python -m pytest -q --ignore=tests/integration
 706 passed, 12 skipped
 ```
 
-The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 328 passed, 0 skipped.
+The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 329 passed, 0 skipped.
 
 ## What works today
 
@@ -51,14 +52,14 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Tenant routing from the host, RLS | `apps/api/core/tenant_context.py`, `database/migrations` | Done |
 | Catalog, inventory, procurement, suppliers, customers | `apps/api/routers` | Done |
 | Invoices, returns, receipts, expenses, VAT reports | `apps/api/routers` | Done |
-| Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoices.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
+| Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoice_payments.py`, `invoice_returns.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
 | Customer and supplier statements (PDF in English and Bangla), credit limits, opening dues | `apps/api/services/party.py`, `statement_pdf.py`; web `features/customers`, `features/suppliers` | Done |
 | Accounts | `apps/api/routers`; web `features/accounting`, `features/reports` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; profit and loss, balance sheet, trial balance and cash book with Excel; `scripts/check_books.py` checks that the books match the records |
 | Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day with Excel, VAT registers, stock value, aging and monthly totals; other sales, purchase, expense and platform admin reports are planned (master plan U9 to U16) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
 | Web back office (English and Bangla) | `apps/shopper-web` | Done, 268 unit tests and 68 Playwright checks passed |
-| Flutter POS with offline sync | `shopper-mobile` | Done, 128 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
+| Flutter POS with offline sync | `shopper-mobile` | Done, 137 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
 | GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
 | Published Docker images | GitHub Packages, from `.github/workflows/ci.yml` | Set up, not yet run |
 | Deployment to Render with a Neon database | `render.yaml`, `infra/render` | Set up, not yet run there |

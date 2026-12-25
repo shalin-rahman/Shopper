@@ -659,7 +659,8 @@ void main() {
       expect((products[0].unit, products[0].allowDecimal), ('kg', true));
       expect(products[0].packs.single, const ProductPack(id: 'k1', nameEn: 'sack', nameBn: 'বস্তা', factor: 50, barcode: 'SACK50'));
       expect(products[0].packs.single.pricedFor(products[0]).sellPrice, 6275);
-      expect((products[1].allowDecimal, products[1].packs), (false, isEmpty));
+      expect(products[1].allowDecimal, isFalse);
+      expect(products[1].packs, isEmpty);
 
       expect(products[1].category, isNull);
       expect(products[1].price, 20.0);

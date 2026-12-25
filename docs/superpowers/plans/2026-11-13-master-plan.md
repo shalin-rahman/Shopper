@@ -40,7 +40,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-25):** API unit `706 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `328 passed, 0 skipped`. Web: `ng test` 268 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 128 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-25):** API unit `706 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `329 passed, 0 skipped`. Web: `ng test` 268 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 137 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -172,8 +172,8 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | T6 | Gate: the books always balance | T5 | done | 2026-12-24 |
 | U1 | DB+API: decimal quantities by unit | S9 | done | 2026-12-24 |
 | U2 | DB+API+web: buy by box, sell by piece | U1 | done | 2026-12-25 |
-| U3 | Mobile: decimals and packs | U1, U2, S2 | todo |  |
-| U17 | API: split `routers/invoices.py` | U2 | todo |  |
+| U3 | Mobile: decimals and packs | U1, U2, S2 | done | 2026-12-25 |
+| U17 | API: split `routers/invoices.py` | U2 | done | 2026-12-25 |
 | U18 | DB+API+web: rounding as a shop setting | U2, U17 | todo |  |
 | U19 | Mobile: the shop's rounding at the till | U3, U18 | todo |  |
 | U7 | Receipts with the shop's name | U3, U19 | todo |  |
@@ -313,30 +313,6 @@ Every report and write route was compared with what a shop and the platform admi
 
 ---
 
-## U3. Mobile: decimals and packs
-
-**Needs:** U1, U2, S2. **Files:** drift tables (schema 7; it is 6 since 2026-12-24) and `app_database.g.dart`; cart, order, product entities, repositories, use cases and blocs; cart, products, scan, inventory, checkout, VAT report and Business Analytics screens; `.arb`; `apps/api/routers/pos.py`; tests.
-
-**Read first:** `routers/pos.py` (`OfflinePunchLine`, `parse_offline_punch_orders`, `pos_sync_data`, `pos_offline_punch`); `services/packs.py` (`check_line`, `find_pack`); mobile `app_database.dart` (the upgrade steps), `cart_bloc.dart`, `cart.dart`, `scan_screen.dart`. Test to copy: `shopper-mobile/test/data/sources/local/upgrade_test.dart`.
-
-**Rules:** `orderItems.quantity`, `cartItems.quantity` and `products.stockQuantity` become real, with a tested upgrade from 6 to 7 that keeps unsynced sales. `orders` gains `soldBy` (staff id), sent as `soldBy`; the server stores it in `created_by` when it is a staff member of this shop, else the token's user, because another cashier may do the sync (`routers/pos.py` and its test). `toDouble(stock).round()` goes. Weighed goods open a number pad for quantity or amount ("৳50 worth" gives the quantity at 3 decimals); the plus and minus steps stay for pieces. Pack choice on the scan card and in the cart; a pack barcode selects the pack. Money uses the U1 rounding and value table: `apps/api/tests/unit/line_money.json` (`amount` is before VAT, `vat` is on the rounded amount; round half up on exact decimals, since a `double` gets 1.005 wrong). `/pos/sync` sends `unit` and `allow_decimal`; send `quantity` as text with at most 3 decimals. **Tests:** upgrade with one unsynced sale; value table; scan of a pack.
-
-## U17. API: split `routers/invoices.py`
-
-**Needs:** U2. **Files:** `apps/api/routers/invoices.py`; new `apps/api/routers/invoice_returns.py`, `apps/api/routers/invoice_payments.py`, `apps/api/services/invoice_lines.py`; `apps/api/main.py`; import lines only in `test_checkout_link.py`, `test_credit_note_vat.py`, `test_invoice_issue.py`, `test_product_invoice_core.py`, `test_units.py`; `docs/openapi.json`; `docs/README.landing.md`, `docs/ShopperRequirements.md`, `docs/ARCHITECTURE_MAP.md` where they name the file.
-
-**Read first:** `grep -n "^def \|^async def \|^@router" apps/api/routers/invoices.py`, its imports, and the two lines in `main.py` that name `invoices`. Move by line range with a script; the bodies need no reading.
-
-**Facts:** the file has about 1,360 lines, and U4, U6, U13, R5 and V15 all open it. Only `main.py` and the five tests import it.
-
-**Rules:** a pure move. Function names, bodies, SQL, routes, roles and answers do not change; nothing is renamed, tidied or fixed (a fault found goes into the plan). Each router uses `prefix="/v1/tenant/invoices"` and `tags=["invoices"]`, and `main.py` includes all three. Routers do not import each other.
-- `services/invoice_lines.py` (used by more than one router): `_money`, `_line_subtotal`, `_calculate_invoice_totals`, `_split_discount`, `_lines_vat`, `_write_sales_vat_lines`, `_restock_at_sale_cost`, `_earlier_refund`, `_insert_refund`, `_read_invoice`, `_row_to_out`.
-- `routers/invoice_returns.py`: `create_sales_return`, `_earlier_return`, `_allocate_return_item`, `_apply_return_discount`, `_write_credit_note_vat_lines`, `_TOTAL_SLACK`.
-- `routers/invoice_payments.py`: `take_payment`, `refund_invoice`, `_check_payable`, `create_checkout_link`, `get_invoice_qr`, `get_invoice_mushak_pdf`.
-- `routers/invoices.py` keeps the rest: create, list, read, issue, cancel, `set_missing_buyer` and their helpers. A helper that U2 added goes where it is used; if two files use it, into the service.
-
-**Tests:** no new test file. The full unit and integration suites pass with the same counts as before the split. A script compares the source of every function (`ast.get_source_segment`) in `git show HEAD:apps/api/routers/invoices.py` with the new files: all present once, all equal. If the file has uncommitted changes at the start, keep a copy of it outside the repository and compare with that. After `export_openapi.py`, `docs/openapi.json` has the same paths and schemas; only the order may differ.
-
 ## U18. DB+API+web: rounding as a shop setting (D33)
 
 **Needs:** U2, U17. **Files:** new `database/migrations/<MIG>_rounding.sql` and its static test; `apps/api/services/units.py`, `invoice_lines.py`, `ledger.py`; `routers/settings.py`, `invoices.py`, `invoice_returns.py`, `invoice_payments.py`, `pos.py`, `procurement.py`, `inventory.py`, `receipts.py`, `books.py`; `schemas/tenant.py`, `invoice.py`, `procurement.py`; `line_money.json`; web settings page, tenant settings service, invoice and purchase forms; `en.json`, `bn.json`; new `tests/integration/test_rounding.py`; `test_check_books.py`, `test_units.py`; `docs/openapi.json`.
@@ -383,7 +359,9 @@ Every report and write route was compared with what a shop and the platform admi
 
 **Read first:** `routers/pos.py` (`parse_offline_punch_orders`, `pos_sync_data`, `pos_offline_punch`); `routers/settings.py` (`update_tenant_settings`); mobile `cart_bloc.dart`, `checkout_screen.dart`. Tests to copy: `test_party_credit.py` (`test_a_till_sale_is_never_refused_but_flagged`), `shopper-mobile/test/screens/checkout_change_test.dart`.
 
-**Rules:** invoice discount in taka or percent. `/pos/sync` sends customers (id, code, names, phone, due). Checkout picks a customer or adds one by name and phone; credit needs a customer. `customerId` goes with the order; the server already takes it, checks it is this shop's and flags a sale above the credit limit (`over_credit_limit`, T5). A cashier can still avoid the limit by selling to a walk-in and linking the customer later through a collection (seen in T5): flag that sale when it is linked. New setting `cashier_discount_limit_pct` (default 5): above it the till asks for a manager's login while online; offline it is refused. The server accepts the sale but flags a price below list or a discount above the limit, shown to managers in S8's summary. The till receives no buying price.
+**Found in U3 (2026-12-25, from reading):** `CartItem.subtotal` already takes the discount off and `Cart.total` takes it off again; the server wants `subtotal` before the discount. No screen sets a discount yet, so nothing is wrong today. Settle it here.
+
+**Rules:** invoice discount in taka or percent. `/pos/sync` sends customers (id, code, names, phone, due). Checkout picks a customer or adds one by name and phone; credit needs a customer. `customerId` goes with the order; the server already takes it, checks it is this shop's and flags a sale above the credit limit (`over_credit_limit`, T5). A cashier can still avoid the limit by selling to a walk-in and linking the customer later through a collection (seen in T5): flag that sale when it is linked. New setting `cashier_discount_limit_pct` (default 5): above it the till asks for a manager's login while online; offline it is refused. The server accepts the sale but flags a price below list or a discount above the limit, shown to managers in S8's summary. The till receives no buying price. The cart's plus button stops at 99 (`maxQuantity` of `ShopperQuantitySelector` in `common.dart`), though the cart accepts 9999 and scanning goes past 99, and a count of pieces or packs cannot be typed (older than U3, seen while checking it): use the cart's own limit and let a tap on the count open the number pad in whole numbers.
 
 ## U6. Shifts and day-end
 
@@ -399,7 +377,7 @@ Every report and write route was compared with what a shop and the platform admi
 
 **Read first:** `services/shop_print.py` (`header_lines`, `footer_text`, `draw_logo`); `routers/receipts.py` (`get_thermal_receipt`); `services/statement_pdf.py` (`_fonts`, `_marked`); `routers/pos.py` (`pos_sync_data`); mobile `printer_service.dart`. Test to copy: `test_shop_print.py`.
 
-**Rules:** `/pos/sync` sends the shop header, footer, payment lines and BIN from `services/shop_print.py`. The till caches them and prints: shop name, address, BIN, invoice number, date, cashier, customer, lines with unit, subtotal, discount, VAT, total, received, change, due. No "SHOPPER POS". 58 mm and 80 mm widths. Bangla prints as an image when the printer has no Bangla font. API receipts gain discount, received and cashier. Reprints say "Copy". The Bangla PDF in `routers/receipts.py` uses a font without Latin letters and does not join Bangla letters (seen in T5): use the font helpers of `services/statement_pdf.py`. The text receipt prints prices and line totals without paisa, so 0.333 kg at 89.50 reads 90 and 30, and a quantity of 6 characters or more moves its row (seen in U1): print 2 decimals and make room.
+**Rules:** `/pos/sync` sends the shop header, footer, payment lines and BIN from `services/shop_print.py`. The till caches them and prints: shop name, address, BIN, invoice number, date, cashier, customer, lines with unit, subtotal, discount, VAT, total, received, change, due. No "SHOPPER POS". 58 mm and 80 mm widths. Bangla prints as an image when the printer has no Bangla font. API receipts gain discount, received and cashier. Reprints say "Copy". The Bangla PDF in `routers/receipts.py` uses a font without Latin letters and does not join Bangla letters (seen in T5): use the font helpers of `services/statement_pdf.py`. The text receipt prints prices and line totals without paisa, so 0.333 kg at 89.50 reads 90 and 30, and a quantity of 6 characters or more moves its row (seen in U1): print 2 decimals and make room. The till's receipt lines (`_formatOrderReceipt` in `checkout_screen.dart`, `_formatReceipt` in `daily_sales_register_screen.dart`) print `item.total`, which includes VAT, after quantity x price: with 15% VAT a line reads "1 x 100.00 = 115.00" and the lines do not add up to the printed subtotal (older than U3, seen while checking it): print the line amount without VAT, and test it with a VAT product.
 
 ## U8. Low stock, stock count, cost rules
 

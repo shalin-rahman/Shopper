@@ -1,0 +1,232 @@
+"""Payments, refunds, checkout links and papers of an invoice."""
+from __future__ import annotations
+
+from uuid import UUID
+from datetime import timedelta
+
+import io
+
+import asyncpg
+import qrcode
+from fastapi import APIRouter, HTTPException, Response
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import inch
+
+from schemas import CheckoutLinkOut, InvoiceOut, InvoicePaymentCreate, InvoiceRefundCreate
+from core.clock import shop_today
+from core.storefront_url import tenant_storefront_url
+from core.tenant_context import TenantCtxDep
+from core.dependencies import BranchDep, SettingsDep, StaffDep
+from services.buyer import buyer_on_paper, number_line, refuse_opening
+from services.checkout_link import new_checkout_link
+from services.invoice_lines import _earlier_refund, _insert_refund, _read_invoice
+from services.ledger import RECEIVABLE, post_money
+from services.packs import PAPER_LINES, paper_price, paper_qty
+from services.payment_settlement import (
+    drawer_branch,
+    lock_invoice,
+    refund_due,
+    request_id_used,
+    settle_invoice,
+)
+from services.shop_print import draw_fitted, draw_logo, footer_text, header_lines, payment_lines
+
+router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
+
+
+@router.post("/{id}/payments", response_model=InvoiceOut, status_code=201)
+async def take_payment(
+    ctx: TenantCtxDep, id: UUID, body: InvoicePaymentCreate, auth: StaffDep, branch: BranchDep
+):
+    """Record money taken at the counter for an invoice."""
+    try:
+        async with ctx.transaction() as conn:
+            invoice = await lock_invoice(conn, branch, id)
+            uid = UUID(str(auth["uid"]))
+            settlement_id = await settle_invoice(
+                conn, id, body.amount, body.payment_method, "counter", body.request_id, uid, body.reference_no,
+            )
+            if settlement_id:
+                await post_money(
+                    conn, ctx, ref_type="payment", ref_id=settlement_id, method=body.payment_method,
+                    amount=body.amount, entry_date=shop_today(), against=RECEIVABLE, branch_id=invoice["branch_id"],
+                    money_branch_id=await drawer_branch(conn, branch, invoice), created_by=uid,
+                )
+            return await _read_invoice(conn, id)
+    except asyncpg.exceptions.UniqueViolationError:
+        # Two invoices sent the same request id at the same moment.
+        raise request_id_used()
+
+
+@router.post("/{id}/refunds", response_model=InvoiceOut, status_code=201)
+async def refund_invoice(
+    ctx: TenantCtxDep, id: UUID, body: InvoiceRefundCreate, auth: StaffDep, branch: BranchDep
+):
+    """Record money given back at the counter, at most what the shop holds above the invoice total."""
+    try:
+        async with ctx.transaction() as conn:
+            invoice = await lock_invoice(conn, branch, id)
+            if not await _earlier_refund(conn, body.request_id, id):
+                if body.amount > refund_due(invoice):
+                    raise HTTPException(status_code=400, detail="Refund exceeds what is due back to the customer")
+                await _insert_refund(conn, ctx, invoice, body.amount, body, auth, branch, note=body.note)
+            return await _read_invoice(conn, id)
+    except asyncpg.exceptions.UniqueViolationError:
+        raise request_id_used()
+
+
+async def _check_payable(conn, id: UUID) -> None:
+    """A customer link only makes sense once the invoice is issued and not cancelled."""
+    row = await conn.fetchrow("SELECT id, status FROM tenant_data.invoices WHERE id = $1", id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    if row["status"] in ("draft", "cancelled"):
+        raise HTTPException(status_code=409, detail=f"A {row['status']} invoice cannot be paid")
+
+
+@router.post("/{id}/checkout-link", response_model=CheckoutLinkOut)
+async def create_checkout_link(ctx: TenantCtxDep, id: UUID, settings: SettingsDep, _auth: StaffDep):
+    """Signed link a customer can use to view and pay this invoice."""
+    async with ctx.transaction() as conn:
+        await _check_payable(conn, id)
+    token, expires, path = new_checkout_link(ctx.tenant_id, id, settings.jwt_secret_key)
+    return CheckoutLinkOut(invoice_id=id, token=token, expires=expires, path=path)
+
+
+@router.get("/{id}/qr", responses={200: {"content": {"image/png": {}}}})
+async def get_invoice_qr(ctx: TenantCtxDep, id: UUID, settings: SettingsDep, _auth: StaffDep):
+    async with ctx.transaction() as conn:
+        await _check_payable(conn, id)
+
+    # The QR opens the signed checkout page. It must not carry gateway keys:
+    # anyone holding the printed invoice can read it.
+    base_url = tenant_storefront_url(settings.storefront_public_base_url, ctx.subdomain)
+    # A printed invoice is kept for weeks, so its link lasts longer than a screen link.
+    _, _, path = new_checkout_link(
+        ctx.tenant_id, id, settings.jwt_secret_key, timedelta(days=settings.printed_checkout_link_days)
+    )
+    qr_payload = f"{base_url.rstrip('/')}{path}"
+
+    qr = qrcode.QRCode(
+        version=1,
+        error_correction=qrcode.constants.ERROR_CORRECT_L,
+        box_size=10,
+        border=4,
+    )
+    qr.add_data(qr_payload)
+    qr.make(fit=True)
+
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    
+    return Response(content=buf.getvalue(), media_type="image/png")
+
+
+@router.get("/{id}/mushak", responses={200: {"content": {"application/pdf": {}}}})
+async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
+    async with ctx.transaction() as conn:
+        invoice_row = await conn.fetchrow(
+            "SELECT * FROM tenant_data.invoices WHERE id = $1", id
+        )
+        if not invoice_row:
+            raise HTTPException(status_code=404, detail="Invoice not found")
+        refuse_opening(invoice_row)
+        buyer = await buyer_on_paper(conn, invoice_row)
+
+        line_rows = await conn.fetch(PAPER_LINES, id)
+
+        tenant_settings = await conn.fetchrow(
+            "SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id
+        )
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    width, height = A4
+    
+    # Header: the shop, then Mushak 6.3
+    draw_logo(c, tenant_settings, 1 * inch, height - 1.2 * inch, 1 * inch, 0.7 * inch)
+    tenant_name = tenant_settings['legal_title_en'] if tenant_settings and tenant_settings.get('legal_title_en') else ctx.subdomain
+    c.setFont("Helvetica-Bold", 14)
+    c.drawCentredString(width / 2.0, height - 0.7 * inch, tenant_name)
+    c.setFont("Helvetica", 9)
+    y = height - 0.9 * inch
+    for text in header_lines(tenant_settings):
+        c.drawCentredString(width / 2.0, y, text)
+        y -= 0.15 * inch
+    # Everything below the header moves down when the header is long.
+    top = min(height - 1.6 * inch, y - 0.2 * inch)
+    c.setFont("Helvetica-Bold", 16)
+    c.drawCentredString(width / 2.0, top, "Mushak 6.3 - Tax Invoice")
+    c.setFont("Helvetica", 12)
+    c.drawString(1 * inch, top - 0.4 * inch, f"Invoice No: {invoice_row['invoice_no']}")
+
+    c.setFont("Helvetica", 10)
+    y = top - 0.6 * inch
+    for text in (
+        buyer["buyer_name_en"] and f"Buyer: {buyer['buyer_name_en']}",
+        buyer["buyer_address_en"] and f"Address: {buyer['buyer_address_en']}",
+        number_line(buyer),
+    ):
+        if text:
+            c.drawString(1 * inch, y, text[:95])
+            y -= 0.18 * inch
+
+    # Lines
+    y -= 0.3 * inch
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(1 * inch, y, "Description")
+    c.drawString(4 * inch, y, "Qty")
+    c.drawString(5 * inch, y, "Unit Price")
+    c.drawString(6 * inch, y, "VAT")
+    c.drawString(7 * inch, y, "Total")
+    
+    y -= 0.2 * inch
+    c.setFont("Helvetica", 10)
+    for lr in line_rows:
+        c.drawString(1 * inch, y, str(lr['description'])[:30])
+        draw_fitted(c, 4 * inch, y, paper_qty(lr), 0.95 * inch, "Helvetica", 10)
+        c.drawString(5 * inch, y, str(paper_price(lr)))
+        c.drawString(6 * inch, y, str(lr['vat_amount']))
+        c.drawString(7 * inch, y, str(lr['line_total']))
+        y -= 0.2 * inch
+    
+    # Totals
+    y -= 0.4 * inch
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(4 * inch, y, "Subtotal:")
+    c.drawString(6 * inch, y, str(invoice_row['subtotal']))
+    
+    y -= 0.2 * inch
+    c.drawString(4 * inch, y, "Total VAT:")
+    c.drawString(6 * inch, y, str(invoice_row['total_vat']))
+    
+    y -= 0.2 * inch
+    c.drawString(4 * inch, y, "Total Amount:")
+    c.drawString(6 * inch, y, str(invoice_row['total_amount']))
+
+    y -= 0.2 * inch
+    c.drawString(4 * inch, y, "Amount Paid:")
+    c.drawString(6 * inch, y, str(invoice_row['amount_paid']))
+
+    y -= 0.2 * inch
+    c.drawString(4 * inch, y, "Balance Due:")
+    c.drawString(6 * inch, y, str(invoice_row['balance_due']))
+
+    c.setFont("Helvetica", 9)
+    y -= 0.4 * inch
+    for text in [*payment_lines(tenant_settings), footer_text(tenant_settings)]:
+        if not text:
+            continue
+        if y < 0.5 * inch:
+            c.showPage()
+            c.setFont("Helvetica", 9)
+            y = height - 1 * inch
+        c.drawString(1 * inch, y, text)
+        y -= 0.16 * inch
+
+    c.showPage()
+    c.save()
+    
+    return Response(content=buf.getvalue(), media_type="application/pdf")

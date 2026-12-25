@@ -6,12 +6,9 @@ import pytest
 from pydantic import ValidationError
 from fastapi import HTTPException
 
-from routers.invoices import (
-    _allocate_return_item,
-    _apply_return_discount,
-    _calculate_invoice_totals,
-)
+from routers.invoice_returns import _allocate_return_item, _apply_return_discount
 from routers.products import _row_to_out
+from services.invoice_lines import _calculate_invoice_totals
 from schemas import (
     InvoiceCreate,
     InvoiceLineCreate,

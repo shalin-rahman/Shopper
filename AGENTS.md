@@ -12,9 +12,9 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 
 ## Commands
 - API: `cd apps/api && python -m pytest -q` (recorded 2026-12-25: 706 passed without `tests/integration`).
-- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-25: 328 passed, 0 skipped).
+- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-25: 329 passed, 0 skipped).
 - Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-25: 268 unit tests, 68 e2e passed).
-- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-24: 128 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
+- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-25: 137 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
 - Backups: `docker build -t shopper-backup infra/backup && bash infra/backup/test.sh shopper-backup` (own throwaway servers, about 1 minute; CI job `backup-restore`).
 
 ## Rules that broke things before
@@ -25,7 +25,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - An opening due is an invoice or purchase order with `is_opening`: leave it out of every sales, purchase, VAT and Mushak query, but not out of what is owed. Read what is owed through `services/party.py`.
 - `scripts/check_books.py` compares the books with their sources. A change that posts from a new kind of record adds that record there, and its event to `KINDS` in `tests/integration/test_check_books.py`. Never widen its allowance to make a run pass.
 - A route that takes a quantity calls `require_qty` (`services/units.py`): 3 decimals for weighed units (English and Bangla names), whole numbers for others. A sale line costs `line_money`; its value table for API, web and till is `apps/api/tests/unit/line_money.json`.
-- Stock, cost layers and returns are in the product's own unit only. A purchase or sale line given in packs goes through `services/packs.py`; the money comes from the pack price, not from the rounded piece price.
+- Stock, cost layers and returns are in the product's own unit only. A purchase or sale line given in packs goes through `services/packs.py`; the money comes from the pack price, not from the rounded piece price. The till does the same in `lib/core/money.dart`: never work out money there with plain doubles.
 - asyncpg has no JSONB codec: parse JSONB text with `json.loads`, write with `json.dumps(...)` and `::jsonb`.
 - The API refuses to start without a real `JWT_SECRET_KEY` (32+ chars) unless `TESTING`, nor without `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD_HASH` (tests get theirs from `tests/conftest.py`). bcrypt stays `<5` (passlib 1.7.4).
 - Tenant comes from the Host (`<tenant>.<PLATFORM_ROOT_DOMAIN>`); `X-Shopper-Tenant` and localhost work only with `ALLOW_TENANT_OVERRIDE=true` (dev).

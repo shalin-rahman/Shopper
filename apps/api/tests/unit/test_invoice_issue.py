@@ -7,7 +7,8 @@ import pytest
 from fastapi import HTTPException
 
 from core.dependencies import BranchChoice
-from routers.invoices import _split_discount, cancel_invoice, issue_invoice
+from routers.invoices import cancel_invoice, issue_invoice
+from services.invoice_lines import _split_discount
 from tests.unit.ledger_fake import LedgerFake
 from tests.unit.stock_fake import MAIN_BRANCH, StockLevels
 

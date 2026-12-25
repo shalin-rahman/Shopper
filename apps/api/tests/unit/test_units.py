@@ -10,7 +10,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from routers.invoices import _calculate_invoice_totals
+from services.invoice_lines import _calculate_invoice_totals
 from routers.pos import parse_offline_punch_orders
 from schemas import InvoiceLineCreate, ProductCreate
 from services.units import allows_decimal, check_qty, format_qty, line_money, require_qty

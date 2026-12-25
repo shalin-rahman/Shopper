@@ -73,6 +73,7 @@ Acceptance criteria:
 - A partially paid invoice retains correct balance due.
 - Unpaid finalized offline sales retain the full balance due and are not represented as drafts.
 - Offline POS settlement equals the collected amount; omitted `amount_paid` means unpaid and overpayment is rejected.
+- A sale line takes up to 3 decimals for goods sold by weight, volume or length, and whole numbers for all others; at the till a wrong quantity rejects only that order. Its price is rounded half up to paisa, the same way on invoices and on sales sent by the till (U1, `test_units.py`, `line_money.json`, `test_pos_e2e.py`, tested on PostgreSQL 2026-12-25).
 - Amounts on new invoices are in whole paisa, line by line. Returns, in one or several parts, give back exactly what was sold.
 - Counter payments and collections never exceed the balance, also when two arrive at once. A collection always names its invoice.
 - After a return the invoice shows what is owed back, and refunds never exceed it.
@@ -81,7 +82,7 @@ Acceptance criteria:
 - An invoice whose unpaid part takes a customer above the credit limit is not issued unless a manager allows it; a till sale is accepted and marked (T5).
 - Staff see the buyer's name and phone on a till sale; the public payment link does not show them.
 - An issued invoice keeps the buyer's name, address and BIN, NID or TIN; a sale of 200,000 or more without a number is refused on the web and listed for completion from the till (V1, migration 047, `test_party_tax.py`, tested on PostgreSQL 2026-12-24).
-- Each new sale records the staff member who made it (for a till sale, the one who synced it, until master plan U3).
+- Each new sale records the staff member who made it (for a till sale, the one signed in on the phone when it was made, also when another one syncs it; U3).
 - Printed invoices and receipts show the shop's own details: address, contacts, tax numbers, payment details and, on A4 papers, the logo.
 
 Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid, an invoice keeps the branch it was created in when issued from another) and `test_pos_e2e.py`. Tested on PostgreSQL (2026-12-23): `test_sale_integrity.py` (full and part returns, paying off an old total with 4 decimals, the seller, two tills syncing at once) and `test_invoice_money.py` (payments, collections, refunds, retries; API only, the web screens are S4).
@@ -93,6 +94,8 @@ Acceptance criteria:
 - Stock-out reduces product quantity and reconciles with invoice or sale data.
 - A repeated receive, adjustment or transfer request is recorded once (migration 046, `test_repeated_requests.py`, tested on PostgreSQL 2026-12-24).
 - Failed steps cause transaction rollback rather than partial state.
+- Purchases, stock receipts, adjustments, transfers and returns follow the same quantity rule by unit. A return may always bring back all that is left of a line, and a product's unit cannot change to pieces while its stock is not whole (U1).
+- Stock is counted in the product's own unit only; a purchase or sale line may be given in packs, such as 2 boxes of 24 (U2, migration 053, `test_product_packs.py`, tested on PostgreSQL 2026-12-25).
 - POS sync rejects aggregate demand greater than locked, available stock.
 - Stock-in can record a batch number and expiry date; dated stock is used first-expiry-first, and stock near expiry can be listed.
 
@@ -172,7 +175,7 @@ Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspend
 - Stock with an expiry date is used first-expiry-first, shop-wide.
 - Every staff request checks the staff row: a disabled account or a changed role applies at once, and a password reset ends open sessions. Staff tokens last 12 hours. Built and tested on PostgreSQL (`test_staff_access.py`).
 - A cashier sells, collects dues and takes returns; prices, stock, deletes and cancelling an issued invoice need a manager (D7). The API lets cashiers take payments, collect dues and refund returns (S3); the web and the mobile app hide what a role may not do (S6); the API enforces the same limits (S7), checked for every role on the real routes in `tests/integration/test_role_matrix.py`. The buying price reads as null for a cashier.
-- Staff always picks the invoice when collecting a due (D8): the API requires it (S3) and the web form offers the customer's unpaid invoices and unpaid till sales (S4). Old records enter the accounts as one opening entry (D9). Weighed goods sell in decimals, and boxes can be sold by the piece (D10). D9 is built (T3). Of D10 the API takes decimal quantities (U1) and boxes on purchases, stock receipts and invoices (U2, migration 053); the mobile app (U3) is not built yet.
+- Staff always picks the invoice when collecting a due (D8): the API requires it (S3) and the web form offers the customer's unpaid invoices and unpaid till sales (S4). Old records enter the accounts as one opening entry (D9). Weighed goods sell in decimals, and boxes can be sold by the piece (D10). D9 is built (T3). Of D10 the API takes decimal quantities (U1) and boxes on purchases, stock receipts and invoices (U2, migration 053) and the mobile app both (U3).
 - Excel import before the pilot (D11), an APK signed with the owner's own key (D12), an owner's screen for the change log (D13), and asking how goods without a purchase order were paid (D14). The signed release build is ready and waits for the owner's key (V7); the others are not built yet; the staff member's name is already recorded in the log (S5).
 - 2026-12-24: the pilot waits for all sessions, the leftover record details (R1 to R8) and the VAT consultant (D15). Staff salary and its payments are recorded, staff NID is not (D16). One BIN per shop, with an address and phone per branch (D17). An expense can carry one small receipt photo (D18). None of this is built yet.
 - The rules above are checked together by one shop day, end to end through the API (`tests/integration/test_shop_day.py`, S9, 2026-12-24). Since T6 the day has a purchase, a supplier payment and an expense too, and ends with a check of the books; `test_check_books.py` does the same after 200 random events. Selling offline on a real phone is not checked yet (X7).

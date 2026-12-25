@@ -60,6 +60,8 @@ void main() {
     await tester.tap(find.text('নিশ্চিত করুন'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('বক্স (24 pcs)'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('বক্স (24 pcs)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('pcs').last);

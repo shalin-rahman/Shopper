@@ -82,7 +82,7 @@ class _CartScreenState extends State<CartScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(l10n.taxVat, style: kBodyMedium),
+                            Expanded(child: Text(l10n.taxVat, style: kBodyMedium)),
                             Text(cart.taxAmount.toStringAsFixed(2), style: kBodyMedium),
                           ],
                         ),

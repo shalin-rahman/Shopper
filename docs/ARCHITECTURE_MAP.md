@@ -150,6 +150,8 @@ graph TB
 | `DELETE` | `/{product_id}` | `delete_product` | `tenant` |
 | `POST` | `/labels` | price tag PDF (`services/price_tags.py`) | roll or A4 |
 | `POST` | `/{product_id}/variants` | create linked size and colour variants | |
+| `GET`, `POST` | `/{product_id}/packs` | list and add packs (box, carton) | managers add |
+| `PATCH` | `/{product_id}/packs/{pack_id}` | change or switch off a pack | managers |
 | `GET`, `POST` | `/categories` | list and add product categories | |
 | `GET` | `/brands` | shared brands (`services/brand_data.py`) and the shop's own, with manufacturer | `StaffDep` |
 
@@ -199,7 +201,7 @@ graph TB
 | Router | Endpoint | Function | Notes |
 |--------|----------|----------|-------|
 | `/v1/tenant/auth` | `POST /login` | `login` | `{username, password}` → JWT |
-| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, categories, products (with brand, manufacturer, unit and `allow_decimal`) |
+| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, categories, products (with brand, manufacturer, unit, `allow_decimal` and `packs`) |
 | `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice |
 | `/v1/marketplace` | `GET /search` | `search_marketplace` | Lists active, trialing, past_due |
 
@@ -312,7 +314,7 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 
 ### 🕒 Mobile Synchronization Architecture
 The mobile app operates on an **Offline-First** principle with an **ACK-First** sync pattern.
-- **Local DB**: Drift (SQLite) with schema version 6 (6 adds the product's manufacturer).
+- **Local DB**: Drift (SQLite) with schema version 7 (6 adds the product's manufacturer; 7 decimal quantities, packs and the seller of a sale).
 - **Sync Model**:
   - **Orders**: Atomic local stock deduction followed by `offline-punch` API call.
   - **Stock Adjustments**: Unsynced changes in `stock_adjustments` table are batch-processed via `SyncAdjustmentsUseCase`.
@@ -320,7 +322,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 
 ### 📦 Component Mapping
 
-#### `invoices_router.py` — prefix `/v1/tenant/invoices`
+#### `invoices.py` — prefix `/v1/tenant/invoices`
 | Method | Path | Function | Notes |
 |--------|------|----------|-------|
 | `GET` | `` | `list_invoices` | Includes `branch_id` |
@@ -329,7 +331,15 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `POST` | `/{id}/issue` | `issue_invoice` | Deducts stock from `invoice.branch_id`; stores the buyer; from 200,000 the customer needs a BIN, NID or TIN |
 | `POST` | `/{id}/buyer` | `set_missing_buyer` | Fills in the buyer of a sale without a number (accountant or above); a manager may also correct a stored number. Follows into the 6.3 and 6.7 register lines |
 | `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id`; an issued invoice needs a manager |
+
+#### `invoice_returns.py` — prefix `/v1/tenant/invoices`
+| Method | Path | Function | Notes |
+|--------|------|----------|-------|
 | `POST` | `/returns` | `create_sales_return` | Mushak 6.7 + restock to `invoice.branch_id`; optional `request_id`, so a repeat returns the first credit note |
+
+#### `invoice_payments.py` — prefix `/v1/tenant/invoices`
+| Method | Path | Function | Notes |
+|--------|------|----------|-------|
 | `POST` | `/{id}/checkout-link` | `create_checkout_link` | Signed pay link |
 | `GET` | `/{id}/qr` | `get_invoice_qr` | Signed storefront QR PNG |
 | `GET` | `/{id}/mushak` | `get_invoice_mushak_pdf` | Mushak 6.3 PDF |
@@ -390,6 +400,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `core/dependencies.py` | `StaffDep`, `AccountantDep`, `ManagerDep`, `AdminDep`, `BranchDep` | Role & branch enforcement (`X-Shopper-Branch`) |
 | `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
+| `services/invoice_lines.py` | `_calculate_invoice_totals`, `_split_discount`, `_write_sales_vat_lines`, `_restock_at_sale_cost`, `_insert_refund`, `_read_invoice`, `_row_to_out` | Invoice line sums, VAT lines, restock, refunds and answers shared by the three invoice routers |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
 | `services/units.py` | `allows_decimal`, `check_qty`, `require_qty`, `line_money`, `format_qty` | Quantities by unit (3 decimals for weighed goods, named in English or Bangla, else whole), the price of a sale line in whole paisa, quantities on papers |
@@ -540,7 +551,9 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 |------|-----------|---------|
 | `screens/home_screen.dart` | `HomeScreen` | Activity dashboard & quick actions; stock adjustment only for a manager or admin; `RefusedAdjustmentsNotice` |
 | `screens/products_screen.dart`| `ProductsScreen`| Product catalog with the manufacturer on each tile, searchable by name, code, brand or manufacturer |
-| `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details with brand and manufacturer, add to cart |
+| `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details with brand and manufacturer, choice of pack, add to cart |
+| `widgets/quantity_pad.dart` | `askQuantity` | Quantity of weighed goods, or the money to spend |
+| `core/money.dart` | `lineMoney`, `vatOf`, `qtyForMoney`, `SaleLine` | Exact line money, by the value table shared with the API |
 | `screens/cart_screen.dart` | `CartScreen` | Subtotal & adjustment view |
 | `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion |
 | `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift), manager or admin only |
@@ -738,7 +751,7 @@ Getters: `isExpired`
 |----------|------|
 | `id` | `String` |
 | `product` | `Product` |
-| `quantity` | `int` |
+| `quantity` | `double` |
 | `unitPrice` | `double` |
 | `discount` | `double?` |
 | `notes` | `String?` |
@@ -768,7 +781,7 @@ Methods: `copyWith(...)`, `validate()`
 | Property | Type |
 |----------|------|
 | `id`, `productId`, `productName` | `String` |
-| `quantity` | `int` |
+| `quantity` | `double` |
 | `unitPrice` | `double` |
 | `discount`, `taxAmount` | `double?` |
 | `notes` | `String?` |
@@ -859,6 +872,7 @@ Methods: `copyWith(...)`, `validate()`
 | `SearchProductsUseCase` | `SearchProductsParams` | `query` | `ProductRepository` | `List<Product>` |
 | `AddToCartUseCase` | `AddToCartParams` | `productId`, `quantity`, `discount?`, `notes?` | `CartRepository` | `Cart` |
 | `GetCartUseCase` | `NoParams` | — | `CartRepository` | `Cart` |
+| `ChangePackUseCase` | `ChangePackParams` | `cartItemId`, `packId?` | `CartRepository` | `Cart` |
 | `UpdateCartItemUseCase` | `UpdateCartItemParams` | `cartItemId`, `quantity?`, `discount?`, `notes?` | `CartRepository` | `Cart` |
 | `RemoveFromCartUseCase` | `RemoveFromCartParams` | `cartItemId` | `CartRepository` | `Cart` |
 | `ClearCartUseCase` | `NoParams` | — | `CartRepository` | `Cart` |
@@ -930,7 +944,7 @@ Methods: `copyWith(...)`, `validate()`
 | Events | States | Dependencies |
 |--------|--------|--------------|
 | `CartLoaded` | `CartInitial` | `AddToCartUseCase` |
-| `ItemAddedToCart(productId, quantity, discount?, notes?)` | `CartLoading` | `GetCartUseCase` |
+| `ItemAddedToCart(productId, quantity, packId?, discount?, notes?)` | `CartLoading` | `GetCartUseCase` |
 | `CartItemUpdated(cartItemId, quantity?, discount?, notes?)` | `CartLoaded(cart)` | `UpdateCartItemUseCase` |
 | `ItemRemovedFromCart(cartItemId)` | `CartError(message)` | `RemoveFromCartUseCase` |
 | `CartCleared` | | `ClearCartUseCase` |
@@ -968,9 +982,9 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 | Table | Columns |
 |-------|---------|
 | `Products` | `id`(PK), `name`, `description?`, `barcode?`, `sku?`, `price`, `costPrice?`, `sellPrice?`, `category?`, `brand?`, `manufacturer?`, `imageUrl?`, `images?`(JSON), `stockQuantity`, `minStockLevel?`, `isActive`, `isTaxable`, `taxRate?`, `unit?`, `color?`, `size?`, `attributes?`(JSON), `specifications?`(JSON), `variants?`(JSON), `createdAt`, `updatedAt` |
-| `CartItems` | `id`(PK), `productId`, `productName`, `productImageUrl?`, `quantity`, `unitPrice`, `discount?`, `notes?`, `addedAt` |
+| `CartItems` | `id`(PK), `productId`, `productName`, `productImageUrl?`, `quantity`, `unitPrice`, `pack?`, `discount?`, `notes?`, `addedAt` |
 | `Orders` | `id`(PK), `orderNumber`, `subtotal`, `discount?`, `taxAmount?`, `total`, `status`, `paymentStatus`, `customerName?`, `customerPhone?`, `notes?`, `createdAt`, `updatedAt` |
-| `OrderItems` | `id`(PK), `orderId`(FK->Orders), `productId`, `productName`, `quantity`, `unitPrice`, `discount?`, `taxAmount?`, `notes?` |
+| `OrderItems` | `id`(PK), `orderId`(FK->Orders), `productId`, `productName`, `quantity`, `unitPrice`, `pack?`, `discount?`, `taxAmount?`, `notes?` |
 
 **Schema version:** 2  
 **Methods:** CRUD for products, cart items, orders, order items (get, insert, update, delete, clear, batch)

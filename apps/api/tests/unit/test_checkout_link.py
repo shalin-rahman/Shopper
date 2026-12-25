@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from core.config import Settings
-from routers.invoices import create_checkout_link
+from routers.invoice_payments import create_checkout_link
 from routers.storefront import storefront_initiate_payment, storefront_invoice_details
 from services.checkout_link import CHECKOUT_LINK_TTL, sign_checkout, verify_checkout
 
@@ -118,7 +118,7 @@ async def test_staff_link_refuses_unpayable_invoice(status):
 
 @pytest.mark.parametrize("status", ["draft", "cancelled"])
 async def test_invoice_qr_refuses_unpayable_invoice(status):
-    import routers.invoices as invoices
+    import routers.invoice_payments as invoices
 
     with pytest.raises(HTTPException) as exc:
         await invoices.get_invoice_qr(FakeCtx(InvoiceConn(status=status)), INVOICE, _settings(), {"role": "cashier"})
@@ -126,7 +126,7 @@ async def test_invoice_qr_refuses_unpayable_invoice(status):
 
 
 async def test_invoice_qr_carries_signed_link_not_gateway_keys(monkeypatch):
-    import routers.invoices as invoices
+    import routers.invoice_payments as invoices
 
     captured = []
 
@@ -156,7 +156,7 @@ async def test_invoice_qr_carries_signed_link_not_gateway_keys(monkeypatch):
 
 
 async def test_invoice_qr_link_lasts_the_printed_days(monkeypatch):
-    import routers.invoices as invoices
+    import routers.invoice_payments as invoices
 
     captured = []
 

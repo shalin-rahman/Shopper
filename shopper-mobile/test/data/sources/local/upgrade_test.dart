@@ -8,7 +8,7 @@ import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
 
 import '../../../helpers/mocks.dart';
 
-/// The tables of version 6 for the cart and the sales, which version 5 had too.
+/// The tables of version 6 for the cart, the sales and the stock changes, which version 5 had too.
 void _version6Sales(void Function(String) execute) {
   execute('''
     CREATE TABLE cart_items (
@@ -29,6 +29,11 @@ void _version6Sales(void Function(String) execute) {
       product_id TEXT NOT NULL, product_name TEXT NOT NULL, quantity INTEGER NOT NULL, unit_price REAL NOT NULL,
       discount REAL, tax_amount REAL, vat_rate_pct REAL NOT NULL DEFAULT 0.0,
       vat_amount REAL NOT NULL DEFAULT 0.0, notes TEXT)
+  ''');
+  execute('''
+    CREATE TABLE stock_adjustments (
+      id TEXT NOT NULL PRIMARY KEY, sku TEXT NOT NULL, quantity REAL NOT NULL, type TEXT NOT NULL, reason_code TEXT,
+      notes TEXT, is_synced INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)
   ''');
 }
 

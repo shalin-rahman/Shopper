@@ -17,6 +17,8 @@ from redis_client import close_redis, connect_redis
 from routers.customers import router as customers_router
 from core.host_tenant import subdomain_from_host as host_subdomain
 from routers.invoices import router as invoices_router
+from routers.invoice_payments import router as invoice_payments_router
+from routers.invoice_returns import router as invoice_returns_router
 
 tenant_id_ctx = contextvars.ContextVar("tenant_id", default="unknown")
 trace_id_ctx = contextvars.ContextVar("trace_id", default="unknown")
@@ -227,6 +229,8 @@ app.include_router(customers_router)
 app.include_router(storefront_router)
 # Payment session endpoint added below in payments_router
 app.include_router(invoices_router)
+app.include_router(invoice_returns_router)
+app.include_router(invoice_payments_router)
 app.include_router(inventory_router)
 app.include_router(suppliers_router)
 app.include_router(registration_router)

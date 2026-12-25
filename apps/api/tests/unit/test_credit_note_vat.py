@@ -8,9 +8,10 @@ import pytest
 from fastapi import HTTPException
 
 from core.dependencies import BranchChoice
-from routers.invoices import _restock_at_sale_cost, _write_credit_note_vat_lines, create_sales_return
+from routers.invoice_returns import _write_credit_note_vat_lines, create_sales_return
 from routers.reports import business_analytics_report
 from schemas import SalesReturnCreate
+from services.invoice_lines import _restock_at_sale_cost
 from tests.unit.ledger_fake import LedgerFake
 from tests.unit.stock_fake import MAIN_BRANCH, StockLevels
 
