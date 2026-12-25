@@ -4477,10 +4477,6 @@
             "title": "Net Profit",
             "type": "string"
           },
-          "rounding": {
-            "title": "Rounding",
-            "type": "string"
-          },
           "sales": {
             "title": "Sales",
             "type": "string"
@@ -4499,7 +4495,6 @@
           "expenses",
           "expenses_total",
           "stock_loss",
-          "rounding",
           "net_profit"
         ],
         "title": "ProfitLossOut",
@@ -8591,7 +8586,7 @@
     },
     "/v1/tenant/books/profit-loss": {
       "get": {
-        "description": "Sales less the cost of the goods, the expenses by category, the lost stock and the rounding of bills.",
+        "description": "Sales less the cost of the goods, the expenses by category and the lost stock.",
         "operationId": "profit_loss_v1_tenant_books_profit_loss_get",
         "parameters": [
           {

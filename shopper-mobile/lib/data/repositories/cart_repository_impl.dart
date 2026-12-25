@@ -50,6 +50,8 @@ class CartRepositoryImpl implements CartRepository {
     final products = await database.getAllProducts();
     final productById = {for (final p in products) p.id: p};
     final tenantDefaultVat = preferences != null ? await preferences!.getDefaultVatRate() : 0.0;
+    final lineDecimals = await preferences?.getSaleLineDecimals() ?? 2;
+    final totalDecimals = await preferences?.getBillTotalDecimals() ?? 2;
 
     // Changing the pack of a line saves it anew; it keeps its place.
     rows = [...rows]..sort((a, b) => a.addedAt.compareTo(b.addedAt));
@@ -86,6 +88,7 @@ class CartRepositoryImpl implements CartRepository {
         discount: row.discount,
         notes: row.notes,
         addedAt: row.addedAt,
+        lineDecimals: lineDecimals,
       );
       final vatAmount = vatOf(item.amount, vatRatePct);
       items.add(item.copyWith(taxAmount: vatAmount, vatRatePct: vatRatePct, vatAmount: vatAmount));
@@ -94,6 +97,8 @@ class CartRepositoryImpl implements CartRepository {
     return Cart(
       id: 'local_cart',
       items: items,
+      lineDecimals: lineDecimals,
+      totalDecimals: totalDecimals,
       createdAt: createdAt,
       updatedAt: updatedAt,
     );

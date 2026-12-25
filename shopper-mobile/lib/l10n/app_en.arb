@@ -27,6 +27,7 @@
   "pricePrefix": "Price:",
   "subtotal": "Subtotal",
   "taxVat": "Tax (VAT)",
+  "rounding": "Rounding",
   "total": "Total",
   "orderPlacedSuccess": "Order placed successfully!",
   "placeOrder": "Place Order & Print Receipt",

@@ -553,7 +553,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `screens/products_screen.dart`| `ProductsScreen`| Product catalog with the manufacturer on each tile, searchable by name, code, brand or manufacturer |
 | `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details with brand and manufacturer, choice of pack, add to cart |
 | `widgets/quantity_pad.dart` | `askQuantity` | Quantity of weighed goods, or the money to spend |
-| `core/money.dart` | `lineMoney`, `vatOf`, `qtyForMoney`, `SaleLine` | Exact line money, by the value table shared with the API |
+| `core/money.dart` | `lineMoney`, `vatOf`, `roundBill`, `qtyForMoney`, `SaleLine` | Exact line money and bill rounding, by the value table shared with the API |
 | `screens/cart_screen.dart` | `CartScreen` | Subtotal & adjustment view |
 | `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion |
 | `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift), manager or admin only |
@@ -983,10 +983,10 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 |-------|---------|
 | `Products` | `id`(PK), `name`, `description?`, `barcode?`, `sku?`, `price`, `costPrice?`, `sellPrice?`, `category?`, `brand?`, `manufacturer?`, `imageUrl?`, `images?`(JSON), `stockQuantity`, `minStockLevel?`, `isActive`, `isTaxable`, `taxRate?`, `unit?`, `color?`, `size?`, `attributes?`(JSON), `specifications?`(JSON), `variants?`(JSON), `createdAt`, `updatedAt` |
 | `CartItems` | `id`(PK), `productId`, `productName`, `productImageUrl?`, `quantity`, `unitPrice`, `pack?`, `discount?`, `notes?`, `addedAt` |
-| `Orders` | `id`(PK), `orderNumber`, `subtotal`, `discount?`, `taxAmount?`, `total`, `status`, `paymentStatus`, `customerName?`, `customerPhone?`, `notes?`, `createdAt`, `updatedAt` |
+| `Orders` | `id`(PK), `orderNumber`, `subtotal`, `discount?`, `taxAmount?`, `total`, `status`, `paymentStatus`, `customerName?`, `customerPhone?`, `notes?`, `createdAt`, `updatedAt`, `lineDecimals`, `totalDecimals`, `rounding` |
 | `OrderItems` | `id`(PK), `orderId`(FK->Orders), `productId`, `productName`, `quantity`, `unitPrice`, `pack?`, `discount?`, `taxAmount?`, `notes?` |
 
-**Schema version:** 2  
+**Schema version:** 8  
 **Methods:** CRUD for products, cart items, orders, order items (get, insert, update, delete, clear, batch)
 
 #### `data/sources/local/preferences/app_preferences.dart` — `AppPreferences`
@@ -998,6 +998,7 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 | `isLoggedIn()` | Check token validity |
 | `getTenantCode()` / `setTenantCode(code)` | Stored tenant shop code (`tenant_code`) |
 | `getBranchId()` / `setBranchId(id)` | Stored POS catalog branch ID (`branch_id`) |
+| `getSaleLineDecimals()`, `getBillTotalDecimals()` and their setters | The shop's rounding, 2 when unknown |
 | `saveSettings(settings)` | SharedPreferences |
 | `getSettings()` | Read all settings keys |
 | `clearAll()` | Wipe everything |

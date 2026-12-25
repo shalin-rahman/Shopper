@@ -76,6 +76,10 @@ class Orders extends Table {
   TextColumn get paymentMethod => text().withDefault(const Constant('cash'))();
   RealColumn get amountPaid => real().withDefault(const Constant(0.0))();
   TextColumn get soldBy => text().nullable()(); // Staff id: another cashier may do the sync
+  // The shop's rounding when it was sold
+  IntColumn get lineDecimals => integer().withDefault(const Constant(2))();
+  IntColumn get totalDecimals => integer().withDefault(const Constant(2))();
+  RealColumn get rounding => real().withDefault(const Constant(0.0))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -121,7 +125,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -169,6 +173,12 @@ class AppDatabase extends _$AppDatabase {
         await m.alterTable(TableMigration(cartItems, newColumns: [cartItems.pack]));
         await m.alterTable(TableMigration(orderItems, newColumns: [orderItems.pack]));
         await m.addColumn(orders, orders.soldBy);
+      }
+      if (from < 8) {
+        // Version 8: The rounding a sale was made with. Older sales had 2 decimals and none.
+        await m.addColumn(orders, orders.lineDecimals);
+        await m.addColumn(orders, orders.totalDecimals);
+        await m.addColumn(orders, orders.rounding);
       }
     },
   );

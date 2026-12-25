@@ -266,6 +266,12 @@ abstract class AppLocalizations {
   /// **'Tax (VAT)'**
   String get taxVat;
 
+  /// No description provided for @rounding.
+  ///
+  /// In en, this message translates to:
+  /// **'Rounding'**
+  String get rounding;
+
   /// No description provided for @total.
   ///
   /// In en, this message translates to:

@@ -62,7 +62,7 @@ class OrderRepositoryImpl implements OrderRepository {
     }
   }
 
-  entity.OrderItem _item(OrderItem i) => entity.OrderItem(
+  entity.OrderItem _item(OrderItem i, int lineDecimals) => entity.OrderItem(
         id: i.id,
         productId: i.productId,
         productName: i.productName,
@@ -74,6 +74,7 @@ class OrderRepositoryImpl implements OrderRepository {
         vatRatePct: i.vatRatePct,
         vatAmount: i.vatAmount,
         notes: i.notes,
+        lineDecimals: lineDecimals,
       );
 
   // The server takes money with at most 2 decimals; raw doubles carry float noise.
@@ -118,6 +119,9 @@ class OrderRepositoryImpl implements OrderRepository {
           orderNumber: orderNumber,
           subtotal: cart.subtotal,
           total: cart.total,
+          lineDecimals: Value(cart.lineDecimals),
+          totalDecimals: Value(cart.totalDecimals),
+          rounding: Value(cart.rounding),
           discount: Value(cart.totalDiscount),
           taxAmount: Value(cart.taxAmount),
           status: entity.OrderStatus.completed.value,
@@ -175,6 +179,7 @@ class OrderRepositoryImpl implements OrderRepository {
             vatRatePct: item.vatRatePct ?? 0.0,
             vatAmount: item.vatAmount ?? 0.0,
             notes: item.notes,
+            lineDecimals: item.lineDecimals,
           ));
         }
 
@@ -187,6 +192,9 @@ class OrderRepositoryImpl implements OrderRepository {
           items: createdItems,
           subtotal: cart.subtotal,
           total: cart.total,
+          lineDecimals: cart.lineDecimals,
+          totalDecimals: cart.totalDecimals,
+          rounding: cart.rounding,
           discount: cart.discount,
           taxAmount: cart.taxAmount,
           status: entity.OrderStatus.completed,
@@ -213,7 +221,7 @@ class OrderRepositoryImpl implements OrderRepository {
       if (order == null) return const Left(BusinessLogicFailure('Order not found'));
       
       final dbItems = await database.getOrderItems(id);
-      final items = dbItems.map(_item).toList();
+      final items = dbItems.map((i) => _item(i, order.lineDecimals)).toList();
 
       return Right(entity.Order(
         id: order.id,
@@ -221,6 +229,9 @@ class OrderRepositoryImpl implements OrderRepository {
         items: items,
         subtotal: order.subtotal,
         total: order.total,
+        lineDecimals: order.lineDecimals,
+        totalDecimals: order.totalDecimals,
+        rounding: order.rounding,
         discount: order.discount,
         taxAmount: order.taxAmount,
         status: entity.OrderStatus.fromString(order.status),
@@ -258,7 +269,7 @@ class OrderRepositoryImpl implements OrderRepository {
     for (final order in rows) {
       final orderStatus = entity.OrderStatus.fromString(order.status);
       final items = (itemsByOrder[order.id] ?? const <OrderItem>[])
-          .map(_item)
+          .map((i) => _item(i, order.lineDecimals))
           .toList();
 
       result.add(
@@ -268,6 +279,9 @@ class OrderRepositoryImpl implements OrderRepository {
           items: items,
           subtotal: order.subtotal,
           total: order.total,
+          lineDecimals: order.lineDecimals,
+          totalDecimals: order.totalDecimals,
+          rounding: order.rounding,
           discount: order.discount,
           taxAmount: order.taxAmount,
           status: orderStatus,
@@ -380,13 +394,16 @@ class OrderRepositoryImpl implements OrderRepository {
         'subtotal': _money(order.subtotal),
         'discount': _money(order.discount),
         'taxAmount': _money(order.taxAmount),
+        'lineDecimals': order.lineDecimals,
+        'totalDecimals': order.totalDecimals,
+        'rounding': _money(order.rounding),
         'customerName': order.customerName,
         'customerPhone': order.customerPhone,
         'notes': order.notes,
         'payment_method': method,
         'amount_paid': _money(_collected(method, order.amountPaid, order.total)),
         'items': [
-          for (final item in (itemsByOrder[order.id] ?? const <OrderItem>[]).map(_item))
+          for (final item in (itemsByOrder[order.id] ?? const <OrderItem>[]).map((i) => _item(i, order.lineDecimals)))
             {
               'productId': item.productId,
               'productName': item.productName,
@@ -486,6 +503,9 @@ class OrderRepositoryImpl implements OrderRepository {
               discount: Value(order.discount),
               taxAmount: Value(order.taxAmount),
               total: order.total,
+              lineDecimals: Value(order.lineDecimals),
+              totalDecimals: Value(order.totalDecimals),
+              rounding: Value(order.rounding),
               status: order.status.value,
               paymentStatus: order.paymentStatus.value,
               customerName: Value(order.customerName),

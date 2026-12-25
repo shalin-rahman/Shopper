@@ -20,6 +20,7 @@
   "pricePrefix": "মূল্য:",
   "subtotal": "সাবটোটাল",
   "taxVat": "ট্যাক্স (ভ্যাট)",
+  "rounding": "রাউন্ডিং",
   "total": "মোট",
   "orderPlacedSuccess": "অর্ডার সফলভাবে সম্পন্ন হয়েছে!",
   "placeOrder": "অর্ডার দিন এবং রশিদ প্রিন্ট করুন",

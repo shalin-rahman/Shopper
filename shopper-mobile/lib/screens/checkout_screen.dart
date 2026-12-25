@@ -135,6 +135,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     buffer.writeln('--------------------------------');
     buffer.writeln('Subtotal: ${order.subtotal.toStringAsFixed(2)}');
     buffer.writeln('VAT: ${(order.taxAmount ?? 0).toStringAsFixed(2)}');
+    if (order.rounding != 0) buffer.writeln('Rounding: ${order.rounding.toStringAsFixed(2)}');
     buffer.writeln('Total: ${order.total.toStringAsFixed(2)}');
     if (!_onCredit) {
       buffer.writeln('Received: ${_received.toStringAsFixed(2)}');

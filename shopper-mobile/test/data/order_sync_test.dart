@@ -343,7 +343,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     final preferences = AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage());
     final repository = OrderRepositoryImpl(database, api, preferences);
-    final carts = CartRepositoryImpl(database, preferences: preferences);
+    final carts = CartRepositoryImpl(database, preferences);
     await database.insertProduct(ProductsCompanion.insert(
       id: 'p1', nameEn: 'Lentils', price: 34.27, stockQuantity: 10, createdAt: DateTime.now(), updatedAt: DateTime.now(),
     ));

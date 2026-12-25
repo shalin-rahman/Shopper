@@ -93,6 +93,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get taxVat => 'ট্যাক্স (ভ্যাট)';
 
   @override
+  String get rounding => 'রাউন্ডিং';
+
+  @override
   String get total => 'মোট';
 
   @override

@@ -4,7 +4,7 @@ Flutter POS app for Shopper. It keeps products and sales in a local database (dr
 
 ## Commands
 - `flutter pub get`
-- `flutter test` and `flutter analyze` (2026-12-25: 137 passed, analyze clean)
+- `flutter test` and `flutter analyze` (2026-12-25: 143 passed, analyze clean)
 - `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (dev against local API with `ALLOW_TENANT_OVERRIDE=true`)
 - `flutter run` without `SHOPPER_API_URL` stops at the start: the app has no default address.
 - `flutter run --release` needs the signing key below, or `SHOPPER_DEBUG_SIGNING=1` to try it on your own phone. Never give an APK signed with the debug key to a shop.

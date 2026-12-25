@@ -5,6 +5,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/orders/orders_bloc.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
+import '../core/money.dart';
 import '../domain/entities/order.dart';
 import '../widgets/index.dart';
 
@@ -79,6 +80,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
               0.0,
               (sum, o) => sum + (o.taxAmount ?? 0.0),
             );
+            final roundingTotal = roundMoney(activeOrders.fold<double>(0.0, (sum, o) => sum + o.rounding));
             final grossTotal = activeOrders.fold<double>(0.0, (sum, o) => sum + o.total);
 
             return ListView(
@@ -97,6 +99,10 @@ class _VatReportScreenState extends State<VatReportScreen> {
                       _vatRow(l10n.subtotal, taxableTotal),
                       const SizedBox(height: 6),
                       _vatRow(l10n.taxVat, vatTotal, highlight: true),
+                      if (roundingTotal != 0) ...[
+                        const SizedBox(height: 6),
+                        _vatRow(l10n.rounding, roundingTotal),
+                      ],
                       const Divider(height: 20),
                       _vatRow(l10n.totalAmount, grossTotal, bold: true),
                     ],
@@ -136,6 +142,10 @@ class _VatReportScreenState extends State<VatReportScreen> {
                           _vatRow(l10n.taxableValue, taxable),
                           const SizedBox(height: 4),
                           _vatRow(l10n.taxVat, vat, highlight: true),
+                          if (order.rounding != 0) ...[
+                            const SizedBox(height: 4),
+                            _vatRow(l10n.rounding, order.rounding),
+                          ],
                           const SizedBox(height: 4),
                           _vatRow(l10n.total, order.total, bold: true),
                         ],

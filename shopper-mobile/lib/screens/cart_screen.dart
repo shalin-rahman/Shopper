@@ -86,6 +86,16 @@ class _CartScreenState extends State<CartScreen> {
                             Text(cart.taxAmount.toStringAsFixed(2), style: kBodyMedium),
                           ],
                         ),
+                        if (cart.rounding != 0) ...[
+                          const SizedBox(height: kSpacing8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(child: Text(l10n.rounding, style: kBodyMedium)),
+                              Text(cart.rounding.toStringAsFixed(2), style: kBodyMedium),
+                            ],
+                          ),
+                        ],
                         const Divider(height: kSpacing32),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,

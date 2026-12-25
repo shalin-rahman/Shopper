@@ -257,6 +257,14 @@ class ApiClient {
     }
   }
 
+  /// Settings and the catalog sync both carry the shop's rounding.
+  Future<void> _keepRounding(Map data) async {
+    final line = data['sale_line_decimals'];
+    final total = data['bill_total_decimals'];
+    if (line != null) await preferences.setSaleLineDecimals(toDouble(line).toInt());
+    if (total != null) await preferences.setBillTotalDecimals(toDouble(total).toInt());
+  }
+
   // POS Catalog Sync
   Future<Either<Failure, List<Product>>> fetchPosCatalog() async {
     if (!await _isConnected()) {
@@ -291,6 +299,7 @@ class ApiClient {
           if (data['default_vat_rate_pct'] != null) {
             await preferences.setDefaultVatRate(toDouble(data['default_vat_rate_pct']));
           }
+          await _keepRounding(data);
 
           final categoryMap = <String, String>{};
           final rawCategories = data['categories'];
@@ -368,6 +377,7 @@ class ApiClient {
           if (data['default_vat_rate_pct'] != null) {
             await preferences.setDefaultVatRate(toDouble(data['default_vat_rate_pct']));
           }
+          await _keepRounding(data);
           return Right(data);
         },
       );

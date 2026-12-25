@@ -93,6 +93,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taxVat => 'Tax (VAT)';
 
   @override
+  String get rounding => 'Rounding';
+
+  @override
   String get total => 'Total';
 
   @override

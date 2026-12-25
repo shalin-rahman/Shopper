@@ -56,6 +56,8 @@ class OrderItem extends Equatable with SaleLine {
   final double vatRatePct;
   final double vatAmount;
   final String? notes;
+  @override
+  final int lineDecimals;
 
   const OrderItem({
     required this.id,
@@ -70,6 +72,7 @@ class OrderItem extends Equatable with SaleLine {
     this.vatRatePct = 0.0,
     this.vatAmount = 0.0,
     this.notes,
+    this.lineDecimals = 2,
   });
 
   double get subtotal => amount - (discount ?? 0);
@@ -89,6 +92,7 @@ class OrderItem extends Equatable with SaleLine {
         discount,
         taxAmount,
         notes,
+        lineDecimals,
       ];
 }
 
@@ -100,6 +104,11 @@ class Order extends Equatable {
   final double? discount;
   final double? taxAmount;
   final double total;
+
+  /// The shop's rounding when it was sold. A later change of the settings does not alter it.
+  final int lineDecimals;
+  final int totalDecimals;
+  final double rounding;
   final OrderStatus status;
   final PaymentStatus paymentStatus;
   final String? customerName;
@@ -118,6 +127,9 @@ class Order extends Equatable {
     this.discount,
     this.taxAmount,
     required this.total,
+    this.lineDecimals = 2,
+    this.totalDecimals = 2,
+    this.rounding = 0.0,
     required this.status,
     required this.paymentStatus,
     this.customerName,
@@ -142,6 +154,9 @@ class Order extends Equatable {
         discount,
         taxAmount,
         total,
+        lineDecimals,
+        totalDecimals,
+        rounding,
         status,
         paymentStatus,
         customerName,

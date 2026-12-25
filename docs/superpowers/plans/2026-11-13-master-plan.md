@@ -40,7 +40,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-25):** API unit `735 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `341 passed, 0 skipped`. Web: `ng test` 289 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 137 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-25):** API unit `735 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `341 passed, 0 skipped`. Web: `ng test` 289 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 143 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -175,7 +175,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | U3 | Mobile: decimals and packs | U1, U2, S2 | done | 2026-12-25 |
 | U17 | API: split `routers/invoices.py` | U2 | done | 2026-12-25 |
 | U18 | DB+API+web: rounding as a shop setting | U2, U17 | done | 2026-12-25 |
-| U19 | Mobile: the shop's rounding at the till | U3, U18 | todo |  |
+| U19 | Mobile: the shop's rounding at the till | U3, U18 | done | 2026-12-25 |
 | U7 | Receipts with the shop's name | U3, U19 | todo |  |
 | U4 | Web: full invoice and counter sale | S8, U2, U17, U18 | todo |  |
 | U5 | Till: discount, customer, price limits | U3, U19, T5 | todo |  |
@@ -312,18 +312,6 @@ Every report and write route was compared with what a shop and the platform admi
 | bKash, Nagad, Rocket; SSLCommerz live | X1, X4 (unchanged) |
 
 ---
-
-## U19. Mobile: the shop's rounding at the till (D33)
-
-**Needs:** U3, U18. **Files:** drift tables (the next schema) and `app_database.g.dart`; `app_preferences.dart`, `api_client.dart`; cart entity and repository, order repository, checkout; `.arb`; tests.
-
-**Read first:** `api_client.dart` (where `default_vat_rate_pct` is saved, twice), `cart_repository_impl.dart`, `order_repository_impl.dart` (`syncOrders`). Test to copy: `test/data/sources/local/upgrade_test.dart`.
-
-**Rules:** the two settings come with `/pos/sync` and are kept in the preferences like the default VAT; 2 until then. The cart rounds lines and the total as in U18, on exact decimals, and shows "Rounding" when it is not 0. An order stores `lineDecimals`, `totalDecimals` and `rounding` when it is sold and sends them, so a later change of the setting does not alter it. Change due uses the rounded total.
-
-**From U18:** `shopper-mobile/test/core/money_test.dart` skips the rows of `line_money.json` that have `decimals`: take that skip out. The server checks an order against the three values it carries and takes 2, 2 and 0 when they are missing.
-
-**Tests:** the rows of `line_money.json`, with `decimals`; a bill of 34.27 at 0 decimals; an unsynced sale from before the upgrade is sent with 2, 2 and 0; a sale made before a change of the setting is sent with the old values.
 
 ## U4. Web: full invoice and counter sale
 

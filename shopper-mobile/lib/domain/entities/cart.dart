@@ -19,6 +19,8 @@ class CartItem extends Equatable with SaleLine {
   final double? taxAmount;
   final double? vatRatePct;
   final double? vatAmount;
+  @override
+  final int lineDecimals;
 
   const CartItem({
     required this.id,
@@ -32,6 +34,7 @@ class CartItem extends Equatable with SaleLine {
     this.taxAmount,
     this.vatRatePct,
     this.vatAmount,
+    this.lineDecimals = 2,
   });
 
   double get subtotal => amount - (discount ?? 0);
@@ -73,6 +76,7 @@ class CartItem extends Equatable with SaleLine {
       taxAmount: taxAmount ?? this.taxAmount,
       vatRatePct: vatRatePct ?? this.vatRatePct,
       vatAmount: vatAmount ?? this.vatAmount,
+      lineDecimals: lineDecimals,
     );
   }
 
@@ -138,7 +142,7 @@ class CartItem extends Equatable with SaleLine {
   }
 
   @override
-  List<Object?> get props => [id, product, quantity, unitPrice, pack, discount, notes, addedAt, taxAmount, vatRatePct, vatAmount];
+  List<Object?> get props => [id, product, quantity, unitPrice, pack, discount, notes, addedAt, taxAmount, vatRatePct, vatAmount, lineDecimals];
   // Convenience getters
   String get productName => product.displayName;
   double get lineTotal => subtotal;
@@ -147,12 +151,18 @@ class CartItem extends Equatable with SaleLine {
 class Cart extends Equatable {
   final String id;
   final List<CartItem> items;
+
+  /// The shop's settings when the cart was read.
+  final int lineDecimals;
+  final int totalDecimals;
   final DateTime createdAt;
   final DateTime updatedAt;
 
   const Cart({
     required this.id,
     required this.items,
+    this.lineDecimals = 2,
+    this.totalDecimals = 2,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -175,7 +185,12 @@ class Cart extends Equatable {
   
   double get taxAmount => roundMoney(items.fold(0, (sum, item) => sum + item.taxAmountValue));
 
-  double get total => roundMoney(subtotal + taxAmount - discount);
+  ({double total, double rounding}) get _bill => roundBill(subtotal + taxAmount - discount, totalDecimals);
+
+  double get total => _bill.total;
+
+  /// What the rounding of the bill added to it; less than 0 when it took off.
+  double get rounding => _bill.rounding;
 
   int get totalItems => items.fold(0, (sum, item) => sum + item.pieces);
 
@@ -190,6 +205,8 @@ class Cart extends Equatable {
     return Cart(
       id: id ?? this.id,
       items: items ?? this.items,
+      lineDecimals: lineDecimals,
+      totalDecimals: totalDecimals,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -249,5 +266,5 @@ class Cart extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, items, createdAt, updatedAt];
+  List<Object?> get props => [id, items, lineDecimals, totalDecimals, createdAt, updatedAt];
 }

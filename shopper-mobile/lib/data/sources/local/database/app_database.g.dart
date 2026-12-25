@@ -1953,6 +1953,30 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
   late final GeneratedColumn<String> soldBy = GeneratedColumn<String>(
       'sold_by', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _lineDecimalsMeta =
+      const VerificationMeta('lineDecimals');
+  @override
+  late final GeneratedColumn<int> lineDecimals = GeneratedColumn<int>(
+      'line_decimals', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(2));
+  static const VerificationMeta _totalDecimalsMeta =
+      const VerificationMeta('totalDecimals');
+  @override
+  late final GeneratedColumn<int> totalDecimals = GeneratedColumn<int>(
+      'total_decimals', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(2));
+  static const VerificationMeta _roundingMeta =
+      const VerificationMeta('rounding');
+  @override
+  late final GeneratedColumn<double> rounding = GeneratedColumn<double>(
+      'rounding', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0.0));
   static const VerificationMeta _createdAtMeta =
       const VerificationMeta('createdAt');
   @override
@@ -1983,6 +2007,9 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         paymentMethod,
         amountPaid,
         soldBy,
+        lineDecimals,
+        totalDecimals,
+        rounding,
         createdAt,
         updatedAt
       ];
@@ -2085,6 +2112,22 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
       context.handle(_soldByMeta,
           soldBy.isAcceptableOrUnknown(data['sold_by']!, _soldByMeta));
     }
+    if (data.containsKey('line_decimals')) {
+      context.handle(
+          _lineDecimalsMeta,
+          lineDecimals.isAcceptableOrUnknown(
+              data['line_decimals']!, _lineDecimalsMeta));
+    }
+    if (data.containsKey('total_decimals')) {
+      context.handle(
+          _totalDecimalsMeta,
+          totalDecimals.isAcceptableOrUnknown(
+              data['total_decimals']!, _totalDecimalsMeta));
+    }
+    if (data.containsKey('rounding')) {
+      context.handle(_roundingMeta,
+          rounding.isAcceptableOrUnknown(data['rounding']!, _roundingMeta));
+    }
     if (data.containsKey('created_at')) {
       context.handle(_createdAtMeta,
           createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
@@ -2138,6 +2181,12 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
           .read(DriftSqlType.double, data['${effectivePrefix}amount_paid'])!,
       soldBy: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}sold_by']),
+      lineDecimals: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}line_decimals'])!,
+      totalDecimals: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}total_decimals'])!,
+      rounding: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}rounding'])!,
       createdAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
       updatedAt: attachedDatabase.typeMapping
@@ -2168,6 +2217,9 @@ class Order extends DataClass implements Insertable<Order> {
   final String paymentMethod;
   final double amountPaid;
   final String? soldBy;
+  final int lineDecimals;
+  final int totalDecimals;
+  final double rounding;
   final DateTime createdAt;
   final DateTime updatedAt;
   const Order(
@@ -2187,6 +2239,9 @@ class Order extends DataClass implements Insertable<Order> {
       required this.paymentMethod,
       required this.amountPaid,
       this.soldBy,
+      required this.lineDecimals,
+      required this.totalDecimals,
+      required this.rounding,
       required this.createdAt,
       required this.updatedAt});
   @override
@@ -2222,6 +2277,9 @@ class Order extends DataClass implements Insertable<Order> {
     if (!nullToAbsent || soldBy != null) {
       map['sold_by'] = Variable<String>(soldBy);
     }
+    map['line_decimals'] = Variable<int>(lineDecimals);
+    map['total_decimals'] = Variable<int>(totalDecimals);
+    map['rounding'] = Variable<double>(rounding);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -2257,6 +2315,9 @@ class Order extends DataClass implements Insertable<Order> {
       amountPaid: Value(amountPaid),
       soldBy:
           soldBy == null && nullToAbsent ? const Value.absent() : Value(soldBy),
+      lineDecimals: Value(lineDecimals),
+      totalDecimals: Value(totalDecimals),
+      rounding: Value(rounding),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -2282,6 +2343,9 @@ class Order extends DataClass implements Insertable<Order> {
       paymentMethod: serializer.fromJson<String>(json['paymentMethod']),
       amountPaid: serializer.fromJson<double>(json['amountPaid']),
       soldBy: serializer.fromJson<String?>(json['soldBy']),
+      lineDecimals: serializer.fromJson<int>(json['lineDecimals']),
+      totalDecimals: serializer.fromJson<int>(json['totalDecimals']),
+      rounding: serializer.fromJson<double>(json['rounding']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -2306,6 +2370,9 @@ class Order extends DataClass implements Insertable<Order> {
       'paymentMethod': serializer.toJson<String>(paymentMethod),
       'amountPaid': serializer.toJson<double>(amountPaid),
       'soldBy': serializer.toJson<String?>(soldBy),
+      'lineDecimals': serializer.toJson<int>(lineDecimals),
+      'totalDecimals': serializer.toJson<int>(totalDecimals),
+      'rounding': serializer.toJson<double>(rounding),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -2328,6 +2395,9 @@ class Order extends DataClass implements Insertable<Order> {
           String? paymentMethod,
           double? amountPaid,
           Value<String?> soldBy = const Value.absent(),
+          int? lineDecimals,
+          int? totalDecimals,
+          double? rounding,
           DateTime? createdAt,
           DateTime? updatedAt}) =>
       Order(
@@ -2351,6 +2421,9 @@ class Order extends DataClass implements Insertable<Order> {
         paymentMethod: paymentMethod ?? this.paymentMethod,
         amountPaid: amountPaid ?? this.amountPaid,
         soldBy: soldBy.present ? soldBy.value : this.soldBy,
+        lineDecimals: lineDecimals ?? this.lineDecimals,
+        totalDecimals: totalDecimals ?? this.totalDecimals,
+        rounding: rounding ?? this.rounding,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
       );
@@ -2384,6 +2457,13 @@ class Order extends DataClass implements Insertable<Order> {
       amountPaid:
           data.amountPaid.present ? data.amountPaid.value : this.amountPaid,
       soldBy: data.soldBy.present ? data.soldBy.value : this.soldBy,
+      lineDecimals: data.lineDecimals.present
+          ? data.lineDecimals.value
+          : this.lineDecimals,
+      totalDecimals: data.totalDecimals.present
+          ? data.totalDecimals.value
+          : this.totalDecimals,
+      rounding: data.rounding.present ? data.rounding.value : this.rounding,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -2408,6 +2488,9 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('paymentMethod: $paymentMethod, ')
           ..write('amountPaid: $amountPaid, ')
           ..write('soldBy: $soldBy, ')
+          ..write('lineDecimals: $lineDecimals, ')
+          ..write('totalDecimals: $totalDecimals, ')
+          ..write('rounding: $rounding, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -2415,25 +2498,29 @@ class Order extends DataClass implements Insertable<Order> {
   }
 
   @override
-  int get hashCode => Object.hash(
-      id,
-      orderNumber,
-      subtotal,
-      discount,
-      taxAmount,
-      total,
-      status,
-      paymentStatus,
-      customerName,
-      customerPhone,
-      notes,
-      isSynced,
-      serverInvoiceId,
-      paymentMethod,
-      amountPaid,
-      soldBy,
-      createdAt,
-      updatedAt);
+  int get hashCode => Object.hashAll([
+        id,
+        orderNumber,
+        subtotal,
+        discount,
+        taxAmount,
+        total,
+        status,
+        paymentStatus,
+        customerName,
+        customerPhone,
+        notes,
+        isSynced,
+        serverInvoiceId,
+        paymentMethod,
+        amountPaid,
+        soldBy,
+        lineDecimals,
+        totalDecimals,
+        rounding,
+        createdAt,
+        updatedAt
+      ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2454,6 +2541,9 @@ class Order extends DataClass implements Insertable<Order> {
           other.paymentMethod == this.paymentMethod &&
           other.amountPaid == this.amountPaid &&
           other.soldBy == this.soldBy &&
+          other.lineDecimals == this.lineDecimals &&
+          other.totalDecimals == this.totalDecimals &&
+          other.rounding == this.rounding &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -2475,6 +2565,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<String> paymentMethod;
   final Value<double> amountPaid;
   final Value<String?> soldBy;
+  final Value<int> lineDecimals;
+  final Value<int> totalDecimals;
+  final Value<double> rounding;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -2495,6 +2588,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.paymentMethod = const Value.absent(),
     this.amountPaid = const Value.absent(),
     this.soldBy = const Value.absent(),
+    this.lineDecimals = const Value.absent(),
+    this.totalDecimals = const Value.absent(),
+    this.rounding = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2516,6 +2612,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.paymentMethod = const Value.absent(),
     this.amountPaid = const Value.absent(),
     this.soldBy = const Value.absent(),
+    this.lineDecimals = const Value.absent(),
+    this.totalDecimals = const Value.absent(),
+    this.rounding = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -2544,6 +2643,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<String>? paymentMethod,
     Expression<double>? amountPaid,
     Expression<String>? soldBy,
+    Expression<int>? lineDecimals,
+    Expression<int>? totalDecimals,
+    Expression<double>? rounding,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -2565,6 +2667,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (paymentMethod != null) 'payment_method': paymentMethod,
       if (amountPaid != null) 'amount_paid': amountPaid,
       if (soldBy != null) 'sold_by': soldBy,
+      if (lineDecimals != null) 'line_decimals': lineDecimals,
+      if (totalDecimals != null) 'total_decimals': totalDecimals,
+      if (rounding != null) 'rounding': rounding,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -2588,6 +2693,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       Value<String>? paymentMethod,
       Value<double>? amountPaid,
       Value<String?>? soldBy,
+      Value<int>? lineDecimals,
+      Value<int>? totalDecimals,
+      Value<double>? rounding,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
       Value<int>? rowid}) {
@@ -2608,6 +2716,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       amountPaid: amountPaid ?? this.amountPaid,
       soldBy: soldBy ?? this.soldBy,
+      lineDecimals: lineDecimals ?? this.lineDecimals,
+      totalDecimals: totalDecimals ?? this.totalDecimals,
+      rounding: rounding ?? this.rounding,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -2665,6 +2776,15 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     if (soldBy.present) {
       map['sold_by'] = Variable<String>(soldBy.value);
     }
+    if (lineDecimals.present) {
+      map['line_decimals'] = Variable<int>(lineDecimals.value);
+    }
+    if (totalDecimals.present) {
+      map['total_decimals'] = Variable<int>(totalDecimals.value);
+    }
+    if (rounding.present) {
+      map['rounding'] = Variable<double>(rounding.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2696,6 +2816,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('paymentMethod: $paymentMethod, ')
           ..write('amountPaid: $amountPaid, ')
           ..write('soldBy: $soldBy, ')
+          ..write('lineDecimals: $lineDecimals, ')
+          ..write('totalDecimals: $totalDecimals, ')
+          ..write('rounding: $rounding, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -4550,6 +4673,9 @@ typedef $$OrdersTableCreateCompanionBuilder = OrdersCompanion Function({
   Value<String> paymentMethod,
   Value<double> amountPaid,
   Value<String?> soldBy,
+  Value<int> lineDecimals,
+  Value<int> totalDecimals,
+  Value<double> rounding,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -4571,6 +4697,9 @@ typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<String> paymentMethod,
   Value<double> amountPaid,
   Value<String?> soldBy,
+  Value<int> lineDecimals,
+  Value<int> totalDecimals,
+  Value<double> rounding,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -4652,6 +4781,15 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<String> get soldBy => $composableBuilder(
       column: $table.soldBy, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get lineDecimals => $composableBuilder(
+      column: $table.lineDecimals, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get totalDecimals => $composableBuilder(
+      column: $table.totalDecimals, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get rounding => $composableBuilder(
+      column: $table.rounding, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnFilters(column));
@@ -4743,6 +4881,17 @@ class $$OrdersTableOrderingComposer
   ColumnOrderings<String> get soldBy => $composableBuilder(
       column: $table.soldBy, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<int> get lineDecimals => $composableBuilder(
+      column: $table.lineDecimals,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get totalDecimals => $composableBuilder(
+      column: $table.totalDecimals,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get rounding => $composableBuilder(
+      column: $table.rounding, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 
@@ -4806,6 +4955,15 @@ class $$OrdersTableAnnotationComposer
 
   GeneratedColumn<String> get soldBy =>
       $composableBuilder(column: $table.soldBy, builder: (column) => column);
+
+  GeneratedColumn<int> get lineDecimals => $composableBuilder(
+      column: $table.lineDecimals, builder: (column) => column);
+
+  GeneratedColumn<int> get totalDecimals => $composableBuilder(
+      column: $table.totalDecimals, builder: (column) => column);
+
+  GeneratedColumn<double> get rounding =>
+      $composableBuilder(column: $table.rounding, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -4874,6 +5032,9 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<String> paymentMethod = const Value.absent(),
             Value<double> amountPaid = const Value.absent(),
             Value<String?> soldBy = const Value.absent(),
+            Value<int> lineDecimals = const Value.absent(),
+            Value<int> totalDecimals = const Value.absent(),
+            Value<double> rounding = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
@@ -4895,6 +5056,9 @@ class $$OrdersTableTableManager extends RootTableManager<
             paymentMethod: paymentMethod,
             amountPaid: amountPaid,
             soldBy: soldBy,
+            lineDecimals: lineDecimals,
+            totalDecimals: totalDecimals,
+            rounding: rounding,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -4916,6 +5080,9 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<String> paymentMethod = const Value.absent(),
             Value<double> amountPaid = const Value.absent(),
             Value<String?> soldBy = const Value.absent(),
+            Value<int> lineDecimals = const Value.absent(),
+            Value<int> totalDecimals = const Value.absent(),
+            Value<double> rounding = const Value.absent(),
             required DateTime createdAt,
             required DateTime updatedAt,
             Value<int> rowid = const Value.absent(),
@@ -4937,6 +5104,9 @@ class $$OrdersTableTableManager extends RootTableManager<
             paymentMethod: paymentMethod,
             amountPaid: amountPaid,
             soldBy: soldBy,
+            lineDecimals: lineDecimals,
+            totalDecimals: totalDecimals,
+            rounding: rounding,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,

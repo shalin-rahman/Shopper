@@ -11,6 +11,8 @@ class AppPreferences {
   static const String _lastTenantCodeKey = 'last_tenant_code';
   static const String _branchIdKey = 'branch_id';
   static const String _defaultVatRateKey = 'default_vat_rate_pct';
+  static const String _saleLineDecimalsKey = 'sale_line_decimals';
+  static const String _billTotalDecimalsKey = 'bill_total_decimals';
   static const String _usernameKey = 'username';
 
   static const String _themeModeKey = 'theme_mode';
@@ -74,10 +76,26 @@ class AppPreferences {
     await _sharedPreferences.setDouble(_defaultVatRateKey, rate);
   }
 
+  /// The decimals this shop rounds a sale line to: 0, 1 or 2.
+  Future<int> getSaleLineDecimals() async => _sharedPreferences.getInt(_saleLineDecimalsKey) ?? 2;
+
+  Future<void> setSaleLineDecimals(int decimals) async {
+    await _sharedPreferences.setInt(_saleLineDecimalsKey, decimals);
+  }
+
+  /// The decimals this shop rounds the total of a bill to: 0, 1 or 2.
+  Future<int> getBillTotalDecimals() async => _sharedPreferences.getInt(_billTotalDecimalsKey) ?? 2;
+
+  Future<void> setBillTotalDecimals(int decimals) async {
+    await _sharedPreferences.setInt(_billTotalDecimalsKey, decimals);
+  }
+
   Future<void> clearTenantContext() async {
     await _sharedPreferences.remove(_tenantCodeKey);
     await _sharedPreferences.remove(_branchIdKey);
     await _sharedPreferences.remove(_defaultVatRateKey);
+    await _sharedPreferences.remove(_saleLineDecimalsKey);
+    await _sharedPreferences.remove(_billTotalDecimalsKey);
   }
 
   Future<String?> getUsername() async =>

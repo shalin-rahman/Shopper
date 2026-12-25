@@ -23,19 +23,34 @@ Future<double?> askQuantity(
   if (rate == null && getIt.isRegistered<AppPreferences>()) {
     rate = await getIt<AppPreferences>().getDefaultVatRate();
   }
+  final lineDecimals =
+      getIt.isRegistered<AppPreferences>() ? await getIt<AppPreferences>().getSaleLineDecimals() : 2;
   if (!context.mounted) return null;
   return showDialog<double>(
     context: context,
-    builder: (_) => _QuantityPad(product: product, initial: initial, vatRatePct: rate ?? 0, byMoney: byMoney),
+    builder: (_) => _QuantityPad(
+      product: product,
+      initial: initial,
+      vatRatePct: rate ?? 0,
+      lineDecimals: lineDecimals,
+      byMoney: byMoney,
+    ),
   );
 }
 
 class _QuantityPad extends StatefulWidget {
-  const _QuantityPad({required this.product, this.initial, required this.vatRatePct, required this.byMoney});
+  const _QuantityPad({
+    required this.product,
+    this.initial,
+    required this.vatRatePct,
+    required this.lineDecimals,
+    required this.byMoney,
+  });
 
   final Product product;
   final double? initial;
   final double vatRatePct;
+  final int lineDecimals;
   final bool byMoney;
 
   @override
@@ -67,7 +82,7 @@ class _QuantityPadState extends State<_QuantityPad> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final unit = widget.product.unit ?? '';
-    final amount = lineMoney(_quantity, _price);
+    final amount = lineMoney(_quantity, _price, widget.lineDecimals);
     final total = amount + vatOf(amount, widget.vatRatePct);
     return AlertDialog(
       title: Text(productName(l10n, widget.product)),

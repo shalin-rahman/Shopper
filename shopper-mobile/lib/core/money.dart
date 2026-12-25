@@ -2,18 +2,31 @@
 /// The value table that the API, the web and the till share is apps/api/tests/unit/line_money.json.
 library;
 
+import 'dart:math';
+
 import '../domain/entities/product.dart';
 
 BigInt _scaled(double value, int factor) => BigInt.from((value * factor).round());
 
-double _paisa(BigInt value, int divisor) =>
-    ((value + BigInt.from(divisor ~/ 2)) ~/ BigInt.from(divisor)).toInt() / 100;
+/// [value] has [scale] decimals; the answer has [decimals], rounded half up once.
+double _halfUp(BigInt value, int scale, int decimals) {
+  final divisor = BigInt.from(10).pow(scale - decimals);
+  return ((value + divisor ~/ BigInt.two) ~/ divisor).toInt() / pow(10, decimals);
+}
 
-/// [count] (3 decimals) times [price] (4 decimals), rounded half up to paisa.
-double lineMoney(double count, double price) => _paisa(_scaled(count, 1000) * _scaled(price, 10000), 100000);
+/// [count] (3 decimals) times [price] (4 decimals), rounded half up to the shop's [decimals] for a line.
+double lineMoney(double count, double price, [int decimals = 2]) =>
+    _halfUp(_scaled(count, 1000) * _scaled(price, 10000), 7, decimals);
 
-/// The VAT on an amount that is already in whole paisa, rounded half up.
-double vatOf(double amount, double ratePct) => _paisa(_scaled(amount, 100) * _scaled(ratePct, 10000), 1000000);
+/// The VAT on an amount that is already in whole paisa, rounded half up to paisa.
+double vatOf(double amount, double ratePct) => _halfUp(_scaled(amount, 100) * _scaled(ratePct, 10000), 8, 2);
+
+/// What is paid for a bill of [exact], and what the rounding added to it (less than 0 when it took off).
+({double total, double rounding}) roundBill(double exact, int decimals) {
+  final paisa = _scaled(exact, 100);
+  final total = _halfUp(paisa, 2, decimals);
+  return (total: total, rounding: (_scaled(total, 100) - paisa).toInt() / 100);
+}
 
 /// Takes the float noise off a sum of amounts.
 double roundMoney(double value) => (value * 100).round() / 100;
@@ -53,8 +66,11 @@ mixin SaleLine {
 
   double get countPrice => pack?.sellPrice ?? unitPrice;
 
+  /// The shop's setting when the line was made.
+  int get lineDecimals;
+
   /// Before VAT and discount.
-  double get amount => lineMoney(count, countPrice);
+  double get amount => lineMoney(count, countPrice, lineDecimals);
 
   /// As printed: `1.5`, or `2 box (48 pcs)`.
   String get quantityText => pack == null

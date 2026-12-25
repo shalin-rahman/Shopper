@@ -120,7 +120,7 @@ void main() {
     test('lines and the bill are rounded as the shop has it', () async {
       SharedPreferences.setMockInitialValues({});
       final preferences = AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage());
-      repository = CartRepositoryImpl(database, preferences: preferences);
+      repository = CartRepositoryImpl(database, preferences);
       await database.insertProduct(ProductsCompanion.insert(
         id: 'prod-2', nameEn: 'Biscuit', price: 34.27, stockQuantity: 20,
         createdAt: DateTime.utc(2026, 12, 1), updatedAt: DateTime.utc(2026, 12, 1),
