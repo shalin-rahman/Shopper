@@ -9,6 +9,8 @@ import '../../repositories/order_repository.dart';
 
 class CreateOrderParams extends Equatable {
   final Cart cart;
+  final String? customerId;
+  final bool newCustomer;
   final String? customerName;
   final String? customerPhone;
   final String? notes;
@@ -17,6 +19,8 @@ class CreateOrderParams extends Equatable {
 
   const CreateOrderParams({
     required this.cart,
+    this.customerId,
+    this.newCustomer = false,
     this.customerName,
     this.customerPhone,
     this.notes,
@@ -62,7 +66,7 @@ class CreateOrderParams extends Equatable {
   }
 
   @override
-  List<Object?> get props => [cart, customerName, customerPhone, notes, paymentMethod, amountPaid];
+  List<Object?> get props => [cart, customerName, customerPhone, notes, paymentMethod, amountPaid, customerId, newCustomer];
 }
 
 class CreateOrderUseCase implements UseCase<Order, CreateOrderParams> {
@@ -80,6 +84,8 @@ class CreateOrderUseCase implements UseCase<Order, CreateOrderParams> {
 
     return await repository.createOrder(
       cart: params.cart,
+      customerId: params.customerId,
+      newCustomer: params.newCustomer,
       customerName: params.customerName,
       customerPhone: params.customerPhone,
       notes: params.notes,

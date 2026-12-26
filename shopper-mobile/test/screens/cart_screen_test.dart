@@ -72,6 +72,54 @@ void main() {
     verify(() => bloc.add(const CartItemPackChanged(cartItemId: 'box'))).called(1);
   });
 
+  testWidgets('a tap on the count takes a typed whole number past 99', (tester) async {
+    final now = DateTime(2026);
+    final bloc = _MockCartBloc();
+    when(() => bloc.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c',
+      items: [
+        CartItem(
+          id: 'soap',
+          product: Product(
+              id: 'p1', nameEn: 'Soap', price: 10, stockQuantity: 999, isActive: true, isTaxable: false,
+              unit: 'pcs', createdAt: now, updatedAt: now),
+          quantity: 99,
+          unitPrice: 10,
+          vatRatePct: 0,
+          addedAt: now,
+        ),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    )));
+    await tester.pumpWidget(BlocProvider<CartBloc>.value(
+      value: bloc,
+      child: const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: CartScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // 99 is no longer where the plus button stops.
+    await tester.tap(find.byIcon(Icons.add));
+    verify(() => bloc.add(const CartItemUpdated(cartItemId: 'soap', quantity: 100))).called(1);
+
+    await tester.tap(find.text('99'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('quantity-pad')), '2.5');
+    await tester.pump();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quantity-pad')), findsOneWidget); // a fraction is not taken
+    await tester.enterText(find.byKey(const Key('quantity-pad')), '২৫০');
+    await tester.pump();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    verify(() => bloc.add(const CartItemUpdated(cartItemId: 'soap', quantity: 250))).called(1);
+  });
+
   testWidgets('the rounding of the bill is shown when there is some', (tester) async {
     tester.view.physicalSize = const Size(360, 1400);
     tester.view.devicePixelRatio = 1;

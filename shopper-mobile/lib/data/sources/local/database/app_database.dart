@@ -68,6 +68,9 @@ class Orders extends Table {
   RealColumn get total => real()();
   TextColumn get status => text()();
   TextColumn get paymentStatus => text()();
+  TextColumn get customerId => text().nullable()();
+  // The till made this customer up: the server adds them when the sale arrives.
+  BoolColumn get newCustomer => boolean().withDefault(const Constant(false))();
   TextColumn get customerName => text().nullable()();
   TextColumn get customerPhone => text().nullable()();
   TextColumn get notes => text().nullable()();
@@ -125,7 +128,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -179,6 +182,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(orders, orders.lineDecimals);
         await m.addColumn(orders, orders.totalDecimals);
         await m.addColumn(orders, orders.rounding);
+      }
+      if (from < 9) {
+        await m.addColumn(orders, orders.customerId);
+        await m.addColumn(orders, orders.newCustomer);
       }
     },
   );

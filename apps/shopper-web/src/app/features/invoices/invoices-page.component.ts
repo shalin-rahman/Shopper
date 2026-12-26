@@ -173,6 +173,10 @@ import {
           <input [(ngModel)]="filter.over_limit" name="overLimit" type="checkbox" class="h-5 w-5" />
           {{ 'invoices.overLimitFilter' | transloco }}
         </label>
+        <label class="flex items-center gap-2 py-2 text-sm font-semibold text-shopper-text">
+          <input [(ngModel)]="filter.review" name="review" type="checkbox" class="h-5 w-5" />
+          {{ 'invoices.reviewFilter' | transloco }}
+        </label>
         <div class="flex gap-2">
           <app-shopper-button type="submit" variant="primary">{{ 'invoices.search' | transloco }}</app-shopper-button>
           <app-shopper-button variant="ghost" (btnClick)="clearSearch()">{{ 'invoices.clearFilters' | transloco }}</app-shopper-button>
@@ -325,6 +329,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     const day = (name: string) => asked?.get(name)?.match(/^\d{4}-\d\d-\d\d$/)?.[0] ?? '';
     this.filter = { ...NO_FILTER, date_from: day('date_from'), date_to: day('date_to') };
     if (asked?.get('over_limit') === 'true') this.filter.over_limit = true;
+    if (asked?.get('review') === 'true') this.filter.review = true;
     this.applied = { ...this.filter };
     this.loadInvoices();
   }

@@ -73,6 +73,13 @@ describe('HomeComponent', () => {
     }
   });
 
+  it('points a manager at sales to review', () => {
+    const fixture = make('manager');
+    report('summary').flush({ ...SUMMARY, review_count: 2 });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href*="review=true"]')).not.toBeNull();
+  });
+
   it('shows a cashier no totals and asks for none', () => {
     const fixture = make('cashier');
     http.verify();

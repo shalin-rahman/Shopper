@@ -1345,6 +1345,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{mm} mm'**
   String paperWidthMm(String mm);
+
+  /// No description provided for @discount.
+  ///
+  /// In en, this message translates to:
+  /// **'Discount'**
+  String get discount;
+
+  /// No description provided for @discountInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The discount is not valid for this bill.'**
+  String get discountInvalid;
+
+  /// No description provided for @creditNeedsCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a customer, or give a name and phone, to sell on credit.'**
+  String get creditNeedsCustomer;
+
+  /// No description provided for @customerOwes.
+  ///
+  /// In en, this message translates to:
+  /// **'Owes {amount}'**
+  String customerOwes(String amount);
+
+  /// No description provided for @managerApprovalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manager\'s approval'**
+  String get managerApprovalTitle;
+
+  /// No description provided for @managerApprovalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This discount is above the cashier\'s limit.'**
+  String get managerApprovalBody;
+
+  /// No description provided for @managerNeedsConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'A manager\'s approval needs a connection.'**
+  String get managerNeedsConnection;
+
+  /// No description provided for @managerRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'That login cannot approve this discount.'**
+  String get managerRefused;
 }
 
 class _AppLocalizationsDelegate

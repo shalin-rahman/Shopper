@@ -11,13 +11,16 @@ import '../domain/entities/product.dart';
 /// Asks how much of a weighed product: a quantity, or an amount of money that the customer wants to
 /// spend, VAT included. Null when closed without an answer.
 ///
-/// [vatRatePct] is looked up when not given. With [byMoney] false only a quantity can be given.
+/// [vatRatePct] is looked up when not given. With [byMoney] false only a quantity can be given; with [whole] only a whole number,
+/// counted in [unit] (a pack's name) where that is given.
 Future<double?> askQuantity(
   BuildContext context,
   Product product, {
   double? initial,
   double? vatRatePct,
   bool byMoney = true,
+  bool whole = false,
+  String? unit,
 }) async {
   var rate = vatRatePct ?? product.taxRate;
   if (rate == null && getIt.isRegistered<AppPreferences>()) {
@@ -33,7 +36,9 @@ Future<double?> askQuantity(
       initial: initial,
       vatRatePct: rate ?? 0,
       lineDecimals: lineDecimals,
-      byMoney: byMoney,
+      byMoney: byMoney && !whole,
+      whole: whole,
+      unit: unit,
     ),
   );
 }
@@ -45,6 +50,8 @@ class _QuantityPad extends StatefulWidget {
     required this.vatRatePct,
     required this.lineDecimals,
     required this.byMoney,
+    this.whole = false,
+    this.unit,
   });
 
   final Product product;
@@ -52,6 +59,8 @@ class _QuantityPad extends StatefulWidget {
   final double vatRatePct;
   final int lineDecimals;
   final bool byMoney;
+  final bool whole;
+  final String? unit;
 
   @override
   State<_QuantityPad> createState() => _QuantityPadState();
@@ -71,6 +80,7 @@ class _QuantityPadState extends State<_QuantityPad> {
 
   double get _quantity {
     final value = parseNumber(_text.text) ?? 0;
+    if (widget.whole) return value == value.roundToDouble() && value <= 9999 ? value : 0;
     return _money ? qtyForMoney(value, _price, widget.vatRatePct) : roundQty(value);
   }
 
@@ -81,7 +91,7 @@ class _QuantityPadState extends State<_QuantityPad> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final unit = widget.product.unit ?? '';
+    final unit = widget.unit ?? widget.product.unit ?? '';
     final amount = lineMoney(_quantity, _price, widget.lineDecimals);
     final total = amount + vatOf(amount, widget.vatRatePct);
     return AlertDialog(
@@ -110,7 +120,7 @@ class _QuantityPadState extends State<_QuantityPad> {
             key: const Key('quantity-pad'),
             controller: _text,
             autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: TextInputType.numberWithOptions(decimal: !widget.whole),
             decoration: InputDecoration(
               labelText: _money ? l10n.quantityMoneyLabel : l10n.quantityIn(unit),
             ),

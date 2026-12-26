@@ -183,6 +183,16 @@ describe('SettingsPageComponent', () => {
     expect(page.changes()).toEqual({});
   });
 
+  it("lets a cashier discount 5% until told otherwise, and checks the range", () => {
+    const page = create();
+    expect(page.form!.cashier_discount_limit_pct).toBe(5);
+    page.form!.cashier_discount_limit_pct = 10;
+    expect(page.changes()).toEqual({ cashier_discount_limit_pct: 10 });
+    page.form!.cashier_discount_limit_pct = 101;
+    page.save();
+    expect(page.message()?.key).toBe('settings.discountRange');
+  });
+
   it('rounds to 2 decimals until told otherwise, and sends only the changed rounding', () => {
     const page = create();
     expect([page.form!.sale_line_decimals, page.form!.purchase_line_decimals, page.form!.bill_total_decimals]).toEqual([2, 2, 2]);

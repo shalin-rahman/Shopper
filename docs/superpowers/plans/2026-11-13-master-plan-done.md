@@ -2765,3 +2765,206 @@ Closes the REQ-BR-009 "non-empty marketplace results" check and REQ-BR-010 "susp
 **Rules:** suppliers gain `trade_license_no`, `bank_name`, `bank_branch`, `bank_account_name`, `bank_account_no`, `bank_routing_no`, `wallet_type` (bkash, nagad, rocket), `wallet_no`, `attributes`. The payment form shows the account or wallet that fits the chosen method. Only roles that may open suppliers now see them. **Tests:** save, read back, clear a field; cashier 403.
 
 Done 2026-12-26 (one session, D34), migration `056_party_details.sql`. API unit 752 passed, 12 skipped; integration 347 passed, 0 skipped; web 294 unit and 68 e2e passed, `ng build` passes; `docs/openapi.json` exported. Decided here: every new text field is trimmed, at most 300 characters, and empty means none; custom fields have the limits of products and share their check (`schemas/common.py`) and, on the web, one component (`custom-fields.component.ts`); the customer type filter is `?customer_type=` on the list; a cashier may set a customer's type. One old e2e assertion (cashier sees no `select` in the customer form) now names the credit field only.
+
+---
+
+## Moved from the master plan on 2026-12-26
+
+### Tracker rows of finished sessions
+
+| ID | Session | Needs | Status | Result |
+|---|---|---|---|---|
+| P0 | Commit pending work, LF line endings, sync docs and agent memory | none | done | 2026-11-13 |
+| A1 | API: tenant settings readable by all staff | none | done | 2026-11-22 |
+| A2 | API+web: gateway return and IPN URLs | none | done | 2026-11-22 |
+| A3 | API: typed bodies and roles for money and staff endpoints | none | done | 2026-11-22 |
+| A4 | API: make test_pos_e2e run against the scratch DB | none | done | 2026-11-27 |
+| B1 | Web: tenant settings store, theme and language after login | A1 | done | 2026-11-22 |
+| B2 | Web: nav by role and module, module guard, module switches | B1 | done | 2026-11-22 |
+| B3 | Web: warn before leaving /settings with unsaved changes | none | done | 2026-11-22 |
+| B4 | Web: translate home, accounting, customers, expenses | none | done | 2026-11-22 |
+| B5 | Web: translate inventory, invoices, procurement, staff, suppliers | B4 | done | 2026-11-22 |
+| B6 | Web: Playwright checks (settings 360 px Bangla) and page look-over | B2, B3, B5 | done | 2026-11-22 |
+| B7 | Web: Bangla letter-spacing and pale tints | B6 | done | 2026-11-22 |
+| C1 | DB: migration 032, tenant-qualified foreign keys | none | done | 2026-11-27 |
+| C2 | DB: apply 032 on scratch, cross-tenant FK integration tests | C1 | done | 2026-11-27 |
+| D1 | Tests: DB-backed product, invoice, return and refund flows | A4, C2 | done | 2026-11-27 |
+| D2 | Tests: marketplace search and suspended tenant on a real DB | A4 | done | 2026-11-27 |
+| D3 | DB: marketplace search lists trialing and past_due shops (migration 035) | D2 | done | 2026-11-27 |
+| E1 | Mobile: API URL, shop code and request headers | none | done | 2026-12-11 |
+| E2 | Mobile: login matches the API | E1 | done | 2026-12-11 |
+| E3 | Mobile: products from /pos/sync, remove dead calls | E1 | done | 2026-12-11 |
+| E4 | Contract check: openapi.json and a mobile path test | E2, E3 | done | 2026-12-11 |
+| F1 | Web: branches screen | B2 | done | 2026-12-11 |
+| F2 | DB+API: branch on invoices and POS sales (migration 034) | C2, D1 | done | 2026-12-11 |
+| G1 | CI: run on dev, dev2, dev_gStudio, add web unit tests and Flutter | none | done | 2026-12-11 |
+| G2 | Repo: remove one-off scripts, mark old docs historical | none | done | 2026-12-11 |
+| F3 | DB: reapply the changed 034 on shopper_verify, rerun integration | F2 | done | 2026-12-18 |
+| H3 | Web: settings page styles under 2 kB | none | done | 2026-12-19 |
+| I0 | Owner login (web+mobile), shop delete, `run_local.bat` | none | done | 2026-12-18 |
+| I1 | DB+API+web: shop deletion record, owner-only delete (migration 036) | none | done | 2026-12-19 |
+| I2 | OpenResty login rate limit, bcrypt off the event loop | I1 | done | 2026-12-19 |
+| I3 | Mobile: owner login and offline messages, picker Close | none | done | 2026-12-19 |
+| I4 | Mobile: home shows today's local numbers, fix action overflow | I3 | done | 2026-12-19 |
+| G3 | Docs close-out (README, DEPLOY, ARCHITECTURE_MAP, spec, tasks, AGENTS) | F3, H3, I1, I2, I3, I4 | done | 2026-12-19 |
+| H1 | Requirements: fold the root `ShopperRequirments.txt` into `docs/ShopperRequirements.txt` | user decision | done | 2026-12-11 |
+| H4 | Repo: remove stray untracked copies | user decision | done | 2026-12-11 |
+| M1 | Repo: merge dev_gStudio (incl. dev2) into dev, keep dev's own features | none | done | 2026-12-22 |
+| M2 | DB: apply 037 on shopper_verify, run integration incl. `test_reports_and_admin.py` | M1 | done | 2026-12-23 |
+| H2 | CI: commit the work and watch the first CI run | G3, H1, H4, M2, user commit | done | 2026-12-23 |
+| N1 | CI: publish images from `dev`, after the tests pass | H2 | done | 2026-12-23 |
+| N2 | Repo: group Dependabot minor and patch updates | H2 | done | 2026-12-23 |
+| N3 | CI: first run of the link check | H2 | done | 2026-12-23 |
+| N4 | Runtime check of the I2 login rate limit | I2 | done | 2026-12-23 |
+| N5 | Docs: bring `spec.md` and `tasks.md` up to date | N1, N2, N3, N4 | done | 2026-12-23 |
+| N6 | CI: commit and push N1 to N5, watch the run | N5, user commit | done | 2026-12-23 |
+| K1 | Product catalog import, shop profile and logo on papers, price tags, mobile scanning, linked variants, more product fields, batch and expiry (migrations 038 to 040) | none | done | 2026-12-23 |
+| S1 | API: sale date, order number clash, Bangladesh dates | none | done | 2026-12-23 |
+| V4 | CI runs everything | none | done | 2026-12-23 |
+| S10 | API: full returns, money to 2 decimals, sync deadlock, who sold | S1 | done | 2026-12-23 |
+| S2 | Mobile: honest sync, automatic sync, change due | S1 | done | 2026-12-23 |
+| S5 | API: check staff on every request, reset passwords | none | done | 2026-12-23 |
+| S3 | DB+API: pay, collect and refund on an invoice | S10 | done | 2026-12-23 |
+| S4 | Web: take payment, collect a due, refund | S3 | done | 2026-12-23 |
+| S6 | Web and mobile: show each role only what it may do | S5 | done | 2026-12-23 |
+| S7 | API: enforce the roles | S6 | done | 2026-12-23 |
+| S8 | API+web: find any invoice, true home totals, marketplace | S4 | done | 2026-12-23 |
+| S9 | Gate: one shop day, end to end | S2, S3, S4, S5, S6, S7, S8, S10 | done | 2026-12-24 |
+| S11 | API+web+mobile: a repeated stock change or return counts once | S9 | done | 2026-12-24 |
+| V5 | Backup and restore | none | done | 2026-12-24 |
+| V1 | Tax numbers for customers and suppliers | S9 | done | 2026-12-24 |
+| S12 | API+web: a repeated expense, supplier payment, supplier return or transfer counts once | S9 | done | 2026-12-24 |
+| T1 | DB+API: ledger posting service, sales side | S12 | done | 2026-12-24 |
+| T2 | API: ledger posting, purchase, stock and expense side | T1 | done | 2026-12-24 |
+| T3 | DB+API+web: opening balances | T2 | done | 2026-12-24 |
+| S13 | API+web: sales by day, for any date range | S8, T3 | done | 2026-12-24 |
+| S14 | API+web: small faults of the back office (month total, dates, stock types, invoice search) | S13 | done | 2026-12-24 |
+| T4 | API+web: trial balance, profit and loss, balance sheet, cash book | T3 | done | 2026-12-24 |
+| T5 | API+web: customer and supplier statements, credit limit | T4 | done | 2026-12-24 |
+| T6 | Gate: the books always balance | T5 | done | 2026-12-24 |
+| U1 | DB+API: decimal quantities by unit | S9 | done | 2026-12-24 |
+| U2 | DB+API+web: buy by box, sell by piece | U1 | done | 2026-12-25 |
+| U3 | Mobile: decimals and packs | U1, U2, S2 | done | 2026-12-25 |
+| U17 | API: split `routers/invoices.py` | U2 | done | 2026-12-25 |
+| U18 | DB+API+web: rounding as a shop setting | U2, U17 | done | 2026-12-25 |
+| U19 | Mobile: the shop's rounding at the till | U3, U18 | done | 2026-12-25 |
+| U7 | Receipts with the shop's name | U3, U19 | done | 2026-12-26 |
+| R1 | Customers: type, delivery address, custom fields | V1, T5 | done | 2026-12-26 |
+| R2 | Suppliers: bank and wallet details, custom fields | V1, T5 | done | 2026-12-26 |
+| U4 | Web: full invoice and counter sale | S8, U2, U17, U18 | done | 2026-12-26, no migration. With the user's approval also the API: a blank `invoice_no` is numbered from `invoice_counters` (`schemas/invoice.py`, `routers/invoices.py`). `newInvoiceNumber` removed. API unit 752 passed, 12 skipped; integration 348; web 301 unit, 68 e2e, build passes. A scanner was tried only as typed text with Enter. |
+| U5 | Till: discount, customer, price limits | U3, U19, T5 | done | 2026-12-26: migration 057 (`till_limits`), with its static and integration tests; API unit 754 passed, 12 skipped, integration 353; web 304 unit, 68 e2e; mobile 176, analyze clean. Any sale with a due needs a customer. Beyond the Files list: `customers.py`, `invoices.py`, `reports.py`, the web home and invoices pages. Not tried on a phone |
+| K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | none | done | 2026-12-23 |
+
+## U4. Web: full invoice and counter sale
+
+**Needs:** S8, U2, U17, U18. **Files:** new `features/invoices/invoice-form.component.ts`, `.html`, `.spec.ts`; `invoices-page.component.ts` (its inline form goes); `en.json`, `bn.json`; e2e.
+
+**Read first:** web `invoice.service.ts`, and in `invoices-page.component.ts` only the inline form; `routers/invoices.py` (`create_invoice`, `issue_draft`). Tests to copy: `invoices-page.component.spec.ts`; the invoice part of `apps/shopper-web/e2e/layout.spec.ts`.
+
+**Rules:** many lines; add by search or by scanner (types and presses Enter); quantity by unit or pack; line prices; one invoice discount in taka or percent, sent as taka; live subtotal, VAT, rounding and total by the U1 table (`apps/api/tests/unit/line_money.json`) with `lineTotals` in `src/app/shared/line-money.ts` (U18; one line so far, shown by `form-totals.component.ts`); customer or walk-in; notes. Two ways to finish: "Save draft", or "Sell and take payment". Issuing and paying are one step since T5 (D29): reuse `issue_draft` in `routers/invoices.py` and the `issue` mode of `invoice-money.component.ts`, with the credit limit and its 409. If issuing fails, the draft stays and the page says so. The invoices page still has fixed English "Walk-in" and "Custom item" (seen in T5): translate them. The invoice number comes from the server when blank: `INV-<yyMMdd>-<running number>` per shop from the locked `invoice_counters` row (U2's migration). This is the web counter; no separate web POS is planned.
+
+## U5. Till: discount, customer, price limits
+
+**Needs:** U3, U19, T5. **Files:** new `database/migrations/<MIG>_till_limits.sql` (the setting, and `invoices.review_flags JSONB`) and its static test; `apps/api/routers/pos.py`; settings schema, router and page; mobile cart, checkout, customer cache; tests on all three.
+
+**Read first:** `routers/pos.py` (`parse_offline_punch_orders`, `pos_sync_data`, `pos_offline_punch`); `routers/settings.py` (`update_tenant_settings`); mobile `cart_bloc.dart`, `checkout_screen.dart`. Tests to copy: `test_party_credit.py` (`test_a_till_sale_is_never_refused_but_flagged`), `shopper-mobile/test/screens/checkout_change_test.dart`.
+
+**Found in U3 (2026-12-25, from reading):** `CartItem.subtotal` already takes the discount off and `Cart.total` takes it off again; the server wants `subtotal` before the discount. No screen sets a discount yet, so nothing is wrong today. Settle it here.
+
+**Rules:** invoice discount in taka or percent. `/pos/sync` sends customers (id, code, names, phone, due). Checkout picks a customer or adds one by name and phone; credit needs a customer. `customerId` goes with the order; the server already takes it, checks it is this shop's and flags a sale above the credit limit (`over_credit_limit`, T5). A cashier can still avoid the limit by selling to a walk-in and linking the customer later through a collection (seen in T5): flag that sale when it is linked. New setting `cashier_discount_limit_pct` (default 5): above it the till asks for a manager's login while online; offline it is refused. The server accepts the sale but flags a price below list or a discount above the limit, shown to managers in S8's summary. The till receives no buying price. The cart's plus button stops at 99 (`maxQuantity` of `ShopperQuantitySelector` in `common.dart`), though the cart accepts 9999 and scanning goes past 99, and a count of pieces or packs cannot be typed (older than U3, seen while checking it): use the cart's own limit and let a tap on the count open the number pad in whole numbers.
+
+## How a session is written (so every agent does the same thing)
+
+Any agent, of any make, that follows a session must end with the same files and the same results. So each session from F3 on has these parts, and nothing in them is left to the agent's taste:
+
+- **Needs:** the sessions that must be `done` first.
+- **Files:** the closed list of files the session may create, change or delete. Touch no other file.
+- **Read first:** the functions to read before editing, and one test to copy. API paths start at `apps/api`; a test without a path is under `apps/api/tests`. If a name is gone, search for it. Whoever changes a session keeps this line right.
+- **Steps:** numbered. Each step is one of: full code for a new file; an exact edit (old text → new text, copied from the file); or an exact command. Never "find", "e.g.", "if needed", "where possible", "or similar", or a choice between two ways. The plan makes every decision.
+- **Verify:** exact commands, each with the result it must give (a count, `0`, "no output", "exit 0").
+- **Done when:** what the Tracker row gets, word for word apart from the counts and the date.
+- **Out of scope:** things the agent may notice but must not change. Report them in the row instead.
+
+Sessions S1 to V7 use a shorter **contract form**; its rules are in "Stages S to V".
+
+Placeholders are written `<NAME>`. A step says where each value comes from (for example "`<U_PASS>`: the passed count printed by Verify 1"). Fill them in exactly; do not reword the text around them.
+
+If the tree does not match a step (an old text is missing, a count differs from the one the plan expects, a command fails), stop. Do not adapt the step. Set the row to `blocked` and write what you found. The next planning pass fixes the session.
+
+A new session is added in this same form. If writing it needs a decision, ask the user first (question dialog, options explained, recommended first) and write the answer into the session.
+
+Old order notes
+
+Order when one person works alone: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, A4, D1, D2, D3, E1, E2, E3, E4, B6, F1, F2, G1, G2, F3, H3, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6. H1 and H4 wait for the user's answer and may run any time after it.
+Then, for the stages added on 2026-12-23: S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V7, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, R1 + R2, U4, U5, U6, U8, U9, U11, U12, R4, R3, R7, R8, R5, U13, U14, V8, U15 + V17, U16, U10, V2, V9, V10, V11, V12, V13, V14, V15, V16, V6. A plus sign means one session (D34). R6 is inside V2. The Tracker rows are in this same order, so "first `todo` row" and this list agree. V4 comes first so CI guards every later session; S10 comes before S2 because automatic sync makes its deadlock more frequent; V1 comes early because a sale of 200,000 or more cannot be invoiced on the web until then.
+
+## Stages S to V: complete business operations (added 2026-12-23)
+
+From the product review of 2026-12-23. Work top to bottom. A stage is finished only when its gate session (S9, T6, U10, V6) is `done`.
+
+### Second review (2026-12-23)
+
+The plan was checked again against the code, and the main doubts were run on a scratch database. Reproduced: a full return of a till sale is refused when its VAT was rounded down; web invoices store 4 decimals (96.6425), which a 2-decimal payment can never clear; two tills syncing at once deadlock; an order paid 500 with 200 sent back shows 0 owed instead of -200; 12 old migrations cannot be applied twice. From the code: no invoice records who sold it. S10 is new; S2, S3, S5, S6, S8, T1 to T3, T5, T6, U2, U3, U5, U6, U9 and V4 were corrected.
+
+### Report and action check (2026-12-24)
+
+Every report and write route was compared with what a shop and the platform admin do daily (read from the code, nothing run). Most missing shop reports were already in T4, T5, U6, U8, U9, U12 and V2. U13 to U16 cover the rest. Fixed at once: the VAT and 6.1 reports on the web started on the last day of the previous month.
+
+### Coverage: every review finding and its session
+
+| Finding | Session |
+|---|---|
+| Tendered cash above the total is rejected; app says "sync complete" on rejection; sync only by button | S2 |
+| Till order numbers repeat (last 6 digits of the clock), so a sale is refused forever | S1 (server), S2 (till) |
+| Late sales dated on the sync day; UTC used as the business date | S1 |
+| Full return refused, payment cannot clear a 4-decimal total, two tills deadlock, seller not recorded | S10 |
+| Till signs the cashier out every 60 minutes | S5 (12 hours), S2 (automatic sync never signs out) |
+| No cash payment on an invoice; collection does not clear a due; no record of cash refunds | S3, S4 |
+| Cashier can change price and stock, delete, cancel, see cost; disabled staff keep access; no password reset | S5, S6, S7 |
+| Invoice list stops at 10; home totals from 100 invoices; marketplace always empty | S8 |
+| Sales, cost, purchases, payments and refunds never reach the ledger | T1, T2, T3 |
+| No profit and loss, trial balance, cash book | T4 |
+| No statements, credit limit, opening dues | T5 |
+| No fractional quantity; receipt cuts 1.5 to 1; no box and piece | U1, U2, U3 |
+| Web invoice has one line, no discount, no sell-and-pay | U4 |
+| Till has no discount, change due or customer picker | S2 (change), U5 |
+| No shift, cash count or day-end | U6 |
+| Till receipt says "SHOPPER POS" | U7 |
+| No low-stock list, no stock count, receiving without cost halves the average | U8 |
+| No sales by product, category, cashier | U9 |
+| No sales by day for a chosen date range (2026-12-24) | S13 |
+| "Spent this month" adds up every expense; two dates in UTC; stock types in English; a due invoice past the newest 100 cannot be picked (2026-12-24) | S14 |
+| The API, web and Render containers run as root (2026-12-24) | V13 |
+| Sent sales stay on the phone for ever (2026-12-24) | V14 |
+| No purchase, expense or stock movement report; stock history stops at 100 rows; only the 6.3 register exports, and nothing as PDF (2026-12-24) | U14 |
+| Stock aging counts days since any movement; the home page and Reports value stock differently (2026-12-24) | U14 |
+| A wrong expense, collection, payment or purchase order cannot be cancelled; expense categories cannot be added; staff cannot change their own password (2026-12-24) | U13 |
+| No trial has an end date, so the trial check never acts; no subscription payment is recorded (2026-12-24) | U15 |
+| The platform admin has no reports (2026-12-24) | U16 |
+| Customer and supplier tax numbers; 200,000 rule skipped at the till | V1 |
+| Mushak 6.1 lists unreceived orders and guesses VAT | V2 |
+| VAT before or after discount, form layouts | V3 |
+| CI skips integration and e2e; no automatic backup | V4, V5 |
+| A new shop must type in every product, customer and supplier | U11 |
+| App signed with a test key; a later change deletes unsynced sales | V7 |
+| Change log says "system" for every shop change, and no one in the shop can see it | S5 (names), U12 (screen) |
+| Goods received without a purchase order are not tied to money or a supplier | T2 |
+| A stock change or a return sent again after a lost answer counts twice | S11 |
+| An expense, supplier return or account transfer sent again counts twice | S12 |
+| bKash, Nagad, Rocket; SSLCommerz live | X1, X4 (unchanged) |
+
+## Plan review (2026-11-13)
+
+Checked while writing this plan, so the sessions do not open new defects:
+- A1 widens read access to settings. `TenantSettingsOut` has no gateway secrets (they are only in `TenantSettingsInternalOut`).
+- A2 relies on openresty stripping `/api/` on the tenant host (`infra/openresty/nginx.conf`) and on the IPN route accepting a tenant-less host with `?tenant=` (main.py middleware). Path-style base URLs would break it; G3 documents that.
+- A3 changes roles. The web hides the forms for roles that now get 403, so no page shows a button that always fails.
+- B1/B2 guards allow the route while settings are loading or failed, so an API hiccup cannot lock staff out; the API keeps enforcing roles.
+- B2 keeps `/admin/tenants` reachable by URL, so the platform admin flow is unchanged.
+- C1 keeps each link's delete rule. `SET NULL (col)` is required for composite FKs (else `tenant_id` would be nulled) and needs PostgreSQL 15+. A failed precheck stops the migration (it is one transaction), so nothing is half applied.
+- C1 drops the 025/026 composite FKs that used NO ACTION next to a CASCADE/SET NULL one-column FK; deleting a category with products or an invoice with payments could fail on those. C2 tests both deletes.
+- A4 and D1 use their own random tenants and clean up, so they never touch other data in the scratch DB.
+- E2 removes refresh: the API has no refresh endpoint, so the app logs out on expiry instead of looping.
+- E3 keeps orders local-first through offline-punch, which already exists and is tested.
+- F2 makes cancel return stock to the invoice's own branch, not the caller's.
+- Web unit tests could not be rerun on 2026-11-13. The first web session runs them first and records the baseline in its row before editing.

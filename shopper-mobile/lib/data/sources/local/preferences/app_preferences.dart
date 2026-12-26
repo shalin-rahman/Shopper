@@ -15,6 +15,8 @@ class AppPreferences {
   static const String _billTotalDecimalsKey = 'bill_total_decimals';
   static const String _shopPapersKey = 'shop_papers';
   static const String _usernameKey = 'username';
+  static const String _tillCustomersKey = 'till_customers';
+  static const String _discountLimitKey = 'cashier_discount_limit_pct';
 
   static const String _themeModeKey = 'theme_mode';
   static const String _languageKey = 'language';
@@ -102,6 +104,21 @@ class AppPreferences {
     await _sharedPreferences.setString(_shopPapersKey, json.encode(papers));
   }
 
+  Future<List<Map<String, dynamic>>?> getTillCustomers() async {
+    final text = _sharedPreferences.getString(_tillCustomersKey);
+    return text == null ? null : (json.decode(text) as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> setTillCustomers(List<dynamic> customers) async {
+    await _sharedPreferences.setString(_tillCustomersKey, json.encode(customers));
+  }
+
+  Future<double?> getDiscountLimit() async => _sharedPreferences.getDouble(_discountLimitKey);
+
+  Future<void> setDiscountLimit(double percent) async {
+    await _sharedPreferences.setDouble(_discountLimitKey, percent);
+  }
+
   Future<void> clearTenantContext() async {
     await _sharedPreferences.remove(_tenantCodeKey);
     await _sharedPreferences.remove(_branchIdKey);
@@ -109,6 +126,8 @@ class AppPreferences {
     await _sharedPreferences.remove(_saleLineDecimalsKey);
     await _sharedPreferences.remove(_billTotalDecimalsKey);
     await _sharedPreferences.remove(_shopPapersKey);
+    await _sharedPreferences.remove(_tillCustomersKey);
+    await _sharedPreferences.remove(_discountLimitKey);
   }
 
   Future<String?> getUsername() async =>

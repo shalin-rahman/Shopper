@@ -39,6 +39,10 @@ class OrdersLoaded extends OrdersEvent {
 
 class OrderCreated extends OrdersEvent {
   final Cart cart;
+  final String? customerId;
+
+  /// The till made this customer up: the server adds them.
+  final bool newCustomer;
   final String? customerName;
   final String? customerPhone;
   final String? notes;
@@ -47,6 +51,8 @@ class OrderCreated extends OrdersEvent {
 
   const OrderCreated({
     required this.cart,
+    this.customerId,
+    this.newCustomer = false,
     this.customerName,
     this.customerPhone,
     this.notes,
@@ -55,7 +61,7 @@ class OrderCreated extends OrdersEvent {
   });
 
   @override
-  List<Object?> get props => [cart, customerName, customerPhone, notes, paymentMethod, amountPaid];
+  List<Object?> get props => [cart, customerName, customerPhone, notes, paymentMethod, amountPaid, customerId, newCustomer];
 }
 
 class OrdersRefreshed extends OrdersEvent {}
@@ -203,7 +209,9 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     final result = await createOrderUseCase(
       CreateOrderParams(
         cart: event.cart,
-        customerName: event.customerName,
+        customerId: event.customerId,
+      newCustomer: event.newCustomer,
+      customerName: event.customerName,
         customerPhone: event.customerPhone,
         notes: event.notes,
         paymentMethod: event.paymentMethod,

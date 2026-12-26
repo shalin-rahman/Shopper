@@ -303,6 +303,11 @@ class ApiClient {
           // An older server does not send it: keep what is there.
           final shop = data['shop'];
           if (shop is Map<String, dynamic>) await preferences.setShopPapers(shop);
+          // An older server sends neither: keep what is there.
+          final customers = data['customers'];
+          if (customers is List) await preferences.setTillCustomers(customers);
+          final limit = double.tryParse(data['cashier_discount_limit_pct']?.toString() ?? '');
+          if (limit != null) await preferences.setDiscountLimit(limit);
 
           final categoryMap = <String, String>{};
           final rawCategories = data['categories'];

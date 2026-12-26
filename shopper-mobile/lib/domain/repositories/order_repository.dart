@@ -36,6 +36,8 @@ class SyncResult extends Equatable {
 abstract class OrderRepository {
   Future<Either<Failure, Order>> createOrder({
     required Cart cart,
+    String? customerId,
+    bool newCustomer = false,
     String? customerName,
     String? customerPhone,
     String? notes,

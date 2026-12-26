@@ -206,5 +206,13 @@
   "receiptCopy": "কপি",
   "receiptThanks": "কেনাকাটার জন্য ধন্যবাদ!",
   "paperWidth": "কাগজের মাপ",
-  "paperWidthMm": "{mm} মিমি"
+  "paperWidthMm": "{mm} মিমি",
+  "discount": "ছাড়",
+  "discountInvalid": "এই বিলে এই ছাড় দেওয়া যায় না।",
+  "creditNeedsCustomer": "বাকিতে বিক্রি করতে ক্রেতা বেছে নিন, অথবা নাম ও ফোন নম্বর দিন।",
+  "customerOwes": "বাকি {amount}",
+  "managerApprovalTitle": "ম্যানেজারের অনুমোদন",
+  "managerApprovalBody": "এই ছাড় ক্যাশিয়ারের সীমার চেয়ে বেশি।",
+  "managerNeedsConnection": "ম্যানেজারের অনুমোদনের জন্য ইন্টারনেট সংযোগ লাগে।",
+  "managerRefused": "এই লগইন দিয়ে ছাড় অনুমোদন করা যায় না।"
 }

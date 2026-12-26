@@ -51,6 +51,11 @@
               <input name="default_credit_limit" type="number" min="0" step="0.01" [placeholder]="'customers.credit.unlimited' | transloco"
                 [(ngModel)]="f.default_credit_limit" class="field__control field__control--figures" />
             </label>
+            <label class="field">
+              <span class="field__label">{{ 'settings.discountLimit' | transloco }}</span>
+              <input name="cashier_discount_limit_pct" type="number" min="0" max="100" step="0.01"
+                [(ngModel)]="f.cashier_discount_limit_pct" class="field__control field__control--figures" />
+            </label>
           </div>
         </section>
 

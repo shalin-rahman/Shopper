@@ -669,4 +669,32 @@ class AppLocalizationsBn extends AppLocalizations {
   String paperWidthMm(String mm) {
     return '$mm মিমি';
   }
+
+  @override
+  String get discount => 'ছাড়';
+
+  @override
+  String get discountInvalid => 'এই বিলে এই ছাড় দেওয়া যায় না।';
+
+  @override
+  String get creditNeedsCustomer =>
+      'বাকিতে বিক্রি করতে ক্রেতা বেছে নিন, অথবা নাম ও ফোন নম্বর দিন।';
+
+  @override
+  String customerOwes(String amount) {
+    return 'বাকি $amount';
+  }
+
+  @override
+  String get managerApprovalTitle => 'ম্যানেজারের অনুমোদন';
+
+  @override
+  String get managerApprovalBody => 'এই ছাড় ক্যাশিয়ারের সীমার চেয়ে বেশি।';
+
+  @override
+  String get managerNeedsConnection =>
+      'ম্যানেজারের অনুমোদনের জন্য ইন্টারনেট সংযোগ লাগে।';
+
+  @override
+  String get managerRefused => 'এই লগইন দিয়ে ছাড় অনুমোদন করা যায় না।';
 }

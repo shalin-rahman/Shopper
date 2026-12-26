@@ -114,6 +114,7 @@
       "pay_nagad_no": "Nagad number",
       "pay_rocket_no": "Rocket number"
     },
+    "discountLimit": "Cashier discount limit (%)",
     "creditLimit": "Default credit limit",
     "rounding": {
       "sale_line_decimals": "Each line of a sale",
@@ -123,6 +124,7 @@
       "to1": "1 decimal: 34.27 becomes 34.3",
       "to2": "2 decimals: 34.27 stays 34.27"
     },
+    "discountRange": "The discount limit must be from 0 to 100.",
     "creditRange": "The credit limit must be zero or more."
   },
   "admin": {
@@ -176,6 +178,7 @@
     },
     "trendStable": "Stable",
     "trendLive": "Live",
+    "review": "Sales to check this month (low price or large discount): {{count}}.",
     "overLimit": "Sales above a credit limit this month: {{count}}.",
     "overLimitShow": "Show them"
   },
@@ -664,6 +667,7 @@
     "overLimit": "This customer owes {{owed}}. With {{unpaid}} more unpaid they pass their limit of {{limit}}.",
     "overLimitAsk": "Take more money now, or ask a manager to allow it.",
     "overLimitAllow": "Take more money now, or issue it above the limit.",
+    "reviewFilter": "Price or discount to check",
     "overLimitFilter": "Above credit limit"
   },
   "checkout": {

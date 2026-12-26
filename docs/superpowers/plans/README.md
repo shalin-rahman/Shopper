@@ -1,6 +1,6 @@
 # Plans
 
-**Current:** [2026-11-13-master-plan.md](2026-11-13-master-plan.md) holds every open item as small sessions with steps, tests and acceptance criteria, plus a tracker. Start there. Its finished sessions are in [2026-11-13-master-plan-done.md](2026-11-13-master-plan-done.md).
+**Current:** [2026-11-13-master-plan.md](2026-11-13-master-plan.md) is the tracker of every open item. Start there. Beside it: [rules.md](rules.md) (read every session), `sessions/<ID>.md` (read only yours), [decisions.md](decisions.md). Its finished sessions are in [2026-11-13-master-plan-done.md](2026-11-13-master-plan-done.md).
 
 Finished plans, kept as history:
 

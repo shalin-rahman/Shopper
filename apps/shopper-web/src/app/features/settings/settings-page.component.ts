@@ -31,6 +31,7 @@ interface SettingsForm extends Record<ProfileField, string>, Record<RoundingFiel
   default_vat_rate_pct: number | null;
   /** Null: no limit. */
   default_credit_limit: number | null;
+  cashier_discount_limit_pct: number | null;
   module_access: Record<string, boolean>;
 }
 
@@ -51,6 +52,7 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     bin: s.bin ?? '',
     default_vat_rate_pct: Number(s.default_vat_rate_pct),
     default_credit_limit: s.default_credit_limit == null ? null : Number(s.default_credit_limit),
+    cashier_discount_limit_pct: Number(s.cashier_discount_limit_pct ?? 5),
     sale_line_decimals: s.sale_line_decimals ?? 2,
     purchase_line_decimals: s.purchase_line_decimals ?? 2,
     bill_total_decimals: s.bill_total_decimals ?? 2,
@@ -242,6 +244,8 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
       out.default_vat_rate_pct = f.default_vat_rate_pct;
     }
     if (f.default_credit_limit !== o.default_credit_limit) out.default_credit_limit = f.default_credit_limit;
+    const limit = f.cashier_discount_limit_pct;
+    if (limit !== o.cashier_discount_limit_pct && limit !== null) out.cashier_discount_limit_pct = limit;
     for (const key of ROUNDING_FIELDS) {
       if (f[key] !== o[key]) out[key] = f[key];
     }
@@ -264,6 +268,11 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     }
     if (f.default_credit_limit !== null && !(f.default_credit_limit >= 0)) {
       this.message.set({ key: 'settings.creditRange', error: true });
+      return;
+    }
+    const discount = f.cashier_discount_limit_pct;
+    if (discount === null || !(discount >= 0 && discount <= 100)) {
+      this.message.set({ key: 'settings.discountRange', error: true });
       return;
     }
     const body = this.changes();

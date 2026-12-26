@@ -201,8 +201,8 @@ graph TB
 | Router | Endpoint | Function | Notes |
 |--------|----------|----------|-------|
 | `/v1/tenant/auth` | `POST /login` | `login` | `{username, password}` → JWT |
-| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, categories, products (with brand, manufacturer, unit, `allow_decimal` and `packs`) |
-| `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice |
+| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, `cashier_discount_limit_pct`, `customers`, categories, products (with brand, manufacturer, unit, `allow_decimal` and `packs`) |
+| `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice; takes `customerId` or `newCustomer`; records `review_flags` |
 | `/v1/marketplace` | `GET /search` | `search_marketplace` | Lists active, trialing, past_due |
 
 #### `storefront_router.py` — prefix `/v1/storefront`
@@ -228,7 +228,7 @@ graph TB
 | `GET` | `/vat-register` | `vat_register_report` |
 | `GET` | `/vat-register/export/excel` | `vat_register_excel_export` |
 | `GET` | `/business-analytics` | `business_analytics_report` |
-| `GET` | `/summary` | `sales_summary` (`date_from`, `date_to`: sales, returns, due, money by method, stock value) |
+| `GET` | `/summary` | `sales_summary` (`date_from`, `date_to`: sales, returns, due, money by method, stock value, `review_count`: till sales to check) |
 | `GET` | `/sales-by-day` | `sales_by_day` (`date_from`, `date_to`, at most 366 days; `format=xlsx` for Excel; same totals as `/summary`) |
 | `GET` | `/mushak-6-10` | `mushak_6_10_report` |
 | `GET` | `/mushak-6-1` | `mushak_6_1_report` |
@@ -314,7 +314,7 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 
 ### 🕒 Mobile Synchronization Architecture
 The mobile app operates on an **Offline-First** principle with an **ACK-First** sync pattern.
-- **Local DB**: Drift (SQLite) with schema version 7 (6 adds the product's manufacturer; 7 decimal quantities, packs and the seller of a sale).
+- **Local DB**: Drift (SQLite) with schema version 9 (6 adds the product's manufacturer; 7 decimal quantities, packs and the seller of a sale; 8 the order's rounding; 9 its customer).
 - **Sync Model**:
   - **Orders**: Atomic local stock deduction followed by `offline-punch` API call.
   - **Stock Adjustments**: Unsynced changes in `stock_adjustments` table are batch-processed via `SyncAdjustmentsUseCase`.
@@ -346,7 +346,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `POST` | `/{id}/payments` | `take_payment` | counter payment, never above the balance |
 | `POST` | `/{id}/refunds` | `refund_invoice` | at most `refund_due` |
 
-`list_invoices` filters: `customer_id`, `no_customer`, `unpaid`, `q` (number, buyer or customer name, phone), `status`, `date_from`, `date_to` (Bangladesh days); newest first, then by id. `POST /returns` takes an optional `refund` that gives back the whole `refund_due` in the same transaction. Money requests carry a `request_id`; a repeat returns the first result.
+`list_invoices` filters: `customer_id`, `no_customer`, `unpaid`, `q` (number, buyer or customer name, phone), `status`, `review` (till sales marked for checking), `date_from`, `date_to` (Bangladesh days); newest first, then by id. `POST /returns` takes an optional `refund` that gives back the whole `refund_due` in the same transaction. Money requests carry a `request_id`; a repeat returns the first result.
 
 #### `receipt_router.py` — prefix `/v1/tenant/receipts`
 | Method | Path | Function | Notes |
@@ -515,7 +515,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 #### Home Feature (`features/home/`)
 | File | Component | Purpose |
 |------|---|---|
-| `home.component.ts` | `HomeComponent` | Welcome panel, and this month's totals for the office roles |
+| `home.component.ts` | `HomeComponent` | Welcome panel, this month's totals and a notice of till sales to check, for the office roles |
 | `home.component.html` | Template | Public landing content |
 
 #### Invoices Feature (`features/invoices/`)
@@ -558,7 +558,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `core/money.dart` | `lineMoney`, `vatOf`, `roundBill`, `qtyForMoney`, `SaleLine` | Exact line money and bill rounding, by the value table shared with the API |
 | `core/receipt.dart` | `buildReceipt`, `receiptText`, `receiptImages` | The till's receipt for 58 and 80 mm paper, used by checkout and the sales register ("Copy") |
 | `screens/cart_screen.dart` | `CartScreen` | Subtotal & adjustment view |
-| `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion |
+| `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion; bill discount (manager sign-in above the cashier limit) and customer by phone |
 | `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift), manager or admin only |
 | `screens/daily_sales_register_screen.dart`| `DailySalesRegisterScreen`| Offline-to-Online transaction audit |
 | `screens/reports_screen.dart` | `ReportsScreen` | Reports hub: links to the four report screens below |
@@ -880,7 +880,7 @@ Methods: `copyWith(...)`, `validate()`
 | `UpdateCartItemUseCase` | `UpdateCartItemParams` | `cartItemId`, `quantity?`, `discount?`, `notes?` | `CartRepository` | `Cart` |
 | `RemoveFromCartUseCase` | `RemoveFromCartParams` | `cartItemId` | `CartRepository` | `Cart` |
 | `ClearCartUseCase` | `NoParams` | — | `CartRepository` | `Cart` |
-| `CreateOrderUseCase` | `CreateOrderParams` | `cart`, `customerName?`, `customerPhone?`, `notes?` | `OrderRepository` | `Order` |
+| `CreateOrderUseCase` | `CreateOrderParams` | `cart`, `customerName?`, `customerPhone?`, `customerId?`, `newCustomer`, `notes?` | `OrderRepository` | `Order` |
 | `GetOrdersUseCase` | `GetOrdersParams` | `limit?`, `offset?`, `status?`, `startDate?`, `endDate?` | `OrderRepository` | `List<Order>` |
 | `GetSettingsUseCase` | `NoParams` | — | `SettingsRepository` | `AppSettings` |
 | `UpdateSettingsUseCase` | `UpdateSettingsParams` | `settings` | `SettingsRepository` | `void` |
@@ -987,7 +987,7 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 |-------|---------|
 | `Products` | `id`(PK), `name`, `description?`, `barcode?`, `sku?`, `price`, `costPrice?`, `sellPrice?`, `category?`, `brand?`, `manufacturer?`, `imageUrl?`, `images?`(JSON), `stockQuantity`, `minStockLevel?`, `isActive`, `isTaxable`, `taxRate?`, `unit?`, `color?`, `size?`, `attributes?`(JSON), `specifications?`(JSON), `variants?`(JSON), `createdAt`, `updatedAt` |
 | `CartItems` | `id`(PK), `productId`, `productName`, `productImageUrl?`, `quantity`, `unitPrice`, `pack?`, `discount?`, `notes?`, `addedAt` |
-| `Orders` | `id`(PK), `orderNumber`, `subtotal`, `discount?`, `taxAmount?`, `total`, `status`, `paymentStatus`, `customerName?`, `customerPhone?`, `notes?`, `createdAt`, `updatedAt`, `lineDecimals`, `totalDecimals`, `rounding` |
+| `Orders` | `id`(PK), `orderNumber`, `subtotal`, `discount?`, `taxAmount?`, `total`, `status`, `paymentStatus`, `customerId?`, `newCustomer`, `customerName?`, `customerPhone?`, `notes?`, `createdAt`, `updatedAt`, `lineDecimals`, `totalDecimals`, `rounding` |
 | `OrderItems` | `id`(PK), `orderId`(FK->Orders), `productId`, `productName`, `quantity`, `unitPrice`, `pack?`, `discount?`, `taxAmount?`, `notes?` |
 
 **Schema version:** 8  
@@ -1003,6 +1003,7 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 | `getTenantCode()` / `setTenantCode(code)` | Stored tenant shop code (`tenant_code`) |
 | `getBranchId()` / `setBranchId(id)` | Stored POS catalog branch ID (`branch_id`) |
 | `getSaleLineDecimals()`, `getBillTotalDecimals()` and their setters | The shop's rounding, 2 when unknown |
+| `getTillCustomers()`, `getDiscountLimit()` and their setters | Customers and the cashier discount limit from the last sync, for offline sales |
 | `saveSettings(settings)` | SharedPreferences |
 | `getSettings()` | Read all settings keys |
 | `clearAll()` | Wipe everything |
@@ -1032,7 +1033,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `ShopperErrorText` | Captioned error message for form validation |
 | `ShopperThemeSwitcher` | Visual theme picker (Light/Dark/System) |
 | `ShopperProductCard` | Grid item showing image, name, a short line (the manufacturer), price, stock status |
-| `ShopperQuantitySelector` | +/- control for cart/order items |
+| `ShopperQuantitySelector` | +/- control for cart/order items; tapping the number can ask for it (`onTapCount`) |
+| `data/repositories/till_desk.dart` | `TillDesk`: till customers, cashier discount limit and manager approval |
 | `ShopperEmptyState` | Full-screen placeholder with icon and CTA |
 
 #### Interaction Controls (`buttons.dart`)
@@ -1217,6 +1219,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `054_rounding.sql` | `sale_line_decimals`, `purchase_line_decimals`, `bill_total_decimals` on `tenant_settings`; `invoices.rounding`; system account `5003` "Rounding" (removed by 055) |
 | `055_rounding_in_sales.sql` | Moves the ledger lines of `5003` to sales income (`4000`) and removes that account |
 | `056_party_details.sql` | `customer_type`, `delivery_address`, `attributes` on `customers`; `trade_license_no`, bank and wallet fields, `attributes` on `suppliers` |
+| `057_till_limits.sql` | `cashier_discount_limit_pct` on `tenants`; `review_flags` on `invoices` |
 
 ### 5.4 RLS Policies
 
@@ -1258,6 +1261,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_books.py` | The books balance after a mixed run, per branch too; profit and loss, balance sheet and cash book against amounts worked out by hand; the Excel files | Integration (needs PostgreSQL) |
 | `test_check_books.py` | `check_books.py` finds each kind of fault, its exit codes and output, and no difference after 200 random events | Integration (needs PostgreSQL) |
 | `test_party_credit.py` | Statements, credit limit (part paid, override, two issues at once, shop default), opening dues left out of sales and VAT, each role | Integration (needs PostgreSQL) |
+| `test_till_limits.py` | Till discount and price flags, till customers (known and new), over-credit flag on linking | Integration (needs PostgreSQL) |
 | `test_units.py` | Quantities by unit, and the table `line_money.json` on invoices and at the till | Unit |
 | `test_packs.py`, `test_product_packs.py` | Lines given in packs; buy a box, sell and return pieces, the fixed size of a used pack | Unit, integration |
 | `test_statement_pdf.py` | Money format, both languages, one font per word | Unit |
@@ -1470,7 +1474,7 @@ Routers access via:
 | Login | `LoginRequested` | `tenant`, `username`, `password` | `LoginParams.validate()` |
 | Add to Cart | `ItemAddedToCart` | `productId`, `quantity`, `discount?`, `notes?` | `AddToCartParams.validate()` |
 | Update Cart Item | `CartItemUpdated` | `cartItemId`, `quantity?`, `discount?`, `notes?` | *(none explicit)* |
-| Create Order | `OrderCreated` | `cart`, `customerName?`, `customerPhone?`, `notes?`, `paymentMethod`, `amountPaid` | `CreateOrderParams.validate()` |
+| Create Order | `OrderCreated` | `cart`, `customerName?`, `customerPhone?`, `customerId?`, `newCustomer`, `notes?`, `paymentMethod`, `amountPaid` | `CreateOrderParams.validate()` |
 | Product Search | `ProductsSearched` | `query` | `SearchProductsParams.validate()` |
 | Adjust Stock | `AdjustStockRequested` | `sku`, `quantity`, `type`, `notes?`, `reasonCode` | `AdjustStockParams.validate()` |
 | Update Settings | `SettingsUpdated` | `AppSettings` object | `UpdateSettingsParams.validate()` |

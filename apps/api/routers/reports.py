@@ -31,7 +31,7 @@ router = APIRouter(prefix="/v1/tenant/reports", tags=["reports"])
 _EVENTS_SQL = """
     WITH sold AS (
         SELECT i.created_at::date AS day, i.total_amount + COALESCE(c.returned, 0) AS total,
-               i.total_vat AS vat, i.balance_due AS due, i.over_credit_limit
+               i.total_vat AS vat, i.balance_due AS due, i.over_credit_limit, i.review_flags
         FROM tenant_data.invoices i
         LEFT JOIN (
             SELECT invoice_id, SUM(total_adjustment) AS returned
@@ -83,7 +83,8 @@ _SALES_SQL = _EVENTS_SQL + """
            (SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0) FROM tenant_data.cost_layers) AS stock_value
     FROM (
         SELECT COUNT(*) AS sales_count, COALESCE(SUM(total), 0) AS sales_total, COALESCE(SUM(due), 0) AS due_created,
-               COUNT(*) FILTER (WHERE over_credit_limit) AS over_limit_count
+               COUNT(*) FILTER (WHERE over_credit_limit) AS over_limit_count,
+               COUNT(*) FILTER (WHERE review_flags IS NOT NULL) AS review_count
         FROM sold
     ) s,
     (SELECT COUNT(*) AS returns_count, COALESCE(SUM(total), 0) AS returns_total FROM given_back) r

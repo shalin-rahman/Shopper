@@ -4,6 +4,8 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
 import '../core/money.dart';
+import '../data/repositories/till_desk.dart';
+import '../domain/entities/cart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -16,7 +18,9 @@ import '../widgets/index.dart';
 const _buyerNumberFrom = 200000;
 
 class CheckoutScreen extends StatefulWidget {
-  const CheckoutScreen({super.key});
+  const CheckoutScreen({super.key, this.desk = const TillDesk()});
+
+  final TillDesk desk;
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
@@ -28,7 +32,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final TextEditingController _notesController = TextEditingController();
   final TextEditingController _amountPaidController = TextEditingController();
 
+  final TextEditingController _discountController = TextEditingController();
+
   String _paymentMethod = 'cash';
+  bool _percent = false;
+  List<TillCustomer> _customers = const [];
+  TillCustomer? _picked;
   double _total = 0;
   // Blocks a second tap: the cart on screen still holds the items while the sale is saved.
   bool _placing = false;
@@ -41,6 +50,35 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _total = cartState.cart.total;
       _amountPaidController.text = _total.toStringAsFixed(2);
     }
+    widget.desk.customers().then((customers) {
+      if (mounted) setState(() => _customers = customers);
+    });
+  }
+
+  Cart? get _cart {
+    final state = context.read<CartBloc>().state;
+    return state is CartLoadSuccess ? state.cart : null;
+  }
+
+  // In taka. Null when the text is not a discount this bill can take.
+  double? _discountOn(Cart cart) {
+    if (_discountController.text.trim().isEmpty) return 0;
+    final value = parseNumber(_discountController.text);
+    if (value == null || value < 0) return null;
+    final taka = _percent ? vatOf(cart.subtotal, value) : roundMoney(value);
+    return taka > cart.subtotal ? null : taka;
+  }
+
+  Cart _discounted(Cart cart) => cart.copyWith(billDiscount: _discountOn(cart) ?? 0);
+
+  // The amount received follows the total until the cashier changes the discount again.
+  void _onDiscountChanged() {
+    final cart = _cart;
+    if (cart == null) return;
+    setState(() {
+      _total = _discounted(cart).total;
+      _amountPaidController.text = _total.toStringAsFixed(2);
+    });
   }
 
   @override
@@ -49,6 +87,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _phoneController.dispose();
     _notesController.dispose();
     _amountPaidController.dispose();
+    _discountController.dispose();
     super.dispose();
   }
 
@@ -85,16 +124,46 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return confirmed ?? false;
   }
 
-  Future<void> _onPlaceOrder() async {
-    if (!_onCredit && _amount == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.amountInvalid)),
-      );
-      return;
-    }
-    final loaded = context.read<CartBloc>().state;
-    if (loaded is CartLoadSuccess) _total = loaded.cart.total;
+  void _say(String text) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<bool> _managerAllows() async {
     final l10n = AppLocalizations.of(context)!;
+    final login = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => const _ManagerLogin(),
+    );
+    if (login == null) return false;
+    final answer = await widget.desk.approve(login.$1, login.$2);
+    if (!mounted) return false;
+    if (answer == Approval.approved) return true;
+    _say(answer == Approval.offline ? l10n.managerNeedsConnection : l10n.managerRefused);
+    return false;
+  }
+
+  Future<void> _onPlaceOrder() async {
+    final l10n = AppLocalizations.of(context)!;
+    final loaded = _cart;
+    if (loaded == null) return;
+    final discount = _discountOn(loaded);
+    if (discount == null) return _say(l10n.discountInvalid);
+    if (!_onCredit && _amount == null) return _say(l10n.amountInvalid);
+    final cart = loaded.copyWith(billDiscount: discount);
+    _total = cart.total;
+    final name = _nameController.text.trim();
+    final phone = _phoneController.text.trim();
+    final owes = _onCredit || _due > 0;
+    final adds = owes && _picked == null && name.isNotEmpty && phone.isNotEmpty;
+    if (owes && _picked == null && !adds) return _say(l10n.creditNeedsCustomer);
+    if (discount > 0 && discount > vatOf(cart.subtotal, await widget.desk.discountLimit())) {
+      if (!await widget.desk.isManager()) {
+        if (!mounted || !await _managerAllows()) return;
+      }
+    }
+    if (!mounted) return;
     if (!_onCredit && _due > 0) {
       final due = '৳${_due.toStringAsFixed(2)}';
       if (!await _confirm(l10n.dueConfirmTitle(due), l10n.dueConfirmBody)) return;
@@ -103,37 +172,135 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       if (!mounted || !await _confirm(l10n.buyerNumberTitle, l10n.buyerNumberBody)) return;
     }
     if (!mounted || _placing) return;
-    final cartState = context.read<CartBloc>().state;
-    if (cartState is CartLoadSuccess) {
-      setState(() => _placing = true);
-      context.read<OrdersBloc>().add(OrderCreated(
-        cart: cartState.cart,
-        customerName: _nameController.text.isNotEmpty ? _nameController.text : null,
-        customerPhone: _phoneController.text.isNotEmpty ? _phoneController.text : null,
-        notes: _notesController.text.isNotEmpty ? _notesController.text : null,
-        paymentMethod: _paymentMethod,
-        amountPaid: math.min(_received, _total),
-      ));
-    }
+    final picked = _picked;
+    setState(() => _placing = true);
+    context.read<OrdersBloc>().add(OrderCreated(
+      cart: cart,
+      customerId: picked?.id ?? (adds ? newCustomerId() : null),
+      newCustomer: adds,
+      customerName: name.isNotEmpty ? name : null,
+      customerPhone: phone.isNotEmpty ? phone : null,
+      notes: _notesController.text.isNotEmpty ? _notesController.text : null,
+      paymentMethod: _paymentMethod,
+      amountPaid: math.min(_received, _total),
+    ));
+  }
+
+  void _pick(TillCustomer customer) => setState(() {
+        _picked = customer;
+        _nameController.text = customer.nameIn(Localizations.localeOf(context).languageCode);
+        _phoneController.text = customer.phone;
+      });
+
+  void _unpick() => setState(() {
+        _picked = null;
+        _nameController.clear();
+        _phoneController.clear();
+      });
+
+  // The customers that what is typed so far could mean.
+  List<TillCustomer> get _matches {
+    final name = _nameController.text.trim().toLowerCase();
+    final phone = _phoneController.text.trim();
+    if (_picked != null || (name.isEmpty && phone.isEmpty)) return const [];
+    return _customers
+        .where((c) =>
+            (name.isEmpty || c.name.toLowerCase().contains(name) || c.nameBn.contains(name)) &&
+            (phone.isEmpty || c.phone.contains(phone)))
+        .take(5)
+        .toList();
   }
 
   Widget _buildCustomerCard(AppLocalizations l10n) {
+    final language = Localizations.localeOf(context).languageCode;
+    final picked = _picked;
     return ShopperCard(
       child: ShopperColumn(
         spacing: kSpacing16,
         children: [
           ShopperSectionHeader(title: l10n.customerInfo),
-          ShopperInputField(
-            label: l10n.customerName,
-            controller: _nameController,
-            hint: l10n.enterCustomerName,
+          if (picked != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(picked.nameIn(language)),
+              subtitle: Text('${picked.phone}\n${l10n.customerOwes('৳${picked.due.toStringAsFixed(2)}')}'),
+              trailing: IconButton(
+                key: const Key('customer-clear'),
+                icon: const Icon(Icons.close),
+                tooltip: l10n.cancel,
+                onPressed: _unpick,
+              ),
+            )
+          else ...[
+            ShopperInputField(
+              key: const Key('customer-name'),
+              label: l10n.customerName,
+              controller: _nameController,
+              hint: l10n.enterCustomerName,
+              onChanged: (_) => setState(() {}),
+            ),
+            ShopperInputField(
+              key: const Key('customer-phone'),
+              label: l10n.phoneNumber,
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              hint: l10n.enterPhoneNumber,
+              onChanged: (_) => setState(() {}),
+            ),
+            for (final customer in _matches)
+              ListTile(
+                key: Key('customer-${customer.id}'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.person_outline),
+                title: Text(customer.nameIn(language)),
+                subtitle: Text(customer.phone),
+                onTap: () => _pick(customer),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDiscountCard(AppLocalizations l10n) {
+    final cart = _cart;
+    return ShopperCard(
+      child: ShopperColumn(
+        spacing: kSpacing16,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ShopperSectionHeader(title: l10n.discount),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final percent in const [false, true])
+                ChoiceChip(
+                  key: Key(percent ? 'discount-percent' : 'discount-taka'),
+                  label: Text(percent ? '%' : '৳'),
+                  selected: _percent == percent,
+                  onSelected: (_) {
+                    _percent = percent;
+                    _onDiscountChanged();
+                  },
+                ),
+            ],
           ),
           ShopperInputField(
-            label: l10n.phoneNumber,
-            controller: _phoneController,
-            keyboardType: TextInputType.phone,
-            hint: l10n.enterPhoneNumber,
+            key: const Key('discount'),
+            label: l10n.discount,
+            controller: _discountController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            hint: '0',
+            onChanged: (_) => _onDiscountChanged(),
           ),
+          if (cart != null)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(l10n.total, style: kBodyMedium),
+                Text('৳${_discounted(cart).total.toStringAsFixed(2)}', style: kHeadline6),
+              ],
+            ),
         ],
       ),
     );
@@ -257,6 +424,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             children: [
               _buildCustomerCard(l10n),
               const SizedBox(height: kSpacing16),
+              _buildDiscountCard(l10n),
+              const SizedBox(height: kSpacing16),
               _buildPaymentCard(l10n),
               const SizedBox(height: kSpacing16),
               _buildNotesCard(l10n),
@@ -277,6 +446,60 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ManagerLogin extends StatefulWidget {
+  const _ManagerLogin();
+
+  @override
+  State<_ManagerLogin> createState() => _ManagerLoginState();
+}
+
+class _ManagerLoginState extends State<_ManagerLogin> {
+  final _user = TextEditingController();
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _user.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(l10n.managerApprovalTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.managerApprovalBody),
+            TextField(
+              key: const Key('manager-user'),
+              controller: _user,
+              autocorrect: false,
+              decoration: InputDecoration(labelText: l10n.username),
+            ),
+            TextField(
+              key: const Key('manager-password'),
+              controller: _password,
+              obscureText: true,
+              decoration: InputDecoration(labelText: l10n.password),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        TextButton(
+          onPressed: () => Navigator.pop(context, (_user.text, _password.text)),
+          child: Text(l10n.confirm),
+        ),
+      ],
     );
   }
 }

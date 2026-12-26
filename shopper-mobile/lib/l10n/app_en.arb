@@ -218,5 +218,14 @@
   "receiptThanks": "Thank you for shopping!",
   "paperWidth": "Paper width",
   "paperWidthMm": "{mm} mm",
-  "@paperWidthMm": {"placeholders": {"mm": {"type": "String"}}}
+  "@paperWidthMm": {"placeholders": {"mm": {"type": "String"}}},
+  "discount": "Discount",
+  "discountInvalid": "The discount is not valid for this bill.",
+  "creditNeedsCustomer": "Choose a customer, or give a name and phone, to sell on credit.",
+  "customerOwes": "Owes {amount}",
+  "managerApprovalTitle": "Manager's approval",
+  "managerApprovalBody": "This discount is above the cashier's limit.",
+  "managerNeedsConnection": "A manager's approval needs a connection.",
+  "managerRefused": "That login cannot approve this discount.",
+  "@customerOwes": {"placeholders": {"amount": {"type": "String"}}}
 }

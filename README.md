@@ -18,6 +18,7 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 - Price tag printing, and product scanning in the mobile app, which shows the brand and manufacturer.
 - Size and colour variants, custom product fields, batch and expiry tracking.
 - Goods sold by weight, volume or length in decimals (1.5 kg), and goods bought by the box and sold by the piece, in the API and on the web.
+- Till bill discount with a cashier limit and manager sign-in, a customer by phone number, and a list of till sales for the office to check.
 - Counter payments on an invoice, collecting a due on a chosen invoice, and refunds after a return, in the API and on the web.
 - Nightly database backups with a restore check (Docker Compose).
 - A signed Android build for shops. The owner still has to make the signing key: [shopper-mobile/README.md](shopper-mobile/README.md), "Release build".

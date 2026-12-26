@@ -83,6 +83,15 @@ void main() {
 
   final money = find.byKey(const Key('money-received'));
 
+  /// Credit needs a customer.
+  Future<void> nameBuyer(WidgetTester tester) async {
+    for (final (key, text) in [('customer-name', 'Karim'), ('customer-phone', '01711000000')]) {
+      await tester.enterText(
+          find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText), matchRoot: true), text);
+    }
+    await tester.pump();
+  }
+
   List<OrderCreated> placed() =>
       verify(() => orders.add(captureAny())).captured.whereType<OrderCreated>().toList();
 
@@ -155,6 +164,7 @@ void main() {
   testWidgets('less than the total asks first', (tester) async {
     final l10n = await pump(tester, const CheckoutScreen(), lang: 'bn');
     await tester.enterText(find.descendant(of: money, matching: find.byType(TextFormField)), '300');
+    await nameBuyer(tester);
     await tester.tap(find.text(l10n.placeOrder));
     await tester.pumpAndSettle();
     expect(find.text(l10n.dueConfirmTitle('৳500.00')), findsOneWidget);
@@ -181,6 +191,7 @@ void main() {
     final l10n = await pump(tester, const CheckoutScreen(), lang: 'bn');
     await tester.tap(find.text(l10n.payCredit));
     await tester.pump();
+    await nameBuyer(tester);
     await tester.tap(find.text(l10n.placeOrder));
     await tester.pumpAndSettle();
     expect(find.text(l10n.buyerNumberBody), findsOneWidget);
@@ -200,6 +211,7 @@ void main() {
     final l10n = await pump(tester, const CheckoutScreen());
     await tester.tap(find.text(l10n.payCredit));
     await tester.pump();
+    await nameBuyer(tester);
     expect(money, findsNothing);
     await tester.tap(find.text(l10n.placeOrder));
     await tester.pump();
@@ -234,6 +246,7 @@ void main() {
     final l10n = await pump(tester, const CheckoutScreen());
     await tester.tap(find.text(l10n.payCredit));
     await tester.pump();
+    await nameBuyer(tester);
     await tester.tap(find.text(l10n.placeOrder));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));

@@ -1,4 +1,5 @@
 import hashlib
+import json
 import logging
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
@@ -10,11 +11,11 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 
 from core.clock import sale_time
 from core.tenant_context import TenantCtxDep
-from core.dependencies import BranchDep, StaffDep
+from core.dependencies import MANAGER_ROLES, BranchDep, StaffDep
 from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money, post_sale
 from services.packs import check_count, piece_price
-from services.party import credit_exceeded, lock_customers
+from services.party import CUSTOMER, credit_exceeded, lock_customers, parties_with_dues
 from services.shop_print import till_papers
 from services.stock import lock_levels, lock_products, record_movement
 from services.units import QTY_LIMIT, allows_decimal, check_qty, line_money, round_bill, shop_rounding
@@ -84,6 +85,8 @@ class OfflinePunchOrder(BaseModel):
     )
     # The till's customer, when one was chosen. The sale is then theirs, and may count against their limit.
     customer_id: UUID | None = Field(default=None, validation_alias=AliasChoices("customerId", "customer_id"))
+    # Added at the till, perhaps offline: the id is the till's own, and the customer may not exist yet.
+    new_customer: bool = Field(default=False, validation_alias=AliasChoices("newCustomer", "new_customer"))
     customer_name: str | None = Field(default=None, validation_alias=AliasChoices("customerName", "customer_name"))
     customer_phone: str | None = Field(default=None, validation_alias=AliasChoices("customerPhone", "customer_phone"))
     payment_method: Literal["cash", "bkash", "nagad", "rocket", "bank", "card", "credit", "other"] = Field(
@@ -214,6 +217,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
     stock_quantity is what the till's branch holds, 0 when it has no row.
     allow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.
     packs: boxes and the like. One without a sell_price costs its factor times the product's price.
+    customers: for picking one at the till; `due` is what they owe now.
     """
     async with ctx.transaction() as conn:
         branch_id = await branch.resolve(conn)
@@ -238,6 +242,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
             packs.setdefault(pack["product_id"], []).append({k: v for k, v in pack.items() if k != "product_id"})
         settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id)
         decimals = await shop_rounding(conn, ctx.tenant_id)
+        customers = await parties_with_dues(conn, CUSTOMER, "code")
 
     return {
         "branch_id": branch_id,
@@ -246,12 +251,63 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
         "sale_line_decimals": decimals.sale_line,
         "bill_total_decimals": decimals.bill_total,
         "shop": till_papers(settings, ctx.subdomain or ""),
+        # Above this share of the bill the till asks for a manager.
+        "cashier_discount_limit_pct": settings["cashier_discount_limit_pct"] if settings else 5,
+        "customers": [
+            {"id": c["id"], "code": c["code"], "name_en": c["name_en"], "name_bn": c["name_bn"],
+             "phone": c["phone"], "due": c["total_due"]}
+            for c in customers
+        ],
         "categories": [dict(c) for c in categories],
         "products": [
             {**dict(p), "allow_decimal": allows_decimal(p["unit"]), "packs": packs.get(p["id"], [])}
             for p in products
         ]
     }
+
+async def _known_by_phone(conn, tenant_id: UUID, orders: list[OfflinePunchOrder]) -> list[OfflinePunchOrder]:
+    """Points a till's new customer at the one who already has that phone. Returns those still to be added."""
+    new = [order for order in orders if order.new_customer and order.customer_id and order.customer_name]
+    if not new:
+        return []
+    known = {
+        row["phone"]: row["id"] for row in await conn.fetch(
+            "SELECT phone, id FROM tenant_data.customers WHERE tenant_id = $1 AND phone = ANY($2::text[]) "
+            "ORDER BY code DESC",
+            tenant_id, [order.customer_phone for order in new if order.customer_phone],
+        )
+    }
+    missing = []
+    for order in new:
+        if order.customer_phone in known:
+            order.customer_id = known[order.customer_phone]
+        else:
+            missing.append(order)
+            if order.customer_phone:
+                known[order.customer_phone] = order.customer_id
+    return missing
+
+
+async def _add_customers(conn, tenant_id: UUID, orders: list[OfflinePunchOrder], there: set[UUID]) -> set[UUID]:
+    """Adds them after the product locks: the insert is audited, and the audit holds a shop-wide lock."""
+    added = set()
+    for order in orders:
+        if order.customer_id in there or order.customer_id in added:
+            continue
+        name = order.customer_name.strip()
+        made = await conn.fetchval(
+            """
+            INSERT INTO tenant_data.customers (id, tenant_id, code, name_en, name_bn, phone)
+            VALUES ($1, $2, $3, $4, $4, $5)
+            ON CONFLICT DO NOTHING
+            RETURNING id
+            """,
+            order.customer_id, tenant_id, f"T{order.customer_id.hex[:15]}", name, order.customer_phone,
+        )
+        if made:
+            added.add(made)
+    return added
+
 
 @router.post("/offline-punch")
 async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, branch: BranchDep):
@@ -264,16 +320,21 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
 
     async with ctx.transaction() as conn:
         branch_id = await branch.resolve(conn)
+        added = await _known_by_phone(conn, ctx.tenant_id, orders)
         customers = await lock_customers(conn, [order.customer_id for order in orders if order.customer_id])
         # Every product of the batch, before the first write: the audit trigger then holds a
         # shop-wide lock until commit, and locking more products after it can deadlock.
         await lock_products(conn, [item.product_id for order in orders for item in order.items])
+        customers |= await _add_customers(conn, ctx.tenant_id, added, customers)
         sellers = {
-            row["id"] for row in await conn.fetch(
-                "SELECT id FROM tenant_data.staff WHERE tenant_id = $1 AND id = ANY($2::uuid[])",
+            row["id"]: row["role"] for row in await conn.fetch(
+                "SELECT id, role FROM tenant_data.staff WHERE tenant_id = $1 AND id = ANY($2::uuid[])",
                 ctx.tenant_id, [order.sold_by for order in orders if order.sold_by],
             )
         }
+        discount_limit = await conn.fetchval(
+            "SELECT cashier_discount_limit_pct FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id
+        )
         for order in orders:
             seller = order.sold_by if order.sold_by in sellers else auth["uid"]
             try:
@@ -323,7 +384,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         )
                     locked_products = await conn.fetch(
                         """
-                        SELECT id, is_active, unit
+                        SELECT id, is_active, unit, sell_price
                         FROM tenant_data.products
                         WHERE id = ANY($1::uuid[])
                         ORDER BY id
@@ -341,21 +402,39 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             raise ValueError(f"Insufficient stock for product {product_id}")
                     for item in order.items:
                         check_qty(product_by_id[item.product_id]["unit"], item.quantity)
+                    # The goods are sold, so a price or discount that is too generous only marks the sale.
+                    below_list = False
                     for item in order.items:
-                        if item.pack_id and not await conn.fetchval(
-                            "SELECT EXISTS (SELECT 1 FROM tenant_data.product_packs WHERE id = $1 AND product_id = $2)",
-                            item.pack_id, item.product_id,
-                        ):
-                            raise ValueError(f"{item.product_name} has no such pack")
+                        price, list_price = item.unit_price, product_by_id[item.product_id]["sell_price"]
+                        if item.pack_id:
+                            pack = await conn.fetchrow(
+                                "SELECT factor, sell_price FROM tenant_data.product_packs "
+                                "WHERE id = $1 AND product_id = $2",
+                                item.pack_id, item.product_id,
+                            )
+                            if not pack:
+                                raise ValueError(f"{item.product_name} has no such pack")
+                            price = item.pack_price
+                            if pack["sell_price"] is not None:
+                                list_price = pack["sell_price"]
+                            elif list_price is not None:
+                                list_price *= pack["factor"]
+                        if price is not None and list_price is not None and price < round(list_price, 2):
+                            below_list = True
+                    flags = ["price_below_list"] if below_list else []
+                    role = sellers.get(order.sold_by) or auth.get("role")
+                    limit = Decimal("5") if discount_limit is None else discount_limit
+                    if role not in MANAGER_ROLES and order.discount > round(order.subtotal * limit / 100, 2):
+                        flags.append("discount_above_limit")
 
                     invoice_id = await conn.fetchval(
                         """
                         INSERT INTO tenant_data.invoices (
                             tenant_id, branch_id, invoice_no, source_order_id, total_amount, subtotal, discount,
                             total_vat, buyer_name_en, phone, status, amount_paid, balance_due, notes, pos_tender,
-                            created_at, created_by, over_credit_limit, rounding
+                            created_at, created_by, over_credit_limit, rounding, review_flags
                         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13, $14, $15,
-                                  $16)
+                                  $16, $17::jsonb)
                         RETURNING id
                         """,
                         ctx.tenant_id,
@@ -374,6 +453,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         seller,
                         over_limit,
                         order.rounding,
+                        json.dumps(flags) if flags else None,
                     )
                     settlement_id = None
                     if order.collected_amount > 0:

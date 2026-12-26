@@ -28,7 +28,7 @@
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 056). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
+2. **Apply Migrations** (01 to 057). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
    - **Deploy the web app together with the API that needs 043.** Collections now name an invoice. A web build from before session S4 does not send one, so its collection form is refused (422).
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
@@ -55,6 +55,7 @@
    - 054 adds the shop's rounding (three settings, a rounding amount on invoices, and the account `5003` "Rounding"). Apply it before the new API: without it, the shop settings, every purchase, sale and till sync fail. No saved amount changes, and a shop rounds as before (2 decimals) until it changes a setting. Release the web app together with it. An older till app keeps rounding to 2 decimals and its sales are still accepted: update the app before a shop changes the setting.
    - 055 puts the rounding of bills inside sales income and removes account `5003`. Release it together with its API, with the old API stopped: the API built for 054 cannot sell on a rounded bill without that account. A release from before 054 applies both.
    - 056 adds the type, delivery address and custom fields of customers and the trade licence, bank, wallet and custom fields of suppliers. Apply it before the new API: without it, saving a customer or a supplier fails.
+   - 057 adds the cashier discount limit (default 5%) and the review flags of till sales. Apply it before the new API, and release the API before the new app.
    - Online payments are taken in BDT only since this version. Before the release, look for unfinished ones in another currency: `SELECT id, amount, currency FROM tenant_data.payments WHERE status = 'pending' AND upper(currency) <> 'BDT';`. One that completes later is recorded but not posted to the ledger; the API log names it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash

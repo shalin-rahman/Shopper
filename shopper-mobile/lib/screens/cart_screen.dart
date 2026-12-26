@@ -140,6 +140,15 @@ class _CartLine extends StatelessWidget {
     if (quantity != null && context.mounted) _setCount(context, quantity);
   }
 
+  Future<void> _askCount(BuildContext context) async {
+    final count = await askQuantity(context, item.product,
+        initial: item.count,
+        vatRatePct: item.vatRatePct,
+        whole: true,
+        unit: item.pack == null ? null : packLabel(AppLocalizations.of(context)!, item.pack!, item.product.unit));
+    if (count != null && context.mounted) _setCount(context, count);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -181,6 +190,8 @@ class _CartLine extends StatelessWidget {
               ShopperQuantitySelector(
                 quantity: item.count.round(),
                 minQuantity: 0,
+                maxQuantity: 9999,
+                onTapCount: () => _askCount(context),
                 onChanged: (val) =>
                     val == 0 ? bloc.add(ItemRemovedFromCart(item.id)) : _setCount(context, val.toDouble()),
               ),

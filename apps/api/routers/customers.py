@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from uuid import UUID
+from decimal import Decimal
 
 import asyncpg
 from fastapi import APIRouter, HTTPException
@@ -22,7 +23,9 @@ from core.tenant_context import TenantCtxDep
 from core.dependencies import MANAGER_ROLES, AccountantDep, BranchDep, ManagerDep, StaffDep
 from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money
-from services.party import CUSTOMER, parties_with_dues, party_with_dues, set_opening_due
+from services.party import (
+    CUSTOMER, credit_exceeded, lock_customers, parties_with_dues, party_with_dues, set_opening_due,
+)
 from services.payment_settlement import drawer_branch, lock_invoice, request_id_used, settle_invoice
 from services.statement_pdf import StatementDep, answer_statement
 
@@ -190,9 +193,16 @@ async def _read_collection(conn, collection_id: UUID) -> CustomerCollectionOut:
     return CustomerCollectionOut(**dict(row))
 
 
-async def _claim_invoice(conn, invoice, customer_id: UUID) -> None:
+async def _claim_invoice(conn, invoice, customer_id: UUID, paying: Decimal) -> None:
     """The invoice must be this customer's. One without a customer (a till sale) becomes theirs."""
     if invoice["customer_id"] is None:
+        # Sold to nobody and linked now, it has not yet been checked against the credit limit.
+        await lock_customers(conn, [customer_id])
+        unpaid = invoice["balance_due"] - paying
+        if unpaid > 0 and await credit_exceeded(conn, customer_id, unpaid):
+            await conn.execute(
+                "UPDATE tenant_data.invoices SET over_credit_limit = true WHERE id = $1", invoice["id"]
+            )
         await link_customer(conn, invoice, customer_id)
     elif invoice["customer_id"] != customer_id:
         raise HTTPException(status_code=400, detail="This invoice belongs to another customer")
@@ -225,7 +235,7 @@ async def create_collection(
                     raise request_id_used()
                 return await _read_collection(conn, earlier["id"])
 
-            await _claim_invoice(conn, invoice, body.customer_id)
+            await _claim_invoice(conn, invoice, body.customer_id, body.amount)
             collection_id = await conn.fetchval(
                 """
                 INSERT INTO tenant_data.customer_collections (
@@ -273,7 +283,7 @@ async def apply_collection(
             if not collection:
                 raise HTTPException(status_code=404, detail="Collection not found")
             rest = (await _read_collection(conn, collection_id)).unapplied_amount
-            await _claim_invoice(conn, invoice, collection["customer_id"])
+            await _claim_invoice(conn, invoice, collection["customer_id"], body.amount)
             applied = await settle_invoice(
                 conn, body.invoice_id, body.amount, collection["payment_method"], "collection",
                 body.request_id, UUID(str(auth["uid"])), collection["reference_no"], collection_id,

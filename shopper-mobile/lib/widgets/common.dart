@@ -355,6 +355,8 @@ class ShopperQuantitySelector extends StatelessWidget {
   final int minQuantity;
   final int maxQuantity;
   final ValueChanged<int> onChanged;
+  /// A tap on the count, to type it.
+  final VoidCallback? onTapCount;
 
   const ShopperQuantitySelector({
     super.key,
@@ -362,6 +364,7 @@ class ShopperQuantitySelector extends StatelessWidget {
     this.minQuantity = 1,
     this.maxQuantity = 99,
     required this.onChanged,
+    this.onTapCount,
   });
 
   @override
@@ -379,17 +382,20 @@ class ShopperQuantitySelector extends StatelessWidget {
             foregroundColor: quantity > minQuantity ? kPrimaryColor : Colors.grey,
           ),
         ),
-        Container(
-          width: 48,
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: kSurfaceColor,
-            borderRadius: BorderRadius.circular(kBorderRadiusSmall),
-          ),
-          child: Text(
-            quantity.toString(),
-            style: kBodyLarge.copyWith(fontWeight: FontWeight.w600),
+        InkWell(
+          onTap: onTapCount,
+          child: Container(
+            width: 48,
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: kSurfaceColor,
+              borderRadius: BorderRadius.circular(kBorderRadiusSmall),
+            ),
+            child: Text(
+              quantity.toString(),
+              style: kBodyLarge.copyWith(fontWeight: FontWeight.w600),
+            ),
           ),
         ),
         IconButton(

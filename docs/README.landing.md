@@ -43,7 +43,7 @@ $ python -m pytest -q --ignore=tests/integration
 735 passed, 12 skipped
 ```
 
-The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 341 passed, 0 skipped.
+The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 353 passed, 0 skipped.
 
 ## What works today
 
@@ -59,7 +59,7 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
 | Web back office (English and Bangla) | `apps/shopper-web` | Done, 268 unit tests and 68 Playwright checks passed |
-| Flutter POS with offline sync | `shopper-mobile` | Done, 143 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
+| Flutter POS with offline sync | `shopper-mobile` | Done, 176 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
 | GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
 | Published Docker images | GitHub Packages, from `.github/workflows/ci.yml` | Set up, not yet run |
 | Deployment to Render with a Neon database | `render.yaml`, `infra/render` | Set up, not yet run there |

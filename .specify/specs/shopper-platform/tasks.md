@@ -17,7 +17,7 @@
 - [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
 ## Open (in the order of the master plan Tracker)
-- [ ] U5: Till: discount, customer, price limits.
+- [ ] U5: check the till's discount and customer screens on a phone.
 - [ ] U6: day-end.
 - [ ] U8: low stock.
 - [ ] U9: sales reports.

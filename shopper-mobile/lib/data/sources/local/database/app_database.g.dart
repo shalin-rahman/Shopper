@@ -1899,6 +1899,22 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
   late final GeneratedColumn<String> paymentStatus = GeneratedColumn<String>(
       'payment_status', aliasedName, false,
       type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _customerIdMeta =
+      const VerificationMeta('customerId');
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+      'customer_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _newCustomerMeta =
+      const VerificationMeta('newCustomer');
+  @override
+  late final GeneratedColumn<bool> newCustomer = GeneratedColumn<bool>(
+      'new_customer', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("new_customer" IN (0, 1))'),
+      defaultValue: const Constant(false));
   static const VerificationMeta _customerNameMeta =
       const VerificationMeta('customerName');
   @override
@@ -1999,6 +2015,8 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         total,
         status,
         paymentStatus,
+        customerId,
+        newCustomer,
         customerName,
         customerPhone,
         notes,
@@ -2069,6 +2087,18 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
               data['payment_status']!, _paymentStatusMeta));
     } else if (isInserting) {
       context.missing(_paymentStatusMeta);
+    }
+    if (data.containsKey('customer_id')) {
+      context.handle(
+          _customerIdMeta,
+          customerId.isAcceptableOrUnknown(
+              data['customer_id']!, _customerIdMeta));
+    }
+    if (data.containsKey('new_customer')) {
+      context.handle(
+          _newCustomerMeta,
+          newCustomer.isAcceptableOrUnknown(
+              data['new_customer']!, _newCustomerMeta));
     }
     if (data.containsKey('customer_name')) {
       context.handle(
@@ -2165,6 +2195,10 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
           .read(DriftSqlType.string, data['${effectivePrefix}status'])!,
       paymentStatus: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}payment_status'])!,
+      customerId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}customer_id']),
+      newCustomer: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}new_customer'])!,
       customerName: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}customer_name']),
       customerPhone: attachedDatabase.typeMapping
@@ -2209,6 +2243,8 @@ class Order extends DataClass implements Insertable<Order> {
   final double total;
   final String status;
   final String paymentStatus;
+  final String? customerId;
+  final bool newCustomer;
   final String? customerName;
   final String? customerPhone;
   final String? notes;
@@ -2231,6 +2267,8 @@ class Order extends DataClass implements Insertable<Order> {
       required this.total,
       required this.status,
       required this.paymentStatus,
+      this.customerId,
+      required this.newCustomer,
       this.customerName,
       this.customerPhone,
       this.notes,
@@ -2259,6 +2297,10 @@ class Order extends DataClass implements Insertable<Order> {
     map['total'] = Variable<double>(total);
     map['status'] = Variable<String>(status);
     map['payment_status'] = Variable<String>(paymentStatus);
+    if (!nullToAbsent || customerId != null) {
+      map['customer_id'] = Variable<String>(customerId);
+    }
+    map['new_customer'] = Variable<bool>(newCustomer);
     if (!nullToAbsent || customerName != null) {
       map['customer_name'] = Variable<String>(customerName);
     }
@@ -2299,6 +2341,10 @@ class Order extends DataClass implements Insertable<Order> {
       total: Value(total),
       status: Value(status),
       paymentStatus: Value(paymentStatus),
+      customerId: customerId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customerId),
+      newCustomer: Value(newCustomer),
       customerName: customerName == null && nullToAbsent
           ? const Value.absent()
           : Value(customerName),
@@ -2335,6 +2381,8 @@ class Order extends DataClass implements Insertable<Order> {
       total: serializer.fromJson<double>(json['total']),
       status: serializer.fromJson<String>(json['status']),
       paymentStatus: serializer.fromJson<String>(json['paymentStatus']),
+      customerId: serializer.fromJson<String?>(json['customerId']),
+      newCustomer: serializer.fromJson<bool>(json['newCustomer']),
       customerName: serializer.fromJson<String?>(json['customerName']),
       customerPhone: serializer.fromJson<String?>(json['customerPhone']),
       notes: serializer.fromJson<String?>(json['notes']),
@@ -2362,6 +2410,8 @@ class Order extends DataClass implements Insertable<Order> {
       'total': serializer.toJson<double>(total),
       'status': serializer.toJson<String>(status),
       'paymentStatus': serializer.toJson<String>(paymentStatus),
+      'customerId': serializer.toJson<String?>(customerId),
+      'newCustomer': serializer.toJson<bool>(newCustomer),
       'customerName': serializer.toJson<String?>(customerName),
       'customerPhone': serializer.toJson<String?>(customerPhone),
       'notes': serializer.toJson<String?>(notes),
@@ -2387,6 +2437,8 @@ class Order extends DataClass implements Insertable<Order> {
           double? total,
           String? status,
           String? paymentStatus,
+          Value<String?> customerId = const Value.absent(),
+          bool? newCustomer,
           Value<String?> customerName = const Value.absent(),
           Value<String?> customerPhone = const Value.absent(),
           Value<String?> notes = const Value.absent(),
@@ -2409,6 +2461,8 @@ class Order extends DataClass implements Insertable<Order> {
         total: total ?? this.total,
         status: status ?? this.status,
         paymentStatus: paymentStatus ?? this.paymentStatus,
+        customerId: customerId.present ? customerId.value : this.customerId,
+        newCustomer: newCustomer ?? this.newCustomer,
         customerName:
             customerName.present ? customerName.value : this.customerName,
         customerPhone:
@@ -2440,6 +2494,10 @@ class Order extends DataClass implements Insertable<Order> {
       paymentStatus: data.paymentStatus.present
           ? data.paymentStatus.value
           : this.paymentStatus,
+      customerId:
+          data.customerId.present ? data.customerId.value : this.customerId,
+      newCustomer:
+          data.newCustomer.present ? data.newCustomer.value : this.newCustomer,
       customerName: data.customerName.present
           ? data.customerName.value
           : this.customerName,
@@ -2480,6 +2538,8 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('total: $total, ')
           ..write('status: $status, ')
           ..write('paymentStatus: $paymentStatus, ')
+          ..write('customerId: $customerId, ')
+          ..write('newCustomer: $newCustomer, ')
           ..write('customerName: $customerName, ')
           ..write('customerPhone: $customerPhone, ')
           ..write('notes: $notes, ')
@@ -2507,6 +2567,8 @@ class Order extends DataClass implements Insertable<Order> {
         total,
         status,
         paymentStatus,
+        customerId,
+        newCustomer,
         customerName,
         customerPhone,
         notes,
@@ -2533,6 +2595,8 @@ class Order extends DataClass implements Insertable<Order> {
           other.total == this.total &&
           other.status == this.status &&
           other.paymentStatus == this.paymentStatus &&
+          other.customerId == this.customerId &&
+          other.newCustomer == this.newCustomer &&
           other.customerName == this.customerName &&
           other.customerPhone == this.customerPhone &&
           other.notes == this.notes &&
@@ -2557,6 +2621,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<double> total;
   final Value<String> status;
   final Value<String> paymentStatus;
+  final Value<String?> customerId;
+  final Value<bool> newCustomer;
   final Value<String?> customerName;
   final Value<String?> customerPhone;
   final Value<String?> notes;
@@ -2580,6 +2646,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.total = const Value.absent(),
     this.status = const Value.absent(),
     this.paymentStatus = const Value.absent(),
+    this.customerId = const Value.absent(),
+    this.newCustomer = const Value.absent(),
     this.customerName = const Value.absent(),
     this.customerPhone = const Value.absent(),
     this.notes = const Value.absent(),
@@ -2604,6 +2672,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     required double total,
     required String status,
     required String paymentStatus,
+    this.customerId = const Value.absent(),
+    this.newCustomer = const Value.absent(),
     this.customerName = const Value.absent(),
     this.customerPhone = const Value.absent(),
     this.notes = const Value.absent(),
@@ -2635,6 +2705,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<double>? total,
     Expression<String>? status,
     Expression<String>? paymentStatus,
+    Expression<String>? customerId,
+    Expression<bool>? newCustomer,
     Expression<String>? customerName,
     Expression<String>? customerPhone,
     Expression<String>? notes,
@@ -2659,6 +2731,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (total != null) 'total': total,
       if (status != null) 'status': status,
       if (paymentStatus != null) 'payment_status': paymentStatus,
+      if (customerId != null) 'customer_id': customerId,
+      if (newCustomer != null) 'new_customer': newCustomer,
       if (customerName != null) 'customer_name': customerName,
       if (customerPhone != null) 'customer_phone': customerPhone,
       if (notes != null) 'notes': notes,
@@ -2685,6 +2759,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       Value<double>? total,
       Value<String>? status,
       Value<String>? paymentStatus,
+      Value<String?>? customerId,
+      Value<bool>? newCustomer,
       Value<String?>? customerName,
       Value<String?>? customerPhone,
       Value<String?>? notes,
@@ -2708,6 +2784,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       total: total ?? this.total,
       status: status ?? this.status,
       paymentStatus: paymentStatus ?? this.paymentStatus,
+      customerId: customerId ?? this.customerId,
+      newCustomer: newCustomer ?? this.newCustomer,
       customerName: customerName ?? this.customerName,
       customerPhone: customerPhone ?? this.customerPhone,
       notes: notes ?? this.notes,
@@ -2751,6 +2829,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     }
     if (paymentStatus.present) {
       map['payment_status'] = Variable<String>(paymentStatus.value);
+    }
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (newCustomer.present) {
+      map['new_customer'] = Variable<bool>(newCustomer.value);
     }
     if (customerName.present) {
       map['customer_name'] = Variable<String>(customerName.value);
@@ -2808,6 +2892,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('total: $total, ')
           ..write('status: $status, ')
           ..write('paymentStatus: $paymentStatus, ')
+          ..write('customerId: $customerId, ')
+          ..write('newCustomer: $newCustomer, ')
           ..write('customerName: $customerName, ')
           ..write('customerPhone: $customerPhone, ')
           ..write('notes: $notes, ')
@@ -4665,6 +4751,8 @@ typedef $$OrdersTableCreateCompanionBuilder = OrdersCompanion Function({
   required double total,
   required String status,
   required String paymentStatus,
+  Value<String?> customerId,
+  Value<bool> newCustomer,
   Value<String?> customerName,
   Value<String?> customerPhone,
   Value<String?> notes,
@@ -4689,6 +4777,8 @@ typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<double> total,
   Value<String> status,
   Value<String> paymentStatus,
+  Value<String?> customerId,
+  Value<bool> newCustomer,
   Value<String?> customerName,
   Value<String?> customerPhone,
   Value<String?> notes,
@@ -4756,6 +4846,12 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<String> get paymentStatus => $composableBuilder(
       column: $table.paymentStatus, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get customerId => $composableBuilder(
+      column: $table.customerId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get newCustomer => $composableBuilder(
+      column: $table.newCustomer, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get customerName => $composableBuilder(
       column: $table.customerName, builder: (column) => ColumnFilters(column));
@@ -4853,6 +4949,12 @@ class $$OrdersTableOrderingComposer
       column: $table.paymentStatus,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get customerId => $composableBuilder(
+      column: $table.customerId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get newCustomer => $composableBuilder(
+      column: $table.newCustomer, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get customerName => $composableBuilder(
       column: $table.customerName,
       builder: (column) => ColumnOrderings(column));
@@ -4931,6 +5033,12 @@ class $$OrdersTableAnnotationComposer
 
   GeneratedColumn<String> get paymentStatus => $composableBuilder(
       column: $table.paymentStatus, builder: (column) => column);
+
+  GeneratedColumn<String> get customerId => $composableBuilder(
+      column: $table.customerId, builder: (column) => column);
+
+  GeneratedColumn<bool> get newCustomer => $composableBuilder(
+      column: $table.newCustomer, builder: (column) => column);
 
   GeneratedColumn<String> get customerName => $composableBuilder(
       column: $table.customerName, builder: (column) => column);
@@ -5024,6 +5132,8 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<double> total = const Value.absent(),
             Value<String> status = const Value.absent(),
             Value<String> paymentStatus = const Value.absent(),
+            Value<String?> customerId = const Value.absent(),
+            Value<bool> newCustomer = const Value.absent(),
             Value<String?> customerName = const Value.absent(),
             Value<String?> customerPhone = const Value.absent(),
             Value<String?> notes = const Value.absent(),
@@ -5048,6 +5158,8 @@ class $$OrdersTableTableManager extends RootTableManager<
             total: total,
             status: status,
             paymentStatus: paymentStatus,
+            customerId: customerId,
+            newCustomer: newCustomer,
             customerName: customerName,
             customerPhone: customerPhone,
             notes: notes,
@@ -5072,6 +5184,8 @@ class $$OrdersTableTableManager extends RootTableManager<
             required double total,
             required String status,
             required String paymentStatus,
+            Value<String?> customerId = const Value.absent(),
+            Value<bool> newCustomer = const Value.absent(),
             Value<String?> customerName = const Value.absent(),
             Value<String?> customerPhone = const Value.absent(),
             Value<String?> notes = const Value.absent(),
@@ -5096,6 +5210,8 @@ class $$OrdersTableTableManager extends RootTableManager<
             total: total,
             status: status,
             paymentStatus: paymentStatus,
+            customerId: customerId,
+            newCustomer: newCustomer,
             customerName: customerName,
             customerPhone: customerPhone,
             notes: notes,

@@ -117,6 +117,7 @@ export interface InvoiceFilter {
   date_to: string;
   buyer_missing?: boolean;
   over_limit?: boolean;
+  review?: boolean;
 }
 
 export interface BuyerPayload {

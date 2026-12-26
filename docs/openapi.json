@@ -4948,6 +4948,10 @@
             "title": "Returns Total",
             "type": "string"
           },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          },
           "sales_count": {
             "title": "Sales Count",
             "type": "integer"
@@ -4970,6 +4974,7 @@
           "returns_total",
           "due_created",
           "over_limit_count",
+          "review_count",
           "collected",
           "stock_value"
         ],
@@ -6861,6 +6866,11 @@
             ],
             "title": "Bin"
           },
+          "cashier_discount_limit_pct": {
+            "default": "5",
+            "title": "Cashier Discount Limit Pct",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -7184,6 +7194,22 @@
               }
             ],
             "title": "Bin"
+          },
+          "cashier_discount_limit_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashier Discount Limit Pct"
           },
           "default_credit_limit": {
             "anyOf": [
@@ -10605,6 +10631,18 @@
             }
           },
           {
+            "description": "Only sales below list price or above the cashier's discount limit",
+            "in": "query",
+            "name": "review",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only sales below list price or above the cashier's discount limit",
+              "title": "Review",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Only sales of 200,000 or more without the buyer's BIN, NID or TIN",
             "in": "query",
             "name": "buyer_missing",
@@ -11820,7 +11858,7 @@
     },
     "/v1/tenant/pos/sync": {
       "get": {
-        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.\nallow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.\npacks: boxes and the like. One without a sell_price costs its factor times the product's price.",
+        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.\nallow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.\npacks: boxes and the like. One without a sell_price costs its factor times the product's price.\ncustomers: for picking one at the till; `due` is what they owe now.",
         "operationId": "pos_sync_data_v1_tenant_pos_sync_get",
         "parameters": [
           {

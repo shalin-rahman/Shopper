@@ -26,6 +26,12 @@
 
   <!-- Metric Grid -->
   @if (showStats) {
+  @if (review(); as count) {
+    <p class="notice notice--error">
+      {{ 'home.review' | transloco: { count: locale.formatDecimal(count, 0) } }}
+      <a routerLink="/invoices" [queryParams]="reviewList" class="font-bold underline">{{ 'home.overLimitShow' | transloco }}</a>
+    </p>
+  }
   @if (overLimit(); as count) {
     <p class="notice notice--error">
       {{ 'home.overLimit' | transloco: { count: locale.formatDecimal(count, 0) } }}

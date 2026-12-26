@@ -244,13 +244,15 @@ class _FakeConnection:
         if self.stock.handles(query):
             return await self.stock.fetch(query, *args)
         if "FROM tenant_data.products" in query:
-            return [{"id": product_id, "is_active": self.state["active"], "unit": "pcs"} for product_id in args[0]]
+            return [{"id": product_id, "is_active": self.state["active"], "unit": "pcs", "sell_price": Decimal("0")} for product_id in args[0]]
         if "FROM tenant_data.staff" in query:
             assert args[1] == [], "no order in these tests names a seller"
             return []
         raise AssertionError(f"Unexpected fetch query: {query}")
 
     async def fetchval(self, query, *args):
+        if "cashier_discount_limit_pct" in query:
+            return Decimal("5")
         if self.state["ledger"].handles(query):
             return await self.state["ledger"].fetchval(query, *args)
         if "INSERT INTO tenant_data.invoice_settlements" in query:

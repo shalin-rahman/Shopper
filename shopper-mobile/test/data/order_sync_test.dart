@@ -104,6 +104,25 @@ void main() {
     );
   });
 
+  test('a sale keeps its discount and customer, and sends both', () async {
+    await repository.createOrder(
+      cart: cart.copyWith(billDiscount: 40),
+      customerId: 'cu-1',
+      newCustomer: true,
+      customerName: 'Karim',
+      customerPhone: '01711000000',
+      paymentMethod: 'credit',
+      amountPaid: 0,
+    );
+    answer({'synced_local_ids': <String>[], 'rejected': <dynamic>[]});
+
+    await repository.syncOrders();
+
+    final order = sent().single;
+    expect((order['customerId'], order['newCustomer'], order['discount']), ('cu-1', true, '40.00'));
+    expect((order['subtotal'], order['total']), ('800.00', '760.00'));
+  });
+
   test('a new sale stores what was collected, not what was handed over', () async {
     await repository.createOrder(cart: cart, paymentMethod: 'cash', amountPaid: 1000);
     expect((await database.getAllOrders()).single.amountPaid, 800);

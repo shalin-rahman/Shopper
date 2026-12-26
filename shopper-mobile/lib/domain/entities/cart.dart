@@ -37,7 +37,7 @@ class CartItem extends Equatable with SaleLine {
     this.lineDecimals = 2,
   });
 
-  double get subtotal => amount - (discount ?? 0);
+  double get subtotal => amount - totalDiscount;
 
   /// How many things this is: weighed goods are one, however much they weigh.
   int get pieces => pack == null && (product.allowDecimal || count != count.roundToDouble()) ? 1 : count.round();
@@ -155,6 +155,9 @@ class Cart extends Equatable {
   /// The shop's settings when the cart was read.
   final int lineDecimals;
   final int totalDecimals;
+
+  /// The discount on the whole bill, in taka. Set at checkout.
+  final double billDiscount;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -163,6 +166,7 @@ class Cart extends Equatable {
     required this.items,
     this.lineDecimals = 2,
     this.totalDecimals = 2,
+    this.billDiscount = 0,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -177,11 +181,12 @@ class Cart extends Equatable {
     );
   }
 
-  double get subtotal => roundMoney(items.fold(0, (sum, item) => sum + item.subtotal));
+  /// Before any discount: the server takes the discount off itself.
+  double get subtotal => roundMoney(items.fold(0, (sum, item) => sum + item.amount));
 
   double get totalDiscount => items.fold(0, (sum, item) => sum + item.totalDiscount);
   
-  double get discount => totalDiscount;
+  double get discount => roundMoney(totalDiscount + billDiscount);
   
   double get taxAmount => roundMoney(items.fold(0, (sum, item) => sum + item.taxAmountValue));
 
@@ -199,6 +204,7 @@ class Cart extends Equatable {
   Cart copyWith({
     String? id,
     List<CartItem>? items,
+    double? billDiscount,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -207,6 +213,7 @@ class Cart extends Equatable {
       items: items ?? this.items,
       lineDecimals: lineDecimals,
       totalDecimals: totalDecimals,
+      billDiscount: billDiscount ?? this.billDiscount,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -266,5 +273,5 @@ class Cart extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, items, lineDecimals, totalDecimals, createdAt, updatedAt];
+  List<Object?> get props => [id, items, lineDecimals, totalDecimals, createdAt, updatedAt, billDiscount];
 }

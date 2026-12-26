@@ -207,6 +207,7 @@ async def list_invoices(
     no_customer: bool = Query(False, description="Only invoices without a customer, such as till sales"),
     unpaid: bool = Query(False, description="Only issued invoices with a balance due, opening dues included"),
     over_limit: bool = Query(False, description="Only sales that left a customer above their credit limit"),
+    review: bool = Query(False, description="Only sales below list price or above the cashier's discount limit"),
     buyer_missing: bool = Query(
         False, description="Only sales of 200,000 or more without the buyer's BIN, NID or TIN"
     ),
@@ -295,6 +296,8 @@ async def list_invoices(
         where.append("NOT is_opening")
     if over_limit:
         where.append("over_credit_limit AND status <> 'cancelled'")
+    if review:
+        where.append("review_flags IS NOT NULL AND status <> 'cancelled'")
     if buyer_missing:
         where.append(NUMBER_MISSING_SQL)
     if q and q.strip():

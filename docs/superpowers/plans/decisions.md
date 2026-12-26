@@ -1,0 +1,42 @@
+# Decisions
+
+Session files already state the rules that come from these. Search by ID; read all only when planning.
+
+The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If the user changes one, edit the sessions listed next to it before running them.
+
+| ID | Decision | Sessions |
+|---|---|---|
+| D1 | The Admin link leaves the staff nav. The platform admin opens `/admin/tenants` directly with the platform API key. | B2 |
+| D2 | Account transfers and supplier payments need accountant, manager or admin. Expenses stay open to all staff. Staff create stays admin only. | A3 |
+| D3 | `module_access` only hides web nav links and routes. A missing key means the module is on. The API does not enforce modules (deferred X3). | B2 |
+| D4 | Theme: the user's own saved choice wins. The tenant theme applies only when the user has not picked one. | B1 |
+| D5 | Per-branch FIFO costing is deferred (X2). The QR link expiry stays an app setting (closed, no work). | none |
+| D6 | Mobile login takes a shop code (tenant subdomain), username and password. | E1, E2 |
+| D7 | (user, 2026-12-23) A cashier sells, takes payments, collects dues and takes returns with refunds. Price, stock and product changes, deletes and cancelling an issued invoice need a manager. Buying price is hidden from cashiers. | S5, S6, S7 |
+| D8 | (user, 2026-12-23) Staff always picks the invoice when collecting a due. No automatic "oldest first". | S3, S4 |
+| D9 | (user, 2026-12-23) Old sales and purchases are not posted one by one. One opening entry per shop sets stock, dues and payables; the owner enters cash and bank. | T3 |
+| D10 | (user, 2026-12-23) Decimal quantities for weighed and measured units, and buying by box with selling by piece. | U1, U2, U3 |
+| D11 | (user, 2026-12-23) Excel import of products with opening stock, customers and suppliers with old dues, before the pilot. | U11 |
+| D12 | (user, 2026-12-23) The Android app is given to shops as an APK file signed with the user's own key. Google Play may come later with the same key. | V7 |
+| D13 | (user, 2026-12-23) The change log records the staff member, and the owner gets a screen for it before the pilot. | S5, U12 |
+| D14 | (user, 2026-12-23) Goods received without a purchase order: the form asks how they were paid (cash, bank, mobile wallet, supplier credit, owner's money). Default: owner's money. | T2 |
+| D15 | (user, 2026-12-24) The pilot waits for everything: all sessions, the leftover details (R1 to R8) and the VAT consultant's answers (V3). Accounting (T) comes before the shop features (U). | order, V6 |
+| D16 | (user, 2026-12-24) Staff: monthly salary and each payment or advance are recorded and posted as an expense. No attendance, overtime or payslips. Staff NID is not stored. | R3 |
+| D17 | (user, 2026-12-24) One BIN per shop. A branch has its own address and phone, not its own BIN. | R4 |
+| D18 | (user, 2026-12-24) An expense can carry one small receipt photo, kept in the database. | R7 |
+| D19 | (user, 2026-12-24) Sessions are added for the missing reports, and for the actions the shop and the platform need but do not have. | U13, U14, U15, U16 |
+| D20 | (user, 2026-12-24) A wrong money entry is never overwritten: a manager cancels it with a reason and enters it again. The platform keeps a trial end and a paid-until date per shop; fees are recorded by hand, with no online collection. Platform reports show a shop's activity and its monthly sales total, the total only for a shop that agreed to it; never customers, prices, costs or stock (changed by the user the same day; it was "never its money"). | U13, U15, U16, V12 |
+| D21 | (user, 2026-12-24) The shop's admin may edit every entry, and every edit is in the change log with who, when, old and new values. An edit keeps the old row: it cancels it and writes a linked new one (D20). An issued invoice or note is a tax paper with a number, so an edit of it makes a new paper and cancels the old one. | U12, U13 |
+| D22 | (user, 2026-12-24) Sales by day for any date range come early, not with the other sales reports. | S13, U9 |
+| D23 | (user, 2026-12-24) Added before the pilot: error monitoring, security headers with a sign-in limit per account, a notice for old prices on the till, dependency and code checks in CI, privacy and terms pages. | V8, V9, V10, V11, V12 |
+| D24 | (user, 2026-12-24) Error reports stay in Shopper's own database; no outside company such as Sentry gets them. A sign-in limit slows one address down (5 wrong passwords, 15 minutes), so nobody can lock an owner out on purpose from one place. | V8, V9 |
+| D25 | (user, 2026-12-24) Real shops are hosted on Render (paid plan) and Neon, both in Singapore. | V12, V6 |
+| D26 | (user, 2026-12-24) How long the phone keeps sales that reached the server is a setting of each shop: 30 days at first, or 90 days, 1 year, or never remove. Unsent sales are never removed. | V14 |
+| D27 | (user, 2026-12-24) Values that differ per server or owner are settings, not code. Done at once: platform owner's login, shop addresses, default VAT on new products, Redis off in Compose. The rest is V15 and V16. | V15, V16 |
+| D28 | (user, 2026-12-24) The owner approved the privacy and terms texts. Before the pilot, the platform admin page reminds the owner to delete a closed shop's data after the promised 90 days. | V12, V17 |
+| D29 | (user, 2026-12-24) Issuing an invoice on the web may carry a payment in the same step, saved together or not at all, with a `request_id`. Only the part left unpaid counts against the credit limit, so a customer who pays in full is never stopped. Above the limit is 409; a manager or admin may allow it. | T5, U4 |
+| D30 | (user, 2026-12-24) A shop setting holds the default credit limit for customers without their own. It starts as "no limit", so nothing changes for a shop until it chooses. The customer's own `credit_allowed` and `credit_limit` win over it, and the page shows the difference between "use the shop's default" and "no limit". | T5 |
+| D31 | (user, 2026-12-24) Only managers and admins set `credit_allowed`, `credit_limit` and an opening due; cashiers and accountants see them, and the API answers a change with 403. The other customer fields stay open to all staff. Assumed, not asked: the same rule for a supplier's opening due. | T5 |
+| D32 | (user, 2026-12-24) A purchase line is rounded the same way as a sale line: half up to 2 decimals. With it, as proposed in U1: a unit cost has at most 4 decimals, and the small rest between the line and its cost layer goes to `5002`. | U2 |
+| D33 | (user, 2026-12-25) Rounding is a setting of each shop: the number of decimals (0, 1 or 2, always half up), separately for sale lines, purchase lines and the bill total. All three start at 2, so nothing changes until a shop chooses. The difference on a bill is shown on the receipt and is part of sales income in the books, with no account of its own; VAT always keeps 2 decimals; a return worth more than what is left on a rounded bill takes the rounding back at once (user, 2026-12-25). D32 is the default for purchase lines. | U18, U19 |
+| D34 | (user, 2026-12-26) Two pairs of sessions change the same files and are done as one: R1 with R2, placed before U4, and U15 with V17, placed after V8. Each pair is one sitting with one migration, one full test run and one OpenAPI export. Both IDs stay, and both rows are set to `done` together. No other sessions are merged. | R1, R2, U15, V17 |

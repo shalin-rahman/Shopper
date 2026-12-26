@@ -51,6 +51,11 @@ describe('InvoicesPageComponent', () => {
     expect(api.list).toHaveBeenCalledWith({ q: '', status: '', date_from: '2026-12-01', date_to: '', over_limit: true }, 0);
   });
 
+  it('opens on the sales to review when the home page asks', () => {
+    make({ review: 'true' });
+    expect(api.list).toHaveBeenCalledWith({ q: '', status: '', date_from: '', date_to: '', review: true }, 0);
+  });
+
   it('replaces the row after a successful cancel', () => {
     const page = make();
     spyOn(window, 'confirm').and.returnValue(true);

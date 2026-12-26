@@ -668,4 +668,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String paperWidthMm(String mm) {
     return '$mm mm';
   }
+
+  @override
+  String get discount => 'Discount';
+
+  @override
+  String get discountInvalid => 'The discount is not valid for this bill.';
+
+  @override
+  String get creditNeedsCustomer =>
+      'Choose a customer, or give a name and phone, to sell on credit.';
+
+  @override
+  String customerOwes(String amount) {
+    return 'Owes $amount';
+  }
+
+  @override
+  String get managerApprovalTitle => 'Manager\'s approval';
+
+  @override
+  String get managerApprovalBody =>
+      'This discount is above the cashier\'s limit.';
+
+  @override
+  String get managerNeedsConnection =>
+      'A manager\'s approval needs a connection.';
+
+  @override
+  String get managerRefused => 'That login cannot approve this discount.';
 }

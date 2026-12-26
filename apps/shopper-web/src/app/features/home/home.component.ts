@@ -26,6 +26,7 @@ interface SalesSummary {
   collected: { received: string; refunded: string }[];
   stock_value: string;
   over_limit_count: number;
+  review_count: number;
 }
 
 @Component({
@@ -56,7 +57,9 @@ export class HomeComponent implements OnInit {
   readonly stats = signal<Partial<Record<StatKey, number>>>({});
   /** This month's sales above a customer's credit limit, and the list of them. */
   readonly overLimit = signal(0);
+  readonly review = signal(0);
   readonly overLimitList = { over_limit: true, date_from: `${shopToday().slice(0, 8)}01`, date_to: shopToday() };
+  readonly reviewList = { review: true, date_from: this.overLimitList.date_from, date_to: this.overLimitList.date_to };
 
   ngOnInit(): void {
     if (this.showStats) this.loadStats();
@@ -71,6 +74,7 @@ export class HomeComponent implements OnInit {
       .subscribe({
         next: (s) => {
           this.overLimit.set(s.over_limit_count ?? 0);
+          this.review.set(s.review_count ?? 0);
           this.add({
             sales: Number(s.sales_total),
             salesCount: s.sales_count,

@@ -22,13 +22,16 @@ class Branch:
 
 class Conn:
     settings = {"default_vat_rate_pct": Decimal("7.5"), "legal_title_en": "Rahim Store", "address_en": "12 Road",
-                "bin": "000123456-0101", "pay_bkash_no": "01700", "invoice_footer_bn": "ধন্যবাদ"}
+                "bin": "000123456-0101", "cashier_discount_limit_pct": Decimal("5"),
+                "pay_bkash_no": "01700", "invoice_footer_bn": "ধন্যবাদ"}
 
     def __init__(self):
         self.calls = []
 
     async def fetch(self, sql, *args):
         if "FROM tenant_data.product_packs" in sql:
+            return []
+        if "tenant_data.customers" in sql:
             return []
         self.calls.append((_flat(sql), args))
         if "product_categories" in sql:

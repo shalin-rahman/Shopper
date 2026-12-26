@@ -38,7 +38,8 @@ void _version6Sales(void Function(String) execute) {
 }
 
 void main() {
-  test('a phone on version 7 sends its unsynced sale with the rounding it was made with', () async {
+  for (final version in [7, 8]) {
+    test('a phone on version $version sends its unsynced sale with the rounding it was made with', () async {
     final database = AppDatabase.forTesting(NativeDatabase.memory(setup: (raw) {
       raw.execute('''
         CREATE TABLE orders (
@@ -60,7 +61,12 @@ void main() {
           "VALUES ('o1', 'ORD-1', 34.27, 0, 34.27, 'completed', 'pending', 34.27, 'cashier-1', 0, 0)");
       raw.execute("INSERT INTO order_items (id, order_id, product_id, product_name, quantity, unit_price) "
           "VALUES ('i1', 'o1', 'p1', 'Rice', 1, 34.27)");
-      raw.execute('PRAGMA user_version = 7');
+      if (version == 8) {
+        raw.execute('ALTER TABLE orders ADD COLUMN line_decimals INTEGER NOT NULL DEFAULT 2');
+        raw.execute('ALTER TABLE orders ADD COLUMN total_decimals INTEGER NOT NULL DEFAULT 2');
+        raw.execute('ALTER TABLE orders ADD COLUMN rounding REAL NOT NULL DEFAULT 0.0');
+      }
+      raw.execute('PRAGMA user_version = $version');
     }));
     addTearDown(database.close);
 
@@ -74,7 +80,9 @@ void main() {
         .single;
     expect((sent['total'], sent['soldBy']), ('34.27', 'cashier-1'));
     expect((sent['lineDecimals'], sent['totalDecimals'], sent['rounding']), (2, 2, '0.00'));
-  });
+    expect((sent.containsKey('customerId'), sent.containsKey('newCustomer')), (false, false));
+    });
+  }
 
   test('a phone on version 6 keeps and sends its unsynced sale, and then takes decimals', () async {
     final database = AppDatabase.forTesting(NativeDatabase.memory(setup: (raw) {
