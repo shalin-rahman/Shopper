@@ -38,13 +38,52 @@
 - [ ] V15: server limits as settings, old owner accounts.
 - [ ] V16: operator's details and the buyer-number limit from the server.
 - [ ] V18: checks at the start and at sign-in (TESTING on a server, token expiry, request size, link signing).
+  - [ ] `TESTING=true` gives a guest admin access on demo or localhost and skips start checks: refuse it with a real root domain.
+  - [ ] Short admin key, open CORS and tenant override are accepted at start: refuse them.
+  - [ ] A token without expiry is accepted: require expiry, user and shop.
+  - [ ] An unknown user name answers faster, and passwords have no length limit: same check for both, limit 128.
+  - [ ] Log lines do not escape the message: write real JSON.
+  - [ ] The API has no request size limit: refuse over 2 MB.
+  - [ ] Checkout links are signed with the JWT secret itself: use a separate derived key.
 - [ ] V19: limits on public sign-up, certificates and storefront; gateway call outside the transaction (D35).
+  - [ ] Anyone can create unlimited shops, including `www` or `admin`: limit per address, reserve names.
+  - [ ] A new shop signs in at once: optional owner approval.
+  - [ ] A certificate is requested for any subdomain, so the Let's Encrypt limit can be used up: only existing shops.
+  - [ ] The payment gateway is called inside a transaction, so a slow gateway can stall the API: call it outside.
+  - [ ] Storefront and marketplace search have loose limits: escape, cap length, offset and shops searched.
+  - [ ] The public checkout returns the whole invoice record: list the fields.
 - [ ] V20: HTTPS redirect, gateway settings, Compose ports and passwords.
+  - [ ] OpenResty serves sign-in over plain HTTP, shows its version and sets no TLS versions: redirect, hide, TLS 1.2 and 1.3.
+  - [ ] Access logs keep checkout link signatures: log the path only.
+  - [ ] Render takes the visitor address from a header that may be forged: trust only a safe one.
+  - [ ] Compose opens database, Redis (no password) and API ports to all, with default passwords: bind to localhost, require passwords.
 - [ ] V21: gateway passwords encrypted, fixed dependencies, clean image (D36).
+  - [ ] Gateway passwords and private keys are plain text, also in backups: encrypt them, existing rows too, and never return them.
+  - [ ] Dependencies are not locked, test packages are in the image, a local `.env` can be copied into it: lock, split, add `.dockerignore`.
 - [ ] V22: phone backup of app data, customers in plain storage, HTTPS only.
+  - [ ] Android can back up the app's data off the phone: switch it off.
+  - [ ] Nothing forces HTTPS in a release build: refuse `http`.
+  - [ ] Till customers (names, phones, dues) are in plain storage: move them to the local database.
+  - [ ] Release builds are not obfuscated: obfuscate.
 - [ ] V23, V24: lists in pages, a query per order, indexes, delta sync; web paging.
+  - [ ] Most lists return every row: page and search them (measure first on large data).
+  - [ ] Purchase orders run one query per order: one query.
+  - [ ] Name search has no trigram index, and some date indexes seem missing: add what `EXPLAIN` shows.
+  - [ ] The till downloads everything at each sync: send only changes.
+  - [ ] V24: web pages and pickers load whole lists: page and search on the server.
 - [ ] V25: phone with many products (1,000 limit).
+  - [ ] One phone method reads at most 1,000 products: remove the limit.
+  - [ ] Products are filtered in memory with no local index: query and index.
+  - [ ] Sync downloads everything: ask only for changes.
 - [ ] V26: load check, workers and connection pools.
+  - [ ] One API worker, 10 connections, own-database pools never closed: make them limits and settings.
+  - [ ] No load check exists: run one at 1, 10 and 50 users.
+- [ ] V27: smaller audit findings.
+  - [ ] Staff passwords need only 8 characters; common ones are accepted.
+  - [ ] The admin API key has no attempt limit.
+  - [ ] The web keeps the admin key and sign-in token in `sessionStorage`, readable by injected script (V9's CSP lowers the risk).
+  - [ ] Backups kept on the server's volume are not encrypted (the off-site copy is).
+  - [ ] Tokens name no issuer or audience.
 - [ ] V6: Gate: pilot shop.
 
 ### Waits for something outside

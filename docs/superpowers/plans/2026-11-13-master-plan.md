@@ -55,7 +55,8 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [V24](sessions/V24.md) | Web: paged lists and search on the server | V23 | todo |  |
 | [V25](sessions/V25.md) | Mobile: a shop with many products | V23, V14, V22 | todo |  |
 | [V26](sessions/V26.md) | API+infra: load check and server size | V23, V15 | todo |  |
-| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V3, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, X4, X7 | todo |  |
+| [V27](sessions/V27.md) | API+web+infra: smaller audit findings | V9, V18 | todo |  |
+| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V3, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, X4, X7 | todo |  |
 
 **Done** (notes in the finished sessions file): P0, A1, A2, A3, A4, B1, B2, B3, B4, B5, B6, B7, C1, C2, D1, D2, D3, E1, E2, E3, E4, F1, F2, G1, G2, F3, H3, I0, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6, K1, S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, R1, R2, U4, K2.
 
