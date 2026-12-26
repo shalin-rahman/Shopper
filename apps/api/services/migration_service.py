@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 TENANT_EXPORT_TABLES: tuple[str, ...] = (
     "branches",
     "staff",
+    "shifts",
     "customers",
     "product_categories",
     "products",

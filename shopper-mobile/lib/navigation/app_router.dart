@@ -17,6 +17,7 @@ import '../screens/inventory_screen.dart';
 import '../screens/daily_sales_register_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/scan_screen.dart';
+import '../screens/shift_screen.dart';
 
 class AppRouter {
   static const String login = '/login';
@@ -33,6 +34,7 @@ class AppRouter {
   static const String inventory = '/inventory';
   static const String componentsDemo = '/components-demo';
   static const String scan = '/scan';
+  static const String shift = '/shift';
 
   static Route<dynamic> generateRoute(RouteSettings routeSettings) {
     switch (routeSettings.name) {
@@ -62,6 +64,8 @@ class AppRouter {
         return MaterialPageRoute(builder: (_) => const InventoryScreen());
       case scan:
         return MaterialPageRoute(builder: (_) => const ScanScreen());
+      case shift:
+        return MaterialPageRoute(builder: (_) => const ShiftScreen());
       case componentsDemo:
         return MaterialPageRoute(builder: (_) => const ComponentsDemoScreen());
       default:

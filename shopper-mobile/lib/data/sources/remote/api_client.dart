@@ -434,6 +434,50 @@ class ApiClient {
     }
   }
 
+  /// Sends a shift call. The failure's code is the HTTP status.
+  Future<Either<Failure, Map<String, dynamic>>> _shiftCall(
+    String address, {
+    Map<String, dynamic>? body,
+    required bool keepSession,
+  }) async {
+    if (!await _isConnected()) {
+      return const Left(NetworkFailure(kNoConnectionMessage));
+    }
+    if (await _hasExpiredStoredToken(clear: !keepSession)) {
+      return const Left(AuthFailure('Session expired'));
+    }
+    try {
+      final headers = await _getHeaders();
+      final url = Uri.parse(address);
+      final response = await (body == null
+              ? client.get(url, headers: headers)
+              : client.post(url, headers: headers, body: json.encode(body)))
+          .timeout(kSlowRequestTimeout);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return Right(json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+      }
+      if (response.statusCode == 401) {
+        if (!keepSession && headers.containsKey('Authorization')) {
+          await preferences.clearAuthToken();
+        }
+        return const Left(AuthFailure('Authentication failed'));
+      }
+      return Left(ServerFailure('Shift not saved', code: response.statusCode.toString()));
+    } catch (e) {
+      return Left(NetworkFailure('Network error: ${e.toString()}'));
+    }
+  }
+
+  Future<Either<Failure, Map<String, dynamic>>> currentShift() async =>
+      _shiftCall('${await _base()}/tenant/shifts/current', keepSession: true);
+
+  Future<Either<Failure, Map<String, dynamic>>> openShift(Map<String, dynamic> shift, {bool keepSession = false}) async =>
+      _shiftCall('${await _base()}/tenant/shifts', body: shift, keepSession: keepSession);
+
+  Future<Either<Failure, Map<String, dynamic>>> closeShift(String id, Map<String, dynamic> close,
+          {bool keepSession = false}) async =>
+      _shiftCall('${await _base()}/tenant/shifts/$id/close', body: close, keepSession: keepSession);
+
   Future<Either<Failure, void>> adjustStock({
     required Map<String, dynamic> adjustmentData,
   }) async {

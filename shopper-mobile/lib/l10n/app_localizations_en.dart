@@ -697,4 +697,68 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get managerRefused => 'That login cannot approve this discount.';
+
+  @override
+  String get shift => 'Shift';
+
+  @override
+  String get shiftOpeningCash => 'Cash in the drawer at the start';
+
+  @override
+  String get shiftOpen => 'Open shift';
+
+  @override
+  String shiftOpenedAt(String time) {
+    return 'Open since $time';
+  }
+
+  @override
+  String shiftStartedWith(String amount) {
+    return 'Started with $amount';
+  }
+
+  @override
+  String get shiftCounted => 'Cash counted now';
+
+  @override
+  String get shiftNote => 'Note (optional)';
+
+  @override
+  String get shiftClose => 'Close shift';
+
+  @override
+  String get shiftCloseAnyway => 'Close anyway';
+
+  @override
+  String get shiftSyncNow => 'Sync now';
+
+  @override
+  String shiftUnsent(int count) {
+    return '$count sales are not sent yet. Send them before closing.';
+  }
+
+  @override
+  String get shiftBadAmount => 'Enter an amount';
+
+  @override
+  String get shiftLast => 'Last shift';
+
+  @override
+  String shiftCountedAmount(String amount) {
+    return 'Counted $amount';
+  }
+
+  @override
+  String shiftExpectedAmount(String amount) {
+    return 'Expected $amount';
+  }
+
+  @override
+  String shiftDifferenceAmount(String amount) {
+    return 'Difference $amount';
+  }
+
+  @override
+  String get shiftWaiting =>
+      'The expected cash shows after this is sent to the server.';
 }

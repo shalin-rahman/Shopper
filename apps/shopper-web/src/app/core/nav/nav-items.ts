@@ -34,6 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/inventory', label: 'nav.inventory', roles: OFFICE_ROLES, module: 'inventory' },
   { path: '/procurement', label: 'nav.procurement', roles: OFFICE_ROLES, module: 'procurement' },
   { path: '/suppliers', label: 'nav.suppliers', roles: OFFICE_ROLES, module: 'procurement' },
+  { path: '/shifts', label: 'nav.shifts' },
   { path: '/expenses', label: 'nav.expenses', module: 'expenses' },
   { path: '/payments', label: 'nav.payments', roles: MANAGER_ROLES },
   { path: '/accounting', label: 'nav.accounting', roles: OFFICE_ROLES, module: 'accounting' },

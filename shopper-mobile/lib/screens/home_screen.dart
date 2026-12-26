@@ -234,6 +234,18 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
+        Row(
+          children: [
+            Expanded(
+              child: _buildActionChip(
+                l10n.shift,
+                Icons.point_of_sale,
+                Colors.brown,
+                onTap: () => Navigator.pushNamed(context, '/shift'),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }

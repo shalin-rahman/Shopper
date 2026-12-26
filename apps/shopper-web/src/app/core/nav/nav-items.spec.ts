@@ -32,9 +32,9 @@ describe('visibleNav', () => {
 
   it('shows each role its own menu', () => {
     const shop = ['/', '/products', '/invoices'];
-    expect(paths('cashier')).toEqual([...shop, '/expenses', '/customers']);
+    expect(paths('cashier')).toEqual([...shop, '/shifts', '/expenses', '/customers']);
     expect(paths('accountant')).toEqual([
-      ...shop, '/inventory', '/procurement', '/suppliers', '/expenses', '/accounting', '/reports', '/customers',
+      ...shop, '/inventory', '/procurement', '/suppliers', '/shifts', '/expenses', '/accounting', '/reports', '/customers',
     ]);
     expect(paths('manager')).toEqual(NAV_ITEMS.map((i) => i.path).filter((p) => p !== '/branches'));
     expect(paths('admin')).toEqual(NAV_ITEMS.map((i) => i.path));

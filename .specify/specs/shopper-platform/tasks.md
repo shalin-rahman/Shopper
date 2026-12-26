@@ -18,7 +18,7 @@
 
 ## Open (in the order of the master plan Tracker)
 - [ ] U5: check the till's discount and customer screens on a phone.
-- [ ] U6: day-end.
+- [ ] U6: try shifts on a phone and the day-end report on a printer.
 - [ ] U8: low stock.
 - [ ] U9: sales reports.
 - [ ] U11: Excel import of products, customers and suppliers.
@@ -54,6 +54,7 @@
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
+- 2026-12-26 (U6, migration 058): API unit 757 passed, 12 skipped; integration 365 passed, 0 skipped; web 306 unit, 72 e2e, build ok; mobile 180 passed, analyze clean. The next free migration number is 059.
 - 2026-12-26 (U7, no migration): API unit 750 passed, 12 skipped; integration 342 passed, 0 skipped; mobile 162 passed (19 new), analyze clean; web not rerun (no change there). Not tried on a real printer (X7). Next session: U4.
 - 2026-12-25 (U19, drift schema 8, no migration): mobile 143 passed (6 new), analyze clean; API and web not rerun (no change there). Not tried on a phone (X7). Next session: U7.
 - 2026-12-25 (U18 follow-up, migration 055: bill rounding inside sales income): API unit 738 passed, 12 skipped; integration 342 passed, 0 skipped (1 new); web 289 unit, 68 e2e, build ok. The next free migration number is 056.

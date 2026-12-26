@@ -339,6 +339,14 @@ class _Shop:
         assert got.status_code == 200, got.text
         return True
 
+    async def shift(self) -> bool:
+        """Opens the drawer, or counts the open one and finds it some way off."""
+        open_one = (await self.client.get(f"{T}/shifts/current")).json()["shift"]
+        if not open_one:
+            return bool(await self.send("/shifts", {"opening_cash": self.money(500)}))
+        counted = max(D(0), D(open_one["expected_cash"]) + self.rng.randint(-500, 500) / D(100))
+        return bool(await self.send(f"/shifts/{open_one['id']}/close", {"counted_cash": str(counted)}))
+
     # Sales.
 
     async def till(self, paid) -> bool:
@@ -614,7 +622,7 @@ KINDS = [
     "sales_return", "refund", "cancel", "order_received", "supplier_payment", "supplier_advance", "supplier_return",
     "stock_paid_cash", "stock_paid_bank", "stock_paid_wallet", "stock_from_owner", "stock_on_credit", "gift_in",
     "gift_out", "damage", "branch_transfer", "expense", "account_transfer", "customer_opening",
-    "customer_opening_corrected", "supplier_opening", "supplier_opening_corrected", "rounding_settings",
+    "customer_opening_corrected", "supplier_opening", "supplier_opening_corrected", "rounding_settings", "shift",
 ]
 
 

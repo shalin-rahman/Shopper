@@ -448,3 +448,11 @@ body {
     transition: none;
   }
 }
+
+/* Printing a page that marks one block for paper (day-end report) leaves the rest out. */
+@media print {
+  body:has(.shopper-print) * { visibility: hidden; }
+  .shopper-print, .shopper-print * { visibility: visible; color: #000; }
+  .shopper-print { position: absolute; top: 0; left: 0; width: 100%; font-size: 10px; }
+  @page { size: landscape; }
+}

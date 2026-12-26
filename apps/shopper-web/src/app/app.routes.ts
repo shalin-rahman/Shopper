@@ -46,6 +46,7 @@ export const routes: Routes = [
       { path: 'procurement', loadComponent: () => import('./features/procurement/procurement-page.component').then((m) => m.ProcurementPageComponent), canActivate: [roleGuard(OFFICE_ROLES), moduleGuard('procurement')] },
       { path: 'suppliers', loadComponent: () => import('./features/suppliers/suppliers-page.component').then((m) => m.SuppliersPageComponent), canActivate: [roleGuard(OFFICE_ROLES), moduleGuard('procurement')] },
       { path: 'expenses', loadComponent: () => import('./features/expenses/expenses-page.component').then((m) => m.ExpensesPageComponent), canActivate: [moduleGuard('expenses')] },
+      { path: 'shifts', loadComponent: () => import('./features/shifts/shifts-page.component').then((m) => m.ShiftsPageComponent) },
       { path: 'accounting', loadComponent: () => import('./features/accounting/accounting-page.component').then((m) => m.AccountingPageComponent), canActivate: [roleGuard(OFFICE_ROLES), moduleGuard('accounting')] },
       {
         path: 'reports',

@@ -697,4 +697,67 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get managerRefused => 'এই লগইন দিয়ে ছাড় অনুমোদন করা যায় না।';
+
+  @override
+  String get shift => 'শিফট';
+
+  @override
+  String get shiftOpeningCash => 'শুরুতে ড্রয়ারের নগদ';
+
+  @override
+  String get shiftOpen => 'শিফট শুরু করুন';
+
+  @override
+  String shiftOpenedAt(String time) {
+    return '$time থেকে চলছে';
+  }
+
+  @override
+  String shiftStartedWith(String amount) {
+    return 'শুরুর নগদ $amount';
+  }
+
+  @override
+  String get shiftCounted => 'এখন গোনা নগদ';
+
+  @override
+  String get shiftNote => 'নোট (ঐচ্ছিক)';
+
+  @override
+  String get shiftClose => 'শিফট বন্ধ করুন';
+
+  @override
+  String get shiftCloseAnyway => 'তবুও বন্ধ করুন';
+
+  @override
+  String get shiftSyncNow => 'এখনই পাঠান';
+
+  @override
+  String shiftUnsent(int count) {
+    return '$countটি বিক্রি এখনো পাঠানো হয়নি। বন্ধ করার আগে পাঠান।';
+  }
+
+  @override
+  String get shiftBadAmount => 'টাকার পরিমাণ লিখুন';
+
+  @override
+  String get shiftLast => 'শেষ শিফট';
+
+  @override
+  String shiftCountedAmount(String amount) {
+    return 'গোনা $amount';
+  }
+
+  @override
+  String shiftExpectedAmount(String amount) {
+    return 'থাকার কথা $amount';
+  }
+
+  @override
+  String shiftDifferenceAmount(String amount) {
+    return 'পার্থক্য $amount';
+  }
+
+  @override
+  String get shiftWaiting => 'সার্ভারে পাঠানোর পর কত থাকার কথা তা দেখা যাবে।';
 }

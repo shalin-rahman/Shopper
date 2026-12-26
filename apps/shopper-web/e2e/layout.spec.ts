@@ -594,3 +594,36 @@ test.describe('packs at 360 px, Bangla', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test.describe('shifts at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 }, authRole: 'manager' });
+
+  test('an open shift, past shifts and the day-end report fit the page', async ({ page, pageErrors }) => {
+    const money = '12345678.90';
+    const shift = {
+      id: 's1', branch_name: null, staff_name: 'আব্দুর রহমান চৌধুরী', opened_at: '2026-12-26T03:00:00Z',
+      opening_cash: money, closed_at: null, counted_cash: null, expected_cash: money, difference: null,
+      note: null, changed_after_close: false,
+      cash: { received: money, refunded: money, expenses: money, purchases: money, supplier_payments: money, moved_out: money, moved_in: money },
+    };
+    const row = {
+      branch_id: null, branch_name: null, staff_name: shift.staff_name, sales_count: 1234, sales: money,
+      returns: money, discount: money, due: money, methods: { cash: money, bkash: money },
+      expected: money, counted: money, difference: money, open_shifts: 1,
+    };
+    await page.route('**/api/v1/tenant/shifts**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/current')) return route.fulfill({ json: { shift } });
+      if (path.endsWith('/day-end')) {
+        return route.fulfill({ json: { day: '2026-12-26', cashiers: [row], branches: [row], total: row } });
+      }
+      return route.fulfill({ json: { items: [{ ...shift, id: 's0', closed_at: shift.opened_at, counted_cash: money, difference: '-500.00', changed_after_close: true, late_expected_cash: money, late_difference: money }] } });
+    });
+    await page.goto('/shifts');
+    await expect(page.locator('main')).toContainText('12,345,678.90');
+    await page.waitForLoadState('networkidle');
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-shifts-data.png', fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    expect(pageErrors).toEqual([]);
+  });
+});

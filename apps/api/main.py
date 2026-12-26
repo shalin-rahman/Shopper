@@ -44,6 +44,7 @@ from routers.staff import router as staff_router
 from routers.expenses import router as expenses_router
 from routers.accounts import router as accounts_router
 from routers.books import router as books_router
+from routers.shifts import router as shifts_router
 from routers.maintenance import router as maintenance_router
 from routers.marketplace import router as marketplace_router
 from routers.procurement import router as procurement_router
@@ -238,6 +239,7 @@ app.include_router(staff_router)
 app.include_router(expenses_router)
 app.include_router(accounts_router)
 app.include_router(books_router)
+app.include_router(shifts_router)
 app.include_router(maintenance_router)
 app.include_router(marketplace_router)
 app.include_router(procurement_router)

@@ -57,6 +57,7 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Accounts | `apps/api/routers`; web `features/accounting`, `features/reports` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; profit and loss, balance sheet, trial balance and cash book with Excel; `scripts/check_books.py` checks that the books match the records |
 | Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day with Excel, VAT registers, stock value, aging and monthly totals; other sales, purchase, expense and platform admin reports are planned (master plan U9 to U16) |
 | Branches, staff, settings | `apps/api/routers` | Done |
+| Shifts and day-end report | `apps/api/routers/shifts.py`; web `features/shifts`; till `shift_screen.dart` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
 | Web back office (English and Bangla) | `apps/shopper-web` | Done, 268 unit tests and 68 Playwright checks passed |
 | Flutter POS with offline sync | `shopper-mobile` | Done, 176 tests passed; release builds need the owner's signing key; not yet tried on a real phone |

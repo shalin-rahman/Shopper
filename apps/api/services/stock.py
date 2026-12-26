@@ -128,6 +128,7 @@ async def record_movement(
     reason_code: str | None = None,
     request_id: UUID | None = None,
     paid_by: str | None = None,
+    paid_amount: Decimal | None = None,
 ) -> Any:
     """Change the branch level, then log the movement. Returns the stock_transactions row.
 
@@ -138,8 +139,9 @@ async def record_movement(
         """
         INSERT INTO tenant_data.stock_transactions (
             tenant_id, branch_id, product_id, transaction_type, quantity, unit_cost,
-            reference_type, reference_id, notes, reason_code, request_id, paid_by
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            reference_type, reference_id, notes, reason_code, request_id, paid_by,
+            paid_amount
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         RETURNING *
         """,
         ctx.tenant_id,
@@ -154,6 +156,7 @@ async def record_movement(
         reason_code,
         request_id,
         paid_by,
+        paid_amount,
     )
 
 

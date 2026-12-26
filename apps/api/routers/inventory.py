@@ -192,6 +192,7 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
             "po" if order else "manual", order and order["id"], body.notes,
             unit_cost=unit_cost, reason_code=reason, request_id=body.request_id,
             paid_by=None if body.is_free else body.paid_by,
+            paid_amount=paid if body.paid_by == "cash" else None,
         )
         if body.batch_no or body.expiry_date:
             await conn.execute(

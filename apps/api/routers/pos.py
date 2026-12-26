@@ -12,6 +12,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 from core.clock import sale_time
 from core.tenant_context import TenantCtxDep
 from core.dependencies import MANAGER_ROLES, BranchDep, StaffDep
+from routers.shifts import mark_late
 from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money, post_sale
 from services.packs import check_count, piece_price
@@ -104,9 +105,12 @@ class OfflinePunchOrder(BaseModel):
     # The staff member who made the sale: another one may be signed in when the till syncs.
     sold_by: UUID | None = Field(default=None, validation_alias=AliasChoices("soldBy", "sold_by"))
 
+    # The till's cash shift, when one was open. It is kept only if it is the seller's own.
+    shift_id: UUID | None = Field(default=None, validation_alias=AliasChoices("shiftId", "shift_id"))
+
     model_config = ConfigDict(populate_by_name=True)
 
-    @field_validator("sold_by", mode="before")
+    @field_validator("sold_by", "shift_id", mode="before")
     @classmethod
     def known_form(cls, value: Any) -> UUID | None:
         """The goods are sold: a wrong id only means that the sale goes to whoever syncs it."""
@@ -332,11 +336,22 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                 ctx.tenant_id, [order.sold_by for order in orders if order.sold_by],
             )
         }
+        # Only tills that know about shifts name one.
+        shift_ids = [order.shift_id for order in orders if order.shift_id]
+        shift_owners = {
+            row["id"]: row["staff_id"] for row in await conn.fetch(
+                "SELECT id, staff_id FROM tenant_data.shifts WHERE tenant_id = $1 AND id = ANY($2::uuid[])",
+                ctx.tenant_id, shift_ids,
+            )
+        } if shift_ids else {}
+        sold_in: set[UUID] = set()
         discount_limit = await conn.fetchval(
             "SELECT cashier_discount_limit_pct FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id
         )
         for order in orders:
             seller = order.sold_by if order.sold_by in sellers else auth["uid"]
+            owner = shift_owners.get(order.shift_id)
+            shift_id = order.shift_id if owner and str(owner) == str(seller) else None
             try:
                 async with conn.transaction():
                     existing = await conn.fetchrow(
@@ -432,9 +447,9 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         INSERT INTO tenant_data.invoices (
                             tenant_id, branch_id, invoice_no, source_order_id, total_amount, subtotal, discount,
                             total_vat, buyer_name_en, phone, status, amount_paid, balance_due, notes, pos_tender,
-                            created_at, created_by, over_credit_limit, rounding, review_flags
+                            created_at, created_by, over_credit_limit, rounding, review_flags, shift_id
                         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13, $14, $15,
-                                  $16, $17::jsonb)
+                                  $16, $17::jsonb, $18)
                         RETURNING id
                         """,
                         ctx.tenant_id,
@@ -454,14 +469,15 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         over_limit,
                         order.rounding,
                         json.dumps(flags) if flags else None,
+                        shift_id,
                     )
                     settlement_id = None
                     if order.collected_amount > 0:
                         settlement_id = await conn.fetchval(
                             """
                             INSERT INTO tenant_data.invoice_settlements (
-                                tenant_id, invoice_id, amount, payment_method, source, source_reference
-                            ) VALUES ($1, $2, $3, $4, 'pos', $5)
+                                tenant_id, invoice_id, amount, payment_method, source, source_reference, shift_id
+                            ) VALUES ($1, $2, $3, $4, 'pos', $5, $6)
                             RETURNING id
                             """,
                             ctx.tenant_id,
@@ -469,6 +485,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             order.collected_amount,
                             order.payment_method,
                             order.order_id,
+                            shift_id,
                         )
 
                     discount_remaining = order.discount
@@ -571,6 +588,11 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                 })
             else:
                 synced_ids.append(order.order_id)
+                if shift_id:
+                    sold_in.add(shift_id)
+
+        for shift_id in sorted(sold_in):
+            await mark_late(conn, ctx, shift_id, auth["uid"])
 
     status = "success" if not rejected and len(synced_ids) == len(orders) else "partial_success" if synced_ids else "failed"
     return {

@@ -67,6 +67,12 @@ ROWS = {
         ("GET", f"{T}/expenses/categories", {}, None, 200),
         ("POST", f"{T}/expenses", {}, lambda f: {"category_id": f["expense_category"], "amount": "10"}, 201),
     ]),
+    "cash shift": (EVERYONE, [
+        ("POST", f"{T}/shifts", {}, lambda f: {"opening_cash": "0"}, 200),
+        ("GET", f"{T}/shifts/current", {}, None, 200),
+        ("GET", f"{T}/shifts", {}, None, 200),
+    ]),
+    "day-end report": (OFFICE, [("GET", f"{T}/shifts/day-end", {}, None, 200)]),
     "customer statement": (EVERYONE, [
         ("GET", f"{T}/customers/{{customer_id}}/statement?date_from=2026-12-01&date_to=2026-12-31",
          {"customer_id": "customer"}, None, 200),
@@ -151,6 +157,7 @@ EXCEPTIONS = {
     ("POST", f"{T}/staff"): "admin (D2)",
     ("PATCH", f"{T}/staff/{{staff_id}}"): "admin (D2)",
     ("POST", f"{T}/accounts/transfer"): "accountant (D2)",
+    ("POST", f"{T}/shifts/{{shift_id}}/close"): "own shift or manager (U6, test_shifts.py)",
     ("POST", f"{T}/accounts/opening"): "admin (T3, test_opening_balances.py)",
     ("POST", f"{T}/procurement/payments"): "accountant (D2)",
     ("POST", f"{T}/customers/collections/{{collection_id}}/apply"): "accountant (S3)",

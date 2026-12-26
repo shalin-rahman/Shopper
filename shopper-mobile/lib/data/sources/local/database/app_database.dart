@@ -85,6 +85,7 @@ class Orders extends Table {
   RealColumn get rounding => real().withDefault(const Constant(0.0))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get shiftId => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -122,13 +123,33 @@ class StockAdjustments extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Products, CartItems, Orders, OrderItems, StockAdjustments])
+/// A cashier's shift. It can be opened and closed offline, and is sent with the sales.
+@DataClassName('TillShift')
+class TillShifts extends Table {
+  TextColumn get id => text()(); // A UUID made here: the server keeps it
+  TextColumn get staffId => text()();
+  DateTimeColumn get openedAt => dateTime()();
+  RealColumn get openingCash => real()();
+  DateTimeColumn get closedAt => dateTime().nullable()();
+  RealColumn get countedCash => real().nullable()();
+  TextColumn get note => text().nullable()();
+  // Worked out by the server when the close arrives
+  RealColumn get expectedCash => real().nullable()();
+  RealColumn get difference => real().nullable()();
+  BoolColumn get openSynced => boolean().withDefault(const Constant(false))();
+  BoolColumn get closeSynced => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [Products, CartItems, Orders, OrderItems, StockAdjustments, TillShifts])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -186,6 +207,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 9) {
         await m.addColumn(orders, orders.customerId);
         await m.addColumn(orders, orders.newCustomer);
+      }
+      if (from < 10) {
+        await m.createTable(tillShifts);
+        await m.addColumn(orders, orders.shiftId);
       }
     },
   );
@@ -347,6 +372,7 @@ class AppDatabase extends _$AppDatabase {
           ..limit(1))
         .getSingleOrNull();
     if (order != null) return true;
+    if ((await _pendingShifts().get()).isNotEmpty) return true;
     return (await getUnsyncedAdjustments())
         .any((a) => !ignoreRefused || !refusedAdjustments.value.contains(a.id));
   }
@@ -358,9 +384,36 @@ class AppDatabase extends _$AppDatabase {
       await delete(orderItems).go();
       await clearOrders();
       await clearProducts();
+      await delete(tillShifts).go();
       await (keepUnsyncedAdjustments ? clearSyncedAdjustments() : clearAllAdjustments());
     });
   }
+
+  // Shifts
+  SimpleSelectStatement<$TillShiftsTable, TillShift> _pendingShifts() => select(tillShifts)
+    ..where((t) => t.openSynced.equals(false) | (t.closedAt.isNotNull() & t.closeSynced.equals(false)))
+    ..orderBy([(t) => OrderingTerm.asc(t.openedAt)]);
+
+  /// What this staff member still has to send, oldest first.
+  Future<List<TillShift>> pendingShifts(String staffId) =>
+      (_pendingShifts()..where((t) => t.staffId.equals(staffId))).get();
+
+  Future<TillShift?> openShiftOf(String staffId) => (select(tillShifts)
+        ..where((t) => t.staffId.equals(staffId) & t.closedAt.isNull())
+        ..limit(1))
+      .getSingleOrNull();
+
+  Future<TillShift?> lastClosedShift(String staffId) => (select(tillShifts)
+        ..where((t) => t.staffId.equals(staffId) & t.closedAt.isNotNull())
+        ..orderBy([(t) => OrderingTerm.desc(t.closedAt)])
+        ..limit(1))
+      .getSingleOrNull();
+
+  Future<void> updateShift(String id, TillShiftsCompanion changes) =>
+      (update(tillShifts)..where((t) => t.id.equals(id))).write(changes);
+
+  Future<int> unsentSales() async =>
+      (await (select(orders)..where((t) => t.isSynced.equals(false))).get()).length;
 
   Future<HomeStats> homeStats(DateTime now) async {
     final dayStart = DateTime(now.year, now.month, now.day);

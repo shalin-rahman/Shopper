@@ -1220,6 +1220,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `055_rounding_in_sales.sql` | Moves the ledger lines of `5003` to sales income (`4000`) and removes that account |
 | `056_party_details.sql` | `customer_type`, `delivery_address`, `attributes` on `customers`; `trade_license_no`, bank and wallet fields, `attributes` on `suppliers` |
 | `057_till_limits.sql` | `cashier_discount_limit_pct` on `tenants`; `review_flags` on `invoices` |
+| `058_shifts.sql` | `shifts`; `shift_id` on money records, filled by a trigger from the caller's open shift; `paid_amount` on `stock_transactions` |
 
 ### 5.4 RLS Policies
 

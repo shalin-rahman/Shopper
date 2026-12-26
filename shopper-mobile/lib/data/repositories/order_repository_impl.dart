@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/drift.dart';
@@ -11,6 +12,7 @@ import '../sources/local/database/app_database.dart';
 import '../sources/local/pack_json.dart';
 import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
+import 'till_shifts.dart';
 
 /// Sales sent to the server in one request.
 const kSyncBatchSize = 50;
@@ -53,14 +55,7 @@ class OrderRepositoryImpl implements OrderRepository {
   OrderRepositoryImpl(this.database, this.remoteDataSource, [this.preferences]);
 
   /// The signed-in staff member. A sale is never stopped for want of it.
-  Future<String?> _seller() async {
-    try {
-      final token = await preferences?.getAuthToken();
-      return token == null ? null : ApiClient.decodeJwtPayload(token.accessToken)['uid']?.toString();
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<String?> _seller() => signedInStaff(preferences);
 
   entity.OrderItem _item(OrderItem i, int lineDecimals) => entity.OrderItem(
         id: i.id,
@@ -115,6 +110,8 @@ class OrderRepositoryImpl implements OrderRepository {
         final orderNumber = newOrderNumber(now);
         final method = (paymentMethod ?? 'cash').trim().toLowerCase();
 
+        final shift = seller == null ? null : await database.openShiftOf(seller);
+
         // 1. Create Order entry
         final orderCompanion = OrdersCompanion.insert(
           id: orderId,
@@ -136,6 +133,7 @@ class OrderRepositoryImpl implements OrderRepository {
           paymentMethod: Value(method),
           amountPaid: Value(_collected(method, amountPaid ?? 0, cart.total)),
           soldBy: Value(seller),
+          shiftId: Value(shift?.id),
           isSynced: const Value(false),
           createdAt: now,
           updatedAt: now,
@@ -433,6 +431,7 @@ class OrderRepositoryImpl implements OrderRepository {
             },
         ],
         'soldBy': order.soldBy,
+        if (order.shiftId != null) 'shiftId': order.shiftId,
         'createdAt': order.createdAt.toIso8601String(),
       });
     }
@@ -462,35 +461,135 @@ class OrderRepositoryImpl implements OrderRepository {
     );
   }
 
+  // Syncs run one after another, so a shift is never sent twice at once.
+  Future<void> _lastSync = Future.value();
+
   @override
-  Future<Either<Failure, SyncResult>> syncOrders({bool automatic = false}) async {
+  Future<Either<Failure, SyncResult>> syncOrders({bool automatic = false}) {
+    final next = _lastSync.then((_) => _syncAll(automatic: automatic));
+    _lastSync = next.then<void>((_) {});
+    return next;
+  }
+
+  /// Shifts and sales go in the order they happened: the server must have a shift before its sales.
+  Future<Either<Failure, SyncResult>> _syncAll({required bool automatic}) async {
     try {
-      final unsynced = await (database.select(database.orders)
-            ..where((t) => t.isSynced.equals(false))
-            ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
-          .get();
+      var synced = 0;
+      var batches = 0;
+      final rejected = <SyncRejection>[];
+      final tried = <String>{};
 
       // In small batches, so a long time offline does not end in one request too big to finish.
       // Each batch is saved as sent before the next one goes.
-      var synced = 0;
-      final rejected = <SyncRejection>[];
-      for (var start = 0; start < unsynced.length; start += kSyncBatchSize) {
-        final batch = unsynced.sublist(start, min(start + kSyncBatchSize, unsynced.length));
-        final result = await _syncBatch(batch, automatic: automatic);
-        final failure = result.fold<Failure?>((f) => f, (_) => null);
-        if (failure != null) {
-          if (start == 0) return Left(failure);
-          return Right(SyncResult(synced: synced, rejected: rejected, stoppedBy: failure));
+      Future<Failure?> send([Expression<bool> Function($OrdersTable t)? which]) async {
+        final query = database.select(database.orders)
+          ..where((t) => t.isSynced.equals(false))
+          ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
+        if (which != null) query.where(which);
+        final unsent = (await query.get()).where((o) => !tried.contains(o.id)).toList();
+        for (var start = 0; start < unsent.length; start += kSyncBatchSize) {
+          final batch = unsent.sublist(start, min(start + kSyncBatchSize, unsent.length));
+          final result = await _syncBatch(batch, automatic: automatic);
+          final failure = result.fold<Failure?>((f) => f, (_) => null);
+          if (failure != null) return failure;
+          batches++;
+          tried.addAll(batch.map((o) => o.id));
+          result.forEach((r) {
+            synced += r.synced;
+            rejected.addAll(r.rejected);
+          });
         }
-        result.forEach((r) {
-          synced += r.synced;
-          rejected.addAll(r.rejected);
-        });
+        return null;
       }
+
+      Either<Failure, SyncResult> stopped(Failure failure) => batches == 0
+          ? Left(failure)
+          : Right(SyncResult(synced: synced, rejected: rejected, stoppedBy: failure));
+
+      final staff = await _seller();
+      final shifts = staff == null ? const <TillShift>[] : await database.pendingShifts(staff);
+      for (var shift in shifts) {
+        if (!shift.openSynced) {
+          // Sales from before the shift go first: the server puts a sale without one in the open shift.
+          var failure = await send((t) => t.shiftId.isNull() & t.createdAt.isSmallerThanValue(shift.openedAt));
+          if (failure != null) return stopped(failure);
+          final (id, openFailure) = await _sendOpen(shift, automatic: automatic);
+          if (openFailure != null) return stopped(openFailure);
+          if (id == null) continue;
+          shift = shift.copyWith(id: id);
+        }
+        var failure = await send((t) => t.shiftId.equals(shift.id));
+        if (failure != null) return stopped(failure);
+        if (shift.closedAt != null) {
+          failure = await _sendClose(shift, automatic: automatic);
+          if (failure != null) return stopped(failure);
+        }
+      }
+
+      final failure = await send();
+      if (failure != null) return stopped(failure);
       return Right(SyncResult(synced: synced, rejected: rejected));
     } catch (e) {
       return Left(DatabaseFailure('Sync failed: ${e.toString()}'));
     }
+  }
+
+  // A refusal of this one shift does not hold back the sales; anything else stops the sync.
+  bool _refusedShift(Failure f) => f is ServerFailure && (f.code?.startsWith('4') ?? false);
+
+  /// The id the server knows the shift by, or null when it was refused.
+  Future<(String?, Failure?)> _sendOpen(TillShift shift, {required bool automatic}) async {
+    final result = await remoteDataSource.openShift({
+      'id': shift.id,
+      'opening_cash': _money(shift.openingCash),
+      'opened_at': shift.openedAt.toIso8601String(),
+    }, keepSession: automatic);
+    return result.fold((failure) async {
+      if (!_refusedShift(failure)) return (null, failure);
+      // 409: the id is someone else's. It can never be sent.
+      if (failure.code == '409') {
+        await database.updateShift(
+            shift.id, const TillShiftsCompanion(openSynced: Value(true), closeSynced: Value(true)));
+      }
+      return (null, null);
+    }, (body) async {
+      // The server answers with the shift this cashier already had open, if any.
+      final id = body['id']?.toString() ?? shift.id;
+      await database.transaction(() async {
+        if (id != shift.id) {
+          await (database.update(database.orders)..where((t) => t.shiftId.equals(shift.id)))
+              .write(OrdersCompanion(shiftId: Value(id)));
+          await (database.delete(database.tillShifts)..where((t) => t.id.equals(id))).go();
+        }
+        await database.updateShift(shift.id, TillShiftsCompanion(id: Value(id), openSynced: const Value(true)));
+      });
+      return (id, null);
+    });
+  }
+
+  Future<Failure?> _sendClose(TillShift shift, {required bool automatic}) async {
+    final result = await remoteDataSource.closeShift(shift.id, {
+      'counted_cash': _money(shift.countedCash ?? 0),
+      'note': shift.note,
+      'closed_at': shift.closedAt!.toIso8601String(),
+    }, keepSession: automatic);
+    return result.fold((failure) async {
+      if (!_refusedShift(failure)) return failure;
+      if (failure.code == '404') {
+        await database.updateShift(shift.id, const TillShiftsCompanion(closeSynced: Value(true)));
+      }
+      return null;
+    }, (body) async {
+      await database.updateShift(
+        shift.id,
+        TillShiftsCompanion(
+          closeSynced: const Value(true),
+          expectedCash: Value(double.tryParse('${body['expected_cash']}')),
+          difference: Value(double.tryParse('${body['difference']}')),
+        ),
+      );
+      return null;
+    });
   }
 
   @override

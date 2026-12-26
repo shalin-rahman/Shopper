@@ -2005,6 +2005,12 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
   late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
       'updated_at', aliasedName, false,
       type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _shiftIdMeta =
+      const VerificationMeta('shiftId');
+  @override
+  late final GeneratedColumn<String> shiftId = GeneratedColumn<String>(
+      'shift_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -2029,7 +2035,8 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         totalDecimals,
         rounding,
         createdAt,
-        updatedAt
+        updatedAt,
+        shiftId
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2170,6 +2177,10 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
     } else if (isInserting) {
       context.missing(_updatedAtMeta);
     }
+    if (data.containsKey('shift_id')) {
+      context.handle(_shiftIdMeta,
+          shiftId.isAcceptableOrUnknown(data['shift_id']!, _shiftIdMeta));
+    }
     return context;
   }
 
@@ -2225,6 +2236,8 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
       updatedAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+      shiftId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}shift_id']),
     );
   }
 
@@ -2258,6 +2271,7 @@ class Order extends DataClass implements Insertable<Order> {
   final double rounding;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String? shiftId;
   const Order(
       {required this.id,
       required this.orderNumber,
@@ -2281,7 +2295,8 @@ class Order extends DataClass implements Insertable<Order> {
       required this.totalDecimals,
       required this.rounding,
       required this.createdAt,
-      required this.updatedAt});
+      required this.updatedAt,
+      this.shiftId});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2324,6 +2339,9 @@ class Order extends DataClass implements Insertable<Order> {
     map['rounding'] = Variable<double>(rounding);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || shiftId != null) {
+      map['shift_id'] = Variable<String>(shiftId);
+    }
     return map;
   }
 
@@ -2366,6 +2384,9 @@ class Order extends DataClass implements Insertable<Order> {
       rounding: Value(rounding),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
+      shiftId: shiftId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(shiftId),
     );
   }
 
@@ -2396,6 +2417,7 @@ class Order extends DataClass implements Insertable<Order> {
       rounding: serializer.fromJson<double>(json['rounding']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      shiftId: serializer.fromJson<String?>(json['shiftId']),
     );
   }
   @override
@@ -2425,6 +2447,7 @@ class Order extends DataClass implements Insertable<Order> {
       'rounding': serializer.toJson<double>(rounding),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'shiftId': serializer.toJson<String?>(shiftId),
     };
   }
 
@@ -2451,7 +2474,8 @@ class Order extends DataClass implements Insertable<Order> {
           int? totalDecimals,
           double? rounding,
           DateTime? createdAt,
-          DateTime? updatedAt}) =>
+          DateTime? updatedAt,
+          Value<String?> shiftId = const Value.absent()}) =>
       Order(
         id: id ?? this.id,
         orderNumber: orderNumber ?? this.orderNumber,
@@ -2480,6 +2504,7 @@ class Order extends DataClass implements Insertable<Order> {
         rounding: rounding ?? this.rounding,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
+        shiftId: shiftId.present ? shiftId.value : this.shiftId,
       );
   Order copyWithCompanion(OrdersCompanion data) {
     return Order(
@@ -2524,6 +2549,7 @@ class Order extends DataClass implements Insertable<Order> {
       rounding: data.rounding.present ? data.rounding.value : this.rounding,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      shiftId: data.shiftId.present ? data.shiftId.value : this.shiftId,
     );
   }
 
@@ -2552,7 +2578,8 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('totalDecimals: $totalDecimals, ')
           ..write('rounding: $rounding, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('shiftId: $shiftId')
           ..write(')'))
         .toString();
   }
@@ -2581,7 +2608,8 @@ class Order extends DataClass implements Insertable<Order> {
         totalDecimals,
         rounding,
         createdAt,
-        updatedAt
+        updatedAt,
+        shiftId
       ]);
   @override
   bool operator ==(Object other) =>
@@ -2609,7 +2637,8 @@ class Order extends DataClass implements Insertable<Order> {
           other.totalDecimals == this.totalDecimals &&
           other.rounding == this.rounding &&
           other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.shiftId == this.shiftId);
 }
 
 class OrdersCompanion extends UpdateCompanion<Order> {
@@ -2636,6 +2665,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<double> rounding;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
+  final Value<String?> shiftId;
   final Value<int> rowid;
   const OrdersCompanion({
     this.id = const Value.absent(),
@@ -2661,6 +2691,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.rounding = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.shiftId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OrdersCompanion.insert({
@@ -2687,6 +2718,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.rounding = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
+    this.shiftId = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         orderNumber = Value(orderNumber),
@@ -2720,6 +2752,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<double>? rounding,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
+    Expression<String>? shiftId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2746,6 +2779,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (rounding != null) 'rounding': rounding,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (shiftId != null) 'shift_id': shiftId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2774,6 +2808,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       Value<double>? rounding,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
+      Value<String?>? shiftId,
       Value<int>? rowid}) {
     return OrdersCompanion(
       id: id ?? this.id,
@@ -2799,6 +2834,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       rounding: rounding ?? this.rounding,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      shiftId: shiftId ?? this.shiftId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2875,6 +2911,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
+    if (shiftId.present) {
+      map['shift_id'] = Variable<String>(shiftId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2907,6 +2946,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('rounding: $rounding, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('shiftId: $shiftId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3923,6 +3963,573 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustment> {
   }
 }
 
+class $TillShiftsTable extends TillShifts
+    with TableInfo<$TillShiftsTable, TillShift> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TillShiftsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _staffIdMeta =
+      const VerificationMeta('staffId');
+  @override
+  late final GeneratedColumn<String> staffId = GeneratedColumn<String>(
+      'staff_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _openedAtMeta =
+      const VerificationMeta('openedAt');
+  @override
+  late final GeneratedColumn<DateTime> openedAt = GeneratedColumn<DateTime>(
+      'opened_at', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _openingCashMeta =
+      const VerificationMeta('openingCash');
+  @override
+  late final GeneratedColumn<double> openingCash = GeneratedColumn<double>(
+      'opening_cash', aliasedName, false,
+      type: DriftSqlType.double, requiredDuringInsert: true);
+  static const VerificationMeta _closedAtMeta =
+      const VerificationMeta('closedAt');
+  @override
+  late final GeneratedColumn<DateTime> closedAt = GeneratedColumn<DateTime>(
+      'closed_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _countedCashMeta =
+      const VerificationMeta('countedCash');
+  @override
+  late final GeneratedColumn<double> countedCash = GeneratedColumn<double>(
+      'counted_cash', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+      'note', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _expectedCashMeta =
+      const VerificationMeta('expectedCash');
+  @override
+  late final GeneratedColumn<double> expectedCash = GeneratedColumn<double>(
+      'expected_cash', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _differenceMeta =
+      const VerificationMeta('difference');
+  @override
+  late final GeneratedColumn<double> difference = GeneratedColumn<double>(
+      'difference', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _openSyncedMeta =
+      const VerificationMeta('openSynced');
+  @override
+  late final GeneratedColumn<bool> openSynced = GeneratedColumn<bool>(
+      'open_synced', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("open_synced" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  static const VerificationMeta _closeSyncedMeta =
+      const VerificationMeta('closeSynced');
+  @override
+  late final GeneratedColumn<bool> closeSynced = GeneratedColumn<bool>(
+      'close_synced', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("close_synced" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        staffId,
+        openedAt,
+        openingCash,
+        closedAt,
+        countedCash,
+        note,
+        expectedCash,
+        difference,
+        openSynced,
+        closeSynced
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'till_shifts';
+  @override
+  VerificationContext validateIntegrity(Insertable<TillShift> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('staff_id')) {
+      context.handle(_staffIdMeta,
+          staffId.isAcceptableOrUnknown(data['staff_id']!, _staffIdMeta));
+    } else if (isInserting) {
+      context.missing(_staffIdMeta);
+    }
+    if (data.containsKey('opened_at')) {
+      context.handle(_openedAtMeta,
+          openedAt.isAcceptableOrUnknown(data['opened_at']!, _openedAtMeta));
+    } else if (isInserting) {
+      context.missing(_openedAtMeta);
+    }
+    if (data.containsKey('opening_cash')) {
+      context.handle(
+          _openingCashMeta,
+          openingCash.isAcceptableOrUnknown(
+              data['opening_cash']!, _openingCashMeta));
+    } else if (isInserting) {
+      context.missing(_openingCashMeta);
+    }
+    if (data.containsKey('closed_at')) {
+      context.handle(_closedAtMeta,
+          closedAt.isAcceptableOrUnknown(data['closed_at']!, _closedAtMeta));
+    }
+    if (data.containsKey('counted_cash')) {
+      context.handle(
+          _countedCashMeta,
+          countedCash.isAcceptableOrUnknown(
+              data['counted_cash']!, _countedCashMeta));
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+          _noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
+    }
+    if (data.containsKey('expected_cash')) {
+      context.handle(
+          _expectedCashMeta,
+          expectedCash.isAcceptableOrUnknown(
+              data['expected_cash']!, _expectedCashMeta));
+    }
+    if (data.containsKey('difference')) {
+      context.handle(
+          _differenceMeta,
+          difference.isAcceptableOrUnknown(
+              data['difference']!, _differenceMeta));
+    }
+    if (data.containsKey('open_synced')) {
+      context.handle(
+          _openSyncedMeta,
+          openSynced.isAcceptableOrUnknown(
+              data['open_synced']!, _openSyncedMeta));
+    }
+    if (data.containsKey('close_synced')) {
+      context.handle(
+          _closeSyncedMeta,
+          closeSynced.isAcceptableOrUnknown(
+              data['close_synced']!, _closeSyncedMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TillShift map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TillShift(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      staffId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}staff_id'])!,
+      openedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}opened_at'])!,
+      openingCash: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}opening_cash'])!,
+      closedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}closed_at']),
+      countedCash: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}counted_cash']),
+      note: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}note']),
+      expectedCash: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}expected_cash']),
+      difference: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}difference']),
+      openSynced: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}open_synced'])!,
+      closeSynced: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}close_synced'])!,
+    );
+  }
+
+  @override
+  $TillShiftsTable createAlias(String alias) {
+    return $TillShiftsTable(attachedDatabase, alias);
+  }
+}
+
+class TillShift extends DataClass implements Insertable<TillShift> {
+  final String id;
+  final String staffId;
+  final DateTime openedAt;
+  final double openingCash;
+  final DateTime? closedAt;
+  final double? countedCash;
+  final String? note;
+  final double? expectedCash;
+  final double? difference;
+  final bool openSynced;
+  final bool closeSynced;
+  const TillShift(
+      {required this.id,
+      required this.staffId,
+      required this.openedAt,
+      required this.openingCash,
+      this.closedAt,
+      this.countedCash,
+      this.note,
+      this.expectedCash,
+      this.difference,
+      required this.openSynced,
+      required this.closeSynced});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['staff_id'] = Variable<String>(staffId);
+    map['opened_at'] = Variable<DateTime>(openedAt);
+    map['opening_cash'] = Variable<double>(openingCash);
+    if (!nullToAbsent || closedAt != null) {
+      map['closed_at'] = Variable<DateTime>(closedAt);
+    }
+    if (!nullToAbsent || countedCash != null) {
+      map['counted_cash'] = Variable<double>(countedCash);
+    }
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    if (!nullToAbsent || expectedCash != null) {
+      map['expected_cash'] = Variable<double>(expectedCash);
+    }
+    if (!nullToAbsent || difference != null) {
+      map['difference'] = Variable<double>(difference);
+    }
+    map['open_synced'] = Variable<bool>(openSynced);
+    map['close_synced'] = Variable<bool>(closeSynced);
+    return map;
+  }
+
+  TillShiftsCompanion toCompanion(bool nullToAbsent) {
+    return TillShiftsCompanion(
+      id: Value(id),
+      staffId: Value(staffId),
+      openedAt: Value(openedAt),
+      openingCash: Value(openingCash),
+      closedAt: closedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(closedAt),
+      countedCash: countedCash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(countedCash),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      expectedCash: expectedCash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expectedCash),
+      difference: difference == null && nullToAbsent
+          ? const Value.absent()
+          : Value(difference),
+      openSynced: Value(openSynced),
+      closeSynced: Value(closeSynced),
+    );
+  }
+
+  factory TillShift.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TillShift(
+      id: serializer.fromJson<String>(json['id']),
+      staffId: serializer.fromJson<String>(json['staffId']),
+      openedAt: serializer.fromJson<DateTime>(json['openedAt']),
+      openingCash: serializer.fromJson<double>(json['openingCash']),
+      closedAt: serializer.fromJson<DateTime?>(json['closedAt']),
+      countedCash: serializer.fromJson<double?>(json['countedCash']),
+      note: serializer.fromJson<String?>(json['note']),
+      expectedCash: serializer.fromJson<double?>(json['expectedCash']),
+      difference: serializer.fromJson<double?>(json['difference']),
+      openSynced: serializer.fromJson<bool>(json['openSynced']),
+      closeSynced: serializer.fromJson<bool>(json['closeSynced']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'staffId': serializer.toJson<String>(staffId),
+      'openedAt': serializer.toJson<DateTime>(openedAt),
+      'openingCash': serializer.toJson<double>(openingCash),
+      'closedAt': serializer.toJson<DateTime?>(closedAt),
+      'countedCash': serializer.toJson<double?>(countedCash),
+      'note': serializer.toJson<String?>(note),
+      'expectedCash': serializer.toJson<double?>(expectedCash),
+      'difference': serializer.toJson<double?>(difference),
+      'openSynced': serializer.toJson<bool>(openSynced),
+      'closeSynced': serializer.toJson<bool>(closeSynced),
+    };
+  }
+
+  TillShift copyWith(
+          {String? id,
+          String? staffId,
+          DateTime? openedAt,
+          double? openingCash,
+          Value<DateTime?> closedAt = const Value.absent(),
+          Value<double?> countedCash = const Value.absent(),
+          Value<String?> note = const Value.absent(),
+          Value<double?> expectedCash = const Value.absent(),
+          Value<double?> difference = const Value.absent(),
+          bool? openSynced,
+          bool? closeSynced}) =>
+      TillShift(
+        id: id ?? this.id,
+        staffId: staffId ?? this.staffId,
+        openedAt: openedAt ?? this.openedAt,
+        openingCash: openingCash ?? this.openingCash,
+        closedAt: closedAt.present ? closedAt.value : this.closedAt,
+        countedCash: countedCash.present ? countedCash.value : this.countedCash,
+        note: note.present ? note.value : this.note,
+        expectedCash:
+            expectedCash.present ? expectedCash.value : this.expectedCash,
+        difference: difference.present ? difference.value : this.difference,
+        openSynced: openSynced ?? this.openSynced,
+        closeSynced: closeSynced ?? this.closeSynced,
+      );
+  TillShift copyWithCompanion(TillShiftsCompanion data) {
+    return TillShift(
+      id: data.id.present ? data.id.value : this.id,
+      staffId: data.staffId.present ? data.staffId.value : this.staffId,
+      openedAt: data.openedAt.present ? data.openedAt.value : this.openedAt,
+      openingCash:
+          data.openingCash.present ? data.openingCash.value : this.openingCash,
+      closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
+      countedCash:
+          data.countedCash.present ? data.countedCash.value : this.countedCash,
+      note: data.note.present ? data.note.value : this.note,
+      expectedCash: data.expectedCash.present
+          ? data.expectedCash.value
+          : this.expectedCash,
+      difference:
+          data.difference.present ? data.difference.value : this.difference,
+      openSynced:
+          data.openSynced.present ? data.openSynced.value : this.openSynced,
+      closeSynced:
+          data.closeSynced.present ? data.closeSynced.value : this.closeSynced,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TillShift(')
+          ..write('id: $id, ')
+          ..write('staffId: $staffId, ')
+          ..write('openedAt: $openedAt, ')
+          ..write('openingCash: $openingCash, ')
+          ..write('closedAt: $closedAt, ')
+          ..write('countedCash: $countedCash, ')
+          ..write('note: $note, ')
+          ..write('expectedCash: $expectedCash, ')
+          ..write('difference: $difference, ')
+          ..write('openSynced: $openSynced, ')
+          ..write('closeSynced: $closeSynced')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, staffId, openedAt, openingCash, closedAt,
+      countedCash, note, expectedCash, difference, openSynced, closeSynced);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TillShift &&
+          other.id == this.id &&
+          other.staffId == this.staffId &&
+          other.openedAt == this.openedAt &&
+          other.openingCash == this.openingCash &&
+          other.closedAt == this.closedAt &&
+          other.countedCash == this.countedCash &&
+          other.note == this.note &&
+          other.expectedCash == this.expectedCash &&
+          other.difference == this.difference &&
+          other.openSynced == this.openSynced &&
+          other.closeSynced == this.closeSynced);
+}
+
+class TillShiftsCompanion extends UpdateCompanion<TillShift> {
+  final Value<String> id;
+  final Value<String> staffId;
+  final Value<DateTime> openedAt;
+  final Value<double> openingCash;
+  final Value<DateTime?> closedAt;
+  final Value<double?> countedCash;
+  final Value<String?> note;
+  final Value<double?> expectedCash;
+  final Value<double?> difference;
+  final Value<bool> openSynced;
+  final Value<bool> closeSynced;
+  final Value<int> rowid;
+  const TillShiftsCompanion({
+    this.id = const Value.absent(),
+    this.staffId = const Value.absent(),
+    this.openedAt = const Value.absent(),
+    this.openingCash = const Value.absent(),
+    this.closedAt = const Value.absent(),
+    this.countedCash = const Value.absent(),
+    this.note = const Value.absent(),
+    this.expectedCash = const Value.absent(),
+    this.difference = const Value.absent(),
+    this.openSynced = const Value.absent(),
+    this.closeSynced = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TillShiftsCompanion.insert({
+    required String id,
+    required String staffId,
+    required DateTime openedAt,
+    required double openingCash,
+    this.closedAt = const Value.absent(),
+    this.countedCash = const Value.absent(),
+    this.note = const Value.absent(),
+    this.expectedCash = const Value.absent(),
+    this.difference = const Value.absent(),
+    this.openSynced = const Value.absent(),
+    this.closeSynced = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        staffId = Value(staffId),
+        openedAt = Value(openedAt),
+        openingCash = Value(openingCash);
+  static Insertable<TillShift> custom({
+    Expression<String>? id,
+    Expression<String>? staffId,
+    Expression<DateTime>? openedAt,
+    Expression<double>? openingCash,
+    Expression<DateTime>? closedAt,
+    Expression<double>? countedCash,
+    Expression<String>? note,
+    Expression<double>? expectedCash,
+    Expression<double>? difference,
+    Expression<bool>? openSynced,
+    Expression<bool>? closeSynced,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (staffId != null) 'staff_id': staffId,
+      if (openedAt != null) 'opened_at': openedAt,
+      if (openingCash != null) 'opening_cash': openingCash,
+      if (closedAt != null) 'closed_at': closedAt,
+      if (countedCash != null) 'counted_cash': countedCash,
+      if (note != null) 'note': note,
+      if (expectedCash != null) 'expected_cash': expectedCash,
+      if (difference != null) 'difference': difference,
+      if (openSynced != null) 'open_synced': openSynced,
+      if (closeSynced != null) 'close_synced': closeSynced,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TillShiftsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? staffId,
+      Value<DateTime>? openedAt,
+      Value<double>? openingCash,
+      Value<DateTime?>? closedAt,
+      Value<double?>? countedCash,
+      Value<String?>? note,
+      Value<double?>? expectedCash,
+      Value<double?>? difference,
+      Value<bool>? openSynced,
+      Value<bool>? closeSynced,
+      Value<int>? rowid}) {
+    return TillShiftsCompanion(
+      id: id ?? this.id,
+      staffId: staffId ?? this.staffId,
+      openedAt: openedAt ?? this.openedAt,
+      openingCash: openingCash ?? this.openingCash,
+      closedAt: closedAt ?? this.closedAt,
+      countedCash: countedCash ?? this.countedCash,
+      note: note ?? this.note,
+      expectedCash: expectedCash ?? this.expectedCash,
+      difference: difference ?? this.difference,
+      openSynced: openSynced ?? this.openSynced,
+      closeSynced: closeSynced ?? this.closeSynced,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (staffId.present) {
+      map['staff_id'] = Variable<String>(staffId.value);
+    }
+    if (openedAt.present) {
+      map['opened_at'] = Variable<DateTime>(openedAt.value);
+    }
+    if (openingCash.present) {
+      map['opening_cash'] = Variable<double>(openingCash.value);
+    }
+    if (closedAt.present) {
+      map['closed_at'] = Variable<DateTime>(closedAt.value);
+    }
+    if (countedCash.present) {
+      map['counted_cash'] = Variable<double>(countedCash.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (expectedCash.present) {
+      map['expected_cash'] = Variable<double>(expectedCash.value);
+    }
+    if (difference.present) {
+      map['difference'] = Variable<double>(difference.value);
+    }
+    if (openSynced.present) {
+      map['open_synced'] = Variable<bool>(openSynced.value);
+    }
+    if (closeSynced.present) {
+      map['close_synced'] = Variable<bool>(closeSynced.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TillShiftsCompanion(')
+          ..write('id: $id, ')
+          ..write('staffId: $staffId, ')
+          ..write('openedAt: $openedAt, ')
+          ..write('openingCash: $openingCash, ')
+          ..write('closedAt: $closedAt, ')
+          ..write('countedCash: $countedCash, ')
+          ..write('note: $note, ')
+          ..write('expectedCash: $expectedCash, ')
+          ..write('difference: $difference, ')
+          ..write('openSynced: $openSynced, ')
+          ..write('closeSynced: $closeSynced, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3932,12 +4539,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $OrderItemsTable orderItems = $OrderItemsTable(this);
   late final $StockAdjustmentsTable stockAdjustments =
       $StockAdjustmentsTable(this);
+  late final $TillShiftsTable tillShifts = $TillShiftsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities =>
-      [products, cartItems, orders, orderItems, stockAdjustments];
+      [products, cartItems, orders, orderItems, stockAdjustments, tillShifts];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules(
         [
@@ -4766,6 +5374,7 @@ typedef $$OrdersTableCreateCompanionBuilder = OrdersCompanion Function({
   Value<double> rounding,
   required DateTime createdAt,
   required DateTime updatedAt,
+  Value<String?> shiftId,
   Value<int> rowid,
 });
 typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
@@ -4792,6 +5401,7 @@ typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<double> rounding,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
+  Value<String?> shiftId,
   Value<int> rowid,
 });
 
@@ -4892,6 +5502,9 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get shiftId => $composableBuilder(
+      column: $table.shiftId, builder: (column) => ColumnFilters(column));
 
   Expression<bool> orderItemsRefs(
       Expression<bool> Function($$OrderItemsTableFilterComposer f) f) {
@@ -4999,6 +5612,9 @@ class $$OrdersTableOrderingComposer
 
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get shiftId => $composableBuilder(
+      column: $table.shiftId, builder: (column) => ColumnOrderings(column));
 }
 
 class $$OrdersTableAnnotationComposer
@@ -5079,6 +5695,9 @@ class $$OrdersTableAnnotationComposer
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  GeneratedColumn<String> get shiftId =>
+      $composableBuilder(column: $table.shiftId, builder: (column) => column);
+
   Expression<T> orderItemsRefs<T extends Object>(
       Expression<T> Function($$OrderItemsTableAnnotationComposer a) f) {
     final $$OrderItemsTableAnnotationComposer composer = $composerBuilder(
@@ -5147,6 +5766,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<double> rounding = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
+            Value<String?> shiftId = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               OrdersCompanion(
@@ -5173,6 +5793,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             rounding: rounding,
             createdAt: createdAt,
             updatedAt: updatedAt,
+            shiftId: shiftId,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -5199,6 +5820,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<double> rounding = const Value.absent(),
             required DateTime createdAt,
             required DateTime updatedAt,
+            Value<String?> shiftId = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               OrdersCompanion.insert(
@@ -5225,6 +5847,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             rounding: rounding,
             createdAt: createdAt,
             updatedAt: updatedAt,
+            shiftId: shiftId,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -5865,6 +6488,262 @@ typedef $$StockAdjustmentsTableProcessedTableManager = ProcessedTableManager<
     ),
     StockAdjustment,
     PrefetchHooks Function()>;
+typedef $$TillShiftsTableCreateCompanionBuilder = TillShiftsCompanion Function({
+  required String id,
+  required String staffId,
+  required DateTime openedAt,
+  required double openingCash,
+  Value<DateTime?> closedAt,
+  Value<double?> countedCash,
+  Value<String?> note,
+  Value<double?> expectedCash,
+  Value<double?> difference,
+  Value<bool> openSynced,
+  Value<bool> closeSynced,
+  Value<int> rowid,
+});
+typedef $$TillShiftsTableUpdateCompanionBuilder = TillShiftsCompanion Function({
+  Value<String> id,
+  Value<String> staffId,
+  Value<DateTime> openedAt,
+  Value<double> openingCash,
+  Value<DateTime?> closedAt,
+  Value<double?> countedCash,
+  Value<String?> note,
+  Value<double?> expectedCash,
+  Value<double?> difference,
+  Value<bool> openSynced,
+  Value<bool> closeSynced,
+  Value<int> rowid,
+});
+
+class $$TillShiftsTableFilterComposer
+    extends Composer<_$AppDatabase, $TillShiftsTable> {
+  $$TillShiftsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get staffId => $composableBuilder(
+      column: $table.staffId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get openedAt => $composableBuilder(
+      column: $table.openedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get openingCash => $composableBuilder(
+      column: $table.openingCash, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get closedAt => $composableBuilder(
+      column: $table.closedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get countedCash => $composableBuilder(
+      column: $table.countedCash, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get expectedCash => $composableBuilder(
+      column: $table.expectedCash, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get difference => $composableBuilder(
+      column: $table.difference, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get openSynced => $composableBuilder(
+      column: $table.openSynced, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get closeSynced => $composableBuilder(
+      column: $table.closeSynced, builder: (column) => ColumnFilters(column));
+}
+
+class $$TillShiftsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TillShiftsTable> {
+  $$TillShiftsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get staffId => $composableBuilder(
+      column: $table.staffId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get openedAt => $composableBuilder(
+      column: $table.openedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get openingCash => $composableBuilder(
+      column: $table.openingCash, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get closedAt => $composableBuilder(
+      column: $table.closedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get countedCash => $composableBuilder(
+      column: $table.countedCash, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get expectedCash => $composableBuilder(
+      column: $table.expectedCash,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get difference => $composableBuilder(
+      column: $table.difference, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get openSynced => $composableBuilder(
+      column: $table.openSynced, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get closeSynced => $composableBuilder(
+      column: $table.closeSynced, builder: (column) => ColumnOrderings(column));
+}
+
+class $$TillShiftsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TillShiftsTable> {
+  $$TillShiftsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get staffId =>
+      $composableBuilder(column: $table.staffId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get openedAt =>
+      $composableBuilder(column: $table.openedAt, builder: (column) => column);
+
+  GeneratedColumn<double> get openingCash => $composableBuilder(
+      column: $table.openingCash, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get closedAt =>
+      $composableBuilder(column: $table.closedAt, builder: (column) => column);
+
+  GeneratedColumn<double> get countedCash => $composableBuilder(
+      column: $table.countedCash, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<double> get expectedCash => $composableBuilder(
+      column: $table.expectedCash, builder: (column) => column);
+
+  GeneratedColumn<double> get difference => $composableBuilder(
+      column: $table.difference, builder: (column) => column);
+
+  GeneratedColumn<bool> get openSynced => $composableBuilder(
+      column: $table.openSynced, builder: (column) => column);
+
+  GeneratedColumn<bool> get closeSynced => $composableBuilder(
+      column: $table.closeSynced, builder: (column) => column);
+}
+
+class $$TillShiftsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $TillShiftsTable,
+    TillShift,
+    $$TillShiftsTableFilterComposer,
+    $$TillShiftsTableOrderingComposer,
+    $$TillShiftsTableAnnotationComposer,
+    $$TillShiftsTableCreateCompanionBuilder,
+    $$TillShiftsTableUpdateCompanionBuilder,
+    (TillShift, BaseReferences<_$AppDatabase, $TillShiftsTable, TillShift>),
+    TillShift,
+    PrefetchHooks Function()> {
+  $$TillShiftsTableTableManager(_$AppDatabase db, $TillShiftsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TillShiftsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TillShiftsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TillShiftsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> staffId = const Value.absent(),
+            Value<DateTime> openedAt = const Value.absent(),
+            Value<double> openingCash = const Value.absent(),
+            Value<DateTime?> closedAt = const Value.absent(),
+            Value<double?> countedCash = const Value.absent(),
+            Value<String?> note = const Value.absent(),
+            Value<double?> expectedCash = const Value.absent(),
+            Value<double?> difference = const Value.absent(),
+            Value<bool> openSynced = const Value.absent(),
+            Value<bool> closeSynced = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TillShiftsCompanion(
+            id: id,
+            staffId: staffId,
+            openedAt: openedAt,
+            openingCash: openingCash,
+            closedAt: closedAt,
+            countedCash: countedCash,
+            note: note,
+            expectedCash: expectedCash,
+            difference: difference,
+            openSynced: openSynced,
+            closeSynced: closeSynced,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String staffId,
+            required DateTime openedAt,
+            required double openingCash,
+            Value<DateTime?> closedAt = const Value.absent(),
+            Value<double?> countedCash = const Value.absent(),
+            Value<String?> note = const Value.absent(),
+            Value<double?> expectedCash = const Value.absent(),
+            Value<double?> difference = const Value.absent(),
+            Value<bool> openSynced = const Value.absent(),
+            Value<bool> closeSynced = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TillShiftsCompanion.insert(
+            id: id,
+            staffId: staffId,
+            openedAt: openedAt,
+            openingCash: openingCash,
+            closedAt: closedAt,
+            countedCash: countedCash,
+            note: note,
+            expectedCash: expectedCash,
+            difference: difference,
+            openSynced: openSynced,
+            closeSynced: closeSynced,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$TillShiftsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $TillShiftsTable,
+    TillShift,
+    $$TillShiftsTableFilterComposer,
+    $$TillShiftsTableOrderingComposer,
+    $$TillShiftsTableAnnotationComposer,
+    $$TillShiftsTableCreateCompanionBuilder,
+    $$TillShiftsTableUpdateCompanionBuilder,
+    (TillShift, BaseReferences<_$AppDatabase, $TillShiftsTable, TillShift>),
+    TillShift,
+    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -5879,4 +6758,6 @@ class $AppDatabaseManager {
       $$OrderItemsTableTableManager(_db, _db.orderItems);
   $$StockAdjustmentsTableTableManager get stockAdjustments =>
       $$StockAdjustmentsTableTableManager(_db, _db.stockAdjustments);
+  $$TillShiftsTableTableManager get tillShifts =>
+      $$TillShiftsTableTableManager(_db, _db.tillShifts);
 }

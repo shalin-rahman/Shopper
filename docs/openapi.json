@@ -658,6 +658,25 @@
         "title": "CreditNoteOut",
         "type": "object"
       },
+      "CurrentShiftOut": {
+        "properties": {
+          "shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShiftOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "shift"
+        ],
+        "title": "CurrentShiftOut",
+        "type": "object"
+      },
       "CustomerBase": {
         "properties": {
           "billing_address_bn": {
@@ -1450,6 +1469,171 @@
           }
         },
         "title": "CustomerUpdate",
+        "type": "object"
+      },
+      "DayEndOut": {
+        "properties": {
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/DayEndRow"
+            },
+            "title": "Branches",
+            "type": "array"
+          },
+          "cashiers": {
+            "items": {
+              "$ref": "#/components/schemas/DayEndRow"
+            },
+            "title": "Cashiers",
+            "type": "array"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/DayEndRow"
+          }
+        },
+        "required": [
+          "day",
+          "cashiers",
+          "branches",
+          "total"
+        ],
+        "title": "DayEndOut",
+        "type": "object"
+      },
+      "DayEndRow": {
+        "properties": {
+          "branch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "branch_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Name"
+          },
+          "changed_after_close": {
+            "default": false,
+            "title": "Changed After Close",
+            "type": "boolean"
+          },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "discount": {
+            "default": "0",
+            "title": "Discount",
+            "type": "string"
+          },
+          "due": {
+            "default": "0",
+            "title": "Due",
+            "type": "string"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "methods": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Methods",
+            "type": "object"
+          },
+          "open_shifts": {
+            "default": 0,
+            "title": "Open Shifts",
+            "type": "integer"
+          },
+          "returns": {
+            "default": "0",
+            "title": "Returns",
+            "type": "string"
+          },
+          "sales": {
+            "default": "0",
+            "title": "Sales",
+            "type": "string"
+          },
+          "sales_count": {
+            "default": 0,
+            "title": "Sales Count",
+            "type": "integer"
+          },
+          "staff_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Id"
+          },
+          "staff_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Name"
+          }
+        },
+        "required": [
+          "branch_id"
+        ],
+        "title": "DayEndRow",
         "type": "object"
       },
       "DebitNoteOut": {
@@ -5027,6 +5211,299 @@
           "due_created"
         ],
         "title": "SalesTotalsOut",
+        "type": "object"
+      },
+      "ShiftCashOut": {
+        "properties": {
+          "expenses": {
+            "default": "0",
+            "title": "Expenses",
+            "type": "string"
+          },
+          "moved_in": {
+            "default": "0",
+            "title": "Moved In",
+            "type": "string"
+          },
+          "moved_out": {
+            "default": "0",
+            "title": "Moved Out",
+            "type": "string"
+          },
+          "purchases": {
+            "default": "0",
+            "title": "Purchases",
+            "type": "string"
+          },
+          "received": {
+            "default": "0",
+            "title": "Received",
+            "type": "string"
+          },
+          "refunded": {
+            "default": "0",
+            "title": "Refunded",
+            "type": "string"
+          },
+          "supplier_payments": {
+            "default": "0",
+            "title": "Supplier Payments",
+            "type": "string"
+          }
+        },
+        "title": "ShiftCashOut",
+        "type": "object"
+      },
+      "ShiftClose": {
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "counted_cash": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Counted Cash"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "counted_cash"
+        ],
+        "title": "ShiftClose",
+        "type": "object"
+      },
+      "ShiftListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShiftOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ShiftListOut",
+        "type": "object"
+      },
+      "ShiftOpen": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "opened_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened At"
+          },
+          "opening_cash": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Opening Cash"
+          }
+        },
+        "required": [
+          "opening_cash"
+        ],
+        "title": "ShiftOpen",
+        "type": "object"
+      },
+      "ShiftOut": {
+        "properties": {
+          "branch_id": {
+            "format": "uuid",
+            "title": "Branch Id",
+            "type": "string"
+          },
+          "branch_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Name"
+          },
+          "cash": {
+            "$ref": "#/components/schemas/ShiftCashOut"
+          },
+          "changed_after_close": {
+            "title": "Changed After Close",
+            "type": "boolean"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "counted_cash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted Cash"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "expected_cash": {
+            "title": "Expected Cash",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "late_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late Difference"
+          },
+          "late_expected_cash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late Expected Cash"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "opening_cash": {
+            "title": "Opening Cash",
+            "type": "string"
+          },
+          "staff_id": {
+            "format": "uuid",
+            "title": "Staff Id",
+            "type": "string"
+          },
+          "staff_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Name"
+          }
+        },
+        "required": [
+          "id",
+          "branch_id",
+          "staff_id",
+          "opened_at",
+          "opening_cash",
+          "closed_at",
+          "counted_cash",
+          "expected_cash",
+          "difference",
+          "note",
+          "changed_after_close",
+          "late_expected_cash",
+          "late_difference",
+          "cash"
+        ],
+        "title": "ShiftOut",
         "type": "object"
       },
       "StaffCreate": {
@@ -13538,6 +14015,296 @@
         "summary": "Update Tenant Settings",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/v1/tenant/shifts": {
+      "get": {
+        "description": "The latest 100 shifts. A cashier sees their own.",
+        "operationId": "list_shifts_v1_tenant_shifts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Shifts",
+        "tags": [
+          "shifts"
+        ]
+      },
+      "post": {
+        "description": "Opens the caller's shift. Sent again, or while one is open, it returns that shift.",
+        "operationId": "open_shift_v1_tenant_shifts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShiftOpen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open Shift",
+        "tags": [
+          "shifts"
+        ]
+      }
+    },
+    "/v1/tenant/shifts/current": {
+      "get": {
+        "operationId": "current_shift_v1_tenant_shifts_current_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentShiftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Current Shift",
+        "tags": [
+          "shifts"
+        ]
+      }
+    },
+    "/v1/tenant/shifts/day-end": {
+      "get": {
+        "operationId": "day_end_v1_tenant_shifts_day_end_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayEndOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Day End",
+        "tags": [
+          "shifts"
+        ]
+      }
+    },
+    "/v1/tenant/shifts/{shift_id}/close": {
+      "post": {
+        "description": "Counts the drawer. Sent again, it returns the shift as it was closed.",
+        "operationId": "close_shift_v1_tenant_shifts__shift_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shift_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Shift Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShiftClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close Shift",
+        "tags": [
+          "shifts"
         ]
       }
     },

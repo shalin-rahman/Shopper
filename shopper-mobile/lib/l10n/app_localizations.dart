@@ -1393,6 +1393,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That login cannot approve this discount.'**
   String get managerRefused;
+
+  /// No description provided for @shift.
+  ///
+  /// In en, this message translates to:
+  /// **'Shift'**
+  String get shift;
+
+  /// No description provided for @shiftOpeningCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash in the drawer at the start'**
+  String get shiftOpeningCash;
+
+  /// No description provided for @shiftOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open shift'**
+  String get shiftOpen;
+
+  /// No description provided for @shiftOpenedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Open since {time}'**
+  String shiftOpenedAt(String time);
+
+  /// No description provided for @shiftStartedWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Started with {amount}'**
+  String shiftStartedWith(String amount);
+
+  /// No description provided for @shiftCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash counted now'**
+  String get shiftCounted;
+
+  /// No description provided for @shiftNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note (optional)'**
+  String get shiftNote;
+
+  /// No description provided for @shiftClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close shift'**
+  String get shiftClose;
+
+  /// No description provided for @shiftCloseAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Close anyway'**
+  String get shiftCloseAnyway;
+
+  /// No description provided for @shiftSyncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get shiftSyncNow;
+
+  /// No description provided for @shiftUnsent.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sales are not sent yet. Send them before closing.'**
+  String shiftUnsent(int count);
+
+  /// No description provided for @shiftBadAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount'**
+  String get shiftBadAmount;
+
+  /// No description provided for @shiftLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Last shift'**
+  String get shiftLast;
+
+  /// No description provided for @shiftCountedAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Counted {amount}'**
+  String shiftCountedAmount(String amount);
+
+  /// No description provided for @shiftExpectedAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected {amount}'**
+  String shiftExpectedAmount(String amount);
+
+  /// No description provided for @shiftDifferenceAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Difference {amount}'**
+  String shiftDifferenceAmount(String amount);
+
+  /// No description provided for @shiftWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'The expected cash shows after this is sent to the server.'**
+  String get shiftWaiting;
 }
 
 class _AppLocalizationsDelegate

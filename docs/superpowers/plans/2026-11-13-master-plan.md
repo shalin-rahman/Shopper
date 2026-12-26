@@ -20,7 +20,6 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | ID | Session | Needs | Status | Result |
 |---|---|---|---|---|
 | [V7](sessions/V7.md) | Android app signed with the user's own key | none | blocked | 2026-12-24, committed in da4d5bb: built in a Flutter 3.41.5 container. Without a key the release build stops; with a throwaway key `build_release.sh` made an APK signed by that key (`apksigner`), application id unchanged; the debug key is used only with `SHOPPER_DEBUG_SIGNING=1` and no key file. Mobile 121 passed (8 new), analyze clean. Also refreshed `pubspec.lock` (it still listed removed packages, so every build dirtied the tree). **Waits for the user:** make the real key and keep two copies outside the computer (README, "Release build"). Not installed on a phone. |
-| [U6](sessions/U6.md) | Shifts and day-end | T6, U5, U17 | todo |  |
 | [U8](sessions/U8.md) | Low stock, stock count, cost rules | T6, U2 | todo |  |
 | [U9](sessions/U9.md) | Sales reports | T6, U5 | todo |  |
 | [U11](sessions/U11.md) | Excel import: products, customers, suppliers | V1, T5, U2 | todo |  |
