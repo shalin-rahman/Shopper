@@ -39,6 +39,7 @@ describe('HomeComponent', () => {
   }
 
   const report = (name: string) => http.expectOne((r) => r.url === `/api/v1/tenant/reports/${name}`);
+  const lowStock = () => http.expectOne('/api/v1/tenant/inventory/low-stock');
 
   it('shows the totals the API worked out, from the first of the month', () => {
     const page = make('accountant').componentInstance;
@@ -47,6 +48,8 @@ describe('HomeComponent', () => {
     expect(summary.request.params.get('date_to')).toBe(shopToday());
     summary.flush(SUMMARY);
     report('vat-register').flush({ total_vat_amount: '45.0000', lines: [] });
+    lowStock().flush([{ product_id: 'p1', name_en: 'Milk', name_bn: null, unit: 'pcs', quantity: '2', suggested_qty: '8' }]);
+    expect(page.lowStock().length).toBe(1);
     expect(page.stats()).toEqual({
       sales: 460, salesCount: 2, returns: 190, collected: 100, dueCreated: 70, inventoryValue: 360, vatDue: 45,
     });

@@ -118,6 +118,19 @@ ROWS = {
         ("GET", f"{T}/inventory/expiring", {}, None, 200),
         ("GET", f"{T}/inventory/transfer/{{tx_id}}/mushak-6-5", {"tx_id": "transfer"}, None, 200),
     ]),
+    "low stock and counting": (OFFICE, [
+        ("GET", f"{T}/inventory/low-stock", {}, None, 200),
+        ("GET", f"{T}/inventory/counts", {}, None, 200),
+        ("GET", f"{T}/inventory/counts/{{count_id}}", {"count_id": "count"}, None, 200),
+        ("PUT", f"{T}/inventory/counts/{{count_id}}/lines", {"count_id": "count"}, lambda f: {
+            "lines": [{"product_id": f["product"], "counted_qty": "5"}]}, 200),
+        # One is open already: 409 shows the role was let through.
+        ("POST", f"{T}/inventory/counts", {}, lambda f: {}, 409),
+    ]),
+    "stock count: approve": (MANAGERS, [
+        ("POST", f"{T}/inventory/counts/{{count_id}}/approve", {"count_id": "count"}, None, 200),
+        ("POST", f"{T}/inventory/counts/{{count_id}}/cancel", {"count_id": "count"}, None, 409),
+    ]),
     "suppliers and purchase orders": (OFFICE, [
         ("GET", f"{T}/suppliers", {}, None, 200),
         ("POST", f"{T}/suppliers", {}, lambda f: {"code": "S2", "name_en": "S2"}, 201),
@@ -159,6 +172,7 @@ EXCEPTIONS = {
     ("POST", f"{T}/accounts/transfer"): "accountant (D2)",
     ("POST", f"{T}/shifts/{{shift_id}}/close"): "own shift or manager (U6, test_shifts.py)",
     ("POST", f"{T}/accounts/opening"): "admin (T3, test_opening_balances.py)",
+    ("POST", f"{T}/import"): "manager (U11, test_excel_import.py)",
     ("POST", f"{T}/procurement/payments"): "accountant (D2)",
     ("POST", f"{T}/customers/collections/{{collection_id}}/apply"): "accountant (S3)",
     ("POST", f"{T}/maintenance/ledger-reconcile"): "manager",
@@ -197,6 +211,7 @@ async def _things(client, db, tenant) -> dict:
     f["expense_category"] = str(await db.fetchval(
         "INSERT INTO tenant_data.expense_categories (tenant_id, name_en, name_bn)"
         " VALUES ($1, 'Rent', 'Rent') RETURNING id", tenant))
+    f["count"] = (await make("/inventory/counts", {}))["id"]
     return f
 
 

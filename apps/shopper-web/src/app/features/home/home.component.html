@@ -54,6 +54,23 @@
       </div>
     }
   </div>
+
+  @if (lowStock().length) {
+    <section class="rounded-3xl border border-shopper-border bg-shopper-bg p-6">
+      <h3 class="text-lg font-bold">{{ 'home.lowStock.title' | transloco: { count: locale.formatDecimal(lowStock().length, 0) } }}</h3>
+      <ul class="mt-3 divide-y divide-shopper-border">
+        @for (row of lowStock().slice(0, 5); track row.product_id) {
+          <li class="flex flex-wrap justify-between gap-2 py-2 text-sm">
+            <span class="font-bold break-words">{{ productName(row) }}</span>
+            <span class="text-shopper-muted">
+              {{ 'home.lowStock.line' | transloco: { left: locale.formatDecimal(+row.quantity, 3), order: locale.formatDecimal(+row.suggested_qty, 3), unit: row.unit ?? '' } }}
+            </span>
+          </li>
+        }
+      </ul>
+      <a routerLink="/inventory" class="mt-3 inline-block font-bold underline">{{ 'nav.inventory' | transloco }}</a>
+    </section>
+  }
   }
 
 </div>

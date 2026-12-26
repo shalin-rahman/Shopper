@@ -160,11 +160,11 @@ async def test_stock_changed_by_hand(shop, route, kind, journal):  # noqa: F811
     await _check_sources(db, tenant)
 
 
-async def test_goods_without_a_cost_post_nothing(shop):  # noqa: F811
+async def test_goods_without_a_cost_post_at_the_average(shop):  # noqa: F811
     client, db, tenant = shop
     await _product(client)
     await _made(client, "/inventory/receive", {"sku": "A", "qty": "3"})
-    assert await _journals(db, tenant, "stock_in") == []
+    assert await _journals(db, tenant, "stock_in") == [{"1200": D("150"), "3000": D("-150")}]
     await _check_sources(db, tenant)
 
 

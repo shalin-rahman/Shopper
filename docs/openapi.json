@@ -259,6 +259,21 @@
         "title": "BatchUpdate",
         "type": "object"
       },
+      "Body_import_file_v1_tenant_import_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_file_v1_tenant_import_post",
+        "type": "object"
+      },
       "BranchCreate": {
         "properties": {
           "code": {
@@ -603,6 +618,73 @@
           "request_id"
         ],
         "title": "CollectionApply",
+        "type": "object"
+      },
+      "CountCreate": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "CountCreate",
+        "type": "object"
+      },
+      "CountedLine": {
+        "properties": {
+          "counted_qty": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100000000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted Qty"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "counted_qty"
+        ],
+        "title": "CountedLine",
+        "type": "object"
+      },
+      "CountedLines": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CountedLine"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "CountedLines",
         "type": "object"
       },
       "CreditNoteOut": {
@@ -1901,6 +1983,62 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ImportCount": {
+        "properties": {
+          "new": {
+            "title": "New",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "new",
+          "skipped"
+        ],
+        "title": "ImportCount",
+        "type": "object"
+      },
+      "ImportReport": {
+        "properties": {
+          "customers": {
+            "$ref": "#/components/schemas/ImportCount"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/RowError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "products": {
+            "$ref": "#/components/schemas/ImportCount"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "suppliers": {
+            "$ref": "#/components/schemas/ImportCount"
+          }
+        },
+        "required": [
+          "dry_run",
+          "saved",
+          "products",
+          "customers",
+          "suppliers",
+          "errors"
+        ],
+        "title": "ImportReport",
         "type": "object"
       },
       "InventoryAgingItem": {
@@ -4924,6 +5062,34 @@
           "request_id"
         ],
         "title": "ReturnRefund",
+        "type": "object"
+      },
+      "RowError": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "sheet": {
+            "title": "Sheet",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sheet",
+          "row",
+          "column",
+          "message"
+        ],
+        "title": "RowError",
         "type": "object"
       },
       "SalesByDayOut": {
@@ -10636,6 +10802,84 @@
         ]
       }
     },
+    "/v1/tenant/import": {
+      "post": {
+        "description": "`dry_run` only checks. Else all rows are saved or, when one is wrong, none: 422 with the report.",
+        "operationId": "import_file_v1_tenant_import_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_file_v1_tenant_import_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import File",
+        "tags": [
+          "import"
+        ]
+      }
+    },
+    "/v1/tenant/import/template": {
+      "get": {
+        "operationId": "download_template_v1_tenant_import_template_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download Template",
+        "tags": [
+          "import"
+        ]
+      }
+    },
     "/v1/tenant/inventory/adjust": {
       "post": {
         "description": "Decreases stock. Reasons: damage, return_out, gift_out, expired.",
@@ -10798,6 +11042,380 @@
         ]
       }
     },
+    "/v1/tenant/inventory/counts": {
+      "get": {
+        "description": "The last 20 counts of the branch, newest first.",
+        "operationId": "list_counts_v1_tenant_inventory_counts_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Counts",
+        "tags": [
+          "inventory"
+        ]
+      },
+      "post": {
+        "description": "Start a count of the branch: one line per active product, with the stock of this moment.",
+        "operationId": "start_count_v1_tenant_inventory_counts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Count",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/counts/{count_id}": {
+      "get": {
+        "operationId": "get_count_v1_tenant_inventory_counts__count_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "count_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Count Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Count",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/counts/{count_id}/approve": {
+      "post": {
+        "description": "Write the differences as stock movements with reason `count` and post them. Uncounted lines stay.",
+        "operationId": "approve_count_v1_tenant_inventory_counts__count_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "count_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Count Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve Count",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/counts/{count_id}/cancel": {
+      "post": {
+        "operationId": "cancel_count_v1_tenant_inventory_counts__count_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "count_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Count Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Count",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/counts/{count_id}/lines": {
+      "put": {
+        "description": "Save counted quantities. The stock of this moment is kept beside each, so sales before and after\nthe counting are allowed for. A value sent again unchanged keeps the stock it was first counted against.",
+        "operationId": "enter_counts_v1_tenant_inventory_counts__count_id__lines_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "count_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Count Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountedLines"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Enter Counts",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/v1/tenant/inventory/expiring": {
       "get": {
         "description": "Stock that has expired or expires within `days`, across all branches.",
@@ -10867,6 +11485,59 @@
           }
         ],
         "summary": "Get Inventory History",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/tenant/inventory/low-stock": {
+      "get": {
+        "description": "Active products at or under their reorder level in the branch. Suggests filling to twice the level.",
+        "operationId": "low_stock_v1_tenant_inventory_low_stock_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Low Stock",
         "tags": [
           "inventory"
         ]

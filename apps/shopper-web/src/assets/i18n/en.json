@@ -54,6 +54,7 @@
     }
   },
   "nav": {
+    "import": "Excel import",
     "shifts": "Shifts",
     "home": "Home",
     "products": "Products",
@@ -206,6 +207,7 @@
     "deleteFailed": "Could not delete the shop."
   },
   "home": {
+    "lowStock": {"title": "Low stock: {{count}}", "line": "{{left}} {{unit}} left · order {{order}}"},
     "heroTitle": "Welcome to your business hub.",
     "heroText": "Manage sales, stock, accounts and VAT in one place.",
     "viewCatalog": "View catalog",
@@ -736,6 +738,30 @@
       "pending": "The shop will see the payment once the gateway confirms it."
     }
   },
+  "stockCount": {
+    "title": "Stock count",
+    "subtitle": "Count what is on the shelf and correct the stock.",
+    "start": "Start a count",
+    "find": "Find a product",
+    "counted": "Counted",
+    "atStart": "At the start",
+    "moved": "Moved since",
+    "save": "Save counts",
+    "approve": "Approve",
+    "cancel": "Cancel this count",
+    "back": "Back",
+    "saved": "Counts saved.",
+    "approved": "The stock is corrected.",
+    "failed": "That did not work. Try again.",
+    "noProducts": "No products.",
+    "confirmApprove": "Change the stock to what was counted? Lines left empty stay as they are.",
+    "confirmCancel": "Throw this count away?",
+    "status": {
+      "open": "Counting",
+      "approved": "Approved",
+      "cancelled": "Cancelled"
+    }
+  },
   "inventory": {
     "subtitle": "Stock that leaves or arrives without a sale: damaged, lost, expired and gifts.",
     "recordAdjustment": "Record adjustment",
@@ -746,6 +772,7 @@
     "toBranch": "To branch",
     "notes": "Notes",
     "types": {
+      "count": "Stock count",
       "in": "Stock in",
       "out": "Stock out",
       "adjustment": "Stock corrected",
@@ -1085,5 +1112,27 @@
       "card": "card",
       "sslcommerz": "SSLCommerz"
     }
+  },
+  "import": {
+    "title": "Add from an Excel file",
+    "hint": "Bring your products, customers and suppliers from one Excel file. Download the template, fill it and choose it here. It is checked first; nothing is saved until you say so.",
+    "template": "Download the template",
+    "file": "Your filled Excel file (.xlsx)",
+    "working": "Please wait…",
+    "kinds": {
+      "products": "Products",
+      "customers": "Customers",
+      "suppliers": "Suppliers"
+    },
+    "counts": "{{ new }} to add · {{ skipped }} already in the shop (left as they are)",
+    "added": "{{ new }} added · {{ skipped }} already in the shop",
+    "errors": "{{ count }} mistakes. Nothing is saved. Correct the file and choose it again.",
+    "row": "row {{ row }}",
+    "more": "and {{ count }} more",
+    "save": "Save all",
+    "saved": "Saved.",
+    "failed": "The file could not be read or saved. Check that it is the .xlsx template, with at most 2,000 rows a sheet, and try again.",
+    "tooLarge": "The file is larger than 1 MB.",
+    "templateFailed": "The template could not be downloaded."
   }
 }

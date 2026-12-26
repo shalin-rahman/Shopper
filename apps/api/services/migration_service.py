@@ -25,6 +25,8 @@ TENANT_EXPORT_TABLES: tuple[str, ...] = (
     "product_packs",
     "stock_levels",
     "stock_transactions",
+    "stock_counts",
+    "stock_count_lines",
     "cost_layers",
     "suppliers",
     "purchase_orders",

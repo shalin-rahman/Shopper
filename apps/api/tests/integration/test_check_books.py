@@ -573,6 +573,21 @@ class _Shop:
     async def damage(self):
         return await self.stock_out("adjust", type="damage")
 
+    async def stock_count(self):
+        found = await self.basket()
+        if not found:
+            return False
+        branch, [(sku, qty), *_rest] = found
+        count = await self.send("/inventory/counts", {}, branch)
+        line = next(row for row in count["lines"] if row["sku"] == sku)
+        # Some short, or one over.
+        counted = D(line["snapshot_qty"]) + self.rng.choice([-qty, D(1)])
+        saved = await self.client.put(
+            f"{T}/inventory/counts/{count['id']}/lines", headers={"X-Shopper-Branch": branch},
+            json={"lines": [{"product_id": line["product_id"], "counted_qty": str(counted)}]})
+        assert saved.status_code == 200, saved.text
+        return bool(await self.send(f"/inventory/counts/{count['id']}/approve", {}, branch))
+
     async def branch_transfer(self):
         return await self.stock_out("transfer")
 
@@ -622,7 +637,7 @@ KINDS = [
     "sales_return", "refund", "cancel", "order_received", "supplier_payment", "supplier_advance", "supplier_return",
     "stock_paid_cash", "stock_paid_bank", "stock_paid_wallet", "stock_from_owner", "stock_on_credit", "gift_in",
     "gift_out", "damage", "branch_transfer", "expense", "account_transfer", "customer_opening",
-    "customer_opening_corrected", "supplier_opening", "supplier_opening_corrected", "rounding_settings", "shift",
+    "customer_opening_corrected", "supplier_opening", "supplier_opening_corrected", "rounding_settings", "shift", "stock_count",
 ]
 
 

@@ -627,3 +627,55 @@ test.describe('shifts at 360 px, Bangla', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test.describe('Excel import at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 }, authRole: 'manager' });
+
+  test('/import: the counts and the mistakes of a file fit the page', async ({ page, pageErrors }) => {
+    const count = { new: 1999, skipped: 2000 };
+    await page.route('**/api/v1/tenant/import**', (route) =>
+      route.fulfill({
+        json: {
+          saved: false, products: count, customers: count, suppliers: count,
+          errors: [{ sheet: 'Products', row: 2001, column: 'Reorder level / পুনরায় অর্ডারের সীমা', message: `There is no branch ${'x'.repeat(120)}` }],
+        },
+      }),
+    );
+    await page.goto('/import');
+    await page.locator('input[type="file"]').setInputFiles({ name: 'a.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
+    await expect(page.locator('main')).toContainText('2001');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-import.png', fullPage: true });
+    expect(pageErrors).toEqual([]);
+  });
+});
+
+test.describe('stock count and low stock at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 }, authRole: 'manager' });
+
+  const name = { name_en: 'x'.repeat(60), name_bn: 'মিনিকেট চাল অত্যন্ত লম্বা নামের বস্তা পঞ্চাশ কেজি', unit: 'kg' };
+
+  test('/inventory/count: an open count fits the page', async ({ page, pageErrors }) => {
+    const count = { id: 'c1', status: 'open', note: 'ন'.repeat(80), created_at: '2026-12-26T03:00:00Z', closed_at: null };
+    const line = { ...name, product_id: 'p1', sku: 'S'.repeat(40), snapshot_qty: '1234567.000', counted_qty: '1234000.000', moved_qty: '-12.000', difference: '-555.000' };
+    await page.route('**/api/v1/tenant/inventory/counts**', (route) =>
+      route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/c1') ? { ...count, lines: [line] } : [count] }),
+    );
+    await page.goto('/inventory/count');
+    await expect(page.locator('main')).toContainText('S'.repeat(40));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-stock-count.png', fullPage: true });
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('the home card of low stock fits the page', async ({ page, pageErrors }) => {
+    await page.route('**/api/v1/tenant/inventory/low-stock**', (route) =>
+      route.fulfill({ json: [{ ...name, product_id: 'p1', sku: 's', quantity: '1234567.000', reorder_level: '9999999', suggested_qty: '8765432.000' }] }),
+    );
+    await page.goto('/home');
+    await expect(page.locator('main')).toContainText(name.name_bn);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-low-stock.png', fullPage: true });
+    expect(pageErrors).toEqual([]);
+  });
+});

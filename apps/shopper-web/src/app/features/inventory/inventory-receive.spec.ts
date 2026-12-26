@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule, provideTransloco } from '@ngneat/transloco';
 
 import { ShopperTranslocoHttpLoader } from '../../core/i18n/transloco-loader';
@@ -16,6 +17,7 @@ describe('InventoryPageComponent receiving stock', () => {
     TestBed.configureTestingModule({
       imports: [InventoryPageComponent],
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         provideTransloco({
@@ -56,7 +58,8 @@ describe('InventoryPageComponent sending a change again', () => {
         langs: { en: {} },
         translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
       })],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]),
+        provideHttpClient(), provideHttpClientTesting()],
     });
     const page = TestBed.createComponent(InventoryPageComponent).componentInstance;
     const http = TestBed.inject(HttpTestingController);
@@ -94,7 +97,8 @@ describe('InventoryPageComponent paying for goods without an order', () => {
         langs: { en: {} },
         translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
       })],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]),
+        provideHttpClient(), provideHttpClientTesting()],
     });
     const page = TestBed.createComponent(InventoryPageComponent).componentInstance;
     page.toggleMode('receive');
@@ -133,6 +137,7 @@ describe('InventoryPageComponent by role', () => {
         translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
       })],
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: { role: () => role } },
@@ -176,6 +181,7 @@ describe('InventoryPageComponent stock types', () => {
         translocoConfig: { availableLangs: ['bn'], defaultLang: 'bn' },
       })],
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: { role: () => 'manager' } },
@@ -220,7 +226,8 @@ describe('ExpiryPanelComponent at night', () => {
     jasmine.clock().install().mockDate(new Date('2026-12-31T19:00:00Z'));
     TestBed.configureTestingModule({
       imports: [ExpiryPanelComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]),
+        provideHttpClient(), provideHttpClientTesting()],
     });
     const panel = TestBed.createComponent(ExpiryPanelComponent).componentInstance;
     const batch = (expiry_date: string) => ({ expiry_date }) as Parameters<typeof panel.expired>[0];

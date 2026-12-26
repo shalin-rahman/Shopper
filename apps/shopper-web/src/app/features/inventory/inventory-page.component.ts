@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
@@ -22,7 +23,7 @@ const RECEIVE_TYPES = ['receive', 'gift_in', 'return_in', 'in'] as const;
 
 /** Every type and reason the API writes. Each has a text in `inventory.types`. */
 export const STOCK_TYPES: readonly string[] = [
-  ...ADJUST_TYPES, ...RECEIVE_TYPES, 'adjustment', 'transfer_in', 'transfer_out', 'opening', 'branch_transfer',
+  ...ADJUST_TYPES, ...RECEIVE_TYPES, 'adjustment', 'transfer_in', 'transfer_out', 'opening', 'branch_transfer', 'count',
 ];
 
 type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
@@ -30,7 +31,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -40,7 +41,8 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
           </h2>
           <p class="text-shopper-muted font-medium">{{ 'inventory.subtitle' | transloco }}</p>
         </div>
-        <div class="flex flex-wrap gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <a routerLink="/inventory/count" class="font-bold underline">{{ 'stockCount.title' | transloco }}</a>
           <app-shopper-button variant="outline" (btnClick)="loadAll()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>

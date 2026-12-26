@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { LocaleService } from '../../core/i18n/locale.service';
 import { OFFICE_ROLES } from '../../core/nav/nav-items';
 import { shopToday } from '../../core/shop-date';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 
 type StatKey = 'sales' | 'salesCount' | 'returns' | 'collected' | 'dueCreated' | 'inventoryValue' | 'vatDue';
 
@@ -29,6 +30,16 @@ interface SalesSummary {
   review_count: number;
 }
 
+/** A row of GET /v1/tenant/inventory/low-stock. */
+interface LowStock {
+  product_id: string;
+  name_en: string;
+  name_bn: string | null;
+  unit: string | null;
+  quantity: string;
+  suggested_qty: string;
+}
+
 @Component({
   selector: 'app-home',
   standalone: true,
@@ -39,6 +50,7 @@ export class HomeComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   readonly locale = inject(LocaleService);
+  private readonly settings = inject(TenantSettingsStore);
   private readonly reports = `${environment.apiBaseUrl}/v1/tenant/reports`;
 
   /** The API gives these totals only to the office roles. */
@@ -61,8 +73,24 @@ export class HomeComponent implements OnInit {
   readonly overLimitList = { over_limit: true, date_from: `${shopToday().slice(0, 8)}01`, date_to: shopToday() };
   readonly reviewList = { review: true, date_from: this.overLimitList.date_from, date_to: this.overLimitList.date_to };
 
+  /** Products of the branch to order again. */
+  readonly lowStock = signal<LowStock[]>([]);
+
   ngOnInit(): void {
-    if (this.showStats) this.loadStats();
+    if (!this.showStats) return;
+    this.loadStats();
+    if (this.settings.moduleOn('inventory')) this.loadLowStock();
+  }
+
+  private loadLowStock(): void {
+    this.http.get<LowStock[]>(`${environment.apiBaseUrl}/v1/tenant/inventory/low-stock`).subscribe({
+      next: (rows) => this.lowStock.set(Array.isArray(rows) ? rows : []),
+      error: () => {},
+    });
+  }
+
+  productName(row: LowStock): string {
+    return (this.locale.activeLang() === 'bn' && row.name_bn) || row.name_en;
   }
 
   private loadStats(): void {

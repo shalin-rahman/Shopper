@@ -50,6 +50,7 @@ from routers.marketplace import router as marketplace_router
 from routers.procurement import router as procurement_router
 from routers.branches import router as branches_router
 from routers.catalog import router as catalog_router
+from routers.imports import router as imports_router
 
 
 REDIS = None
@@ -245,3 +246,4 @@ app.include_router(marketplace_router)
 app.include_router(procurement_router)
 app.include_router(branches_router)
 app.include_router(catalog_router)
+app.include_router(imports_router)

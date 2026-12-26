@@ -158,14 +158,14 @@ async def set_opening_due(ctx, party: Party, party_id: UUID, body, auth, branch)
     """Set what was owed before the shop used Shopper, and answer the party with its dues."""
     try:
         async with ctx.transaction() as conn:
-            await _write_opening_due(conn, ctx, party, party_id, body, branch, UUID(str(auth["uid"])))
+            await write_opening_due(conn, ctx, party, party_id, body, branch, UUID(str(auth["uid"])))
             return await party_with_dues(conn, party, party_id)
     except asyncpg.exceptions.UniqueViolationError:
         # The same id was sent for another customer or supplier.
         raise request_id_used()
 
 
-async def _write_opening_due(conn, ctx, party: Party, party_id: UUID, body, branch, uid: UUID) -> None:
+async def write_opening_due(conn, ctx, party: Party, party_id: UUID, body, branch, uid: UUID) -> None:
     """Sent again with another amount or day, the due is corrected, not added to.
 
     The books get only the change, against Equity (3000), on the day the due is from.
