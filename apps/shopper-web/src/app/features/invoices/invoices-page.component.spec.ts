@@ -22,7 +22,7 @@ describe('InvoicesPageComponent', () => {
     api.list.and.returnValue(of([draft]));
     TestBed.configureTestingModule({
       imports: [InvoicesPageComponent, TranslocoTestingModule.forRoot({
-        langs: { en: { invoices: { requestFailed: 'Try again' } } },
+        langs: { en: { invoices: { requestFailed: 'Try again', walkIn: 'Walk-in' } } },
         preloadLangs: true,
         translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
       })],

@@ -1,0 +1,115 @@
+<form class="space-y-4 p-4 md:p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <label class="field">
+      <span class="field__label">{{ 'invoices.cols.customer' | transloco }}</span>
+      <select class="field__control" name="customerId" [(ngModel)]="customerId">
+        <option value="">{{ 'invoices.walkIn' | transloco }}</option>
+        @for (c of customers(); track c.id) {
+          <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
+        }
+      </select>
+    </label>
+    <label class="field">
+      <span class="field__label">{{ 'invoices.cols.invoiceNo' | transloco }}</span>
+      <input class="field__control" name="invoiceNo" maxlength="128" [(ngModel)]="invoiceNo" [placeholder]="'invoices.counter.numberAuto' | transloco" />
+    </label>
+  </div>
+
+  <label class="field">
+    <span class="field__label">{{ 'invoices.counter.search' | transloco }}</span>
+    <input class="field__control" name="query" data-testid="product-search" autocomplete="off" autofocus [(ngModel)]="query" (keydown.enter)="enter($event)" />
+  </label>
+  @if (matches(); as found) {
+    @if (found.length) {
+      <div class="flex flex-col rounded-2xl border border-shopper-border overflow-hidden">
+        @for (p of found; track p.id) {
+          <button type="button" class="flex justify-between gap-3 px-3 py-2 text-left text-sm text-shopper-text hover:bg-shopper-bg" (click)="add(p)">
+            <span>{{ p.sku }} · {{ p.name_en }}</span>
+            <span class="font-semibold">{{ p.sell_price }}</span>
+          </button>
+        }
+      </div>
+    }
+  }
+
+  @for (line of lines; track line; let i = $index) {
+    <div data-testid="sale-line" class="grid grid-cols-2 md:grid-cols-12 gap-3 items-end rounded-2xl border border-shopper-border p-3">
+      <label class="field col-span-2 md:col-span-4">
+        <span class="field__label">{{ 'expenses.cols.description' | transloco }}</span>
+        <input class="field__control" [name]="'desc' + i" [(ngModel)]="line.description" />
+      </label>
+      @if (line.product?.packs?.length) {
+        <label class="field col-span-2 md:col-span-2">
+          <span class="field__label">{{ 'packs.countBy' | transloco }}</span>
+          <select class="field__control" [name]="'pack' + i" [ngModel]="line.pack?.id ?? ''" (ngModelChange)="choosePack(line, $event)">
+            <option value="">{{ line.product?.unit }}</option>
+            @for (p of line.product?.packs; track p.id) {
+              <option [value]="p.id">{{ packName(line, p) }}</option>
+            }
+          </select>
+        </label>
+      }
+      <label class="field md:col-span-2">
+        <span class="field__label">{{ 'inventory.cols.qty' | transloco }}</span>
+        <input class="field__control field__control--figures" type="number" min="0" step="any" [name]="'qty' + i" [(ngModel)]="line.qty" />
+      </label>
+      <label class="field md:col-span-2">
+        <span class="field__label">{{ (line.pack ? 'packs.priceOne' : 'products.sellPrice') | transloco }}</span>
+        <input class="field__control field__control--figures" type="number" min="0" step="0.01" [name]="'price' + i" [(ngModel)]="line.price" />
+      </label>
+      @if (!line.product) {
+        <label class="field md:col-span-1">
+          <span class="field__label">{{ 'formTotals.vat' | transloco }} %</span>
+          <input class="field__control field__control--figures" type="number" min="0" step="any" [name]="'vat' + i" [(ngModel)]="line.vatPct" />
+        </label>
+      }
+      <div class="col-span-2 md:col-span-2 flex items-center justify-between gap-2 md:ml-auto">
+        <span class="text-sm font-bold text-shopper-text">{{ lineAmount(line) | number: '1.2-2' }}</span>
+        <button type="button" class="text-sm font-semibold text-shopper-danger" (click)="lines.splice(i, 1)">{{ 'invoices.counter.remove' | transloco }}</button>
+      </div>
+    </div>
+  }
+  <app-shopper-button variant="outline" (btnClick)="addCustom()">{{ 'invoices.counter.addCustom' | transloco }}</app-shopper-button>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <label class="field">
+      <span class="field__label">{{ 'invoices.counter.discount' | transloco }}</span>
+      <input class="field__control field__control--figures" type="number" min="0" step="0.01" name="discount" [(ngModel)]="discount" />
+    </label>
+    <label class="field">
+      <span class="field__label">{{ 'invoices.counter.discountIn' | transloco }}</span>
+      <select class="field__control" name="discountMode" [(ngModel)]="discountMode">
+        <option value="taka">{{ 'invoices.counter.taka' | transloco }}</option>
+        <option value="pct">{{ 'invoices.counter.percent' | transloco }}</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field__label">{{ 'invoices.counter.notes' | transloco }}</span>
+      <input class="field__control" name="notes" [(ngModel)]="notes" />
+    </label>
+  </div>
+
+  @if (totals(); as t) {
+    <dl data-testid="bill" class="ml-auto max-w-xs space-y-1 text-sm text-shopper-text">
+      <div class="flex justify-between gap-4"><dt>{{ 'invoices.counter.subtotal' | transloco }}</dt><dd>{{ t.subtotal | number: '1.2-2' }}</dd></div>
+      @if (t.discount) {
+        <div class="flex justify-between gap-4"><dt>{{ 'invoices.counter.discount' | transloco }}</dt><dd>−{{ t.discount | number: '1.2-2' }}</dd></div>
+      }
+      <div class="flex justify-between gap-4"><dt>{{ 'formTotals.vat' | transloco }}</dt><dd>{{ t.vat | number: '1.2-2' }}</dd></div>
+      @if (t.rounding) {
+        <div class="flex justify-between gap-4"><dt>{{ 'formTotals.rounding' | transloco }}</dt><dd>{{ t.rounding | number: '1.2-2' }}</dd></div>
+      }
+      <div class="flex justify-between gap-4 text-lg font-extrabold"><dt>{{ 'formTotals.total' | transloco }}</dt><dd>{{ t.total | number: '1.2-2' }}</dd></div>
+    </dl>
+  }
+
+  @if (error(); as message) {
+    <p role="alert" class="field__error">{{ message }}</p>
+  }
+
+  <div class="flex flex-wrap justify-end gap-2">
+    <app-shopper-button variant="outline" (btnClick)="closed.emit()">{{ 'branches.cancel' | transloco }}</app-shopper-button>
+    <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="submit(false)">{{ 'invoices.counter.saveDraft' | transloco }}</app-shopper-button>
+    <app-shopper-button variant="primary" [loading]="saving()" (btnClick)="submit(true)">{{ 'invoices.counter.sell' | transloco }}</app-shopper-button>
+  </div>
+</form>

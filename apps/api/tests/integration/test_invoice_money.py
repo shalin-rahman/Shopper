@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from core.clock import shop_today
 from routers.auth import pwd_context
 from tests.integration.test_pos_e2e import live_settings  # noqa: F401
 from tests.integration.test_sale_integrity import _order, _product, _sell, shop  # noqa: F401
@@ -311,3 +312,22 @@ async def test_other_shops_and_other_branches_are_refused(shop):  # noqa: F811
     assert (await _pay(client, invoice["id"], "1")).status_code == 403
     assert (await _refund(client, invoice["id"], "1")).status_code == 403
     assert (await _collect(client, rahim, invoice["id"], "1")).status_code == 403
+
+
+async def test_a_blank_number_is_given_by_the_server(shop):  # noqa: F811
+    client, _, _ = shop
+    product = await _product(client)
+    body = {"lines": [{"product_id": product, "description": "A", "qty": "1", "unit_price": "100"}]}
+    prefix = f"INV-{shop_today():%y%m%d}-"
+
+    async def make(**extra) -> str:
+        made = await client.post(INVOICES, json=body | extra)
+        assert made.status_code == 201, made.text
+        return made.json()["invoice_no"]
+
+    assert await make() == f"{prefix}1"
+    assert await make(invoice_no="  ") == f"{prefix}2"
+    # A number someone typed by hand is passed over, not refused.
+    assert await make(invoice_no=f"{prefix}3") == f"{prefix}3"
+    assert await make() == f"{prefix}4"
+    assert sorted(await asyncio.gather(*(make() for _ in range(5)))) == [f"{prefix}{n}" for n in range(5, 10)]

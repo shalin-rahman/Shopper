@@ -53,6 +53,29 @@ from services.units import require_qty, round_bill, shop_rounding
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
 
 
+async def _next_invoice_no(conn, tenant_id) -> str:
+    """`INV-<yyMMdd>-<n>`, counted per shop and day.
+
+    The counter's row stays locked until commit, so take it before the first
+    audited insert. A number someone already typed by hand is passed over.
+    """
+    today = shop_today()
+    while True:
+        last = await conn.fetchval(
+            """
+            INSERT INTO tenant_data.invoice_counters AS c (tenant_id, day, last_no) VALUES ($1, $2, 1)
+            ON CONFLICT (tenant_id, day) DO UPDATE SET last_no = c.last_no + 1
+            RETURNING last_no
+            """,
+            tenant_id, today,
+        )
+        number = f"INV-{today:%y%m%d}-{last}"
+        if not await conn.fetchval(
+            "SELECT 1 FROM tenant_data.invoices WHERE tenant_id = $1 AND invoice_no = $2", tenant_id, number
+        ):
+            return number
+
+
 @router.post("", response_model=InvoiceOut, status_code=201)
 async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep, branch: BranchDep):
     customer_id = body.customer_id
@@ -65,6 +88,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 body.lines, discount, decimals.sale_line
             )
             total_amount, rounding = round_bill(exact, decimals.bill_total)
+            invoice_no = body.invoice_no.strip() or await _next_invoice_no(conn, ctx.tenant_id)
 
             if body.customer_data and not customer_id:
                 customer_row = await conn.fetchrow(
@@ -133,7 +157,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 ctx.tenant_id,
                 branch_id,
                 customer_id,
-                body.invoice_no,
+                invoice_no,
                 subtotal,
                 discount,
                 total_vat,

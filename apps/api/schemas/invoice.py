@@ -51,7 +51,7 @@ class InvoiceLineOut(InvoiceLineBase):
 class InvoiceCreate(BaseModel):
     customer_id: UUID | None = None
     customer_data: CustomerBase | None = None # Smart inline saving
-    invoice_no: str = Field(..., min_length=1, max_length=128)
+    invoice_no: str = Field(default="", max_length=128)  # blank: the server numbers it
     lines: list[InvoiceLineCreate] = Field(..., min_length=1)
     discount: Decimal = Field(default=Decimal("0"), ge=0)
     notes: str | None = None

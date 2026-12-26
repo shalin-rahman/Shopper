@@ -4,7 +4,6 @@ import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { isManager } from '../../core/nav/nav-items';
-import { shopToday } from '../../core/shop-date';
 
 export interface InvoiceLineOut {
   id: string;
@@ -240,11 +239,6 @@ export function invoiceMoney(row: InvoiceRow): { pay: boolean; refund: boolean }
 export function moneyText(amount: string | number | null): string | null {
   const value = Number(amount);
   return Number.isFinite(value) && Math.round(value * 100) > 0 ? value.toFixed(2) : null;
-}
-
-/** A number to start a new invoice with: the shop's day and three random digits. */
-export function newInvoiceNumber(now = new Date()): string {
-  return `INV-${shopToday(now).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
 }
 
 /** A random UUID (v4). Not crypto.randomUUID, which is missing on a shop's plain http address. */

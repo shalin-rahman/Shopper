@@ -10,20 +10,18 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { OFFICE_ROLES } from '../../core/nav/nav-items';
-import { FormTotalsComponent } from '../../shared/components/form-totals.component';
-import { PackSelectComponent } from '../../shared/components/pack-select.component';
-import { Pack, packPrice } from '../products/product.service';
 import { InvoiceBuyerComponent } from './invoice-buyer.component';
+import { CreatedInvoice, InvoiceFormComponent } from './invoice-form.component';
 import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
 import {
   INVOICE_PAGE, INVOICE_STATUSES, InvoiceFilter, InvoiceLineOut, InvoiceRow, InvoiceService, NO_FILTER, PAY_METHODS,
-  PayMethod, apiError, canFixBuyer, invoiceActions, invoiceMoney, newInvoiceNumber, newRequestId,
+  PayMethod, apiError, canFixBuyer, invoiceActions, invoiceMoney, newRequestId,
 } from './invoice.service';
 
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceMoneyComponent, InvoiceBuyerComponent, PackSelectComponent, FormTotalsComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceFormComponent, InvoiceMoneyComponent, InvoiceBuyerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -37,7 +35,7 @@ import {
           <app-shopper-button variant="outline" (btnClick)="loadInvoices()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary" [disabled]="!!busyId()" (btnClick)="showCreate.set(!showCreate()); newPack = null; closeReturn(); money.set(null)">
+          <app-shopper-button variant="primary" [disabled]="!!busyId()" (btnClick)="showCreate.set(!showCreate()); closeReturn(); money.set(null)">
             {{ 'invoices.createManual' | transloco }}
           </app-shopper-button>
         </div>
@@ -53,52 +51,7 @@ import {
       }
 
       @if (showCreate()) {
-        <form (ngSubmit)="submitInvoice()" class="grid grid-cols-1 md:grid-cols-6 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
-          <div>
-            <label for="invoices-invoiceNo" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'invoices.cols.invoiceNo' | transloco }}</label>
-            <input id="invoices-invoiceNo" [(ngModel)]="newInvoiceNo" name="invoiceNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
-          </div>
-          <div>
-            <label for="invoices-customerId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'invoices.cols.customer' | transloco }}</label>
-            <select id="invoices-customerId" [(ngModel)]="newCustomerId" name="customerId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="">Walk-in</option>
-              @for (c of customers(); track c.id) {
-                <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
-              }
-            </select>
-          </div>
-          <div>
-            <label for="invoices-productId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
-            <select id="invoices-productId" [(ngModel)]="newProductId" name="productId" (ngModelChange)="onProductSelect($event)" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="">Custom item</option>
-              @for (p of products(); track p.id) {
-                <option [value]="p.id">{{ p.sku }} · {{ p.name_en }}</option>
-              }
-            </select>
-          </div>
-          <app-pack-select [productId]="newProductId" [unit]="product(newProductId)?.unit ?? ''" (packChange)="onPackSelect($event)" />
-          <div>
-            <label for="invoices-lineDesc" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
-            <input id="invoices-lineDesc" [(ngModel)]="newLineDesc" name="lineDesc" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
-          </div>
-          <div>
-            <label for="invoices-qty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
-            <input id="invoices-qty" [(ngModel)]="newQty" name="qty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
-          </div>
-          <div>
-            <label for="invoices-unitPrice" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ (newPack ? 'packs.priceOne' : 'products.sellPrice') | transloco }}</label>
-            <input id="invoices-unitPrice" [(ngModel)]="newUnitPrice" name="unitPrice" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
-          </div>
-          <app-form-totals class="md:col-span-6" [qty]="newQty" [price]="newUnitPrice" [vatPct]="newVatPct" />
-          <div class="md:col-span-6 flex flex-wrap justify-end gap-2">
-            <app-shopper-button variant="outline" (btnClick)="showCreate.set(false)">
-              {{ 'branches.cancel' | transloco }}
-            </app-shopper-button>
-            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
-              {{ 'products.save' | transloco }}
-            </app-shopper-button>
-          </div>
-        </form>
+        <app-invoice-form (created)="invoiceCreated($event)" (closed)="showCreate.set(false)" />
       }
 
       @if (money(); as m) {
@@ -322,7 +275,6 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
 
   invoices = signal<InvoiceRow[]>([]);
   customers = signal<any[]>([]);
-  products = signal<any[]>([]);
   loading = signal(false);
   saving = signal(false);
   showCreate = signal(false);
@@ -347,15 +299,6 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
 
   readonly busyId = signal<string | null>(null);
   readonly rowMessage = signal<Record<string, { text: string; error: boolean }>>({});
-
-  newInvoiceNo = newInvoiceNumber();
-  newCustomerId = '';
-  newProductId = '';
-  newLineDesc = '';
-  newPack: Pack | null = null;
-  newQty = 1;
-  newUnitPrice = 0;
-  newVatPct = 0;
 
   /** The line, not the product: a piece from a box costs less than a loose one. */
   returnLineId = '';
@@ -437,72 +380,24 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
       error: () => {}
     });
 
-    this.http.get<any[]>(`${this.base}/products`).subscribe({
-      next: (rows) => this.products.set(Array.isArray(rows) ? rows : []),
-      error: () => {}
-    });
   }
 
   private withCustomerName(inv: InvoiceRow): InvoiceRow {
-    if (!inv.customer_id) return { ...inv, customer_name: inv.buyer_name_en || inv.customer_name || 'Walk-in' };
+    if (!inv.customer_id) return { ...inv, customer_name: inv.buyer_name_en || inv.customer_name || this.i18n.translate('invoices.walkIn') };
     const customer = this.customers().find((c) => c.id === inv.customer_id);
     const name = customer ? customer.name_en || customer.code : null;
     return { ...inv, customer_name: name || inv.customer_name || '—' };
   }
 
-  product(id: string): any {
-    return this.products().find((p) => p.id === id);
-  }
-
-  onPackSelect(pack: Pack | null) {
-    this.newPack = pack;
-    const price = this.product(this.newProductId)?.sell_price ?? null;
-    this.newUnitPrice = pack ? packPrice(pack, price) : parseFloat(price) || 0;
-  }
-
-  onProductSelect(productId: string) {
-    this.newPack = null;
-    const prod = this.product(productId);
-    if (prod) {
-      this.newLineDesc = prod.name_en || prod.sku;
-      this.newUnitPrice = parseFloat(prod.sell_price) || 0;
-      this.newVatPct = parseFloat(prod.vat_rate_pct) || 0;
-    }
-  }
-
-  submitInvoice() {
-    this.notice.set(null);
-    if (!this.newInvoiceNo.trim() || !this.newLineDesc.trim() || !(this.newQty > 0) || this.newUnitPrice === null || this.newUnitPrice < 0) {
-      this.notice.set({ text: this.i18n.translate('invoices.createValidation'), error: true });
-      return;
-    }
-    this.saving.set(true);
-    this.api.create({
-      invoice_no: this.newInvoiceNo.trim(),
-      customer_id: this.newCustomerId || null,
-      lines: [{
-        product_id: this.newProductId || null,
-        description: this.newLineDesc.trim(),
-        ...(this.newPack
-          ? { pack_id: this.newPack.id, pack_qty: this.newQty, pack_price: this.newUnitPrice }
-          : { qty: this.newQty, unit_price: this.newUnitPrice }),
-        vat_rate_pct: this.newVatPct,
-      }],
-    }).subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.showCreate.set(false);
-        this.newInvoiceNo = newInvoiceNumber();
-        this.newLineDesc = '';
-        this.newPack = null;
-        this.notice.set({ text: this.i18n.translate('invoices.createdOk'), error: false });
-        this.loadInvoices(0);
-      },
-      error: (err: unknown) => {
-        this.saving.set(false);
-        this.notice.set({ text: apiError(err) ?? this.i18n.translate('invoices.requestFailed'), error: true });
-      }
+  /** The form's draft. A counter sale goes on to the same issue-and-pay step as any draft. */
+  invoiceCreated({ invoice, sell }: CreatedInvoice) {
+    this.showCreate.set(false);
+    if (sell) this.openMoney('issue', this.withCustomerName(invoice));
+    this.notice.set({
+      text: this.i18n.translate(sell ? 'invoices.counter.draftKept' : 'invoices.createdOk', { no: invoice.invoice_no }),
+      error: false,
     });
+    this.loadInvoices(0);
   }
 
   openMoney(mode: MoneyMode, invoice: InvoiceRow) {

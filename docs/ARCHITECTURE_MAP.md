@@ -457,7 +457,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 #### Internationalization (`core/i18n/`)
 | File | Class | Purpose |
 |------|-------|---------|
-| `core/shop-date.ts` | `shopToday` | Today in Bangladesh, for date filters, expiry and new invoice numbers |
+| `core/shop-date.ts` | `shopToday` | Today in Bangladesh, for date filters and expiry |
 | `locale.service.ts` | `LocaleService` | BDT formatting, language hydration, text direction |
 
 #### Multi-Tenancy (`core/tenant/`)
@@ -522,6 +522,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | File | Component | Purpose |
 |------|-----------|---------|
 | `invoices-page.component.ts` | `InvoicesPageComponent` | Sales ledger, returns with refund and Mushak 6.3 preview |
+| `invoice-form.component.ts` | `InvoiceFormComponent` | Counter sale: many lines by search or scanner, packs, one discount, save as draft or sell and take payment |
 | `invoice-money.component.ts` | `InvoiceMoneyComponent` | Issue a draft with an optional payment, take a payment or give a refund on one invoice |
 
 #### Reports Feature (`features/reports/`)
@@ -1212,7 +1213,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `050_money_methods.sql` | `expenses.payment_method`, `supplier_payments.is_advance`, `stock_transactions.paid_by` |
 | `051_opening_balances.sql` | One opening entry per existing shop; `accounts.opening_as_of` |
 | `052_party_credit.sql` | Credit terms on `customers`, `suppliers.payment_terms_days`, `tenant_settings.default_credit_limit`, `is_opening` on `invoices` and `purchase_orders`, `invoices.over_credit_limit` |
-| `053_product_packs.sql` | `product_packs`; `pack_id`, `pack_qty`, `pack_factor` on purchase and invoice lines; `invoice_counters` (used by U4) |
+| `053_product_packs.sql` | `product_packs`; `pack_id`, `pack_qty`, `pack_factor` on purchase and invoice lines; `invoice_counters` (running number of a blank invoice number) |
 | `054_rounding.sql` | `sale_line_decimals`, `purchase_line_decimals`, `bill_total_decimals` on `tenant_settings`; `invoices.rounding`; system account `5003` "Rounding" (removed by 055) |
 | `055_rounding_in_sales.sql` | Moves the ledger lines of `5003` to sales income (`4000`) and removes that account |
 | `056_party_details.sql` | `customer_type`, `delivery_address`, `attributes` on `customers`; `trade_license_no`, bank and wallet fields, `attributes` on `suppliers` |

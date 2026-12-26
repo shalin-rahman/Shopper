@@ -572,6 +572,26 @@
     }
   },
   "invoices": {
+    "walkIn": "Walk-in",
+    "counter": {
+      "numberAuto": "Given automatically",
+      "search": "Add a product: scan, or type and press Enter",
+      "notFound": "No product found for that. Pick one from the list, or add your own item.",
+      "addCustom": "Add your own item",
+      "remove": "Remove",
+      "discount": "Discount",
+      "discountIn": "Discount in",
+      "taka": "Taka",
+      "percent": "Percent",
+      "notes": "Notes",
+      "subtotal": "Subtotal",
+      "saveDraft": "Save draft",
+      "sell": "Sell and take payment",
+      "noLines": "Add at least one item.",
+      "badLine": "Each item needs a description, a quantity above 0 and a price.",
+      "badDiscount": "The discount cannot be more than the subtotal.",
+      "draftKept": "Saved as draft {{no}}. Take the payment below to finish; until then it stays a draft."
+    },
     "buyerAdd": "Add buyer number",
     "buyerFix": "Correct buyer number",
     "buyerFixHint": "The VAT register, Mushak 6.10 and new prints of this invoice will show the corrected details. The old number is not kept, and papers already handed out do not change.",

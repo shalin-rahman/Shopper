@@ -267,6 +267,42 @@ test.describe('money forms at 360 px, Bangla', () => {
     expect(extra, `${step}: page is too wide`).toBeLessThanOrEqual(0);
   };
 
+  test('sell from the counter form: scan, take a percent off, keep a draft', async ({ page, pageErrors }) => {
+    await page.route('**/v1/tenant/pos/sync', (route) =>
+      route.fulfill({
+        json: {
+          default_vat_rate_pct: 0,
+          sale_line_decimals: 2,
+          bill_total_decimals: 0,
+          products: [
+            { id: 'p1', sku: 'SOAP', name_en: 'Soap', name_bn: 'সাবান', unit: 'pcs', sell_price: '40', vat_rate_pct: '5', barcode: '890111',
+              packs: [{ id: 'k1', name_en: 'Box', name_bn: 'বাক্স', factor: '12', sell_price: '450', barcode: '890222' }] },
+          ],
+        },
+      }),
+    );
+    await page.goto('/invoices');
+    await page.getByRole('button', { name: bn.invoices.createManual }).click();
+    const form = page.locator('app-invoice-form');
+    const search = form.getByTestId('product-search');
+    for (const code of ['890111', '890222']) {
+      await search.fill(code);
+      await search.press('Enter');
+    }
+    await expect(form.getByTestId('sale-line')).toHaveCount(2);
+    await expect(form.getByTestId('sale-line').last().getByLabel(bn.packs.priceOne)).toHaveValue('450');
+    await form.getByRole('button', { name: bn.invoices.counter.addCustom }).click();
+    await form.getByLabel(bn.invoices.counter.discount, { exact: true }).fill('10');
+    await form.getByLabel(bn.invoices.counter.discountIn).selectOption('pct');
+    await fits(page, 'counter');
+    await form.getByTestId('sale-line').last().getByRole('button', { name: bn.invoices.counter.remove }).click();
+    const sent = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/v1/tenant/invoices'));
+    await form.getByRole('button', { name: bn.invoices.counter.saveDraft }).click();
+    // 40 + 450 = 490, a tenth off.
+    expect((await sent).postDataJSON()).toMatchObject({ invoice_no: '', discount: 49, lines: [{ qty: 1 }, { pack_id: 'k1', pack_qty: 1 }] });
+    expect(pageErrors).toEqual([]);
+  });
+
   test('find an invoice and turn the page', async ({ page, pageErrors }) => {
     await page.goto('/invoices');
     await page.getByLabel(bn.invoices.searchLabel).fill('many');
@@ -543,26 +579,18 @@ test.describe('credit, statements and opening dues at 360 px, Bangla', () => {
 test.describe('packs at 360 px, Bangla', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 
-  for (const [path, open, prefix, price] of [
-    ['/procurement', bn.procurement.newPo, 'procurement-po', 'UnitCost'],
-    ['/invoices', bn.invoices.createManual, 'invoices-', 'unitPrice'],
-  ] as const) {
-    test(`${path}: a line is counted in boxes`, async ({ page, pageErrors }) => {
-      await page.goto(path);
-      await page.getByRole('button', { name: open }).first().click();
-      const product = page.locator(`#${prefix}${prefix.endsWith('-') ? 'productId' : 'ProductId'}`);
-      await product.selectOption({ index: 1 });
-      const count = page.locator('app-pack-select select');
-      // The box that is off is not offered.
-      await expect(count.locator('option')).toHaveCount(2);
-      await count.selectOption('k1');
-      const label = page.locator(`label[for="${prefix}${price}"]`);
-      await expect(label).toHaveText(path === '/invoices' ? bn.packs.priceOne : bn.packs.cost);
-      if (path === '/invoices') await expect(page.locator(`#${prefix}${price}`)).toHaveValue('1250');
-      const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(extra).toBeLessThanOrEqual(0);
-      if (process.env['E2E_SHOTS']) await page.screenshot({ path: `test-results/shots/360-packs${path.replace('/', '-')}.png`, fullPage: true });
-      expect(pageErrors).toEqual([]);
-    });
-  }
+  test('/procurement: a line is counted in boxes', async ({ page, pageErrors }) => {
+    await page.goto('/procurement');
+    await page.getByRole('button', { name: bn.procurement.newPo }).first().click();
+    await page.locator('#procurement-poProductId').selectOption({ index: 1 });
+    const count = page.locator('app-pack-select select');
+    // The box that is off is not offered.
+    await expect(count.locator('option')).toHaveCount(2);
+    await count.selectOption('k1');
+    await expect(page.locator('label[for="procurement-poUnitCost"]')).toHaveText(bn.packs.cost);
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(extra).toBeLessThanOrEqual(0);
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-packs-procurement.png', fullPage: true });
+    expect(pageErrors).toEqual([]);
+  });
 });

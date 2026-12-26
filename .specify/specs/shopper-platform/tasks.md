@@ -17,7 +17,6 @@
 - [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
 ## Open (in the order of the master plan Tracker)
-- [ ] U4: Web: full invoice and counter sale.
 - [ ] U5: Till: discount, customer, price limits.
 - [ ] U6: day-end.
 - [ ] U8: low stock.

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
-import { InvoiceRow, InvoiceService, canFixBuyer, invoiceActions, invoiceMoney, moneyText, newInvoiceNumber } from './invoice.service';
+import { InvoiceRow, InvoiceService, canFixBuyer, invoiceActions, invoiceMoney, moneyText } from './invoice.service';
 
 describe('InvoiceService', () => {
   let svc: InvoiceService;
@@ -104,11 +104,5 @@ describe('invoice money helpers', () => {
     expect(moneyText('60.0000')).toBe('60.00');
     expect(moneyText(12.3)).toBe('12.30');
     for (const bad of [null, 0, -1, 0.004, 'x']) expect(moneyText(bad)).toBeNull();
-  });
-});
-
-describe('newInvoiceNumber', () => {
-  it('has the day of Bangladesh, also at 01:00 when UTC is a day behind', () => {
-    expect(newInvoiceNumber(new Date('2026-12-31T19:00:00Z'))).toMatch(/^INV-20270101-\d{3}$/);
   });
 });

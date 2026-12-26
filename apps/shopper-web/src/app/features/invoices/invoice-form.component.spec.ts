@@ -1,0 +1,138 @@
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslocoTestingModule } from '@ngneat/transloco';
+import { of, throwError } from 'rxjs';
+
+import { InvoiceFormComponent } from './invoice-form.component';
+import { InvoiceService } from './invoice.service';
+
+const SYNC = {
+  default_vat_rate_pct: '5',
+  sale_line_decimals: 2,
+  bill_total_decimals: 0,
+  products: [
+    {
+      id: 'p1', sku: 'RICE', name_en: 'Rice', name_bn: 'চাল', unit: 'kg', sell_price: '89.90', vat_rate_pct: '7.5',
+      barcode: '111', packs: [],
+    },
+    {
+      id: 'p2', sku: 'SOAP', name_en: 'Soap', name_bn: 'সাবান', unit: 'pcs', sell_price: '10.00', vat_rate_pct: null,
+      barcode: '222', packs: [{ id: 'k1', name_en: 'box', name_bn: 'বাক্স', factor: '24', sell_price: '230.00', barcode: '333' }],
+    },
+  ],
+};
+
+describe('InvoiceFormComponent', () => {
+  let fixture: ComponentFixture<InvoiceFormComponent>;
+  let form: InvoiceFormComponent;
+  let api: jasmine.SpyObj<InvoiceService>;
+  let created: { invoice: any; sell: boolean }[];
+
+  function scan(code: string) {
+    form.query = code;
+    form.enter();
+  }
+
+  beforeEach(async () => {
+    api = jasmine.createSpyObj<InvoiceService>('InvoiceService', ['create']);
+    api.create.and.returnValue(of({ id: 'a1', invoice_no: 'INV-261226-1' } as any));
+    await TestBed.configureTestingModule({
+      imports: [
+        InvoiceFormComponent,
+        TranslocoTestingModule.forRoot({ langs: { en: {} }, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' } }),
+      ],
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: InvoiceService, useValue: api }],
+    }).compileComponents();
+    fixture = TestBed.createComponent(InvoiceFormComponent);
+    form = fixture.componentInstance;
+    created = [];
+    form.created.subscribe((e) => created.push(e));
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne((r) => r.url.endsWith('/pos/sync')).flush(SYNC);
+    http.expectOne((r) => r.url.endsWith('/customers')).flush([{ id: 'c1', code: 'C1', name_en: 'Rahim' }]);
+    fixture.detectChanges();
+  });
+
+  it('adds a scanned product, and counts a second scan on the same line', () => {
+    scan('111');
+    scan('111');
+    expect(form.lines.length).toBe(1);
+    expect(form.lines[0]).toEqual(jasmine.objectContaining({ qty: 2, price: 89.9, vatPct: 7.5, description: 'Rice' }));
+    expect(form.query).toBe('');
+  });
+
+  it('adds a scanned box as a pack line at the box price', () => {
+    scan('333');
+    scan('222');
+    expect(form.lines.map((l) => [l.pack?.id ?? null, l.price, l.vatPct])).toEqual([['k1', 230, 5], [null, 10, 5]]);
+  });
+
+  it('finds by name when only one product matches, and says so when none does', () => {
+    scan('soa');
+    expect(form.lines[0].description).toBe('Soap');
+    scan('zzz');
+    expect(form.lines.length).toBe(1);
+    expect(form.error()).toBe('invoices.counter.notFound');
+  });
+
+  it('adds up the bill like the server, with a percent discount', () => {
+    scan('111');
+    form.lines[0].qty = 1.5; // 134.85, VAT 10.11
+    scan('333'); // 230.00, VAT 11.50
+    form.discount = 10;
+    form.discountMode = 'pct';
+    // 364.85 - 36.49 + 21.61 = 349.97, rounded to 350
+    expect(form.totals()).toEqual({ subtotal: 364.85, discount: 36.49, vat: 21.61, rounding: 0.03, total: 350 });
+  });
+
+  it('saves a draft with pack and typed lines, and leaves the number to the server', () => {
+    scan('333');
+    form.addCustom();
+    Object.assign(form.lines[1], { description: ' Delivery ', qty: 1, price: 50 });
+    form.customerId = 'c1';
+    form.discount = 5;
+    form.submit(false);
+    expect(api.create).toHaveBeenCalledOnceWith({
+      invoice_no: '',
+      customer_id: 'c1',
+      discount: 5,
+      notes: null,
+      lines: [
+        { product_id: 'p2', description: 'Soap', pack_id: 'k1', pack_qty: 1, pack_price: 230, vat_rate_pct: 5 },
+        { product_id: null, description: 'Delivery', qty: 1, unit_price: 50, vat_rate_pct: 0 },
+      ],
+    });
+    expect(created).toEqual([{ invoice: jasmine.objectContaining({ id: 'a1' }), sell: false }]);
+  });
+
+  it('asks to go on to the payment for a counter sale', () => {
+    scan('111');
+    form.submit(true);
+    expect(created[0].sell).toBeTrue();
+  });
+
+  it('refuses an empty bill, a line without a quantity and a discount above the goods', () => {
+    form.submit(false);
+    expect(form.error()).toBe('invoices.counter.noLines');
+    scan('222');
+    form.lines[0].qty = 0;
+    form.submit(false);
+    expect(form.error()).toBe('invoices.counter.badLine');
+    form.lines[0].qty = 1;
+    form.discount = 11;
+    form.submit(false);
+    expect(form.error()).toBe('invoices.counter.badDiscount');
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps the lines and shows the reason when the server refuses', () => {
+    api.create.and.returnValue(throwError(() => new HttpErrorResponse({ error: { detail: 'Invoice number already exists' } })));
+    scan('111');
+    form.submit(false);
+    expect(form.error()).toBe('Invoice number already exists');
+    expect(form.lines.length).toBe(1);
+    expect(created).toEqual([]);
+  });
+});

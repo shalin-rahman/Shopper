@@ -40,7 +40,7 @@ A new session is added in this same form. If writing it needs a decision, ask th
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-26):** API unit `752 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `347 passed, 0 skipped`. Web: `ng test` 294 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 162 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-26):** API unit `752 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `348 passed, 0 skipped`. Web: `ng test` 301 passed, Playwright e2e 68 passed, `ng build` passes. Mobile: `flutter test` 162 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -180,7 +180,7 @@ Status values: `todo`, `doing`, `done`, `blocked`. Fill `Result` with date and t
 | U7 | Receipts with the shop's name | U3, U19 | done | 2026-12-26 |
 | R1 | Customers: type, delivery address, custom fields | V1, T5 | done | 2026-12-26 |
 | R2 | Suppliers: bank and wallet details, custom fields | V1, T5 | done | 2026-12-26 |
-| U4 | Web: full invoice and counter sale | S8, U2, U17, U18 | todo |  |
+| U4 | Web: full invoice and counter sale | S8, U2, U17, U18 | done | 2026-12-26, no migration. With the user's approval also the API: a blank `invoice_no` is numbered from `invoice_counters` (`schemas/invoice.py`, `routers/invoices.py`). `newInvoiceNumber` removed. API unit 752 passed, 12 skipped; integration 348; web 301 unit, 68 e2e, build passes. A scanner was tried only as typed text with Enter. |
 | U5 | Till: discount, customer, price limits | U3, U19, T5 | todo |  |
 | U6 | Shifts and day-end | T6, U5, U17 | todo |  |
 | U8 | Low stock, stock count, cost rules | T6, U2 | todo |  |

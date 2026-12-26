@@ -1910,8 +1910,8 @@
             "title": "Discount"
           },
           "invoice_no": {
+            "default": "",
             "maxLength": 128,
-            "minLength": 1,
             "title": "Invoice No",
             "type": "string"
           },
@@ -1936,7 +1936,6 @@
           }
         },
         "required": [
-          "invoice_no",
           "lines"
         ],
         "title": "InvoiceCreate",
