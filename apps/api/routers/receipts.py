@@ -19,7 +19,7 @@ from core.dependencies import StaffDep
 from core.tenant_context import TenantCtxDep
 from services.buyer import buyer_on_paper, number_line, refuse_opening
 from services.packs import PAPER_LINES, paper_price, paper_qty
-from services.shop_print import draw_logo, footer_text, header_lines, payment_lines, shop_name
+from services.shop_print import at_branch, draw_logo, footer_text, header_lines, payment_lines, shop_name
 from services.statement_pdf import _Paper
 
 router = APIRouter(prefix="/v1/tenant/receipts", tags=["pos"])
@@ -45,11 +45,13 @@ async def _read_sale(ctx, invoice_id: UUID) -> Sale:
         seller = await conn.fetchrow(
             "SELECT full_name FROM tenant_data.staff WHERE id = $1", invoice.get("created_by")
         )
+        settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id)
+        branch = await conn.fetchrow("SELECT * FROM tenant_data.branches WHERE id = $1", invoice.get("branch_id"))
         return Sale(
             invoice,
             await buyer_on_paper(conn, invoice),
             await conn.fetch(PAPER_LINES, invoice_id),
-            await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id),
+            at_branch(settings, branch),
             ctx.subdomain or "",
             seller["full_name"] if seller else None,
         )

@@ -331,6 +331,10 @@ export const test = base.extend<Fixtures>({
       if (pathname.endsWith('/v1/tenant/products/labels')) {
         return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4' });
       }
+      if (pathname.endsWith('/v1/tenant/audit')) {
+        const changes = [{ field: 'sell_price', old: '120.0000', new: '130.0000' }, { field: 'attributes', old: '{"note": "a long description of the thing"}', new: '{}' }];
+        return route.fulfill({ json: { total: 30, items: [{ id: 'a1', changed_at: '2026-12-01T10:00:00Z', actor_type: 'not_recorded', actor_name: null, table: 'products', action: 'UPDATE', subject: 'RICE-5KG-LONG-SKU-0001 · Miniket rice', changes }] } });
+      }
       return route.fulfill({ json: [] });
     });
     await use(page);

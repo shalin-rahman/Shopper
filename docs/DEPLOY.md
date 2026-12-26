@@ -57,6 +57,10 @@
    - 056 adds the type, delivery address and custom fields of customers and the trade licence, bank, wallet and custom fields of suppliers. Apply it before the new API: without it, saving a customer or a supplier fails.
    - 057 adds the cashier discount limit (default 5%) and the review flags of till sales. Apply it before the new API, and release the API before the new app.
    - 058 adds shifts. Apply it before the new API: without it, sales and money entries fail. Release the API before the new app. An older app keeps selling; its sales have a shift only if the cashier opened one on the web.
+   - 059 adds stock counts. Apply it before the new API.
+   - 060 adds the change log's index and triggers. Apply it before the new API.
+   - 061 adds branch address, phone and manager. Apply it before the new API.
+   - 062 adds staff contact details, salary and salary payments. Apply it before the new API: without it, the staff and expense pages fail.
    - Online payments are taken in BDT only since this version. Before the release, look for unfinished ones in another currency: `SELECT id, amount, currency FROM tenant_data.payments WHERE status = 'pending' AND upper(currency) <> 'BDT';`. One that completes later is recorded but not posted to the ledger; the API log names it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash

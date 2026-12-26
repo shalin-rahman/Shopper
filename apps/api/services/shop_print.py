@@ -40,6 +40,36 @@ def header_lines(settings: Any, bn: bool = False) -> list[str]:
     return [line for line in lines if line]
 
 
+def at_branch(settings: Any, branch: Any) -> dict:
+    """The settings as printed for a branch's sale: its address and phone when filled.
+
+    BIN, TIN and trade licence stay the shop's.
+    """
+    shop = dict(settings) if settings else {}
+    if _get(branch, "address_en"):
+        shop["address_en"] = _get(branch, "address_en")
+        shop["address_bn"] = _get(branch, "address_bn")
+    elif _get(branch, "address_bn"):
+        shop["address_bn"] = _get(branch, "address_bn")
+    if _get(branch, "phone"):
+        shop["phone"] = _get(branch, "phone")
+    return shop
+
+
+def branch_line(settings: Any, branch: Any) -> str:
+    """The branch on a line of its own, for the Mushak form that keeps the registered address.
+
+    Empty when the shop turned it off, and for the main branch with nothing of its own.
+    """
+    if not branch or not dict(settings or {}).get("mushak_branch_line", True):
+        return ""
+    address, phone = _get(branch, "address_en"), _get(branch, "phone")
+    if dict(branch).get("is_main") and not (address or phone):
+        return ""
+    parts = [f"Branch: {_get(branch, 'name')}", address, f"Phone: {phone}" if phone else ""]
+    return ", ".join(part for part in parts if part)
+
+
 def payment_lines(settings: Any, bn: bool = False) -> list[str]:
     """Where a customer can pay: bank account and mobile wallet numbers."""
     fields = (

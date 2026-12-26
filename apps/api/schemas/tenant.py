@@ -39,6 +39,7 @@ class TenantSettingsOut(BaseModel):
     purchase_line_decimals: int = 2
     bill_total_decimals: int = 2
     cashier_discount_limit_pct: Decimal = Decimal("5")
+    mushak_branch_line: bool = True
     created_at: datetime
     updated_at: datetime
 
@@ -74,6 +75,7 @@ class TenantSettingsUpdate(BaseModel):
     default_credit_limit: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     sale_line_decimals: int | None = Field(default=None, ge=0, le=2)
     cashier_discount_limit_pct: Decimal | None = Field(default=None, ge=0, le=100)
+    mushak_branch_line: bool | None = None
     purchase_line_decimals: int | None = Field(default=None, ge=0, le=2)
     bill_total_decimals: int | None = Field(default=None, ge=0, le=2)
 

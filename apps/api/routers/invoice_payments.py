@@ -10,6 +10,7 @@ import asyncpg
 import qrcode
 from fastapi import APIRouter, HTTPException, Response
 from reportlab.pdfgen import canvas
+from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import inch
 
@@ -30,7 +31,8 @@ from services.payment_settlement import (
     request_id_used,
     settle_invoice,
 )
-from services.shop_print import draw_fitted, draw_logo, footer_text, header_lines, payment_lines
+from services.shop_print import draw_fitted, draw_logo, footer_text, branch_line, header_lines, payment_lines
+from services.statement_pdf import _Paper
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
 
@@ -140,6 +142,9 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
         tenant_settings = await conn.fetchrow(
             "SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id
         )
+        branch = await conn.fetchrow(
+            "SELECT * FROM tenant_data.branches WHERE id = $1", invoice_row.get("branch_id")
+        )
 
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
@@ -150,11 +155,14 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     tenant_name = tenant_settings['legal_title_en'] if tenant_settings and tenant_settings.get('legal_title_en') else ctx.subdomain
     c.setFont("Helvetica-Bold", 14)
     c.drawCentredString(width / 2.0, height - 0.7 * inch, tenant_name)
-    c.setFont("Helvetica", 9)
-    y = height - 0.9 * inch
-    for text in header_lines(tenant_settings):
-        c.drawCentredString(width / 2.0, y, text)
-        y -= 0.15 * inch
+    # A branch name or address may be Bangla, and a long line wraps clear of the logo.
+    paper = _Paper(False)
+    y = height - 0.78 * inch
+    for text in filter(None, [*header_lines(tenant_settings), branch_line(tenant_settings, branch)]):
+        line = paper.write(text, 8, align=TA_CENTER)
+        _, tall = line.wrapOn(c, width - 4 * inch, height)
+        y -= tall
+        line.drawOn(c, 2 * inch, y)
     # Everything below the header moves down when the header is long.
     top = min(height - 1.6 * inch, y - 0.2 * inch)
     c.setFont("Helvetica-Bold", 16)

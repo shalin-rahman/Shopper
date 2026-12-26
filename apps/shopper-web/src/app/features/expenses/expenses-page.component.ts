@@ -239,7 +239,9 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
 
   private show(res: any) {
     const items = Array.isArray(res?.items) ? res.items : [];
-    this.expenses.set(items.slice(0, EXPENSE_PAGE));
+    // Only the admin's answer names who was paid.
+    this.expenses.set(items.slice(0, EXPENSE_PAGE).map((row: any) =>
+      row.paid_staff_name ? { ...row, description: `${row.description} · ${row.paid_staff_name}` } : row));
     this.hasNext.set(items.length > EXPENSE_PAGE);
     this.total.set(Number(res?.total ?? 0));
     this.byCategory.set(res?.by_category ?? []);

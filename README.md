@@ -19,6 +19,7 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 - Price tag printing, and product scanning in the mobile app, which shows the brand and manufacturer.
 - Size and colour variants, custom product fields, batch and expiry tracking.
 - Low-stock list with suggested quantities, and stock counts that a manager approves.
+- Change log for the owner: who changed what, with old and new values.
 - Goods sold by weight, volume or length in decimals (1.5 kg), and goods bought by the box and sold by the piece, in the API and on the web.
 - Till bill discount with a cashier limit and manager sign-in, a customer by phone number, and a list of till sales for the office to check.
 - Sales reports by day, product, category, brand, cashier, branch and payment method, with cost and profit, and dues by age; Excel.

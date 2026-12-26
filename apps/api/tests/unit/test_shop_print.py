@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from schemas import TenantSettingsUpdate
 from services.price_tags import price_tags_pdf
-from services.shop_print import footer_text, header_lines, logo_image, payment_lines
+from services.shop_print import at_branch, footer_text, header_lines, logo_image, payment_lines
 
 
 def _png() -> str:
@@ -52,3 +52,23 @@ def test_price_tag_pages(layout, pages):
     pdf = price_tags_pdf("Shop", [(item, 30)], layout)
     assert pdf.startswith(b"%PDF")
     assert len(re.findall(rb"/Type /Page\b", pdf)) == pages
+
+
+SHOP = {"address_en": "12 Road", "address_bn": "১২ রোড", "phone": "017", "bin": "000123"}
+
+
+def test_a_branch_with_an_address_and_phone_replaces_the_shops():
+    branch = {"address_en": "3 Ghat", "address_bn": None, "phone": "018"}
+    at = at_branch(SHOP, branch)
+    assert header_lines(at) == ["3 Ghat", "Phone: 018", "BIN: 000123"]
+    # A Bangla paper never shows the shop's address for a branch that has its own.
+    assert header_lines(at, bn=True)[0] == "3 Ghat"
+
+
+def test_a_branch_fills_only_what_it_has():
+    assert header_lines(at_branch(SHOP, {"address_en": None, "address_bn": None, "phone": None})) == header_lines(SHOP)
+    assert header_lines(at_branch(SHOP, None)) == header_lines(SHOP)
+    at = at_branch(SHOP, {"address_en": None, "address_bn": "৩ ঘাট", "phone": None})
+    assert header_lines(at)[0] == "12 Road"
+    assert header_lines(at, bn=True)[0] == "৩ ঘাট"
+    assert header_lines(at_branch(None, {"address_en": "3 Ghat", "address_bn": None, "phone": None})) == ["3 Ghat"]

@@ -2854,6 +2854,10 @@ Done 2026-12-26 (one session, D34), migration `056_party_details.sql`. API unit 
 | U4 | Web: full invoice and counter sale | S8, U2, U17, U18 | done | 2026-12-26, no migration. With the user's approval also the API: a blank `invoice_no` is numbered from `invoice_counters` (`schemas/invoice.py`, `routers/invoices.py`). `newInvoiceNumber` removed. API unit 752 passed, 12 skipped; integration 348; web 301 unit, 68 e2e, build passes. A scanner was tried only as typed text with Enter. |
 | U5 | Till: discount, customer, price limits | U3, U19, T5 | done | 2026-12-26: migration 057 (`till_limits`), with its static and integration tests; API unit 754 passed, 12 skipped, integration 353; web 304 unit, 68 e2e; mobile 176, analyze clean. Any sale with a due needs a customer. Beyond the Files list: `customers.py`, `invoices.py`, `reports.py`, the web home and invoices pages. Not tried on a phone |
 | U6 | Shifts and day-end | T6, U5, U17 | done | 2026-12-26: migration 058 (`shifts`), applied twice on `shopper_verify`; API unit 757 passed, 12 skipped; integration 365 passed, 0 skipped; web 306 unit, 72 e2e, build ok; mobile 180, analyze clean (drift schema 10). Decided here: a cashier without an open shift is not refused (the record has no shift); the till sends a shift before its sales and closes it after them; an offline sale another cashier sends can lose its shift link. Not tried on a phone or a printer. |
+| U11 | Excel import: products, customers, suppliers | V1, T5, U2 | done | 2026-12-26 |
+| U12 | Change log screen for the owner | S5, T6 | done | 2026-12-26: migration 060 |
+| R4 | Branches: address and phone on papers | U7 | done | 2026-12-27: migration 061 |
+| R3 | Staff: contact details, salary and salary payments | U6, U12 | done | 2026-12-27: migration 062 |
 | K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | none | done | 2026-12-23 |
 
 ## U4. Web: full invoice and counter sale
@@ -2997,3 +3001,160 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 - apps/api/tests/integration/test_reports_and_admin.py: `test_reports_and_admin.py`
 
 **Done (2026-12-26).** Decided here: net sales, VAT and cost totals come from the ledger (`4000`, `2200`, `5000`), so they match the books, and the stock movements split the cost by product; by payment method there is no quantity; the due list is as of today (no date range), and money tied to no invoice pays the oldest first. No migration.
+
+## U6. Shifts and day-end
+
+**Needs:** T6, U5, U17. **Files:** new `database/migrations/<MIG>_shifts.sql`; new `apps/api/routers/shifts.py`; `pos.py`, `invoice_payments.py`, `invoice_returns.py`, `services/invoice_lines.py`, `customers.py`, `expenses.py`, `invoices.py` (web sale paid at the counter), `procurement.py` (`create_supplier_payment`), `inventory.py` (`stock_receive` paid in cash), `accounts.py` (drop to bank), `migration_service.py`; web shift page; mobile shift screen; tests.
+
+**Read first:** `routers/pos.py` (`pos_offline_punch`); `routers/invoice_payments.py` (`take_payment`, `refund_invoice`); `services/invoice_lines.py` (`_insert_refund`); `routers/customers.py` (`create_collection`); `routers/expenses.py` (`create_expense`, `_save_expense`); `services/migration_service.py` (`TENANT_EXPORT_TABLES`). Test to copy: `test_repeated_requests.py` (`test_a_repeated_money_entry_counts_once`); for the migration, `test_migration_052.py`.
+
+**Rules:** `shifts(id, tenant_id, branch_id, staff_id, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, note, closed_by)`; one open shift per staff member. Payments, refunds, collections, expenses, web and till sales, supplier payments, goods received for cash and money transfers store `shift_id` (null is allowed for old tills and for managers). Expected cash = opening + cash in - cash refunds - cash expenses - goods bought with cash (`paid_by` = cash) - supplier payments in cash - drops to bank (a transfer out of `1000`). Every route that posts cash calls `post_money` or `post_pair` with `1000`; search those two before writing. Close posts a difference to `5002` against `1000`. A late sale for a closed shift is kept, the shift is marked "changed after close" and the closing figures are kept beside the new ones. Day-end report per branch and per cashier: sales, returns, by method, due, discount, expected, counted, difference; print and Excel. The till can open and close offline; closing asks to sync first.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/pos.py: `pos.py`, `routers/pos.py`, `pos_offline_punch`
+- apps/api/routers/invoice_payments.py: `invoice_payments.py`, `routers/invoice_payments.py`, `take_payment`, `refund_invoice`
+- apps/api/routers/invoice_returns.py: `invoice_returns.py`
+- apps/api/services/invoice_lines.py: `services/invoice_lines.py`, `_insert_refund`
+- apps/api/routers/customers.py: `customers.py`, `routers/customers.py`, `create_collection`
+- apps/api/routers/expenses.py: `expenses.py`, `routers/expenses.py`, `create_expense`, `_save_expense`
+- apps/api/services/migration_service.py: `migration_service.py`, `services/migration_service.py`
+- apps/api/tests/integration/test_repeated_requests.py: `test_repeated_requests.py`, `test_a_repeated_money_entry_counts_once`
+- apps/api/tests/unit/test_migration_052.py: `test_migration_052.py`
+
+## U11. Excel import: products, customers, suppliers (D11)
+
+**Needs:** V1, T5, U2. **Files:** new `apps/api/services/excel_import.py`; new `apps/api/routers/imports.py`; `apps/api/main.py`; schemas; web new `features/settings/import-page.component.ts` and `.spec.ts`; `app.routes.ts`, `nav-items.ts`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_excel_import.py`; the exception or matrix list of `test_role_matrix.py`; `docs/openapi.json`.
+
+**Read first:** `routers/catalog.py` (`_pick`, `import_catalog`); `routers/products.py` (`create_product`, `_check_barcode_free`); `services/party.py` (`set_opening_due`); `services/buyer.py` (`buyer_number`); web `catalog-page.component.ts`. Test to copy: `test_catalog_import.py`.
+
+**Facts:** `openpyxl` and `python-multipart` are already installed. The gateways differ: OpenResty has no `client_max_body_size` (1 MB), Render's `infra/render/nginx.conf` allows 10 MB, so the API enforces the 1 MB of rule 1 itself. The shared catalog import (`routers/catalog.py`) shows the category and product inserts to follow.
+
+**Rules**
+1. ManagerDep. `GET /v1/tenant/import/template` gives one workbook with sheets Products, Customers and Suppliers, headers in English and Bangla, and one example row that the import ignores. `POST /v1/tenant/import?dry_run=true|false` takes the file: `.xlsx`, at most 1 MB and 2,000 rows a sheet, opened with `read_only=True, data_only=True`.
+2. Products: SKU, names, category (made if new), unit, buying price, selling price, VAT rate, barcode, reorder level, opening stock, branch (blank: main). Customers and suppliers: code, names, phone, address, BIN, opening due.
+3. The page always runs the dry run first and shows counts and each error with sheet, row and column. Import saves all or nothing in one transaction; the server checks everything again.
+4. A SKU or code the shop already has is skipped and counted, never changed, so sending a file twice adds nothing. The same key twice in the file is an error.
+5. Reuse the rules that exist: `check_qty` (U1), BIN check and Bangla digits (V1), opening dues (T5). Opening stock goes through `record_movement` with the buying price as cost, 422 when stock has no buying price, and posts one journal 1200 against 3000 for the file.
+6. Excel drops the leading 0 of a phone and shows long barcodes as `8.9E+12`: a 10-digit phone starting with 1 gets its 0 back; a barcode in that form is an error that says to format the column as text.
+
+**Tests:** the template itself imports nothing and passes; 500 products with stock, then `check_books.py` passes; the same file again adds 0; one bad row saves nothing; the phone and barcode cases; an opening due can be collected; cashier 403; a second shop sees none of it.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/shopper-web/src/app/app.routes.ts: `app.routes.ts`
+- apps/shopper-web/src/app/core/nav/nav-items.ts: `nav-items.ts`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/tests/integration/test_role_matrix.py: `test_role_matrix.py`
+- apps/api/routers/catalog.py: `routers/catalog.py`, `import_catalog`
+- apps/api/routers/products.py: `routers/products.py`, `create_product`, `_check_barcode_free`
+- apps/api/services/party.py: `services/party.py`, `set_opening_due`
+- apps/api/services/buyer.py: `services/buyer.py`, `buyer_number`
+- apps/shopper-web/src/app/features/products/catalog-page.component.ts: `catalog-page.component.ts`
+- apps/api/tests/integration/test_catalog_import.py: `test_catalog_import.py`
+- apps/api/schemas/product.py, apps/api/services/units.py, apps/api/tests/unit/test_units.py: `check_qty`
+- apps/api/services/stock.py: `record_movement`
+- apps/api/scripts/check_books.py: `check_books.py`
+
+**Done.** Decided here (2026-12-26): headers are "English / বাংলা", matched by the English part in any order; the example row (SKU/code EXAMPLE) is ignored; a SKU or code the shop has is skipped before validation, a repeat inside the file is an error; error texts are English; a file is at most 1 MB, 30 MB unpacked and 2000 rows a sheet; branch by name or code, blank is the main branch; opening stock needs a buying price; a category is matched by name or created; one stock_opening journal per file, so check_books.py is unchanged
+
+## U12. Change log screen for the owner (D13)
+
+**Needs:** S5, T6. **Files:** new `database/migrations/<MIG>_change_log.sql` and its static test; new `apps/api/routers/audit.py`; `apps/api/main.py`; schemas; web new `features/settings/change-log.component.ts` and `.spec.ts`; `app.routes.ts`, `nav-items.ts`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_change_log.py`; `docs/openapi.json`.
+
+**Read first:** `core/dependencies.py` (`has_role`); `routers/books.py` (`ledger_view`) for a paged list; `apps/shopper-web/src/app/core/nav/nav-items.ts`. Test to copy: one test in `test_staff_access.py`.
+
+**Facts:** triggers already log products, stock movements, payments, settlements, refunds and ledger entries. Staff, customers, suppliers, invoices and shop settings are not logged. The log is append-only with a hash chain: never update or delete a row.
+
+**Rules**
+1. Migration: index `(tenant_id, changed_at DESC, id DESC)`; triggers on `staff`, `customers`, `suppliers`, `branches`, `expenses`, `customer_collections`, `supplier_payments`, `purchase_orders`, `account_transfers` and both category tables (D21: every edit is logged), on `invoices` only when `status` becomes `cancelled` or a stored buyer number is corrected (allowed for managers since S12), and on `platform.tenant_settings` updates. The staff and settings triggers use their own function that removes `password_hash` and every gateway key or secret before saving. Changes to `updated_at` alone are not logged.
+2. `GET /v1/tenant/audit` (AdminDep), 25 a page: filters for staff, kind (price, stock, payment and refund, cancelled invoice, staff, customer and supplier, settings), text (SKU, invoice number, name) and dates. Ordinary sales and ledger rows are left out unless asked for. The staff name comes from `changed_by`; `system` shows as "System", and rows before S5 as "Not recorded".
+3. The page shows time, person, what, old value and new value for changed fields only, in plain words, not raw JSON.
+
+**Tests:** a price change, manual stock change, cancel, role change and refund each show the right person and values; no response or stored row holds a password hash or gateway secret; manager 403; another shop's rows never show; paging with equal times has no repeat or gap.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/shopper-web/src/app/app.routes.ts: `app.routes.ts`
+- apps/shopper-web/src/app/core/nav/nav-items.ts: `nav-items.ts`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/core/dependencies.py: `core/dependencies.py`, `has_role`
+- apps/api/routers/books.py: `routers/books.py`, `ledger_view`
+- apps/api/tests/integration/test_staff_access.py: `test_staff_access.py`
+- apps/api/utils/seed_loader.py: `supplier_payments`, `purchase_orders`
+
+**Done.** 2026-12-26: migration 060, `GET /v1/tenant/audit`, web page. Also changed: customer, supplier and branch row locks are now `FOR NO KEY UPDATE`, invoices and receiving lock products before the audited insert, and registration sets the tenant before its inserts (the new triggers need both)
+
+## R4. Branches: address and phone on papers (D17)
+
+**Needs:** U7. **Files:** new `database/migrations/<MIG>_branch_details.sql` and its static test; `apps/api/routers/branches.py`, `pos.py`, `receipts.py`; `apps/api/services/shop_print.py`; web branches page; mobile settings cache and receipt builder; `en.json`, `bn.json`; tests; `docs/openapi.json`.
+
+**Read first:** `routers/branches.py` (`create_branch`, `update_branch`); `services/shop_print.py` (`header_lines`); `routers/receipts.py` (`get_thermal_receipt`); `routers/pos.py` (`pos_sync_data`); web `branches-page.component.ts`. Test to copy: `test_shop_print.py`.
+
+**Rules:** branches gain `address_en`, `address_bn`, `phone`, `manager_id` (active staff of this shop). Receipts, invoices and the till's receipt show the selling branch's address and phone when filled, else the shop's. BIN, TIN and trade licence are always the shop's. Mushak forms keep the shop's registered address, with the branch on a line of its own, until V3 says otherwise. **Tests:** a branch with and without an address; an old invoice without a branch; the till prints its own branch.
+
+Asked for on 2026-12-23; written as sessions on 2026-12-24, after the user chose to have them before the pilot (D15 to D18). Contract form and "Shared rules" as S to V. R6 (purchases) is V2. Run them in Tracker order. Every new text field is optional, trimmed, and empty on old rows; every form is checked at 360 px in Bangla.
+
+Left out on purpose: discount per line (U4 has line prices and one invoice discount), batch and expiry per branch (stays shop-wide), a BIN per branch (D17), staff NID (D16).
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/pos.py: `pos.py`, `routers/pos.py`, `pos_sync_data`
+- apps/api/routers/receipts.py: `receipts.py`, `routers/receipts.py`, `get_thermal_receipt`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/routers/branches.py: `routers/branches.py`, `create_branch`, `update_branch`
+- apps/api/services/shop_print.py: `services/shop_print.py`, `header_lines`
+- apps/shopper-web/src/app/features/branches/branches-page.component.ts: `branches-page.component.ts`
+- apps/api/tests/unit/test_shop_print.py: `test_shop_print.py`
+
+**Done.** 2026-12-27: migration 061, setting `mushak_branch_line` (default on, asked of the user). Also changed beyond Files: `routers/invoice_payments.py`, `routers/settings.py`, `schemas/tenant.py`, the web settings page. No mobile change: the till prints the server's header lines
+
+## R3. Staff: contact details, salary and salary payments (D16)
+
+**Needs:** U6, U12. **Files:** new `database/migrations/<MIG>_staff_pay.sql` and its static test; `apps/api/routers/staff.py`, `expenses.py`; staff schemas; `services/migration_service.py` if a table is added; web staff page; `en.json`, `bn.json`; new `apps/api/tests/integration/test_staff_pay.py`; the lists of `test_role_matrix.py`; `docs/openapi.json`.
+
+**Read first:** `routers/staff.py` (`create_staff`, `update_staff`); `routers/expenses.py` (`create_expense`, `_save_expense`); web `staff-page.component.ts`. Tests to copy: `test_staff_access.py`, `test_repeated_requests.py` (one test each).
+
+**Facts:** `GET /staff` is open to managers. `GET /expenses` is open to all staff, so a salary saved as an ordinary expense would be seen by every cashier.
+
+**Rules**
+1. Staff gain `phone`, `email`, `address`, `joined_on`, `emergency_contact` (managers and admin) and `monthly_salary NUMERIC(18,4)` (admin only: left out of the answer for a manager, not sent as null).
+2. A payment is an expense row with `paid_staff_id`, `pay_month` (first day of the month) and `pay_kind` (`salary`, `advance`), in the category Salary (made if missing), posted like any expense (5001 against the money account), with `request_id` (S12) and the shift when paid in cash (U6). AdminDep.
+3. For each person and month the page shows salary, paid so far (advances count) and what is left. Paying more than is left asks to confirm; it is not refused.
+4. Only an admin sees these rows in the expense list and export. Others get one line per day, "Salary", with the total and no name, so the list still adds up to the cash that left.
+5. The journal line of a salary reads "Salary" only, never a name or typed text: `books.py` `ledger_view` and its export are open to accountants and managers, and the expense route uses the description as that text.
+6. No attendance, overtime, payslip or NID field.
+
+**Tests:** advance then the rest leaves 0; profit and loss holds the payment once; manager and cashier never receive a salary or a name with an amount, in any route; `check_books.py` passes.
+
+Asked for on 2026-12-23; written as sessions on 2026-12-24, after the user chose to have them before the pilot (D15 to D18). Contract form and "Shared rules" as S to V. R6 (purchases) is V2. Run them in Tracker order. Every new text field is optional, trimmed, and empty on old rows; every form is checked at 360 px in Bangla.
+
+Left out on purpose: discount per line (U4 has line prices and one invoice discount), batch and expiry per branch (stays shop-wide), a BIN per branch (D17), staff NID (D16).
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/expenses.py: `expenses.py`, `routers/expenses.py`, `create_expense`, `_save_expense`
+- apps/api/services/migration_service.py: `services/migration_service.py`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/tests/integration/test_role_matrix.py: `test_role_matrix.py`
+- apps/api/routers/staff.py: `routers/staff.py`, `create_staff`, `update_staff`
+- apps/shopper-web/src/app/features/staff/staff-page.component.ts: `staff-page.component.ts`
+- apps/api/tests/integration/test_staff_access.py: `test_staff_access.py`
+- apps/api/tests/integration/test_repeated_requests.py: `test_repeated_requests.py`
+- apps/api/scripts/check_books.py: `check_books.py`
+
+**Done.** 2026-12-27: migration 062, `GET /v1/tenant/staff/pay`, `POST /v1/tenant/staff/{id}/payments`. Salary and advances are expenses; only the admin sees names and salaries

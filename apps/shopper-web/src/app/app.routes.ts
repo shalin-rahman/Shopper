@@ -59,6 +59,11 @@ export const routes: Routes = [
       { path: 'staff', loadComponent: () => import('./features/staff/staff-page.component').then((m) => m.StaffPageComponent), canActivate: [roleGuard(MANAGER_ROLES)] },
       { path: 'branches', loadComponent: () => import('./features/branches/branches-page.component').then((m) => m.BranchesPageComponent), canActivate: [roleGuard(['admin'])] },
       {
+        path: 'change-log',
+        loadComponent: () => import('./features/settings/change-log.component').then((m) => m.ChangeLogComponent),
+        canActivate: [roleGuard(['admin'])],
+      },
+      {
         path: 'settings',
         loadComponent: () => import('./features/settings/settings-page.component').then((m) => m.SettingsPageComponent),
         canActivate: [roleGuard(MANAGER_ROLES)],

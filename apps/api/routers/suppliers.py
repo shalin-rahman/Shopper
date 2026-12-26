@@ -87,7 +87,7 @@ async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: Accoun
 async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUpdate, _auth: AccountantDep):
     async with ctx.transaction() as conn:
         existing = await conn.fetchrow(
-            "SELECT id FROM tenant_data.suppliers WHERE id = $1 FOR UPDATE",
+            "SELECT id FROM tenant_data.suppliers WHERE id = $1 FOR NO KEY UPDATE",
             supplier_id,
         )
         if not existing:

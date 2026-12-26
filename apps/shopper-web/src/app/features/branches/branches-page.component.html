@@ -55,6 +55,51 @@
     </form>
   </section>
 
+  @for (b of branches(); track b.id) {
+    @if (editingId() === b.id) {
+      <section class="rounded-3xl border border-shopper-border bg-shopper-surface/50 p-6 sm:p-8 space-y-5">
+        <h3 class="section-title text-shopper-text">{{ 'branches.editTitle' | transloco }}: {{ b.code }}</h3>
+        <p class="muted text-sm">{{ 'branches.detailsHint' | transloco }}</p>
+
+        <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" (ngSubmit)="saveEdit(b)">
+          <label class="field min-w-0">
+            <span class="field__label">{{ 'branches.name' | transloco }}</span>
+            <input name="editName" maxlength="120" [(ngModel)]="edit.name" class="field__control" />
+          </label>
+          <label class="field min-w-0">
+            <span class="field__label">{{ 'branches.phone' | transloco }}</span>
+            <input name="editPhone" type="tel" maxlength="64" [(ngModel)]="edit.phone" class="field__control" />
+          </label>
+          <label class="field min-w-0">
+            <span class="field__label">{{ 'branches.addressEn' | transloco }}</span>
+            <input name="editAddressEn" maxlength="500" [(ngModel)]="edit.address_en" class="field__control" />
+          </label>
+          <label class="field min-w-0">
+            <span class="field__label">{{ 'branches.addressBn' | transloco }}</span>
+            <input name="editAddressBn" maxlength="500" [(ngModel)]="edit.address_bn" class="field__control" />
+          </label>
+          <label class="field min-w-0">
+            <span class="field__label">{{ 'branches.manager' | transloco }}</span>
+            <select name="editManager" [(ngModel)]="edit.manager_id" class="field__control">
+              <option [ngValue]="null">{{ 'branches.noManager' | transloco }}</option>
+              @for (s of staff(); track s.id) {
+                <option [ngValue]="s.id">{{ s.full_name || s.username }}</option>
+              }
+            </select>
+          </label>
+          <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
+            <app-shopper-button type="submit" [disabled]="savingId() === b.id">
+              {{ 'branches.save' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button variant="ghost" (btnClick)="cancelEdit()">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
+      </section>
+    }
+  }
+
   <section class="rounded-3xl border border-shopper-border bg-shopper-bg overflow-hidden shadow-sm">
     @if (loading()) {
       <div class="p-8 text-center text-sm muted">{{ 'branches.loading' | transloco }}</div>
@@ -75,32 +120,13 @@
           <tbody class="divide-y divide-shopper-border/60">
             @for (b of branches(); track b.id) {
               <tr>
-                <td class="px-4 py-3 text-sm text-shopper-text">
-                  @if (editingId() === b.id) {
-                    <div class="flex flex-wrap items-center gap-2">
-                      <input
-                        class="field__control min-w-[10rem] flex-1"
-                        maxlength="120"
-                        [(ngModel)]="editName"
-                        [attr.aria-label]="'branches.name' | transloco"
-                      />
-                      <app-shopper-button
-                        size="sm"
-                        [disabled]="savingId() === b.id"
-                        (btnClick)="saveName(b)"
-                      >
-                        {{ 'branches.save' | transloco }}
-                      </app-shopper-button>
-                      <app-shopper-button
-                        variant="ghost"
-                        size="sm"
-                        (btnClick)="cancelEdit()"
-                      >
-                        {{ 'branches.cancel' | transloco }}
-                      </app-shopper-button>
-                    </div>
-                  } @else {
-                    <span class="font-semibold">{{ b.name }}</span>
+                <td class="min-w-[12rem] px-4 py-3 text-sm text-shopper-text">
+                  <span class="font-semibold">{{ b.name }}</span>
+                  @if (b.address_en || b.address_bn) {
+                    <p class="muted text-xs">{{ b.address_en || b.address_bn }}</p>
+                  }
+                  @if (b.phone) {
+                    <p class="muted text-xs">{{ b.phone }}</p>
                   }
                   @if (rowError(); as re) {
                     @if (re.id === b.id) {

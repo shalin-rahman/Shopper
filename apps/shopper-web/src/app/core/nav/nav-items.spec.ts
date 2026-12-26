@@ -36,7 +36,7 @@ describe('visibleNav', () => {
     expect(paths('accountant')).toEqual([
       ...shop, '/inventory', '/procurement', '/suppliers', '/shifts', '/expenses', '/accounting', '/reports', '/customers',
     ]);
-    expect(paths('manager')).toEqual(NAV_ITEMS.map((i) => i.path).filter((p) => p !== '/branches'));
+    expect(paths('manager')).toEqual(NAV_ITEMS.map((i) => i.path).filter((p) => p !== '/branches' && p !== '/change-log'));
     expect(paths('admin')).toEqual(NAV_ITEMS.map((i) => i.path));
   });
 

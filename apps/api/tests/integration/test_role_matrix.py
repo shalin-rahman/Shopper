@@ -159,6 +159,8 @@ ROWS = {
     ]),
     "accounts list": (OFFICE, [("GET", f"{T}/accounts", {}, None, 200)]),
     "staff list": (MANAGERS, [("GET", f"{T}/staff", {}, None, 200)]),
+    "change log": (("admin",), [("GET", f"{T}/audit", {}, None, 200)]),
+    "staff pay": (("admin",), [("GET", f"{T}/staff/pay?month=2026-12-01", {}, None, 200)]),
 }
 
 # Write routes outside the table, each with its own rule and tests.
@@ -171,6 +173,7 @@ EXCEPTIONS = {
     ("PATCH", f"{T}/branches/{{branch_id}}"): "admin",
     ("POST", f"{T}/staff"): "admin (D2)",
     ("PATCH", f"{T}/staff/{{staff_id}}"): "admin (D2)",
+    ("POST", f"{T}/staff/{{staff_id}}/payments"): "admin (R3, test_staff_pay.py)",
     ("POST", f"{T}/accounts/transfer"): "accountant (D2)",
     ("POST", f"{T}/shifts/{{shift_id}}/close"): "own shift or manager (U6, test_shifts.py)",
     ("POST", f"{T}/accounts/opening"): "admin (T3, test_opening_balances.py)",

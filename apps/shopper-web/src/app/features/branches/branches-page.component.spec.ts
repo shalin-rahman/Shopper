@@ -87,4 +87,30 @@ describe('BranchesPageComponent', () => {
 
     expect(fixture.nativeElement.textContent).toContain('A branch with this code already exists');
   });
+
+  it('edits a branch with its address, phone and manager', () => {
+    const fixture = TestBed.createComponent(BranchesPageComponent);
+    fixture.detectChanges();
+    http.expectOne('/api/v1/tenant/branches').flush([MAIN, { ...OTHER, phone: '017' }]);
+    const page = fixture.componentInstance;
+
+    page.startEdit(page.branches()[1]);
+    http.expectOne('/api/v1/tenant/staff').flush([
+      { id: 's1', username: 'rahim', is_active: true },
+      { id: 's2', username: 'gone', is_active: false },
+    ]);
+    expect(page.staff().map((s) => s.id)).toEqual(['s1']);
+    expect(page.edit.phone).toBe('017');
+
+    page.edit.address_en = ' 3 Ghat ';
+    page.edit.manager_id = 's1';
+    page.saveEdit(page.branches()[1]);
+
+    const patch = http.expectOne('/api/v1/tenant/branches/b-other');
+    expect(patch.request.body).toEqual({
+      name: 'Mirpur', address_en: '3 Ghat', address_bn: '', phone: '017', manager_id: 's1',
+    });
+    patch.flush({ ...OTHER, address_en: '3 Ghat' });
+    expect(page.editingId()).toBeNull();
+  });
 });

@@ -1,11 +1,18 @@
 import { CommonModule } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@ngneat/transloco';
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { BranchDto, BranchService } from './branch.service';
+
+interface StaffName {
+  id: string;
+  username: string;
+  full_name?: string | null;
+  is_active: boolean;
+}
 
 interface ErrorBanner {
   key: string;
@@ -31,6 +38,7 @@ function apiDetail(err: unknown): string | undefined {
 })
 export class BranchesPageComponent implements OnInit {
   private readonly api = inject(BranchService);
+  private readonly http = inject(HttpClient);
 
   readonly branches = signal<BranchDto[]>([]);
   readonly loading = signal(false);
@@ -43,7 +51,9 @@ export class BranchesPageComponent implements OnInit {
   newName = '';
   newCode = '';
   editingId = signal<string | null>(null);
-  editName = '';
+  edit = { name: '', address_en: '', address_bn: '', phone: '', manager_id: null as string | null };
+  /** Active staff, for the manager choice. */
+  readonly staff = signal<StaffName[]>([]);
 
   ngOnInit(): void {
     this.reload();
@@ -90,23 +100,39 @@ export class BranchesPageComponent implements OnInit {
   startEdit(branch: BranchDto): void {
     this.rowError.set(null);
     this.editingId.set(branch.id);
-    this.editName = branch.name;
+    this.edit = {
+      name: branch.name,
+      address_en: branch.address_en ?? '',
+      address_bn: branch.address_bn ?? '',
+      phone: branch.phone ?? '',
+      manager_id: branch.manager_id ?? null,
+    };
+    this.http.get<StaffName[]>('/api/v1/tenant/staff').subscribe({
+      next: (rows) => this.staff.set(rows.filter((s) => s.is_active)),
+      error: (err: unknown) => this.rowError.set({ id: branch.id, key: 'branches.staffFailed', text: apiDetail(err) }),
+    });
   }
 
   cancelEdit(): void {
     this.editingId.set(null);
-    this.editName = '';
   }
 
-  saveName(branch: BranchDto): void {
-    const name = this.editName.trim();
+  saveEdit(branch: BranchDto): void {
+    const name = this.edit.name.trim();
     if (!name) {
       this.rowError.set({ id: branch.id, key: 'branches.nameRequired' });
       return;
     }
     this.rowError.set(null);
     this.savingId.set(branch.id);
-    this.api.update(branch.id, { name }).subscribe({
+    const body = {
+      name,
+      address_en: this.edit.address_en.trim(),
+      address_bn: this.edit.address_bn.trim(),
+      phone: this.edit.phone.trim(),
+      manager_id: this.edit.manager_id,
+    };
+    this.api.update(branch.id, body).subscribe({
       next: (updated) => {
         this.branches.update((rows) => rows.map((r) => (r.id === updated.id ? updated : r)));
         this.editingId.set(null);

@@ -57,6 +57,9 @@ async def register_tenant(request: Request, body: RegisterTenantBody):
             except asyncpg.exceptions.UniqueViolationError:
                 raise HTTPException(status_code=400, detail="Subdomain already taken")
 
+            # The change log takes rows of this shop only.
+            await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant_id))
+
             # 2. Create Tenant Settings
             await conn.execute(
                 """

@@ -54,6 +54,9 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: Accoun
             decimals = (await shop_rounding(conn, ctx.tenant_id)).purchase_line
             total_amount = sum(line.amount(decimals) for line in body.lines)
 
+            # The order takes the change log's lock: products first.
+            await lock_products(conn, [line.product_id for line in body.lines])
+
             # Create PO
             po_row = await conn.fetchrow(
                 """

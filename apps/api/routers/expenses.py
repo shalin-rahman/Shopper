@@ -14,6 +14,37 @@ from services.payment_settlement import once_per_request, request_id_used
 
 router = APIRouter(prefix="/v1/tenant/expenses", tags=["finance"])
 
+_ADMIN_ROWS = """
+    SELECT e.*, c.name_en AS category_name, COALESCE(s.full_name, s.username) AS paid_staff_name
+    FROM tenant_data.expenses e
+    JOIN tenant_data.expense_categories c ON e.category_id = c.id
+    LEFT JOIN tenant_data.staff s ON s.id = e.paid_staff_id
+    WHERE {in_range}
+    ORDER BY e.expense_date DESC, e.created_at DESC, e.id
+    LIMIT $3 OFFSET $4
+"""
+
+# Pay to staff is one line per day without a name, a method or who entered it; only the admin sees each.
+_STAFF_ROWS = """
+    SELECT * FROM (
+        SELECT e.*, c.name_en AS category_name
+        FROM tenant_data.expenses e
+        JOIN tenant_data.expense_categories c ON e.category_id = c.id
+        WHERE e.paid_staff_id IS NULL AND {in_range}
+        UNION ALL
+        SELECT (jsonb_populate_record(NULL::tenant_data.expenses, jsonb_build_object(
+                    'id', min(e.id::text), 'tenant_id', min(e.tenant_id::text), 'category_id', e.category_id,
+                    'amount', SUM(e.amount), 'description', 'Salary', 'expense_date', e.expense_date,
+                    'created_at', max(e.created_at)))).*, min(c.name_en) AS category_name
+        FROM tenant_data.expenses e
+        JOIN tenant_data.expense_categories c ON e.category_id = c.id
+        WHERE e.paid_staff_id IS NOT NULL AND {in_range}
+        GROUP BY e.expense_date, e.category_id
+    ) lines
+    ORDER BY expense_date DESC, created_at DESC, id
+    LIMIT $3 OFFSET $4
+"""
+
 @router.get("/categories")
 async def list_categories(ctx: TenantCtxDep, _auth: StaffDep):
     from core.config import get_settings
@@ -35,7 +66,7 @@ async def list_categories(ctx: TenantCtxDep, _auth: StaffDep):
 @router.get("", response_model=ExpenseListOut)
 async def list_expenses(
     ctx: TenantCtxDep,
-    _auth: StaffDep,
+    auth: StaffDep,
     date_from: date | None = None,
     date_to: date | None = None,
     limit: int | None = Query(None, ge=1, le=500, description="Left out, every expense of the range"),
@@ -55,14 +86,7 @@ async def list_expenses(
     in_range = "($1::date IS NULL OR e.expense_date >= $1) AND ($2::date IS NULL OR e.expense_date <= $2)"
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
-            f"""
-            SELECT e.*, c.name_en as category_name
-            FROM tenant_data.expenses e
-            JOIN tenant_data.expense_categories c ON e.category_id = c.id
-            WHERE {in_range}
-            ORDER BY e.expense_date DESC, e.created_at DESC, e.id
-            LIMIT $3 OFFSET $4
-            """,
+            (_ADMIN_ROWS if auth["role"] == "admin" else _STAFF_ROWS).format(in_range=in_range),
             date_from, date_to, limit, offset,
         )
         by_category = await conn.fetch(

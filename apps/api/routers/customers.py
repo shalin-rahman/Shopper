@@ -112,7 +112,7 @@ async def update_customer(ctx: TenantCtxDep, customer_id: UUID, body: CustomerUp
     _check_may_set_terms(body, _auth)
     async with ctx.transaction() as conn:
         existing = await conn.fetchrow(
-            "SELECT id FROM tenant_data.customers WHERE id = $1 FOR UPDATE",
+            "SELECT id FROM tenant_data.customers WHERE id = $1 FOR NO KEY UPDATE",
             customer_id,
         )
         if not existing:

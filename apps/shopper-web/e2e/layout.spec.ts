@@ -5,7 +5,7 @@ import { INVOICES, expect, test } from './fixtures';
 
 const WIDTHS = [360, 390, 1440];
 const ROUTES = [...new Set([...NAV_ITEMS.map((n) => n.path), '/settings', '/products/catalog'])];
-const MANAGER_ROUTES = ROUTES.filter((path) => path !== '/branches');
+const MANAGER_ROUTES = ROUTES.filter((path) => path !== '/branches' && path !== '/change-log');
 
 async function expectCleanBanglaLayout(
   page: import('@playwright/test').Page,
@@ -65,6 +65,10 @@ for (const width of WIDTHS) {
     if (ROUTES.includes('/branches')) {
       test.describe('admin routes', () => {
         test.use({ authRole: 'admin' });
+
+        test('/change-log has no sideways scroll', async ({ page, pageErrors }) => {
+          await expectCleanBanglaLayout(page, pageErrors, width, '/change-log');
+        });
 
         test('/branches has no sideways scroll', async ({ page, pageErrors }) => {
           await expectCleanBanglaLayout(page, pageErrors, width, '/branches');
@@ -148,9 +152,16 @@ test.describe('staff form at 360 px, Bangla', () => {
         json: { items: [{ id: 's1', username: 'rina', full_name: 'রিনা', role: 'cashier', is_active: true, branch_id: null }] },
       }),
     );
+    await page.route('**/v1/tenant/staff/pay?*', (route) =>
+      route.fulfill({
+        json: { items: [{ staff_id: 's1', full_name: 'মোহাম্মদ আব্দুর রহমান চৌধুরী', monthly_salary: '123456.0000', paid: '8000', left: '115456.0000' }] },
+      }),
+    );
     await page.goto('/staff');
     const main = page.locator('main');
     await expect(main).toContainText(bn.staff.roles.cashier);
+    await page.getByRole('button', { name: bn.staff.pay.pay, exact: true }).click();
+    await expect(page.getByLabel(bn.staff.pay.kind)).toBeVisible();
     await page.getByRole('button', { name: bn.staff.edit }).click();
     await expect(page.getByLabel(bn.staff.newPassword)).toBeVisible();
     await expect(main).not.toContainText(/cashier|manager|Main|true/);

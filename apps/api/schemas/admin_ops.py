@@ -81,7 +81,21 @@ class ExpenseListOut(BaseModel):
     by_category: list[ExpenseCategoryTotal]
 
 
-class StaffCreate(BaseModel):
+class StaffDetails(BaseModel):
+    phone: str | None = Field(default=None, max_length=30)
+    email: str | None = Field(default=None, max_length=120)
+    address: str | None = Field(default=None, max_length=300)
+    joined_on: date | None = None
+    emergency_contact: str | None = Field(default=None, max_length=120)
+    monthly_salary: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+
+    @field_validator("phone", "email", "address", "emergency_contact")
+    @classmethod
+    def _trimmed(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
+
+
+class StaffCreate(StaffDetails):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9._-]+$")
     password: str = Field(min_length=8, max_length=128)
     full_name: str | None = Field(default=None, max_length=120)
@@ -89,9 +103,46 @@ class StaffCreate(BaseModel):
     branch_id: UUID | None = None
 
 
-class StaffUpdate(BaseModel):
+class StaffUpdate(StaffDetails):
     full_name: str | None = Field(default=None, max_length=120)
     role: Literal["cashier", "accountant", "manager", "admin"] | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=8, max_length=128)
     branch_id: UUID | None = None
+
+
+class StaffPaymentCreate(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    pay_kind: Literal["salary", "advance"]
+    # Any day of the month the pay is for.
+    pay_month: date
+    payment_method: Literal["cash", "bank", "check", "bkash", "nagad", "rocket", "card"] = "cash"
+    # Left out, it is today.
+    expense_date: date | None = None
+    request_id: UUID
+
+    @field_validator("pay_month")
+    @classmethod
+    def _first_of_the_month(cls, value: date) -> date:
+        return value.replace(day=1)
+
+    @field_validator("expense_date")
+    @classmethod
+    def _not_in_the_future(cls, value: date | None) -> date | None:
+        if value and value > shop_today():
+            raise ValueError("The date is in the future")
+        return value
+
+
+class StaffPayLine(BaseModel):
+    staff_id: UUID
+    full_name: str
+    monthly_salary: Decimal | None
+    paid: Decimal
+    # Below zero when more was paid than the salary; empty without a salary.
+    left: Decimal | None
+
+
+class StaffPayOut(BaseModel):
+    month: date
+    items: list[StaffPayLine]

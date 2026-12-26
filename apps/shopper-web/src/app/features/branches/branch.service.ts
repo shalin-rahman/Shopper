@@ -9,6 +9,10 @@ export interface BranchDto {
   is_main: boolean;
   is_active: boolean;
   created_at: string;
+  address_en?: string | null;
+  address_bn?: string | null;
+  phone?: string | null;
+  manager_id?: string | null;
 }
 
 export interface BranchCreate {
@@ -19,6 +23,11 @@ export interface BranchCreate {
 export interface BranchUpdate {
   name?: string;
   is_active?: boolean;
+  /** Empty or null clears; left out keeps. */
+  address_en?: string;
+  address_bn?: string;
+  phone?: string;
+  manager_id?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })

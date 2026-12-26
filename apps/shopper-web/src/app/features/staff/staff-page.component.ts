@@ -5,13 +5,15 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
+import { shopToday } from '../../core/shop-date';
+import { StaffPayComponent } from './staff-pay.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 @Component({
   selector: 'app-staff-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, StaffPayComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -76,6 +78,30 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
               }
             </select>
           </div>
+          <label class="field">
+            <span class="field__label">{{ 'staff.details.phone' | transloco }}</span>
+            <input [(ngModel)]="formPhone" name="phone" type="tel" maxlength="30" class="field__control" />
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'staff.details.email' | transloco }}</span>
+            <input [(ngModel)]="formEmail" name="email" type="email" maxlength="120" class="field__control" />
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'staff.details.address' | transloco }}</span>
+            <input [(ngModel)]="formAddress" name="address" type="text" maxlength="300" class="field__control" />
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'staff.details.joinedOn' | transloco }}</span>
+            <input [(ngModel)]="formJoinedOn" name="joinedOn" type="date" class="field__control field__control--figures" />
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'staff.details.emergency' | transloco }}</span>
+            <input [(ngModel)]="formEmergency" name="emergency" type="text" maxlength="120" class="field__control" />
+          </label>
+          <label class="field">
+            <span class="field__label">{{ 'staff.details.salary' | transloco }}</span>
+            <input [(ngModel)]="formSalary" name="salary" type="number" min="0" step="0.01" class="field__control field__control--figures" />
+          </label>
           @if (editingId()) {
             <div>
               <label for="staff-new-password" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.newPassword' | transloco }}</label>
@@ -126,6 +152,10 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           </app-shopper-data-grid>
         }
       </div>
+
+      @if (isAdmin()) {
+        <app-staff-pay />
+      }
     </div>
   `
 })
@@ -150,10 +180,17 @@ export class StaffPageComponent implements OnInit {
   formRole: 'cashier' | 'accountant' | 'manager' | 'admin' = 'cashier';
   formBranchId = '';
   formActive = true;
+  formPhone = '';
+  formEmail = '';
+  formAddress = '';
+  formJoinedOn = '';
+  formEmergency = '';
+  formSalary: number | null = null;
 
   columns = [
     { key: 'username', label: 'staff.cols.username', bold: true },
     { key: 'full_name', label: 'staff.cols.fullName' },
+    { key: 'phone', label: 'staff.details.phone' },
     { key: 'role', label: 'staff.cols.role' },
     { key: 'is_active', label: 'staff.cols.status' }
   ];
@@ -185,6 +222,7 @@ export class StaffPageComponent implements OnInit {
     this.formRole = 'cashier';
     this.formBranchId = '';
     this.formActive = true;
+    this.fillDetails({});
     this.showForm.set(!this.showForm());
   }
 
@@ -196,7 +234,28 @@ export class StaffPageComponent implements OnInit {
     this.formRole = row.role ?? 'cashier';
     this.formBranchId = row.branch_id ?? '';
     this.formActive = row.is_active ?? true;
+    this.fillDetails(row);
     this.showForm.set(true);
+  }
+
+  private fillDetails(row: any) {
+    this.formPhone = row.phone ?? '';
+    this.formEmail = row.email ?? '';
+    this.formAddress = row.address ?? '';
+    this.formJoinedOn = row.joined_on ?? (row.id ? '' : shopToday());
+    this.formEmergency = row.emergency_contact ?? '';
+    this.formSalary = row.monthly_salary == null ? null : Number(row.monthly_salary);
+  }
+
+  private details() {
+    return {
+      phone: this.formPhone.trim() || null,
+      email: this.formEmail.trim() || null,
+      address: this.formAddress.trim() || null,
+      joined_on: this.formJoinedOn || null,
+      emergency_contact: this.formEmergency.trim() || null,
+      monthly_salary: this.formSalary,
+    };
   }
 
   cancelForm() {
@@ -224,6 +283,7 @@ export class StaffPageComponent implements OnInit {
           role: this.formRole,
           is_active: this.formActive,
           branch_id: this.formBranchId || null,
+          ...this.details(),
           ...(this.formPassword ? { password: this.formPassword } : {}),
         })
       : this.http.post(`${this.base}/staff`, {
@@ -232,6 +292,7 @@ export class StaffPageComponent implements OnInit {
           full_name: this.formFullName.trim() || null,
           role: this.formRole,
           branch_id: this.formBranchId || null,
+          ...this.details(),
         });
 
     call.subscribe({

@@ -91,6 +91,8 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
             invoice_no = body.invoice_no.strip() or await _next_invoice_no(conn, ctx.tenant_id)
 
             if body.customer_data and not customer_id:
+                # The new customer takes the change log's lock: products first.
+                await lock_products(conn, [l.product_id for l in body.lines if l.product_id])
                 customer_row = await conn.fetchrow(
                     """
                     INSERT INTO tenant_data.customers (

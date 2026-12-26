@@ -74,7 +74,7 @@ describe('SettingsPageComponent', () => {
     const page = fixture.componentInstance;
     expect(page.moduleKeys().length).toBe(6);
     expect(Object.values(page.form!.module_access).every((on) => on)).toBeTrue();
-    expect(fixture.nativeElement.querySelectorAll('input[role="switch"]').length).toBe(6);
+    expect(fixture.nativeElement.querySelectorAll('[aria-labelledby="settings-modules"] input[role="switch"]').length).toBe(6);
     page.save();
     expect(api.update).not.toHaveBeenCalled();
   });

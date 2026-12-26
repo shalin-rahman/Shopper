@@ -123,7 +123,7 @@ graph TB
 | `PaymentOut` | `BaseModel` | `id`, `gateway`, `amount`, `currency`, `status`, `gateway_transaction_id`, timestamps | Response |
 | `InvoiceOut` | `BaseModel` | `id`, `tenant_id`, `branch_id`, `invoice_no`, `buyer_name_en`, `phone`, `buyer_address_en`, `buyer_bin`, `buyer_nid`, `buyer_tin`, `buyer_number_missing`, `grand_total`, `balance_due`, `refund_due`, `status` | Response; the public checkout route leaves out `phone` and every `buyer_` field |
 | `InvoiceLineOut` | `BaseModel` | `id`, `description`, `qty`, `unit_price`, `vat_rate_pct`, `line_vat` | Response |
-| `BranchCreate` / `BranchUpdate` / `BranchOut` | `BaseModel` | `id`, `name`, `code`, `is_main`, `is_active`, `created_at` | `/v1/tenant/branches` |
+| `BranchCreate` / `BranchUpdate` / `BranchOut` | `BaseModel` | `id`, `name`, `code`, `is_main`, `is_active`, `created_at`, `address_en`, `address_bn`, `phone`, `manager_id` | `/v1/tenant/branches` |
 | `StockValuationOut` | `BaseModel` | `sku`, `name_en`, `qty`, `wac_cost`, `total_valuation` | Report |
 | `VATRegisterOut` | `BaseModel` | `mushak_form`, `invoice_no`, `taxable_value`, `vat_amount` | Report |
 | `BusinessAnalyticsOut` | `BaseModel` | `itr`, `eoq_recommendations[]` | Report |
@@ -162,6 +162,11 @@ graph TB
 | `POST` | `/import` | import all, categories or SKUs, and expense categories | `ManagerDep` |
 
 **Helper:** `_row_to_out(row) -> ProductOut`
+
+#### `audit.py` — prefix `/v1/tenant/audit`
+| Method | Path | Who | What |
+|---|---|---|---|
+| GET | `` | admin | Change log, 25 a page; filters staff, kind, text, dates, sales |
 
 #### `imports.py` — prefix `/v1/tenant/import`
 | Method | Path | Purpose | Auth |
@@ -304,6 +309,8 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `GET`  | `` | `list_staff` |
 | `POST` | `` | `create_staff` |
 | `PATCH` | `/{staff_id}` | `update_staff` (admin only: name, role, active, branch) |
+| `GET` | `/pay` | `staff_pay` (admin only: salary, paid and left for a `month`) |
+| `POST` | `/{staff_id}/payments` | `pay_staff` (admin only: salary or advance, posted as an expense; `request_id`) |
 
 #### `expenses_router.py` — prefix `/v1/tenant/expenses`
 | Method | Path | Function |
@@ -1239,6 +1246,9 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `057_till_limits.sql` | `cashier_discount_limit_pct` on `tenants`; `review_flags` on `invoices` |
 | `058_shifts.sql` | `shifts`; `shift_id` on money records, filled by a trigger from the caller's open shift; `paid_amount` on `stock_transactions` |
 | `059_stock_counts.sql` | `stock_counts`, `stock_count_lines` |
+| `060_change_log.sql` | change-log index and triggers on 11 more tables, cancelled invoices and `platform.tenant_settings`; secrets removed |
+| `061_branch_details.sql` | branch address, phone and manager; setting `mushak_branch_line` |
+| `062_staff_pay.sql` | staff contact details and salary; `paid_staff_id`, `pay_month`, `pay_kind` on `expenses` |
 
 ### 5.4 RLS Policies
 

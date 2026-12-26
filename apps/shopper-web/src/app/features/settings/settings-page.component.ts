@@ -32,6 +32,7 @@ interface SettingsForm extends Record<ProfileField, string>, Record<RoundingFiel
   /** Null: no limit. */
   default_credit_limit: number | null;
   cashier_discount_limit_pct: number | null;
+  mushak_branch_line: boolean;
   module_access: Record<string, boolean>;
 }
 
@@ -56,6 +57,7 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     sale_line_decimals: s.sale_line_decimals ?? 2,
     purchase_line_decimals: s.purchase_line_decimals ?? 2,
     bill_total_decimals: s.bill_total_decimals ?? 2,
+    mushak_branch_line: s.mushak_branch_line ?? true,
     module_access: modules,
     ...(Object.fromEntries(PROFILE_FIELDS.map((k) => [k, s[k] ?? ''])) as Record<ProfileField, string>),
   };
@@ -246,6 +248,7 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     if (f.default_credit_limit !== o.default_credit_limit) out.default_credit_limit = f.default_credit_limit;
     const limit = f.cashier_discount_limit_pct;
     if (limit !== o.cashier_discount_limit_pct && limit !== null) out.cashier_discount_limit_pct = limit;
+    if (f.mushak_branch_line !== o.mushak_branch_line) out.mushak_branch_line = f.mushak_branch_line;
     for (const key of ROUNDING_FIELDS) {
       if (f[key] !== o[key]) out[key] = f[key];
     }

@@ -19,6 +19,7 @@ def _row(id, name, code, is_main=False, is_active=True):
     return {
         "id": id, "tenant_id": TENANT, "name": name, "code": code, "is_main": is_main,
         "is_active": is_active, "created_at": now, "updated_at": now,
+        "address_en": None, "address_bn": None, "phone": None, "manager_id": None,
     }
 
 
@@ -38,7 +39,7 @@ class Conn:
 
     async def fetchrow(self, sql, *args):
         if "INSERT INTO tenant_data.branches" in sql:
-            tenant_id, name, code = args
+            tenant_id, name, code, *_details = args
             if any(r["code"] == code for r in self.rows.values()):
                 raise asyncpg.exceptions.UniqueViolationError("duplicate code")
             self.inserted.append(args)
@@ -50,6 +51,7 @@ class Conn:
             row = dict(self.rows[branch_id])
             row["name"] = args[1] if args[1] is not None else row["name"]
             row["is_active"] = args[2] if args[2] is not None else row["is_active"]
+            row.update(zip(("address_en", "address_bn", "phone", "manager_id"), args[3:]))
             self.rows[branch_id] = row
             return row
         raise AssertionError(sql)
@@ -89,7 +91,7 @@ async def test_create_upper_cases_the_code():
 
     out = await create_branch(Ctx(conn), BranchCreate(name="Uttara", code=" utt "), None)
 
-    assert conn.inserted == [(TENANT, "Uttara", "UTT")]
+    assert conn.inserted == [(TENANT, "Uttara", "UTT", None, None, None, None)]
     assert out.code == "UTT"
     assert out.is_main is False
 

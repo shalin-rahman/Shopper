@@ -17,7 +17,7 @@ from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money, post_sale
 from services.packs import check_count, piece_price
 from services.party import CUSTOMER, credit_exceeded, lock_customers, parties_with_dues
-from services.shop_print import till_papers
+from services.shop_print import at_branch, till_papers
 from services.stock import lock_levels, lock_products, record_movement
 from services.units import QTY_LIMIT, allows_decimal, check_qty, line_money, round_bill, shop_rounding
 
@@ -245,6 +245,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
         ):
             packs.setdefault(pack["product_id"], []).append({k: v for k, v in pack.items() if k != "product_id"})
         settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id)
+        own_branch = await conn.fetchrow("SELECT * FROM tenant_data.branches WHERE id = $1", branch_id)
         decimals = await shop_rounding(conn, ctx.tenant_id)
         customers = await parties_with_dues(conn, CUSTOMER, "code")
 
@@ -254,7 +255,7 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
         "default_vat_rate_pct": settings and settings["default_vat_rate_pct"],
         "sale_line_decimals": decimals.sale_line,
         "bill_total_decimals": decimals.bill_total,
-        "shop": till_papers(settings, ctx.subdomain or ""),
+        "shop": till_papers(at_branch(settings, own_branch), ctx.subdomain or ""),
         # Above this share of the bill the till asks for a manager.
         "cashier_discount_limit_pct": settings["cashier_discount_limit_pct"] if settings else 5,
         "customers": [
