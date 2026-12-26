@@ -55,7 +55,7 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoice_payments.py`, `invoice_returns.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
 | Customer and supplier statements (PDF in English and Bangla), credit limits, opening dues | `apps/api/services/party.py`, `statement_pdf.py`; web `features/customers`, `features/suppliers` | Done |
 | Accounts | `apps/api/routers`; web `features/accounting`, `features/reports` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; profit and loss, balance sheet, trial balance and cash book with Excel; `scripts/check_books.py` checks that the books match the records |
-| Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day with Excel, VAT registers, stock value, aging and monthly totals; other sales, purchase, expense and platform admin reports are planned (master plan U9 to U16) |
+| Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day, product, category, brand, cashier, branch and payment method, and dues by age, with Excel, VAT registers, stock value, aging and monthly totals; purchase, expense and platform admin reports are planned (master plan U14, U16) |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Shifts and day-end report | `apps/api/routers/shifts.py`; web `features/shifts`; till `shift_screen.dart` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |

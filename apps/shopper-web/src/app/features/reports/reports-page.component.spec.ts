@@ -38,6 +38,7 @@ describe('ReportsPageComponent', () => {
     const first = sales();
     expect(first.length).toBe(1);
     first[0].flush({ days: [], totals: {} });
+    http.expectOne((req) => req.url.endsWith('/tenant/branches')).flush([]);
     return first[0].request;
   };
 
@@ -53,6 +54,19 @@ describe('ReportsPageComponent', () => {
     expect(sales()[0].request.params.get('date_to')).toBe('2026-11-30');
     fixture.componentInstance.selectTab('mushak61');
     http.expectOne((req) => req.url.endsWith('/mushak-6-1?start_date=2026-11-01&end_date=2026-11-30')).flush({ lines: [] });
+  });
+
+  it('loads the groups and the dues, again on Refresh', () => {
+    open();
+    for (const [tab, path] of [['breakdown', '/reports/sales'], ['dues', '/reports/due-ages']] as const) {
+      fixture.componentInstance.selectTab(tab);
+      fixture.detectChanges();
+      http.expectOne((req) => req.url.endsWith('/tenant/branches')).flush([]);
+      http.expectOne((req) => req.url.endsWith(path)).flush({ rows: [], totals: {} });
+      fixture.componentInstance.reloadActive();
+      fixture.detectChanges();
+      http.expectOne((req) => req.url.endsWith(path)).flush({ rows: [], totals: {} });
+    }
   });
 
   it('shows the dates of a register as the API writes them', () => {

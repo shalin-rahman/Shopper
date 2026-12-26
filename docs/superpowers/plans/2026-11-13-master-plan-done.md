@@ -2969,3 +2969,31 @@ Checked while writing this plan, so the sessions do not open new defects:
 - E3 keeps orders local-first through offline-punch, which already exists and is tested.
 - F2 makes cancel return stock to the invoice's own branch, not the caller's.
 - Web unit tests could not be rerun on 2026-11-13. The first web session runs them first and records the baseline in its row before editing.
+
+## U8. Low stock, stock count, cost rules
+
+**Needs:** T6, U2. **Files:** new `database/migrations/<MIG>_stock_counts.sql`; `apps/api/routers/inventory.py`; `migration_service.py`; web inventory page and new count page; tests.
+
+**Read first:** `routers/inventory.py` (`stock_adjust`, `list_expiring`); `services/stock.py` (`lock_products`, `lock_levels`, `change_stock`, `record_movement`); `services/ledger.py` (`post_stock`). Tests to copy: `test_repeated_requests.py` (one test); `test_migration_052.py`.
+
+**Rules:** `reorder_level` exists (039) and the web product list already has a low-stock badge: add `GET /inventory/low-stock` per branch with a suggested quantity, and a home card. Stock count: start (snapshot), enter counts, review differences, approve (manager), which writes `out` and `in` movements with reason `count` and posts per T2; movements since the snapshot are allowed for. Today an incoming movement without a cost makes a cost layer of 0 (033, 040). Receiving stock without a cost uses the current average (`products.wac_cost`), then `buy_price`; if both are missing, 422 asks for a cost. Zero is allowed only when typed.
+
+Decided here (2026-12-26): low is a tracked product with a reorder level above 0 and at most that much at the branch; suggested quantity is twice the level less what is there; a count is one open per branch, over the goods the branch has a stock row for; movements after a line is entered are allowed for by comparing with the stock at entry; approving needs a manager; one journal per count, so check_books.py is unchanged. Migration 059.
+
+## U9. Sales reports
+
+**Needs:** T6, U5. **Files:** `apps/api/routers/reports.py`; schemas; web reports page; integration test.
+
+**Read first:** `routers/reports.py` (`_check_range`, `sales_by_day`, `_inventory_turnover`); web `sales-by-day.component.ts`. Test to copy: one report test in `test_reports_and_admin.py`.
+
+**Rules:** sales by day, product, category, brand, cashier, branch and payment method: quantity, net sales, VAT, cost, profit, returns. The cashier is `invoices.created_by` (S10); older sales show as "Unknown". Cost from stock movements. Every report takes any date range and a branch, with the quick ranges of S13; Excel. The by-day report is S13's, with cost, profit and the branch filter added. A due list by age (0 to 30, 31 to 60, 61 to 90, over 90 days). Net sales is total less VAT, so line breakdowns share the bill discount and rounding to add up to the bill. Opening dues (`is_opening`) are left out. A cancelled invoice counts back on the day it was cancelled, as the books do. Each report's net sales equals account `4000` for the same dates; the test checks this.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/reports.py: `routers/reports.py`, `_check_range`, `sales_by_day`, `_inventory_turnover`
+- apps/shopper-web/src/app/features/reports/sales-by-day.component.ts: `sales-by-day.component.ts`
+- apps/api/tests/integration/test_reports_and_admin.py: `test_reports_and_admin.py`
+
+**Done (2026-12-26).** Decided here: net sales, VAT and cost totals come from the ledger (`4000`, `2200`, `5000`), so they match the books, and the stock movements split the cost by product; by payment method there is no quantity; the due list is as of today (no date range), and money tied to no invoice pays the oldest first. No migration.

@@ -204,6 +204,30 @@ test.describe('sales by day at 360 px, Bangla', () => {
   });
 });
 
+test.describe('sales in groups and dues at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('both fit, and another group can be chosen', async ({ page, pageErrors }) => {
+    const { breakdown, tabs } = bn.reports;
+    await page.goto('/reports');
+    const main = page.locator('main');
+    const fits = async (view: string) => {
+      if (process.env['E2E_SHOTS']) await page.screenshot({ path: `test-results/shots/360-${view}.png`, fullPage: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), view).toBeLessThanOrEqual(0);
+    };
+    await page.getByRole('button', { name: tabs.breakdown, exact: true }).click();
+    await expect(main).toContainText('মিনিকেট চাল');
+    await fits('breakdown');
+    const asked = page.waitForRequest((r) => r.url().includes('/reports/sales?'));
+    await page.getByLabel(breakdown.by).selectOption('cashier');
+    expect(new URL((await asked).url()).searchParams.get('by')).toBe('cashier');
+    await page.getByRole('button', { name: tabs.dues, exact: true }).click();
+    await expect(main).toContainText('আব্দুল করিম');
+    await fits('dues');
+    expect(pageErrors).toEqual([]);
+  });
+});
+
 test.describe('books at 360 px, Bangla', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 

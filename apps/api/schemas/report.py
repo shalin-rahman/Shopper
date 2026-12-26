@@ -89,6 +89,10 @@ class SalesTotalsOut(BaseModel):
     refunded: Decimal
     # What is still owed today on the sales of the day.
     due_created: Decimal
+    # As in the books: without VAT, on the day of the sale, return or cancellation.
+    net_sales: Decimal
+    cost: Decimal
+    profit: Decimal
 
 class SalesDayOut(SalesTotalsOut):
     day: FormattedDate
@@ -98,6 +102,47 @@ class SalesByDayOut(BaseModel):
     date_to: FormattedDate
     days: list[SalesDayOut]
     totals: SalesTotalsOut
+
+class SalesFiguresOut(BaseModel):
+    # Sold less returned and cancelled. Null by payment method, where a bill is shared by money.
+    quantity: Decimal | None
+    net_sales: Decimal
+    vat: Decimal
+    cost: Decimal
+    profit: Decimal
+    # The net value of the goods returned.
+    returns: Decimal
+
+class SalesGroupOut(SalesFiguresOut):
+    # Null: no product, category, brand or known cashier.
+    key: str | None
+    name: str | None
+    name_bn: str | None
+
+class SalesBreakdownOut(BaseModel):
+    by: str
+    date_from: FormattedDate
+    date_to: FormattedDate
+    rows: list[SalesGroupOut]
+    totals: SalesFiguresOut
+
+class DueAgeTotalsOut(BaseModel):
+    d0_30: Decimal
+    d31_60: Decimal
+    d61_90: Decimal
+    d90_plus: Decimal
+    total: Decimal
+
+class DueAgeRowOut(DueAgeTotalsOut):
+    customer_id: str
+    name: str
+    name_bn: str | None
+    phone: str | None
+
+class DueAgesOut(BaseModel):
+    as_of: FormattedDate
+    rows: list[DueAgeRowOut]
+    totals: DueAgeTotalsOut
 
 class BookAccount(BaseModel):
     code: str

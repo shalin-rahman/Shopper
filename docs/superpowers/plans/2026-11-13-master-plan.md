@@ -20,8 +20,8 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | ID | Session | Needs | Status | Result |
 |---|---|---|---|---|
 | [V7](sessions/V7.md) | Android app signed with the user's own key | none | blocked | 2026-12-24, committed in da4d5bb: built in a Flutter 3.41.5 container. Without a key the release build stops; with a throwaway key `build_release.sh` made an APK signed by that key (`apksigner`), application id unchanged; the debug key is used only with `SHOPPER_DEBUG_SIGNING=1` and no key file. Mobile 121 passed (8 new), analyze clean. Also refreshed `pubspec.lock` (it still listed removed packages, so every build dirtied the tree). **Waits for the user:** make the real key and keep two copies outside the computer (README, "Release build"). Not installed on a phone. |
-| [U8](sessions/U8.md) | Low stock, stock count, cost rules | T6, U2 | todo |  |
-| [U9](sessions/U9.md) | Sales reports | T6, U5 | todo |  |
+| U8 | Low stock, stock count, cost rules | T6, U2 | done | Decided here (2026-12-26): low is a tracked product with a reorder level above 0 and at most that much at the branch; suggested quantity is twice the level less what is there; a count is one open per branch, over the goods the branch has a stock row for; movements after a line is entered are allowed for by comparing with the stock at entry; approving needs a manager; one journal per count, so check_books.py is unchanged |
+| U9 | Sales reports | T6, U5 | done | 2026-12-26: sales by product, category, brand, cashier, branch and payment method, cost and profit by day, dues by age, branch and Excel; API unit 760, integration 388, web 314 unit and 79 e2e |
 | [U11](sessions/U11.md) | Excel import: products, customers, suppliers | V1, T5, U2 | done | Decided here (2026-12-26): headers are "English / বাংলা", matched by the English part in any order; the example row (SKU/code EXAMPLE) is ignored; a SKU or code the shop has is skipped before validation, a repeat inside the file is an error; error texts are English; a file is at most 1 MB, 30 MB unpacked and 2000 rows a sheet; branch by name or code, blank is the main branch; opening stock needs a buying price; a category is matched by name or created; one stock_opening journal per file, so check_books.py is unchanged |
 | [U12](sessions/U12.md) | Change log screen for the owner | S5, T6 | todo |  |
 | [R4](sessions/R4.md) | Branches: address and phone on papers | U7 | todo |  |
@@ -46,7 +46,16 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [V15](sessions/V15.md) | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |
 | [V16](sessions/V16.md) | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | todo |  |
 | [V3](sessions/V3.md) | VAT consultant review | user | blocked | Waits for a VAT consultant. |
-| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V3, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, X4, X7 | todo |  |
+| [V18](sessions/V18.md) | API: checks at the start and at sign-in | U13 | todo |  |
+| [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | todo |  |
+| [V20](sessions/V20.md) | Infra: transport, gateway and Compose hardening | V13 | todo |  |
+| [V21](sessions/V21.md) | API: encrypted gateway secrets and a fixed image | V11, V13 | todo |  |
+| [V22](sessions/V22.md) | Mobile: data on the phone | V10 | todo |  |
+| [V23](sessions/V23.md) | DB+API: long lists in pages, no query per row, indexes | U13, U14 | todo |  |
+| [V24](sessions/V24.md) | Web: paged lists and search on the server | V23 | todo |  |
+| [V25](sessions/V25.md) | Mobile: a shop with many products | V23, V14, V22 | todo |  |
+| [V26](sessions/V26.md) | API+infra: load check and server size | V23, V15 | todo |  |
+| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V3, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, X4, X7 | todo |  |
 
 **Done** (notes in the finished sessions file): P0, A1, A2, A3, A4, B1, B2, B3, B4, B5, B6, B7, C1, C2, D1, D2, D3, E1, E2, E3, E4, F1, F2, G1, G2, F3, H3, I0, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6, K1, S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, R1, R2, U4, K2.
 

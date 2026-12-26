@@ -9,6 +9,7 @@ import { environment } from '../../../environments/environment';
 import { DateRange } from '../../shared/components/date-range.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
+import { ReportBranchComponent } from './report-branch.component';
 import { saveBlob } from './save-blob';
 
 interface SalesTotals {
@@ -20,6 +21,9 @@ interface SalesTotals {
   received: string;
   refunded: string;
   due_created: string;
+  net_sales: string;
+  cost: string;
+  profit: string;
 }
 
 /** `day` is DD-MM-YYYY, as the API writes dates. The totals have none. */
@@ -34,8 +38,11 @@ export function dayFilter(day: string): { date_from: string; date_to: string } {
 @Component({
   selector: 'app-sales-by-day',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, TranslocoModule, ShopperButtonComponent, ShopperDataGridComponent],
+  imports: [
+    DecimalPipe, RouterLink, TranslocoModule, ReportBranchComponent, ShopperButtonComponent, ShopperDataGridComponent,
+  ],
   template: `
+    <app-report-branch class="mb-4 block" (branchChange)="setBranch($event)" />
     @if (error(); as key) {
       <p role="alert" class="notice notice--error">{{ key | transloco }}</p>
     } @else if (loading()) {
@@ -85,9 +92,17 @@ export class SalesByDayComponent implements OnChanges, OnDestroy {
 
   readonly columns = [
     { key: 'day', label: 'invoices.cols.date' },
-    ...['sales_count', 'sales_total', 'returns_total', 'net_total', 'vat_total', 'received', 'refunded', 'due_created']
+    ...['sales_count', 'sales_total', 'returns_total', 'net_total', 'vat_total', 'received', 'refunded', 'due_created',
+      'net_sales', 'cost', 'profit']
       .map((key) => ({ key, label: `reports.sales.${key}`, align: 'right' })),
   ];
+
+  private branch = '';
+
+  setBranch(branch: string): void {
+    this.branch = branch;
+    this.ngOnChanges();
+  }
 
   ngOnChanges(): void {
     // A slow answer for an earlier range must not replace this one.
@@ -126,7 +141,8 @@ export class SalesByDayComponent implements OnChanges, OnDestroy {
     });
   }
 
-  private params() {
-    return { date_from: this.range.from, date_to: this.range.to };
+  private params(): Record<string, string> {
+    const params = { date_from: this.range.from, date_to: this.range.to };
+    return this.branch ? { ...params, branch_id: this.branch } : params;
   }
 }

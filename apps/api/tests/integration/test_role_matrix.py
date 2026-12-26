@@ -150,6 +150,8 @@ ROWS = {
     ]),
     "sales by day": (OFFICE, [
         ("GET", f"{T}/reports/sales-by-day?date_from=2026-12-01&date_to=2026-12-31", {}, None, 200),
+        ("GET", f"{T}/reports/sales?by=product&date_from=2026-12-01&date_to=2026-12-31", {}, None, 200),
+        ("GET", f"{T}/reports/due-ages", {}, None, 200),
     ]),
     "books": (OFFICE, [
         ("GET", f"{T}/books/{report}?date_from=2026-12-01&date_to=2026-12-31", {}, None, 200)

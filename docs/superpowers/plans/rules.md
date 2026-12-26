@@ -5,7 +5,7 @@ Read once per session, with `AGENTS.md`.
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-26):** API unit `760 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `387 passed, 0 skipped`. Web: `ng test` 311 passed, Playwright e2e 78 passed, `ng build` passes. Mobile: `flutter test` 180 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-26):** API unit `760 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `388 passed, 0 skipped`. Web: `ng test` 314 passed, Playwright e2e 79 passed, `ng build` passes. Mobile: `flutter test` 180 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.

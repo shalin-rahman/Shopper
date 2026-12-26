@@ -88,9 +88,18 @@
     "leaveUnsaved": "You have unsaved changes. Leave this page?",
     "theme": "Theme",
     "themeNames": {
-      "default": "Default", "midnight": "Midnight", "emerald": "Emerald", "ruby": "Ruby",
-      "cyberpunk": "Cyberpunk", "amber": "Amber", "lavender": "Lavender", "ocean": "Ocean",
-      "sunset": "Sunset", "forest": "Forest", "slate": "Slate", "gold": "Gold"
+      "default": "Default",
+      "midnight": "Midnight",
+      "emerald": "Emerald",
+      "ruby": "Ruby",
+      "cyberpunk": "Cyberpunk",
+      "amber": "Amber",
+      "lavender": "Lavender",
+      "ocean": "Ocean",
+      "sunset": "Sunset",
+      "forest": "Forest",
+      "slate": "Slate",
+      "gold": "Gold"
     },
     "language": "Default language",
     "legalTitleEn": "Legal name (English)",
@@ -207,7 +216,10 @@
     "deleteFailed": "Could not delete the shop."
   },
   "home": {
-    "lowStock": {"title": "Low stock: {{count}}", "line": "{{left}} {{unit}} left · order {{order}}"},
+    "lowStock": {
+      "title": "Low stock: {{count}}",
+      "line": "{{left}} {{unit}} left · order {{order}}"
+    },
     "heroTitle": "Welcome to your business hub.",
     "heroText": "Manage sales, stock, accounts and VAT in one place.",
     "viewCatalog": "View catalog",
@@ -931,7 +943,10 @@
       "received": "Received",
       "refunded": "Refunded",
       "due_created": "Still due",
-      "tooLong": "Choose at most 366 days."
+      "tooLong": "Choose at most 366 days.",
+      "net_sales": "Net sales",
+      "cost": "Cost",
+      "profit": "Profit"
     },
     "books": {
       "views": {
@@ -1004,7 +1019,9 @@
       "vat": "VAT register (6.3)",
       "analytics": "Analytics & EOQ",
       "mushak61": "Mushak 6.1",
-      "mushak610": "Mushak 6.10"
+      "mushak610": "Mushak 6.10",
+      "breakdown": "Sales by…",
+      "dues": "Due list"
     },
     "cols": {
       "buyerNumber": "BIN / NID / TIN",
@@ -1015,6 +1032,47 @@
       "eoq": "EOQ qty",
       "taxable": "Taxable value",
       "vat": "VAT"
+    },
+    "breakdown": {
+      "by": "Group by",
+      "hint": "Amounts are without VAT, as in the accounts. A cancelled sale counts back on the day it was cancelled.",
+      "groups": {
+        "product": "Product",
+        "category": "Category",
+        "brand": "Brand",
+        "cashier": "Cashier",
+        "branch": "Branch",
+        "method": "Payment method"
+      },
+      "methods": {
+        "cash": "Cash",
+        "bkash": "bKash",
+        "nagad": "Nagad",
+        "card": "Card",
+        "bank": "Bank",
+        "due": "Due"
+      },
+      "none": {
+        "product": "Other items",
+        "category": "No category",
+        "brand": "No brand",
+        "cashier": "Unknown",
+        "branch": "Unknown"
+      },
+      "quantity": "Quantity",
+      "net_sales": "Net sales",
+      "vat": "VAT",
+      "cost": "Cost",
+      "profit": "Profit",
+      "returns": "Returned"
+    },
+    "dues": {
+      "hint": "What customers owe today, by the age of the invoice. Money not tied to an invoice pays the oldest first.",
+      "d0_30": "0–30 days",
+      "d31_60": "31–60 days",
+      "d61_90": "61–90 days",
+      "d90_plus": "Over 90 days",
+      "total": "Total"
     }
   },
   "branches": {

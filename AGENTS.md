@@ -12,14 +12,14 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 
 ## Commands
 - API: `cd apps/api && python -m pytest -q` (recorded 2026-12-26: 760 passed without `tests/integration`).
-- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-26: 387 passed, 0 skipped).
-- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-26: 311 unit tests, 78 e2e passed).
+- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-26: 388 passed, 0 skipped).
+- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-26: 314 unit tests, 79 e2e passed).
 - Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-26: 180 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
 - Backups: `docker build -t shopper-backup infra/backup && bash infra/backup/test.sh shopper-backup` (own throwaway servers, about 1 minute; CI job `backup-restore`).
 
 ## Rules that broke things before
 - Never use the `shopper`, `ShoppersDB` or any Neon database. Only the scratch DB `shopper_verify`. The Render deployment keeps its data on Neon; agents and tests never connect to it.
-- Migrations: `002` to `058` are used (`058` is `shifts`); the next free number is `059`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
+- Migrations: `002` to `059` are used (`059` is `stock_counts`); the next free number is `060`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
 - Lock all product rows a request will touch (`services.stock.lock_products`) once, before `lock_levels` and before the first audited insert. An invoice or purchase order is locked before its customer or supplier, and those before products. A tenant-row lock before an audit insert must be `FOR NO KEY UPDATE` (the audit trigger takes an advisory lock).
 - Write `ledger_entries` only through `services/ledger.py` (a unit test checks this), last in the transaction: after products and stock levels. A test shop needs `provision_system_accounts`, or every sale is refused. Migrations 049 to 051 and their API are released together, with the old API stopped (`docs/DEPLOY.md`); a push to `dev` can deploy to Render.
 - An opening due is an invoice or purchase order with `is_opening`: leave it out of every sales, purchase, VAT and Mushak query, but not out of what is owed. Read what is owed through `services/party.py`.

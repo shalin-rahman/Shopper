@@ -11,17 +11,19 @@ import { DateRange, DateRangeComponent, quickRange } from '../../shared/componen
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { BooksComponent } from './books.component';
+import { DueAgesComponent } from './due-ages.component';
+import { SalesBreakdownComponent } from './sales-breakdown.component';
 import { SalesByDayComponent } from './sales-by-day.component';
 import { saveBlob } from './save-blob';
 
-type ReportTab = 'sales' | 'books' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610';
+type ReportTab = 'sales' | 'breakdown' | 'dues' | 'books' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610';
 
 @Component({
   selector: 'app-reports-page',
   standalone: true,
   imports: [
     CommonModule, FormsModule, TranslocoModule, BooksComponent, DateRangeComponent, SalesByDayComponent,
-    ShopperButtonComponent, ShopperDataGridComponent,
+    ShopperButtonComponent, ShopperDataGridComponent, DueAgesComponent, SalesBreakdownComponent,
   ],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -59,7 +61,7 @@ type ReportTab = 'sales' | 'books' | 'valuation' | 'aging' | 'vat' | 'analytics'
         }
       </div>
 
-      @if (loadsItself() || activeTab() === 'vat' || activeTab() === 'mushak61') {
+      @if ((loadsItself() && activeTab() !== 'dues') || activeTab() === 'vat' || activeTab() === 'mushak61') {
         <app-date-range [range]="range()" (rangeChange)="setRange($event)" />
       } @else if (activeTab() === 'mushak610') {
         <div class="flex flex-wrap items-end gap-4 rounded-2xl border border-shopper-border bg-shopper-surface p-4">
@@ -84,6 +86,10 @@ type ReportTab = 'sales' | 'books' | 'valuation' | 'aging' | 'vat' | 'analytics'
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm space-y-6">
         @if (activeTab() === 'sales') {
           <app-sales-by-day [range]="range()" />
+        } @else if (activeTab() === 'breakdown') {
+          <app-sales-breakdown [range]="range()" />
+        } @else if (activeTab() === 'dues') {
+          <app-due-ages [refresh]="range()" />
         } @else if (activeTab() === 'books') {
           <app-books [range]="range()" />
         } @else if (loading()) {
@@ -156,7 +162,7 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
 
   readonly activeTab = signal<ReportTab>('sales');
   /** These tabs have their own component, which loads when it gets a range. */
-  readonly loadsItself = computed(() => this.activeTab() === 'sales' || this.activeTab() === 'books');
+  readonly loadsItself = computed(() => ['sales', 'breakdown', 'dues', 'books'].includes(this.activeTab()));
   readonly loading = signal(false);
   readonly errorMsg = signal<string | null>(null);
 
@@ -181,6 +187,8 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
 
   readonly tabs: { id: ReportTab; label: string }[] = [
     { id: 'sales', label: 'reports.tabs.sales' },
+    { id: 'breakdown', label: 'reports.tabs.breakdown' },
+    { id: 'dues', label: 'reports.tabs.dues' },
     { id: 'books', label: 'reports.tabs.books' },
     { id: 'valuation', label: 'reports.tabs.valuation' },
     { id: 'aging', label: 'reports.tabs.aging' },

@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import date
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -15,9 +16,10 @@ from schemas import (
     StockValuationItem, StockValuationReportOut,
     VatRegisterLineOut, VatRegisterReportOut,
     BusinessAnalyticsOut, MethodMoneyOut, SalesSummaryOut,
-    SalesByDayOut, SalesTotalsOut
+    SalesByDayOut, SalesTotalsOut, SalesBreakdownOut, DueAgesOut
 )
 from core.clock import shop_today
+from services.sales_report import BUCKETS, daily_income, due_ages, sales_by
 from core.tax_numbers import HIGH_VALUE
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep
@@ -25,7 +27,7 @@ from core.dependencies import AccountantDep
 router = APIRouter(prefix="/v1/tenant/reports", tags=["reports"])
 
 # What the summary and the report by day are both made of, so they cannot differ. $1 and $2 are the
-# first and the last day.
+# first and the last day, $3 a branch or null.
 # Drafts, cancelled invoices and opening dues are not sales. A return lowers its invoice's total but not its VAT, so
 # what was sold is the total plus the credit notes.
 _EVENTS_SQL = """
@@ -39,33 +41,40 @@ _EVENTS_SQL = """
         ) c ON c.invoice_id = i.id
         WHERE i.status NOT IN ('draft', 'cancelled') AND NOT i.is_opening
           AND i.created_at >= $1::date AND i.created_at < $2::date + 1
+          AND ($3::uuid IS NULL OR COALESCE(i.branch_id, (SELECT id FROM tenant_data.branches WHERE is_main)) = $3)
     ),
     given_back AS (
-        SELECT created_at::date AS day, total_adjustment AS total, adjustment_amount_vat AS vat
-        FROM tenant_data.credit_notes
-        WHERE created_at >= $1::date AND created_at < $2::date + 1
+        SELECT n.created_at::date AS day, n.total_adjustment AS total, n.adjustment_amount_vat AS vat
+        FROM tenant_data.credit_notes n
+        LEFT JOIN tenant_data.invoices i ON i.id = n.invoice_id
+        WHERE n.created_at >= $1::date AND n.created_at < $2::date + 1
+          AND ($3::uuid IS NULL OR COALESCE(i.branch_id, (SELECT id FROM tenant_data.branches WHERE is_main)) = $3)
     ),
     -- Money on the day it changed hands. A till sale may arrive days later, so its payment takes the
     -- sale's date. A collection counts by its own date and not again when it is tied to an invoice.
     all_money AS (
         SELECT s.payment_method, s.amount AS received, 0 AS refunded,
-               CASE WHEN s.source = 'counter' THEN s.created_at ELSE i.created_at END AS at
+               CASE WHEN s.source = 'counter' THEN s.created_at ELSE i.created_at END AS at, i.branch_id
         FROM tenant_data.invoice_settlements s
         JOIN tenant_data.invoices i ON i.id = s.invoice_id
         WHERE s.source <> 'collection' AND s.status = 'completed' AND i.status <> 'cancelled'
         UNION ALL
-        SELECT payment_method, amount, 0, collection_date::timestamptz
-        FROM tenant_data.customer_collections
+        -- A collection has no branch of its own: its journal has.
+        SELECT payment_method, amount, 0, collection_date::timestamptz,
+               (SELECT l.branch_id FROM tenant_data.ledger_entries l
+                WHERE l.reference_type = 'collection' AND l.reference_id = c.id LIMIT 1)
+        FROM tenant_data.customer_collections c
         UNION ALL
-        SELECT p.gateway, p.amount, 0, p.created_at
+        SELECT p.gateway, p.amount, 0, p.created_at, i.branch_id
         FROM tenant_data.payments p
         LEFT JOIN tenant_data.invoices i ON i.id = p.invoice_id
         WHERE p.status = 'completed' AND i.status IS DISTINCT FROM 'cancelled'
         UNION ALL
-        SELECT payment_method, 0, amount, created_at
-        FROM tenant_data.invoice_refunds
+        SELECT f.payment_method, 0, f.amount, f.created_at, i.branch_id
+        FROM tenant_data.invoice_refunds f
+        LEFT JOIN tenant_data.invoices i ON i.id = f.invoice_id
         UNION ALL
-        SELECT p.gateway, 0, r.amount, r.created_at
+        SELECT p.gateway, 0, r.amount, r.created_at, i.branch_id
         FROM tenant_data.payment_refunds r
         JOIN tenant_data.payments p ON p.id = r.payment_id
         LEFT JOIN tenant_data.invoices i ON i.id = p.invoice_id
@@ -75,6 +84,7 @@ _EVENTS_SQL = """
         SELECT at::date AS day, payment_method, received, refunded
         FROM all_money
         WHERE at >= $1::date AND at < $2::date + 1
+          AND ($3::uuid IS NULL OR COALESCE(branch_id, (SELECT id FROM tenant_data.branches WHERE is_main)) = $3)
     )
 """
 
@@ -126,13 +136,25 @@ def _check_range(date_from: date, date_to: date) -> None:
         raise HTTPException(status_code=422, detail="date_to is before date_from")
 
 
+def _check_days(date_from: date, date_to: date) -> None:
+    _check_range(date_from, date_to)
+    if (date_to - date_from).days >= MAX_REPORT_DAYS:
+        raise HTTPException(status_code=422, detail=f"Choose at most {MAX_REPORT_DAYS} days")
+
+
+async def _check_branch(conn, branch_id: UUID | None) -> None:
+    # A closed branch still has its history.
+    if branch_id and not await conn.fetchval("SELECT 1 FROM tenant_data.branches WHERE id = $1", branch_id):
+        raise HTTPException(status_code=404, detail="Branch not found")
+
+
 @router.get("/summary", response_model=SalesSummaryOut)
 async def sales_summary(ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date):
     """Sales, returns and money of a range of days, and the stock held now."""
     _check_range(date_from, date_to)
     async with ctx.transaction() as conn:
-        totals = await conn.fetchrow(_SALES_SQL, date_from, date_to)
-        money = await conn.fetch(_MONEY_SQL, date_from, date_to)
+        totals = await conn.fetchrow(_SALES_SQL, date_from, date_to, None)
+        money = await conn.fetch(_MONEY_SQL, date_from, date_to, None)
     return SalesSummaryOut(
         date_from=date_from, date_to=date_to, **dict(totals),
         collected=[MethodMoneyOut(**dict(row)) for row in money],
@@ -142,24 +164,75 @@ async def sales_summary(ctx: TenantCtxDep, _auth: AccountantDep, date_from: date
 @router.get("/sales-by-day", response_model=SalesByDayOut)
 async def sales_by_day(
     ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date,
-    format: Literal["json", "xlsx"] = "json",
+    branch_id: UUID | None = None, format: Literal["json", "xlsx"] = "json",
 ):
-    """One row for each day, days without sales included, and the totals. The totals equal /summary."""
-    _check_range(date_from, date_to)
-    if (date_to - date_from).days >= MAX_REPORT_DAYS:
-        raise HTTPException(status_code=422, detail=f"Choose at most {MAX_REPORT_DAYS} days")
+    """One row for each day, days without sales included, and the totals. The totals equal /summary.
+
+    Net sales, cost and profit are those of the books.
+    """
+    _check_days(date_from, date_to)
     async with ctx.transaction() as conn:
-        rows = [dict(row) for row in await conn.fetch(_BY_DAY_SQL, date_from, date_to)]
+        await _check_branch(conn, branch_id)
+        rows = [dict(row) for row in await conn.fetch(_BY_DAY_SQL, date_from, date_to, branch_id)]
+        income = await daily_income(conn, date_from, date_to, branch_id)
+    for row in rows:
+        row["net_sales"], row["cost"] = income[row["day"]]
+        row["profit"] = row["net_sales"] - row["cost"]
     totals = {key: sum(row[key] for row in rows) for key in SalesTotalsOut.model_fields}
     if format == "xlsx":
         lines = [[row["day"], *(row[key] for key in totals)] for row in rows]
         output = await run_in_threadpool(
             _workbook, "Sales by day",
-            ["Date", "Sales", "Sold", "Returned", "Net", "VAT", "Received", "Refunded", "Still due"],
+            ["Date", "Sales", "Sold", "Returned", "Net", "VAT", "Received", "Refunded", "Still due",
+             "Net sales", "Cost", "Profit"],
             [*lines, ["Total", *totals.values()]],
         )
         return _xlsx(output, f"sales_by_day_{date_from}_to_{date_to}.xlsx")
     return SalesByDayOut(date_from=date_from, date_to=date_to, days=rows, totals=totals)
+
+
+@router.get("/sales", response_model=SalesBreakdownOut)
+async def sales_breakdown(
+    ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date,
+    by: Literal["product", "category", "brand", "cashier", "branch", "method"],
+    branch_id: UUID | None = None, format: Literal["json", "xlsx"] = "json",
+):
+    """Sales of a range of days in groups. Net sales adds up to sales income in the books."""
+    _check_days(date_from, date_to)
+    async with ctx.transaction() as conn:
+        await _check_branch(conn, branch_id)
+        rows, totals = await sales_by(conn, by, date_from, date_to, branch_id)
+    if format == "xlsx":
+        columns = ("quantity", "net_sales", "vat", "cost", "profit", "returns")
+        lines = [[row["name"] or "-", *(row[key] for key in columns)] for row in rows]
+        output = await run_in_threadpool(
+            _workbook, f"Sales by {by}", [by.title(), "Quantity", "Net sales", "VAT", "Cost", "Profit", "Returns"],
+            [*lines, ["Total", *(totals[key] for key in columns)]],
+        )
+        return _xlsx(output, f"sales_by_{by}_{date_from}_to_{date_to}.xlsx")
+    return SalesBreakdownOut(by=by, date_from=date_from, date_to=date_to, rows=rows, totals=totals)
+
+
+@router.get("/due-ages", response_model=DueAgesOut)
+async def due_ages_report(
+    ctx: TenantCtxDep, _auth: AccountantDep, branch_id: UUID | None = None,
+    format: Literal["json", "xlsx"] = "json",
+):
+    """What customers owe today, by the age of the invoices."""
+    today = shop_today()
+    async with ctx.transaction() as conn:
+        await _check_branch(conn, branch_id)
+        rows, totals = await due_ages(conn, today, branch_id)
+    if format == "xlsx":
+        columns = (*BUCKETS, "total")
+        lines = [[row["name"], row["phone"], *(row[key] for key in columns)] for row in rows]
+        output = await run_in_threadpool(
+            _workbook, "Dues by age",
+            ["Customer", "Phone", "0-30 days", "31-60 days", "61-90 days", "Over 90 days", "Total"],
+            [*lines, ["Total", "", *(totals[key] for key in columns)]],
+        )
+        return _xlsx(output, f"dues_by_age_{today}.xlsx")
+    return DueAgesOut(as_of=today, rows=rows, totals=totals)
 
 
 @router.get("/inventory-aging", response_model=InventoryAgingReportOut)

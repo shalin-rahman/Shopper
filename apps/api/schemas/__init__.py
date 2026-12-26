@@ -17,7 +17,7 @@ from schemas.report import (
     InventoryAgingBucket, InventoryAgingItem, InventoryAgingReportOut,
     StockValuationItem, StockValuationReportOut,
     VatRegisterLineOut, VatRegisterReportOut, BusinessAnalyticsOut,
-    MethodMoneyOut, SalesSummaryOut, SalesByDayOut, SalesTotalsOut,
+    MethodMoneyOut, SalesSummaryOut, SalesByDayOut, SalesTotalsOut, SalesBreakdownOut, DueAgesOut,
     TrialBalanceOut, ProfitLossOut, BalanceSheetOut, LedgerViewOut,
 )
 from schemas.storefront import StorefrontProductOut, StorefrontProductListResponse
@@ -44,7 +44,7 @@ __all__ = [
     "InventoryAgingBucket", "InventoryAgingItem", "InventoryAgingReportOut",
     "StockValuationItem", "StockValuationReportOut",
     "VatRegisterLineOut", "VatRegisterReportOut", "BusinessAnalyticsOut",
-    "MethodMoneyOut", "SalesSummaryOut", "SalesByDayOut", "SalesTotalsOut",
+    "MethodMoneyOut", "SalesSummaryOut", "SalesByDayOut", "SalesTotalsOut", "SalesBreakdownOut", "DueAgesOut",
     "TrialBalanceOut", "ProfitLossOut", "BalanceSheetOut", "LedgerViewOut",
     "StorefrontProductOut", "StorefrontProductListResponse",
     "TenantSettingsOut", "TenantSettingsInternalOut", "TenantSettingsUpdate",

@@ -302,6 +302,14 @@ export const test = base.extend<Fixtures>({
       if (pathname.endsWith('/v1/tenant/reports/sales-by-day')) {
         return route.fulfill({ json: SALES_BY_DAY });
       }
+      if (pathname.endsWith('/v1/tenant/reports/sales')) {
+        const figures = { quantity: '12345.678', net_sales: '9876543.21', vat: '1481481.48', cost: '8000000.00', profit: '1876543.21', returns: '1200.00' };
+        return route.fulfill({ json: { totals: figures, rows: [{ key: 'p1', name: 'Miniket rice', name_bn: 'মিনিকেট চাল', ...figures }] } });
+      }
+      if (pathname.endsWith('/v1/tenant/reports/due-ages')) {
+        const ages = { d0_30: '120.00', d31_60: '200.00', d61_90: '0.00', d90_plus: '1234567.89', total: '1234887.89' };
+        return route.fulfill({ json: { totals: ages, rows: [{ customer_id: 'c1', name: 'Karim', name_bn: 'আব্দুল করিম', phone: '01712345678', ...ages }] } });
+      }
       if (pathname.endsWith('/v1/tenant/reports/summary')) {
         return route.fulfill({ json: SUMMARY });
       }

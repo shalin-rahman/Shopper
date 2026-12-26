@@ -1786,6 +1786,131 @@
         "title": "DeleteTenantBody",
         "type": "object"
       },
+      "DueAgeRowOut": {
+        "properties": {
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "string"
+          },
+          "d0_30": {
+            "title": "D0 30",
+            "type": "string"
+          },
+          "d31_60": {
+            "title": "D31 60",
+            "type": "string"
+          },
+          "d61_90": {
+            "title": "D61 90",
+            "type": "string"
+          },
+          "d90_plus": {
+            "title": "D90 Plus",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Bn"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "d0_30",
+          "d31_60",
+          "d61_90",
+          "d90_plus",
+          "total",
+          "customer_id",
+          "name",
+          "name_bn",
+          "phone"
+        ],
+        "title": "DueAgeRowOut",
+        "type": "object"
+      },
+      "DueAgeTotalsOut": {
+        "properties": {
+          "d0_30": {
+            "title": "D0 30",
+            "type": "string"
+          },
+          "d31_60": {
+            "title": "D31 60",
+            "type": "string"
+          },
+          "d61_90": {
+            "title": "D61 90",
+            "type": "string"
+          },
+          "d90_plus": {
+            "title": "D90 Plus",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "d0_30",
+          "d31_60",
+          "d61_90",
+          "d90_plus",
+          "total"
+        ],
+        "title": "DueAgeTotalsOut",
+        "type": "object"
+      },
+      "DueAgesOut": {
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DueAgeRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/DueAgeTotalsOut"
+          }
+        },
+        "required": [
+          "as_of",
+          "rows",
+          "totals"
+        ],
+        "title": "DueAgesOut",
+        "type": "object"
+      },
       "ExpenseCategoryTotal": {
         "properties": {
           "category_id": {
@@ -5092,6 +5217,41 @@
         "title": "RowError",
         "type": "object"
       },
+      "SalesBreakdownOut": {
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "date_from": {
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "title": "Date To",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SalesGroupOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SalesFiguresOut"
+          }
+        },
+        "required": [
+          "by",
+          "date_from",
+          "date_to",
+          "rows",
+          "totals"
+        ],
+        "title": "SalesBreakdownOut",
+        "type": "object"
+      },
       "SalesByDayOut": {
         "properties": {
           "date_from": {
@@ -5124,6 +5284,10 @@
       },
       "SalesDayOut": {
         "properties": {
+          "cost": {
+            "title": "Cost",
+            "type": "string"
+          },
           "day": {
             "title": "Day",
             "type": "string"
@@ -5132,8 +5296,16 @@
             "title": "Due Created",
             "type": "string"
           },
+          "net_sales": {
+            "title": "Net Sales",
+            "type": "string"
+          },
           "net_total": {
             "title": "Net Total",
+            "type": "string"
+          },
+          "profit": {
+            "title": "Profit",
             "type": "string"
           },
           "received": {
@@ -5170,9 +5342,138 @@
           "received",
           "refunded",
           "due_created",
+          "net_sales",
+          "cost",
+          "profit",
           "day"
         ],
         "title": "SalesDayOut",
+        "type": "object"
+      },
+      "SalesFiguresOut": {
+        "properties": {
+          "cost": {
+            "title": "Cost",
+            "type": "string"
+          },
+          "net_sales": {
+            "title": "Net Sales",
+            "type": "string"
+          },
+          "profit": {
+            "title": "Profit",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "returns": {
+            "title": "Returns",
+            "type": "string"
+          },
+          "vat": {
+            "title": "Vat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity",
+          "net_sales",
+          "vat",
+          "cost",
+          "profit",
+          "returns"
+        ],
+        "title": "SalesFiguresOut",
+        "type": "object"
+      },
+      "SalesGroupOut": {
+        "properties": {
+          "cost": {
+            "title": "Cost",
+            "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Bn"
+          },
+          "net_sales": {
+            "title": "Net Sales",
+            "type": "string"
+          },
+          "profit": {
+            "title": "Profit",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "returns": {
+            "title": "Returns",
+            "type": "string"
+          },
+          "vat": {
+            "title": "Vat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity",
+          "net_sales",
+          "vat",
+          "cost",
+          "profit",
+          "returns",
+          "key",
+          "name",
+          "name_bn"
+        ],
+        "title": "SalesGroupOut",
         "type": "object"
       },
       "SalesReturnCreate": {
@@ -5333,12 +5634,24 @@
       },
       "SalesTotalsOut": {
         "properties": {
+          "cost": {
+            "title": "Cost",
+            "type": "string"
+          },
           "due_created": {
             "title": "Due Created",
             "type": "string"
           },
+          "net_sales": {
+            "title": "Net Sales",
+            "type": "string"
+          },
           "net_total": {
             "title": "Net Total",
+            "type": "string"
+          },
+          "profit": {
+            "title": "Profit",
             "type": "string"
           },
           "received": {
@@ -5374,7 +5687,10 @@
           "vat_total",
           "received",
           "refunded",
-          "due_created"
+          "due_created",
+          "net_sales",
+          "cost",
+          "profit"
         ],
         "title": "SalesTotalsOut",
         "type": "object"
@@ -14170,6 +14486,76 @@
         ]
       }
     },
+    "/v1/tenant/reports/due-ages": {
+      "get": {
+        "description": "What customers owe today, by the age of the invoices.",
+        "operationId": "due_ages_report_v1_tenant_reports_due_ages_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueAgesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Due Ages Report",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/tenant/reports/inventory-aging": {
       "get": {
         "operationId": "inventory_aging_report_v1_tenant_reports_inventory_aging_get",
@@ -14344,9 +14730,116 @@
         ]
       }
     },
+    "/v1/tenant/reports/sales": {
+      "get": {
+        "description": "Sales of a range of days in groups. Net sales adds up to sales income in the books.",
+        "operationId": "sales_breakdown_v1_tenant_reports_sales_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "enum": [
+                "product",
+                "category",
+                "brand",
+                "cashier",
+                "branch",
+                "method"
+              ],
+              "title": "By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBreakdownOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sales Breakdown",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/tenant/reports/sales-by-day": {
       "get": {
-        "description": "One row for each day, days without sales included, and the totals. The totals equal /summary.",
+        "description": "One row for each day, days without sales included, and the totals. The totals equal /summary.\n\nNet sales, cost and profit are those of the books.",
         "operationId": "sales_by_day_v1_tenant_reports_sales_by_day_get",
         "parameters": [
           {
@@ -14367,6 +14860,23 @@
               "format": "date",
               "title": "Date To",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Id"
             }
           },
           {

@@ -503,7 +503,7 @@ async def test_sales_by_day_equals_a_hand_worked_example(live_settings):
         sheet = list(openpyxl.load_workbook(io.BytesIO(got.content)).active.iter_rows(values_only=True))
         assert len(sheet) == 6 and sheet[1][0].date() == first_day
         assert sheet[-1][0] == "Total"
-        assert [Decimal(str(v)) for v in sheet[-1][1:]] == values(body["totals"])
+        assert [Decimal(str(v)) for v in sheet[-1][1:9]] == values(body["totals"])
 
 
 @pytest.mark.asyncio

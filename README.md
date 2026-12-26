@@ -18,8 +18,10 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 - Retail and wholesale customers with a delivery address, supplier bank and wallet details shown when paying, and your own fields on both.
 - Price tag printing, and product scanning in the mobile app, which shows the brand and manufacturer.
 - Size and colour variants, custom product fields, batch and expiry tracking.
+- Low-stock list with suggested quantities, and stock counts that a manager approves.
 - Goods sold by weight, volume or length in decimals (1.5 kg), and goods bought by the box and sold by the piece, in the API and on the web.
 - Till bill discount with a cashier limit and manager sign-in, a customer by phone number, and a list of till sales for the office to check.
+- Sales reports by day, product, category, brand, cashier, branch and payment method, with cost and profit, and dues by age; Excel.
 - Shifts: opening cash, counted cash and the difference, on the web and the till (also offline), with a day-end report by branch and cashier.
 - Counter payments on an invoice, collecting a due on a chosen invoice, and refunds after a return, in the API and on the web.
 - Nightly database backups with a restore check (Docker Compose).

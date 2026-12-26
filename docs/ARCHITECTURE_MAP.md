@@ -235,7 +235,9 @@ graph TB
 | `GET` | `/vat-register/export/excel` | `vat_register_excel_export` |
 | `GET` | `/business-analytics` | `business_analytics_report` |
 | `GET` | `/summary` | `sales_summary` (`date_from`, `date_to`: sales, returns, due, money by method, stock value, `review_count`: till sales to check) |
-| `GET` | `/sales-by-day` | `sales_by_day` (`date_from`, `date_to`, at most 366 days; `format=xlsx` for Excel; same totals as `/summary`) |
+| `GET` | `/sales-by-day` | `sales_by_day` (`date_from`, `date_to`, at most 366 days; `format=xlsx` for Excel; same totals as `/summary`; `branch_id`, net sales, cost and profit) |
+| `GET` | `/sales` | `sales_report` (`by` = product, category, brand, cashier, branch or method; `date_from`, `date_to`, `branch_id`, `format=xlsx`; `services/sales_report.py`) |
+| `GET` | `/due-ages` | `due_ages_report` (`branch_id`, `format=xlsx`) |
 | `GET` | `/mushak-6-10` | `mushak_6_10_report` |
 | `GET` | `/mushak-6-1` | `mushak_6_1_report` |
 
@@ -255,6 +257,11 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `POST` | `/adjust` | `stock_adjust` | Decrease stock (damage/return) |
 | `POST` | `/transfer` | `create_stock_transfer` | recorded in `stock_transactions`. All three stock routes take an optional `request_id`: a repeat returns the first answer, another use of the id is 409 |
 | `GET` | `/batches` | batches of one SKU | `?sku` |
+| `GET` | `/low-stock` | goods at or below the reorder level | per branch, with a suggested quantity |
+| `POST` `GET` | `/counts` | start and list stock counts | |
+| `GET` | `/counts/{id}` | one count with differences | |
+| `PUT` | `/counts/{id}/lines` | enter counted quantities | |
+| `POST` | `/counts/{id}/approve`, `/cancel` | approve or cancel | manager |
 | `GET` | `/expiring` | stock expiring soon | `?days`, counted from the Bangladesh day |
 | `PATCH` | `/batches/{id}` | edit batch number or expiry date | |
 | `GET` | `/history` | `get_inventory_history` | Audit trail of all movements |
@@ -409,6 +416,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/invoice_lines.py` | `_calculate_invoice_totals`, `_split_discount`, `_write_sales_vat_lines`, `_restock_at_sale_cost`, `_insert_refund`, `_read_invoice`, `_row_to_out` | Invoice line sums, VAT lines, restock, refunds and answers shared by the three invoice routers |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
+| `services/sales_report.py` | `shares`, `sales_by`, `daily_income`, `due_ages` | Sales in groups from the ledger's amounts, and customer dues by age |
 | `services/units.py` | `allows_decimal`, `check_qty`, `require_qty`, `line_money`, `format_qty` | Quantities by unit (3 decimals for weighed goods, named in English or Bangla, else whole), the price of a sale line in whole paisa, quantities on papers |
 | `services/packs.py` | `check_line`, `find_pack`, `require_active`, `piece_price`, `paper_qty`, `paper_price` | Lines given in packs (box, carton), turned into the product's own unit |
 | `services/statement_pdf.py` | `StatementDep`, `answer_statement`, `statement_pdf` | Statement as JSON or PDF; one font per word, Bangla letters joined with `uharfbuzz` |
@@ -535,8 +543,10 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 #### Reports Feature (`features/reports/`)
 | File | Component | Purpose |
 |------|-----------|---------|
-| `reports-page.component.ts` | `ReportsPageComponent` | Tabs: sales, accounts, stock value, aging, VAT registers, analytics |
+| `reports-page.component.ts` | `ReportsPageComponent` | Tabs: sales, sales by group, dues, accounts, stock value, aging, VAT registers, analytics |
 | `sales-by-day.component.ts` | `SalesByDayComponent` | Sales, returns, VAT, money and dues per day; a day opens its invoices |
+| `sales-breakdown.component.ts`, `due-ages.component.ts` | `SalesBreakdownComponent`, `DueAgesComponent` | Sales by product, category, brand, cashier, branch or method; dues by age |
+| `report-branch.component.ts` | `ReportBranchComponent` | Branch choice of the sales reports |
 | `books.component.ts` | `BooksComponent` | Profit and loss, balance sheet, cash book, trial balance; branch choice and Excel |
 
 #### Accounting Feature (`features/accounting/`)
@@ -1228,6 +1238,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `056_party_details.sql` | `customer_type`, `delivery_address`, `attributes` on `customers`; `trade_license_no`, bank and wallet fields, `attributes` on `suppliers` |
 | `057_till_limits.sql` | `cashier_discount_limit_pct` on `tenants`; `review_flags` on `invoices` |
 | `058_shifts.sql` | `shifts`; `shift_id` on money records, filled by a trigger from the caller's open shift; `paid_amount` on `stock_transactions` |
+| `059_stock_counts.sql` | `stock_counts`, `stock_count_lines` |
 
 ### 5.4 RLS Policies
 
@@ -1279,6 +1290,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_api_fixes.py` | Health breakdown, customer/supplier/staff updates, collection and expense double entry, Bangla PDF receipt, export tables | Unit |
 | `test_receipts.py` | Text and PDF receipts: discount, received, cashier, decimals, Bangla letters | Unit |
 | `test_own_database.py` | A shop with sales moves to its own database (provision-db, migrate, export) | Integration |
+| `test_sales_reports.py` | Sales in groups and dues by age against account `4000` | Integration (needs PostgreSQL) |
 | `test_reports_and_admin.py` | Reports, sales by day, dunning on a real DB | Integration (needs PostgreSQL) |
 | `conftest.py` | Shared fixtures | Config |
 
@@ -1432,6 +1444,7 @@ Routers access via:
 | `POST /v1/tenant/payments/ipn/{gw}` | *(server-to-server webhook)* | *(N/A)* |
 | `GET /v1/storefront/products` | *(not wired yet)* | *(not wired yet)* |
 | `GET /v1/tenant/reports/summary` | `HomeComponent` | *(home uses the phone's own data)* |
+| `GET /v1/tenant/reports/sales`, `/due-ages` | `SalesBreakdownComponent`, `DueAgesComponent` | *(web only)* |
 | `GET /v1/tenant/reports/sales-by-day` | `SalesByDayComponent` (Reports page, first tab) | *(web only)* |
 | `GET /v1/tenant/books/*` | `BooksComponent` (Reports page, second tab) | *(web only)* |
 | `GET /v1/tenant/reports/inventory-aging` | `ReportsPageComponent` (also stock-valuation, business-analytics, vat-register, mushak-6-1, mushak-6-10) | *(mobile reports read local data)* |

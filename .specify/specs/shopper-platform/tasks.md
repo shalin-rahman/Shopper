@@ -19,8 +19,6 @@
 ## Open (in the order of the master plan Tracker)
 - [ ] U5: check the till's discount and customer screens on a phone.
 - [ ] U6: try shifts on a phone and the day-end report on a printer.
-- [ ] U8: low stock.
-- [ ] U9: sales reports.
 - [ ] U12: The owner has no screen for the change log.
 - [ ] R4, R3, R7, R8, R5 (in this order; R6 is V2): other records (staff, branches, sales, purchases, expenses, till), to be done before the pilot.
 - [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
@@ -39,6 +37,14 @@
 - [ ] V14: Sales sent to the server are never removed from the phone; a setting per shop, 30 days at first (D26).
 - [ ] V15: server limits as settings, old owner accounts.
 - [ ] V16: operator's details and the buyer-number limit from the server.
+- [ ] V18: checks at the start and at sign-in (TESTING on a server, token expiry, request size, link signing).
+- [ ] V19: limits on public sign-up, certificates and storefront; gateway call outside the transaction (D35).
+- [ ] V20: HTTPS redirect, gateway settings, Compose ports and passwords.
+- [ ] V21: gateway passwords encrypted, fixed dependencies, clean image (D36).
+- [ ] V22: phone backup of app data, customers in plain storage, HTTPS only.
+- [ ] V23, V24: lists in pages, a query per order, indexes, delta sync; web paging.
+- [ ] V25: phone with many products (1,000 limit).
+- [ ] V26: load check, workers and connection pools.
 - [ ] V6: Gate: pilot shop.
 
 ### Waits for something outside
