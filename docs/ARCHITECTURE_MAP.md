@@ -163,6 +163,12 @@ graph TB
 
 **Helper:** `_row_to_out(row) -> ProductOut`
 
+#### `imports.py` — prefix `/v1/tenant/import`
+| Method | Path | Purpose | Auth |
+|--------|------|---------|------|
+| `GET` | `/template` | the Excel template (`services/excel_import.py`) | `ManagerDep` |
+| `POST` | `` | check an `.xlsx` of at most 1 MB (`dry_run`, the default), or save it all or nothing | `ManagerDep` |
+
 #### `customers_router.py` — prefix `/v1/tenant/customers`
 | Method | Path | Function |
 |--------|------|----------|
@@ -504,6 +510,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `product.service.ts` | `ProductService` | CRUD API wrapper for products |
 | `product-edit.component.ts` | `ProductEditComponent` | Full product edit: details, category, supplier, custom fields |
 | `catalog-page.component.ts`, `catalog.service.ts` | `CatalogPageComponent` | `/products/catalog`: import from the shared catalog |
+| `settings/import-page.component.ts` | `ImportPageComponent` | `/import`: Excel import of products, customers and suppliers |
 
 #### Admin Feature (`features/admin/`)
 | File | Component / Service | Purpose |

@@ -21,7 +21,6 @@
 - [ ] U6: try shifts on a phone and the day-end report on a printer.
 - [ ] U8: low stock.
 - [ ] U9: sales reports.
-- [ ] U11: Excel import of products, customers and suppliers.
 - [ ] U12: The owner has no screen for the change log.
 - [ ] R4, R3, R7, R8, R5 (in this order; R6 is V2): other records (staff, branches, sales, purchases, expenses, till), to be done before the pilot.
 - [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.

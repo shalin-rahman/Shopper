@@ -13,6 +13,7 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 ## Features added in December 2026
 
 - Ready-made product catalog a shop can import in full, by category, by brand or item by item, with common Bangladeshi brands and their manufacturers.
+- Excel import of products with opening stock, customers and suppliers with their opening dues: download the template, check the file, then save it all or nothing.
 - Shop logo, address, tax numbers and bank or wallet details on invoices and receipts, also on the till's Bluetooth printer (58 or 80 mm, English or Bangla).
 - Retail and wholesale customers with a delivery address, supplier bank and wallet details shown when paying, and your own fields on both.
 - Price tag printing, and product scanning in the mobile app, which shows the brand and manufacturer.

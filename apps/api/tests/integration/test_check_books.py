@@ -581,7 +581,7 @@ class _Shop:
         count = await self.send("/inventory/counts", {}, branch)
         line = next(row for row in count["lines"] if row["sku"] == sku)
         # Some short, or one over.
-        counted = D(line["snapshot_qty"]) + self.rng.choice([-qty, D(1)])
+        counted = D(str(line["snapshot_qty"])) + self.rng.choice([-qty, D(1)])
         saved = await self.client.put(
             f"{T}/inventory/counts/{count['id']}/lines", headers={"X-Shopper-Branch": branch},
             json={"lines": [{"product_id": line["product_id"], "counted_qty": str(counted)}]})
