@@ -35,7 +35,8 @@ describe('InvoiceFormComponent', () => {
   }
 
   beforeEach(async () => {
-    api = jasmine.createSpyObj<InvoiceService>('InvoiceService', ['create']);
+    api = jasmine.createSpyObj<InvoiceService>('InvoiceService', ['create', 'salespeople']);
+    api.salespeople.and.returnValue(of([{ id: 's1', name: 'Karim' }]));
     api.create.and.returnValue(of({ id: 'a1', invoice_no: 'INV-261226-1' } as any));
     await TestBed.configureTestingModule({
       imports: [
@@ -51,8 +52,24 @@ describe('InvoiceFormComponent', () => {
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne((r) => r.url.endsWith('/pos/sync')).flush(SYNC);
-    http.expectOne((r) => r.url.endsWith('/customers')).flush([{ id: 'c1', code: 'C1', name_en: 'Rahim' }]);
+    http.expectOne((r) => r.url.endsWith('/customers')).flush([{ id: 'c1', code: 'C1', name_en: 'Rahim', delivery_address: 'Old bazar' }]);
+    http.expectOne((r) => r.url.endsWith('/settings')).flush({ invoice_terms: 'No return' });
     fixture.detectChanges();
+  });
+
+  it('shows the customer address and the shop terms, and sends only what was changed', () => {
+    scan('111');
+    form.chooseCustomer('c1');
+    form.salespersonId = 's1';
+    form.deliveredBy = ' Jamal ';
+    expect([form.deliveryAddress, form.terms]).toEqual(['Old bazar', 'No return']);
+    form.terms = '';
+    form.submit(false);
+    const sent = api.create.calls.mostRecent().args[0];
+    expect(sent).toEqual(jasmine.objectContaining({
+      customer_id: 'c1', terms: '', salesperson_id: 's1', delivered_by: 'Jamal',
+    }));
+    expect(sent.delivery_address).toBeUndefined();
   });
 
   it('adds a scanned product, and counts a second scan on the same line', () => {
@@ -91,7 +108,7 @@ describe('InvoiceFormComponent', () => {
     scan('333');
     form.addCustom();
     Object.assign(form.lines[1], { description: ' Delivery ', qty: 1, price: 50 });
-    form.customerId = 'c1';
+    form.chooseCustomer('c1');
     form.discount = 5;
     form.submit(false);
     expect(api.create).toHaveBeenCalledOnceWith({

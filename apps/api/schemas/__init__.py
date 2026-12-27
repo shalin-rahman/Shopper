@@ -28,10 +28,10 @@ from schemas.procurement import (
     POLineBase, POLineCreate, POLineOut, POCreate, POOut,
     SupplierPaymentCreate, SupplierPaymentOut,
 )
-from schemas.admin_ops import AccountOpeningSet, AccountTransferCreate, ExpenseCreate, StaffCreate, StaffUpdate
+from schemas.admin_ops import AccountOpeningSet, AccountTransferCreate, BankAccountCreate, BankAccountUpdate, ExpenseCreate, StaffCreate, StaffUpdate
 
 __all__ = [
-    "parse_date", "FormattedDate",
+    "parse_date", "FormattedDate", "BankAccountCreate", "BankAccountUpdate",
     "ProductBase", "ProductCreate", "ProductUpdate", "ProductOut", "LabelItem", "LabelRequest", "VariantRequest", "VariantResult", "CategoryCreate", "CategoryOut", "BrandOut", "PackCreate", "PackUpdate", "PackOut",
     "CustomerBase", "CustomerCreate", "CustomerUpdate", "CustomerOut",
     "CustomerCollectionCreate", "CustomerCollectionOut", "CollectionApply",

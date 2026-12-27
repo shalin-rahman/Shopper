@@ -97,6 +97,7 @@ class Product extends Equatable {
   final List<ProductPack> packs;
   final String? color; // Product color
   final String? size; // Product size
+  final String? variantGroup; // The same for every size and colour of one style
   final Map<String, dynamic>? attributes; // Flexible attributes (material, weight, dimensions, etc.)
   final Map<String, dynamic>? specifications; // Technical specifications
   final List<String>? images; // Multiple product images
@@ -129,6 +130,7 @@ class Product extends Equatable {
     this.packs = const [],
     this.color, // Product color
     this.size, // Product size
+    this.variantGroup,
     this.attributes, // Flexible attributes
     this.specifications, // Technical specifications
     this.images, // Multiple product images
@@ -446,6 +448,7 @@ class Product extends Equatable {
         packs,
         color,
         size,
+        variantGroup,
         attributes,
         specifications,
         images,

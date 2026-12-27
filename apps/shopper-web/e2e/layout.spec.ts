@@ -271,6 +271,11 @@ test.describe('expenses and stock log at 360 px, Bangla', () => {
     const main = page.locator('main');
     await expect(main).toContainText('9,876,543.21');
     await expect(main).toContainText('চা-নাস্তা');
+    await expect(main).toContainText('আব্দুল করিম মিয়া');
+    await page.getByRole('button', { name: bn.expenses.monthly.manage }).click();
+    await page.getByRole('button', { name: bn.expenses.record }).click();
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-expenses.png', fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     const asked = page.waitForRequest((r) => r.url().includes('/tenant/expenses?'));
     await page.getByRole('button', { name: bn.dateRange.lastMonth }).click();
     expect(new URL((await asked).url()).searchParams.get('date_from')).toMatch(/-01$/);

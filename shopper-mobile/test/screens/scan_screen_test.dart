@@ -45,6 +45,12 @@ void main() {
     unit: 'kg', allowDecimal: true, barcode: 'DAL', createdAt: DateTime(2026), updatedAt: DateTime(2026),
   );
 
+  Product shirt(String id, String size) => Product(
+        id: id, nameEn: 'Shirt ($size)', price: 500, isTaxable: false, stockQuantity: 2, isActive: true,
+        barcode: 'SHIRT-$size', size: size, color: 'Blue', variantGroup: 'g1',
+        createdAt: DateTime(2026), updatedAt: DateTime(2026),
+      );
+
   Future<List<ItemAddedToCart>> scanAndAdd(
     WidgetTester tester, Product product, String code, {Future<void> Function()? before, Future<void> Function()? after,
   }) async {
@@ -55,7 +61,11 @@ void main() {
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: ScanScreen(camera: false, findProducts: (_) async => [product]),
+        home: ScanScreen(
+          camera: false,
+          findProducts: (_) async => [product],
+          findVariants: (_) async => [shirt('s', 'M'), shirt('l', 'L')],
+        ),
       ),
     ));
     await tester.enterText(find.byType(TextField), code);
@@ -67,6 +77,14 @@ void main() {
     await after?.call();
     return verify(() => bloc.add(captureAny())).captured.cast<ItemAddedToCart>();
   }
+
+  testWidgets('the card shows size and colour, and another variant can be chosen', (tester) async {
+    expect(await scanAndAdd(tester, shirt('s', 'M'), 'SHIRT-M', before: () async {
+      await tester.tap(find.widgetWithText(ChoiceChip, 'L, Blue'));
+      await tester.pumpAndSettle();
+      expect(find.text('Shirt (L)'), findsOneWidget);
+    }), [const ItemAddedToCart(productId: 'l', quantity: 1)]);
+  });
 
   testWidgets('the code on a box adds the box, and the piece can be chosen instead', (tester) async {
     expect(await scanAndAdd(tester, soap, 'BOX24', before: () async {

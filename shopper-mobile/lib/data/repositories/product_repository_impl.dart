@@ -143,6 +143,15 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   @override
+  Future<Either<Failure, List<Product>>> getVariants(String group) async {
+    try {
+      return Right((await database.getVariants(group)).map(_mapToEntity).toList());
+    } catch (e) {
+      return Left(CacheFailure('Failed to get variants: ${e.toString()}'));
+    }
+  }
+
+  @override
   Future<Either<Failure, List<ProductCategory>>> getCategories() async {
     try {
       final localProducts = await database.getAllProducts();
@@ -195,6 +204,9 @@ class ProductRepositoryImpl implements ProductRepository {
                 category: Value(p.category),
                 brand: Value(p.brand),
                 manufacturer: Value(p.manufacturer),
+                size: Value(p.size),
+                color: Value(p.color),
+                variantGroup: Value(p.variantGroup),
                 stockQuantity: Value(p.stockQuantity),
                 isActive: Value(p.isActive),
                 isTaxable: Value(p.isTaxable),
@@ -322,6 +334,9 @@ class ProductRepositoryImpl implements ProductRepository {
       category: row.category,
       brand: row.brand,
       manufacturer: row.manufacturer,
+      size: row.size,
+      color: row.color,
+      variantGroup: row.variantGroup,
       stockQuantity: row.stockQuantity,
       isActive: row.isActive,
       isTaxable: row.isTaxable,

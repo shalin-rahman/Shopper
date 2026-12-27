@@ -20,10 +20,11 @@ class LedgerFake:
     @staticmethod
     def handles(sql: str) -> bool:
         return any(part in sql for part in (
-            "FROM tenant_data.accounts", "INSERT INTO tenant_data.ledger_entries", "AS movement_cost"))
+            "FROM tenant_data.accounts", "FROM tenant_data.bank_accounts", "INSERT INTO tenant_data.ledger_entries", "AS movement_cost"))
 
     async def fetchval(self, sql, *args):
-        return self.cost
+        # No bank accounts are set up, so money goes by its method.
+        return None if "bank_accounts" in sql else self.cost
 
     async def fetch(self, sql, *args):
         return [{"code": code} for code in args[1] if code in self.codes]

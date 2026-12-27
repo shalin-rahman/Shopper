@@ -27,10 +27,11 @@ import '../widgets/index.dart';
 
 /// Reads a price tag, shows the product and adds it to the sale.
 class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key, this.findProducts, this.camera = true});
+  const ScanScreen({super.key, this.findProducts, this.findVariants, this.camera = true});
 
   // Tests pass these; the app searches the local catalog and opens the camera.
   final Future<List<Product>> Function(String code)? findProducts;
+  final Future<List<Product>> Function(String group)? findVariants;
   final bool camera;
 
   @override
@@ -41,6 +42,7 @@ class _ScanScreenState extends State<ScanScreen> {
   final _code = TextEditingController();
   Product? _product;
   ProductPack? _pack;
+  List<Product> _variants = const [];
   String? _missing;
   String _last = '';
 
@@ -55,14 +57,27 @@ class _ScanScreenState extends State<ScanScreen> {
     return result.fold((_) => <Product>[], (found) => found);
   }
 
+  Future<List<Product>> _variantsOf(String group) async {
+    final result = await getIt<ProductRepository>().getVariants(group);
+    return result.fold((_) => <Product>[], (found) => found);
+  }
+
   Future<void> _lookUp(String code) async {
     final found = productForCode(await (widget.findProducts ?? _search)(code.trim()), code);
+    final group = found?.product.variantGroup;
+    final variants = group == null ? const <Product>[] : await (widget.findVariants ?? _variantsOf)(group);
     if (!mounted) return;
     setState(() {
+      _variants = variants;
       _product = found?.product;
       _pack = found?.pack;
       _missing = found == null ? code.trim() : null;
     });
+  }
+
+  String _variantLabel(AppLocalizations l10n, Product p) {
+    final sizeAndColor = [p.size, p.color].whereType<String>().join(', ');
+    return sizeAndColor.isEmpty ? productName(l10n, p) : sizeAndColor;
   }
 
   // The camera reports the same tag many times a second; look it up once.
@@ -94,6 +109,7 @@ class _ScanScreenState extends State<ScanScreen> {
     final product = _product;
     final otherName = (l10n.localeName == 'bn' ? product?.nameEn : product?.nameBn) ?? '';
     final maker = [product?.brand, product?.manufacturer].whereType<String>().join(' · ');
+    final sizeAndColor = [product?.size, product?.color].whereType<String>().join(', ');
     return ShopperScreen(
       title: l10n.scanProduct,
       body: ListView(
@@ -123,6 +139,7 @@ class _ScanScreenState extends State<ScanScreen> {
                   Text(productName(l10n, product), style: kHeadline6),
                   if (otherName.isNotEmpty && otherName != productName(l10n, product)) Text(otherName),
                   if (maker.isNotEmpty) Text(maker, style: kBodySmall),
+                  if (sizeAndColor.isNotEmpty) Text(sizeAndColor, style: kHeadline6),
                   Text('${product.sku ?? ''}  ${product.category ?? ''}', style: kBodySmall),
                   const SizedBox(height: kSpacing8),
                   Text(
@@ -130,6 +147,23 @@ class _ScanScreenState extends State<ScanScreen> {
                     style: kHeadline3,
                   ),
                   Text(l10n.scanStock('${formatQty(product.stockQuantity)} ${product.unit ?? ''}'.trim())),
+                  if (_variants.length > 1) ...[
+                    const SizedBox(height: kSpacing8),
+                    Wrap(
+                      spacing: kSpacing8,
+                      children: [
+                        for (final variant in _variants)
+                          ChoiceChip(
+                            label: Text(_variantLabel(l10n, variant)),
+                            selected: variant.id == product.id,
+                            onSelected: (_) => setState(() {
+                              _product = variant;
+                              _pack = null;
+                            }),
+                          ),
+                      ],
+                    ),
+                  ],
                   if (product.packs.isNotEmpty) ...[
                     const SizedBox(height: kSpacing8),
                     Wrap(

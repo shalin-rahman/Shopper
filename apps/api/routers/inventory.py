@@ -13,7 +13,7 @@ from reportlab.lib.units import inch
 from core.clock import SHOP_TZ, shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
-from services.ledger import EQUITY, PAYABLE, STOCK_LOSS, money_account, post_receipt, post_stock
+from services.ledger import EQUITY, PAYABLE, STOCK_LOSS, money_account_for, post_receipt, post_stock
 from services.packs import check_line, find_pack, piece_price, require_active
 from services.payment_settlement import request_id_used
 from services.stock import (
@@ -35,6 +35,7 @@ class StockReceiveRequest(BaseModel):
     pack_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
     # How goods without a purchase order were paid (D14). Gifts and returns have no payment.
     paid_by: Literal["cash", "bank", "wallet", "supplier_credit", "owner"] = "owner"
+    bank_account_id: UUID | None = None
     supplier_id: UUID | None = None
     notes: str | None = None
     reason_code: str | None = None
@@ -227,7 +228,7 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
             await post_stock(conn, ctx, tx, EQUITY, f"{sku}: received (owner)", created_by=auth["uid"])
         else:
             await post_receipt(
-                conn, ctx, ref_type="stock_in", ref_id=tx["id"], against=money_account(body.paid_by),
+                conn, ctx, ref_type="stock_in", ref_id=tx["id"], against=await money_account_for(conn, ctx, body.paid_by, body.bank_account_id),
                 paid=paid, value=qty * unit_cost, text=f"{sku}: received ({body.paid_by})",
                 branch_id=branch_id, created_by=auth["uid"],
             )

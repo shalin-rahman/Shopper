@@ -194,7 +194,7 @@ async def sales_by_day(
 @router.get("/sales", response_model=SalesBreakdownOut)
 async def sales_breakdown(
     ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date,
-    by: Literal["product", "category", "brand", "cashier", "branch", "method"],
+    by: Literal["product", "category", "brand", "cashier", "salesperson", "branch", "method"],
     branch_id: UUID | None = None, format: Literal["json", "xlsx"] = "json",
 ):
     """Sales of a range of days in groups. Net sales adds up to sales income in the books."""

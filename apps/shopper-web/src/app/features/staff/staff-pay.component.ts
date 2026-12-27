@@ -7,6 +7,8 @@ import { environment } from '../../../environments/environment';
 import { shopToday } from '../../core/shop-date';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { PAY_METHODS, PayMethod, newRequestId } from '../invoices/invoice.service';
+import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
 export interface PayLine {
   staff_id: string;
@@ -20,7 +22,7 @@ export interface PayLine {
 @Component({
   selector: 'app-staff-pay',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperButtonComponent, BankAccountPickerComponent],
   styles: [':host { display: block; }'],
   template: `
     <section class="space-y-4 rounded-3xl border border-shopper-border bg-shopper-surface p-4 sm:p-6">
@@ -72,6 +74,9 @@ export interface PayLine {
               }
             </select>
           </label>
+          @if (isBank(method)) {
+          <app-bank-account-picker [(accountId)]="bankAccount" />
+          }
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="paying.set(null)">{{ 'branches.cancel' | transloco }}</app-shopper-button>
             <app-shopper-button type="submit" variant="primary" [loading]="saving()">{{ 'products.save' | transloco }}</app-shopper-button>
@@ -87,6 +92,8 @@ export class StaffPayComponent implements OnInit {
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/staff`;
 
   readonly methods = PAY_METHODS;
+  bankAccount: string | null = null;
+  readonly isBank = isBankMethod;
   month = signal(shopToday().slice(0, 7));
   lines = signal<PayLine[]>([]);
   paying = signal<PayLine | null>(null);
@@ -126,6 +133,7 @@ export class StaffPayComponent implements OnInit {
     this.requestId = newRequestId();
     this.kind = 'salary';
     this.method = 'cash';
+    this.bankAccount = null;
     this.amount = Number(line.left) > 0 ? Number(line.left) : null;
     this.notice.set(null);
     this.paying.set(line);
@@ -150,6 +158,7 @@ export class StaffPayComponent implements OnInit {
       pay_kind: this.kind,
       pay_month: `${this.month()}-01`,
       payment_method: this.method,
+      ...bankRef(this.method, this.bankAccount),
       request_id: this.requestId,
     }).subscribe({
       next: () => {

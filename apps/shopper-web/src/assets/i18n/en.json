@@ -157,6 +157,7 @@
       "website": "Website",
       "tin": "TIN",
       "trade_license_no": "Trade licence no.",
+      "invoice_terms": "Terms printed on invoices",
       "invoice_footer_en": "Invoice footer note (English)",
       "invoice_footer_bn": "Invoice footer note (Bangla)",
       "bank_name": "Bank",
@@ -253,6 +254,21 @@
     "next": "Next"
   },
   "accounting": {
+    "banks": {
+      "title": "Bank accounts",
+      "add": "Add account",
+      "account": "Bank account",
+      "edit": "Edit",
+      "none": "No bank account yet. Bank money goes to 1001.",
+      "default": "Default",
+      "off": "Switched off",
+      "active": "In use",
+      "name": "Name",
+      "bankName": "Bank",
+      "number": "Account number",
+      "nameNeeded": "Give the account a name.",
+      "saveFailed": "Could not save the account."
+    },
     "subtitle": "Manage your accounts and double-entry ledger.",
     "newJournal": "New journal entry",
     "reconcile": "Reconcile ledger",
@@ -303,7 +319,24 @@
       "description": "Description",
       "amount": "Amount"
     },
-    "paidFrom": "Paid from"
+    "paidFrom": "Paid from",
+    "payee": "Paid to",
+    "reference": "Paper or reference no.",
+    "receipt": "Receipt photo",
+    "viewReceipt": "View receipt",
+    "addReceipt": "Add receipt",
+    "receiptFailed": "The receipt photo could not be saved or opened. Try again.",
+    "monthly": {
+      "title": "Monthly costs",
+      "manage": "Set up",
+      "dueOn": "Due",
+      "recordOne": "Record",
+      "nothingDue": "Nothing left to record this month.",
+      "edit": "Edit",
+      "day": "Day of the month",
+      "active": "In use",
+      "add": "Add monthly cost"
+    }
   },
   "packs": {
     "title": "Boxes and other packs",
@@ -661,6 +694,7 @@
     }
   },
   "invoices": {
+    "delivery": {"address": "Delivery address", "by": "Delivered by", "salesperson": "Salesperson", "terms": "Terms", "challan": "Delivery challan"},
     "walkIn": "Walk-in",
     "counter": {
       "numberAuto": "Given automatically",
@@ -1071,7 +1105,8 @@
         "brand": "Brand",
         "cashier": "Cashier",
         "branch": "Branch",
-        "method": "Payment method"
+        "method": "Payment method",
+        "salesperson": "Salesperson"
       },
       "methods": {
         "cash": "Cash",
@@ -1338,6 +1373,10 @@
       "invoice_id": "Invoice",
       "invoice_no": "Invoice number",
       "ipn_verified": "Gateway confirmed",
+      "delivered_by": "Delivered by",
+      "salesperson_id": "Salesperson",
+      "terms": "Terms",
+      "invoice_terms": "Terms printed on invoices",
       "is_active": "Active",
       "is_advance": "Advance",
       "is_main": "Main branch",

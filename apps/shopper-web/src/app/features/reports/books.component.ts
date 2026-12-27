@@ -12,6 +12,7 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { BranchDto, BranchService } from '../branches/branch.service';
 import { saveBlob } from './save-blob';
+import { BankAccount } from '../../shared/bank-accounts';
 
 /** The names of the API routes. */
 export const BOOKS = ['profit-loss', 'balance-sheet', 'ledger', 'trial-balance'] as const;
@@ -115,6 +116,9 @@ const rows = (list: Row[], sign = 1): Line[] =>
             @for (code of moneyAccounts; track code) {
               <option [value]="code">{{ 'reports.books.money.' + code | transloco }}</option>
             }
+            @for (b of banks(); track b.id) {
+              <option [value]="b.account_code">{{ b.name }}</option>
+            }
           </select>
         </label>
       }
@@ -215,6 +219,8 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
 
   readonly books = BOOKS;
   readonly moneyAccounts = MONEY_ACCOUNTS;
+  /** The bank accounts added after the first, which is `1001`. */
+  readonly banks = signal<BankAccount[]>([]);
   readonly cashTotals = ['opening', 'debit', 'credit', 'closing'] as const;
 
   readonly book = signal<Book>('profit-loss');
@@ -267,6 +273,7 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   open(book: Book): void {
+    if (book === 'ledger') this.loadBanks();
     this.book.set(book);
     this.loadPage(0);
   }
@@ -360,5 +367,16 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
         ? { account: this.account(), limit: LEDGER_PAGE, offset: this.page() * LEDGER_PAGE }
         : {}),
     };
+  }
+
+  private banksLoaded = false;
+
+  private loadBanks(): void {
+    if (this.banksLoaded) return;
+    this.banksLoaded = true;
+    this.http.get<{ items: BankAccount[] }>(`${environment.apiBaseUrl}/v1/tenant/accounts/banks`).subscribe({
+      next: (res) => this.banks.set((res?.items ?? []).filter((b) => !(MONEY_ACCOUNTS as readonly string[]).includes(b.account_code))),
+      error: () => undefined,
+    });
   }
 }

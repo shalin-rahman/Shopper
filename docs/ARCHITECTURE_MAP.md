@@ -318,6 +318,10 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `GET`  | `/categories` | `list_categories` |
 | `GET` | `` | `list_expenses` (`date_from`, `date_to`, `limit`, `offset`; `total` and `by_category` are of the whole range) |
 | `POST` | `` | `create_expense` (debit Operating Expenses `5001`, credit the account it was paid from; optional `request_id`) |
+| `PUT`, `GET` | `/{expense_id}/receipt` | one photo per expense (JPEG, PNG or WebP by content, up to 300 kB; all staff add, managers replace) |
+| `GET` | `/templates`, `/templates/due` | monthly expenses, and those not yet recorded this month |
+| `POST`, `PUT` | `/templates`, `/templates/{template_id}` | create or change one (`ManagerDep`) |
+| `POST` | `/templates/{template_id}/record` | record this month's, amount open to change; once a month |
 
 #### `accounts_router.py` — prefix `/v1/tenant/accounts`
 | Method | Path | Function | Description |
@@ -1249,6 +1253,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `060_change_log.sql` | change-log index and triggers on 11 more tables, cancelled invoices and `platform.tenant_settings`; secrets removed |
 | `061_branch_details.sql` | branch address, phone and manager; setting `mushak_branch_line` |
 | `062_staff_pay.sql` | staff contact details and salary; `paid_staff_id`, `pay_month`, `pay_kind` on `expenses` |
+| `063_expense_details.sql` | `payee`, `reference_no` on `expenses`; `expense_templates`, `expense_receipts` |
+| `064_bank_accounts.sql` | `bank_accounts` |
 
 ### 5.4 RLS Policies
 

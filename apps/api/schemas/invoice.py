@@ -2,6 +2,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 from datetime import datetime
+from schemas.common import OptionalText
 from pydantic import BaseModel, Field, computed_field, model_validator
 
 from core.tax_numbers import HIGH_VALUE, Bin, Nid, Tin
@@ -55,6 +56,11 @@ class InvoiceCreate(BaseModel):
     lines: list[InvoiceLineCreate] = Field(..., min_length=1)
     discount: Decimal = Field(default=Decimal("0"), ge=0)
     notes: str | None = None
+    # Left out: the customer's delivery address and the shop's usual terms.
+    delivery_address: OptionalText = None
+    delivered_by: OptionalText = None
+    salesperson_id: UUID | None = None
+    terms: OptionalText = None
 
 class InvoiceOut(BaseModel):
     id: UUID
@@ -83,6 +89,10 @@ class InvoiceOut(BaseModel):
     # Left the customer owing more than their limit: allowed by a manager, or sold at a till.
     over_credit_limit: bool = False
     notes: str | None
+    delivery_address: str | None = None
+    delivered_by: str | None = None
+    salesperson_id: UUID | None = None
+    terms: str | None = None
     created_at: datetime
     updated_at: datetime
     lines: list[InvoiceLineOut] = []
@@ -124,6 +134,7 @@ class InvoiceBuyerUpdate(BaseModel):
 class InvoicePaymentCreate(BaseModel):
     amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
     payment_method: CounterMethod
+    bank_account_id: UUID | None = None
     reference_no: str | None = Field(default=None, max_length=128)
     request_id: UUID
 
@@ -135,6 +146,7 @@ class InvoiceIssue(BaseModel):
 
 class ReturnRefund(BaseModel):
     payment_method: CounterMethod
+    bank_account_id: UUID | None = None
     reference_no: str | None = Field(default=None, max_length=128)
     request_id: UUID
 

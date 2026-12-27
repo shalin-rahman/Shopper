@@ -52,8 +52,8 @@ describe('AccountingPageComponent sending again', () => {
 
   it('offers only money accounts and capital for a transfer', () => {
     const { page } = make();
-    page.accounts.set(['1000', '1001', '1002', '1003', '1100', '2100', '3000', '4000'].map((code) => ({ code })));
-    expect(page.moneyAccounts().map((a) => a.code)).toEqual(['1000', '1001', '1002', '1003', '3000']);
+    page.accounts.set(['1000', '1001', '1002', '1003', '1011', '1100', '2100', '3000', '4000'].map((code) => ({ code })));
+    expect(page.moneyAccounts().map((a) => a.code)).toEqual(['1000', '1001', '1002', '1003', '1011', '3000']);
   });
 
   it('asks the owner for the opening money until it was entered once', () => {

@@ -11,6 +11,10 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { shopToday } from '../../core/shop-date';
 import { PAY_METHODS, PayMethod, newRequestId } from '../invoices/invoice.service';
+import { ExpenseTemplatesComponent } from './expense-templates.component';
+import { receiptPhoto } from './receipt-photo';
+import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
 interface CategoryTotal {
   category_id: string;
@@ -25,7 +29,7 @@ export const EXPENSE_PAGE = 50;
 @Component({
   selector: 'app-expenses-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, DateRangeComponent, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, DateRangeComponent, ShopperDataGridComponent, ShopperButtonComponent, ExpenseTemplatesComponent, BankAccountPickerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -81,9 +85,24 @@ export const EXPENSE_PAGE = 50;
               }
             </select>
           </div>
+          @if (isBank(method)) {
+          <app-bank-account-picker [(accountId)]="bankAccount" />
+          }
           <div>
             <label for="expenses-date" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.date' | transloco }}</label>
             <input id="expenses-date" [(ngModel)]="spentOn" name="spentOn" type="date" [max]="today()" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="expenses-payee" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.payee' | transloco }}</label>
+            <input id="expenses-payee" [(ngModel)]="payee" name="payee" type="text" maxlength="120" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="expenses-reference" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.reference' | transloco }}</label>
+            <input id="expenses-reference" [(ngModel)]="referenceNo" name="referenceNo" type="text" maxlength="60" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="expenses-receipt" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.receipt' | transloco }}</label>
+            <input id="expenses-receipt" #photo type="file" accept="image/*" (change)="receipt = photo.files?.[0] ?? null" class="w-full text-sm text-shopper-muted" />
           </div>
           <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="showForm.set(false)">
@@ -95,6 +114,8 @@ export const EXPENSE_PAGE = 50;
           </div>
         </form>
       }
+
+      <app-expense-templates [categories]="categories()" (recorded)="loadExpenses()" />
 
       <app-date-range [range]="range()" (rangeChange)="setRange($event)" />
 
@@ -128,10 +149,19 @@ export const EXPENSE_PAGE = 50;
                 <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
               </div>
             } @else {
-              <app-shopper-data-grid
-                [data]="expenses()"
-                [columns]="columns"
-              />
+              <app-shopper-data-grid [data]="expenses()" [columns]="columns">
+                <!-- A day's pay in one line has no receipt of its own: has_receipt is null there. -->
+                <ng-template #actions let-row="row">
+                  @if (row.has_receipt) {
+                    <button type="button" class="font-bold text-shopper-primary" (click)="viewReceipt(row.id)">{{ 'expenses.viewReceipt' | transloco }}</button>
+                  } @else if (row.has_receipt === false) {
+                    <label class="cursor-pointer font-bold text-shopper-muted">
+                      {{ 'expenses.addReceipt' | transloco }}
+                      <input #pick type="file" accept="image/*" class="sr-only" (change)="addReceipt(row.id, pick)" />
+                    </label>
+                  }
+                </ng-template>
+              </app-shopper-data-grid>
               @if (page() > 0 || hasNext()) {
                 <div class="mt-4 flex justify-end gap-2">
                   <app-shopper-button variant="outline" [disabled]="page() === 0" (btnClick)="loadExpenses(page() - 1)">
@@ -172,7 +202,12 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
   categoryId = '';
   amount: number | null = null;
   description = '';
+  payee = '';
+  referenceNo = '';
+  receipt: File | null = null;
   readonly methods = PAY_METHODS;
+  bankAccount: string | null = null;
+  readonly isBank = isBankMethod;
   readonly today = shopToday;
   method: PayMethod = 'cash';
   spentOn = shopToday();
@@ -204,7 +239,9 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
   toggleForm() {
     this.requestId = newRequestId();
     this.method = 'cash';
+    this.bankAccount = null;
     this.spentOn = shopToday();
+    this.receipt = null;
     this.showForm.set(!this.showForm());
   }
 
@@ -239,13 +276,55 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
 
   private show(res: any) {
     const items = Array.isArray(res?.items) ? res.items : [];
-    // Only the admin's answer names who was paid.
-    this.expenses.set(items.slice(0, EXPENSE_PAGE).map((row: any) =>
-      row.paid_staff_name ? { ...row, description: `${row.description} · ${row.paid_staff_name}` } : row));
+    // Only the admin's answer names which staff member was paid.
+    this.expenses.set(items.slice(0, EXPENSE_PAGE).map((row: any) => ({
+      ...row,
+      description: [row.description, row.paid_staff_name, row.payee, row.reference_no].filter(Boolean).join(' · '),
+    })));
     this.hasNext.set(items.length > EXPENSE_PAGE);
     this.total.set(Number(res?.total ?? 0));
     this.byCategory.set(res?.by_category ?? []);
     this.loading.set(false);
+  }
+
+  addReceipt(id: string, input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    this.notice.set(null);
+    if (file) void this.sendReceipt(id, file);
+  }
+
+  /** The expense is already saved, so a failure here says only the photo is missing. */
+  private async sendReceipt(id: string, file: File) {
+    const failed = (err?: unknown) => {
+      this.notice.set({ text: expDetail(err) ?? this.i18n.translate('expenses.receiptFailed'), error: true });
+      this.loadData();
+    };
+    const body = new FormData();
+    try {
+      body.append('file', await receiptPhoto(file), 'receipt.jpg');
+    } catch {
+      failed();
+      return;
+    }
+    this.http.put(`${this.base}/${id}/receipt`, body).subscribe({
+      next: () => this.loadData(),
+      error: failed,
+    });
+  }
+
+  viewReceipt(id: string) {
+    this.http.get(`${this.base}/${id}/receipt`, { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      error: () => this.notice.set({ text: this.i18n.translate('expenses.receiptFailed'), error: true }),
+    });
   }
 
   categoryShare(cat: CategoryTotal): number {
@@ -259,22 +338,30 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
       return;
     }
     this.saving.set(true);
-    this.http.post(this.base, {
+    this.http.post<{ id?: string }>(this.base, {
       category_id: this.categoryId,
       amount: this.amount,
       description: this.description.trim() || null,
       payment_method: this.method,
+      ...bankRef(this.method, this.bankAccount),
       expense_date: this.spentOn || null,
+      payee: this.payee.trim() || null,
+      reference_no: this.referenceNo.trim() || null,
       request_id: this.requestId,
     }).subscribe({
-      next: () => {
+      next: (saved) => {
+        const receipt = this.receipt;
+        this.receipt = null;
+        this.payee = '';
+        this.referenceNo = '';
         this.saving.set(false);
         this.showForm.set(false);
         this.categoryId = '';
         this.amount = null;
         this.description = '';
         this.notice.set({ text: this.i18n.translate('expenses.saved'), error: false });
-        this.loadData();
+        if (receipt && saved?.id) void this.sendReceipt(saved.id, receipt);
+        else this.loadData();
       },
       error: (err: unknown) => {
         this.saving.set(false);

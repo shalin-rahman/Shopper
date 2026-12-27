@@ -54,6 +54,7 @@ async def take_payment(
                     conn, ctx, ref_type="payment", ref_id=settlement_id, method=body.payment_method,
                     amount=body.amount, entry_date=shop_today(), against=RECEIVABLE, branch_id=invoice["branch_id"],
                     money_branch_id=await drawer_branch(conn, branch, invoice), created_by=uid,
+                    bank_account_id=body.bank_account_id,
                 )
             return await _read_invoice(conn, id)
     except asyncpg.exceptions.UniqueViolationError:

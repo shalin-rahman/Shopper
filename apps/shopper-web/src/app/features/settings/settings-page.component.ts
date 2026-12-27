@@ -79,6 +79,7 @@ const SHOP_FIELDS: TextField[] = [
   { key: 'trade_license_no', max: 64 },
   { key: 'invoice_footer_en', max: 500 },
   { key: 'invoice_footer_bn', max: 500 },
+  { key: 'invoice_terms', max: 300 },
 ];
 
 const PAYMENT_FIELDS: TextField[] = [

@@ -61,6 +61,18 @@ void main() {
           "VALUES ('o1', 'ORD-1', 34.27, 0, 34.27, 'completed', 'pending', 34.27, 'cashier-1', 0, 0)");
       raw.execute("INSERT INTO order_items (id, order_id, product_id, product_name, quantity, unit_price) "
           "VALUES ('i1', 'o1', 'p1', 'Rice', 1, 34.27)");
+      raw.execute('''
+        CREATE TABLE products (
+          id TEXT NOT NULL PRIMARY KEY, name_en TEXT NOT NULL, name_bn TEXT, description_en TEXT,
+          description_bn TEXT, barcode TEXT, sku TEXT, price REAL NOT NULL, cost_price REAL, sell_price REAL,
+          category TEXT, brand TEXT, manufacturer TEXT, image_url TEXT, images TEXT, stock_quantity REAL NOT NULL,
+          min_stock_level INTEGER, is_active INTEGER NOT NULL DEFAULT 1, is_taxable INTEGER NOT NULL DEFAULT 0,
+          tax_rate REAL, unit TEXT, allow_decimal INTEGER NOT NULL DEFAULT 0, packs TEXT, color TEXT, size TEXT,
+          attributes TEXT, specifications TEXT, variants TEXT,
+          created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)
+      ''');
+      raw.execute("INSERT INTO products (id, name_en, price, stock_quantity, created_at, updated_at) "
+          "VALUES ('p1', 'Rice', 34.27, 4, 0, 0)");
       if (version == 8) {
         raw.execute('ALTER TABLE orders ADD COLUMN line_decimals INTEGER NOT NULL DEFAULT 2');
         raw.execute('ALTER TABLE orders ADD COLUMN total_decimals INTEGER NOT NULL DEFAULT 2');
@@ -81,6 +93,7 @@ void main() {
     expect((sent['total'], sent['soldBy']), ('34.27', 'cashier-1'));
     expect((sent['lineDecimals'], sent['totalDecimals'], sent['rounding']), (2, 2, '0.00'));
     expect((sent.containsKey('customerId'), sent.containsKey('newCustomer')), (false, false));
+    expect((await database.getAllProducts()).single.variantGroup, isNull);
     });
   }
 

@@ -30,6 +30,7 @@ class Products extends Table {
   TextColumn get packs => text().nullable()(); // JSON list of the packs it is sold in
   TextColumn get color => text().nullable()();
   TextColumn get size => text().nullable()();
+  TextColumn get variantGroup => text().nullable()();
   TextColumn get attributes => text().nullable()(); // JSON string of attributes
   TextColumn get specifications => text().nullable()(); // JSON string of specifications
   TextColumn get variants => text().nullable()(); // JSON string of variants
@@ -149,7 +150,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -193,7 +194,7 @@ class AppDatabase extends _$AppDatabase {
         // Version 7: Decimal quantities, packs, and who made the sale. The tables are copied, since
         // SQLite cannot change the type of a column.
         // ignore_for_file: experimental_member_use
-        await m.alterTable(TableMigration(products, newColumns: [products.allowDecimal, products.packs]));
+        await m.alterTable(TableMigration(products, newColumns: [products.allowDecimal, products.packs, products.variantGroup]));
         await m.alterTable(TableMigration(cartItems, newColumns: [cartItems.pack]));
         await m.alterTable(TableMigration(orderItems, newColumns: [orderItems.pack]));
         await m.addColumn(orders, orders.soldBy);
@@ -211,6 +212,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 10) {
         await m.createTable(tillShifts);
         await m.addColumn(orders, orders.shiftId);
+      }
+      // Version 11: Sizes and colours of one style. Version 7 copied the table with it already.
+      if (from >= 7 && from < 11) {
+        await m.addColumn(products, products.variantGroup);
       }
     },
   );
@@ -254,6 +259,12 @@ class AppDatabase extends _$AppDatabase {
   Future<void> clearProducts() => delete(products).go();
 
   // FTS Search
+  Future<List<Product>> getVariants(String group) =>
+      (select(products)
+            ..where((t) => t.variantGroup.equals(group))
+            ..orderBy([(t) => OrderingTerm(expression: t.sku)]))
+          .get();
+
   Future<List<Product>> searchProducts(String query) async {
     final likeQuery = '%$query%';
     return (select(products)

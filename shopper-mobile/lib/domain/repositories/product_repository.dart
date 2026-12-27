@@ -10,6 +10,9 @@ abstract class ProductRepository {
     String? searchQuery,
   });
 
+  /// The products on the phone that are sizes and colours of one style.
+  Future<Either<Failure, List<Product>>> getVariants(String group);
+
   Future<Either<Failure, Product>> getProductById(String id);
 
   Future<Either<Failure, List<Product>>> searchProducts(String query);

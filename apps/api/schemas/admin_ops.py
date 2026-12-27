@@ -1,14 +1,15 @@
 from __future__ import annotations
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from core.clock import shop_today
 
-# Cash, bank, wallet, card clearing and the owner's money. Every other account follows its own records.
-TransferAccount = Literal["1000", "1001", "1002", "1003", "3000"]
+# Cash, banks (1001, then 1011 to 1099), wallet, card clearing and the owner's money. Every other
+# account follows its own records.
+TransferAccount = Annotated[str, Field(pattern=r"^(100[0-3]|10[1-9]\d|3000)$")]
 
 
 class AccountTransferCreate(BaseModel):
@@ -24,6 +25,27 @@ class AccountTransferCreate(BaseModel):
         if self.from_account_code == self.to_account_code:
             raise ValueError("from and to accounts must differ")
         return self
+
+
+class BankAccountCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    bank_name: str | None = Field(default=None, max_length=80)
+    account_no: str | None = Field(default=None, max_length=40)
+
+    @field_validator("name", "bank_name", "account_no")
+    @classmethod
+    def _trimmed(cls, value: str | None, info) -> str | None:
+        value = (value or "").strip() or None
+        if info.field_name == "name" and not value:
+            raise ValueError("Give the account a name")
+        return value
+
+
+class BankAccountUpdate(BankAccountCreate):
+    """The whole account. `is_default` only moves the default here; it is never taken away."""
+
+    is_default: bool = False
+    is_active: bool = True
 
 
 class AccountOpeningSet(BaseModel):
@@ -54,10 +76,19 @@ class ExpenseCreate(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     description: str | None = Field(default=None, max_length=500)
     payment_method: Literal["cash", "bank", "check", "bkash", "nagad", "rocket", "card"] = "cash"
+    bank_account_id: UUID | None = None
     # Left out, it is today.
     expense_date: date | None = None
     # The same id on a retry, so it counts once.
     request_id: UUID | None = None
+    payee: str | None = Field(default=None, max_length=120)
+    # The number on their bill.
+    reference_no: str | None = Field(default=None, max_length=60)
+
+    @field_validator("description", "payee", "reference_no")
+    @classmethod
+    def _trimmed(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
 
     @field_validator("expense_date")
     @classmethod
@@ -65,6 +96,27 @@ class ExpenseCreate(BaseModel):
         if value and value > shop_today():
             raise ValueError("The date is in the future")
         return value
+
+
+class ExpenseTemplateIn(BaseModel):
+    category_id: UUID
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    payee: str | None = Field(default=None, max_length=120)
+    method: Literal["cash", "bank", "check", "bkash", "nagad", "rocket", "card"] = "cash"
+    # 29 to 31 falls on the last day of a shorter month.
+    day_of_month: int = Field(ge=1, le=31)
+    is_active: bool = True
+
+    @field_validator("payee")
+    @classmethod
+    def _trimmed(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
+
+
+class ExpenseTemplateRecord(BaseModel):
+    # Left out, it is the template's amount.
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    bank_account_id: UUID | None = None
 
 
 class ExpenseCategoryTotal(BaseModel):
@@ -117,6 +169,7 @@ class StaffPaymentCreate(BaseModel):
     # Any day of the month the pay is for.
     pay_month: date
     payment_method: Literal["cash", "bank", "check", "bkash", "nagad", "rocket", "card"] = "cash"
+    bank_account_id: UUID | None = None
     # Left out, it is today.
     expense_date: date | None = None
     request_id: UUID

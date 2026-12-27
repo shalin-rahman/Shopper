@@ -24,6 +24,7 @@ class TenantSettingsOut(BaseModel):
     trade_license_no: str | None = None
     invoice_footer_en: str | None = None
     invoice_footer_bn: str | None = None
+    invoice_terms: str | None = None
     bank_name: str | None = None
     bank_branch: str | None = None
     bank_account_name: str | None = None
@@ -64,6 +65,7 @@ class TenantSettingsUpdate(BaseModel):
     trade_license_no: str | None = Field(default=None, max_length=64)
     invoice_footer_en: str | None = Field(default=None, max_length=500)
     invoice_footer_bn: str | None = Field(default=None, max_length=500)
+    invoice_terms: str | None = Field(default=None, max_length=300)
     bank_name: str | None = Field(default=None, max_length=120)
     bank_branch: str | None = Field(default=None, max_length=120)
     bank_account_name: str | None = Field(default=None, max_length=120)

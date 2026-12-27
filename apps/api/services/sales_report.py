@@ -156,6 +156,8 @@ _NAMES = {
                 " WHERE id = ANY($1::uuid[])",
     "cashier": "SELECT id AS key, COALESCE(NULLIF(full_name, ''), username) AS name, NULL AS name_bn"
                " FROM tenant_data.staff WHERE id = ANY($1::uuid[])",
+    "salesperson": "SELECT id AS key, COALESCE(NULLIF(full_name, ''), username) AS name, NULL AS name_bn"
+                   " FROM tenant_data.staff WHERE id = ANY($1::uuid[])",
     "branch": "SELECT id AS key, name, NULL AS name_bn FROM tenant_data.branches WHERE id = ANY($1::uuid[])",
 }
 
@@ -172,9 +174,10 @@ async def _keys(conn, by: str, parts: list[dict]) -> None:
             list({p["product_id"] for p in parts if p["product_id"]})))
         for part in parts:
             part["key"] = of.get(part["product_id"])
-    elif by == "cashier":
+    elif by in ("cashier", "salesperson"):
+        column = "created_by" if by == "cashier" else "salesperson_id"
         of = dict(await conn.fetch(
-            "SELECT id, created_by FROM tenant_data.invoices WHERE id = ANY($1::uuid[])",
+            f"SELECT id, {column} FROM tenant_data.invoices WHERE id = ANY($1::uuid[])",
             list({p["invoice_id"] for p in parts})))
         for part in parts:
             part["key"] = of.get(part["invoice_id"])

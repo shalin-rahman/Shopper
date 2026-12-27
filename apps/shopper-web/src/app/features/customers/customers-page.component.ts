@@ -20,6 +20,8 @@ import { PartyRow, dayText, dueText } from '../../shared/party';
 import {
   INVOICE_PAGE_MAX, InvoiceRow, InvoiceService, PAY_METHODS, PayMethod, apiError, moneyText, newRequestId,
 } from '../invoices/invoice.service';
+import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
 /** A label and a list filter only: it changes no price. */
 const CUSTOMER_TYPES = ['retail', 'wholesale'] as const;
@@ -37,7 +39,7 @@ function creditChoice(row: any): CreditChoice {
 @Component({
   selector: 'app-customers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent, BankAccountPickerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -199,6 +201,9 @@ function creditChoice(row: any): CreditChoice {
                 }
               </select>
             </label>
+            @if (isBank(colMethod)) {
+            <app-bank-account-picker [(accountId)]="bankAccount" />
+            }
             <label class="field">
               <span class="field__label">{{ 'invoices.reference' | transloco }}</span>
               <input [(ngModel)]="colRef" name="colRef" type="text" class="field__control" />
@@ -358,6 +363,8 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   colInvoiceId = '';
   colAmount: number | null = null;
   colMethod: PayMethod = 'cash';
+  bankAccount: string | null = null;
+  readonly isBank = isBankMethod;
   colRef = '';
   private colRequestId = '';
   /** What the lists were last asked for. Empty means the newest. */
@@ -585,6 +592,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.colRequestId = newRequestId();
     this.colCustomerId = applying?.customer_id ?? '';
     this.colMethod = 'cash';
+    this.bankAccount = null;
     this.colRef = '';
     this.collectionForm.set({ applying });
     this.stopLoading();
@@ -725,6 +733,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
           ...body,
           customer_id: this.colCustomerId,
           payment_method: this.colMethod,
+          ...bankRef(this.colMethod, this.bankAccount),
           reference_no: this.colRef.trim() || null,
         });
     this.saving.set(true);

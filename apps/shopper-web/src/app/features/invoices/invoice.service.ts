@@ -56,6 +56,11 @@ export interface InvoiceCreatePayload {
   invoice_no: string;
   discount?: number;
   notes?: string | null;
+  /** Left out, the API takes the customer's address and the shop's own terms. */
+  delivery_address?: string;
+  delivered_by?: string;
+  salesperson_id?: string;
+  terms?: string;
   lines: {
     product_id?: string | null;
     description: string;
@@ -75,6 +80,8 @@ export type PayMethod = (typeof PAY_METHODS)[number];
 
 export interface RefundDetails {
   payment_method: PayMethod;
+  /** A bank payment into another account than the default. */
+  bank_account_id?: string;
   reference_no: string | null;
   /** The same id on a retry, so the API records the money once. */
   request_id: string;
@@ -194,6 +201,15 @@ export class InvoiceService {
 
   downloadMushakPdf(id: string): Observable<Blob> {
     return this.http.get(`${this.base}/${id}/mushak`, { responseType: 'blob' });
+  }
+
+  salespeople(): Observable<{ id: string; name: string }[]> {
+    return this.http.get<{ id: string; name: string }[]>(`${this.base}/salespeople`);
+  }
+
+  downloadChallanPdf(id: string, lang: string): Observable<Blob> {
+    const url = `${environment.apiBaseUrl}/v1/tenant/receipts/${id}/challan?lang=${lang}`;
+    return this.http.get(url, { responseType: 'blob' });
   }
 
   getQrImage(id: string): Observable<Blob> {

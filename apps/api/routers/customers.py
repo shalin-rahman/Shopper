@@ -257,6 +257,7 @@ async def create_collection(
                 conn, ctx, ref_type="collection", ref_id=collection_id, method=body.payment_method,
                 amount=body.amount, entry_date=shop_today(), against=RECEIVABLE, branch_id=invoice["branch_id"],
                 money_branch_id=await drawer_branch(conn, branch, invoice), created_by=uid,
+                bank_account_id=body.bank_account_id,
             )
             return await _read_collection(conn, collection_id)
     except asyncpg.exceptions.UniqueViolationError:

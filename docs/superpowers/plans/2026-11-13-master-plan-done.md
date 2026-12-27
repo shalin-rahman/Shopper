@@ -3158,3 +3158,50 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 - apps/api/scripts/check_books.py: `check_books.py`
 
 **Done.** 2026-12-27: migration 062, `GET /v1/tenant/staff/pay`, `POST /v1/tenant/staff/{id}/payments`. Salary and advances are expenses; only the admin sees names and salaries
+
+## R7. Expenses: payee, reference, receipt photo, repeating (D18)
+
+**Needs:** U6. **Files:** new `database/migrations/<MIG>_expense_details.sql` and its static test; `apps/api/routers/expenses.py`; expense schemas; `services/migration_service.py`; web expenses page; `en.json`, `bn.json`; new `apps/api/tests/integration/test_expense_details.py`; the lists of `test_role_matrix.py`; `docs/openapi.json`.
+
+**Read first:** `routers/expenses.py` (`list_expenses`, `create_expense`, `_save_expense`); `services/migration_service.py` (`copy_tenant_rows`, `export_tenant_rows`); web `expenses-page.component.ts`. Test to copy: `test_repeated_requests.py` (one test).
+
+**Rules**
+1. Expenses gain `payee` and `reference_no`. Date and method are T2's.
+2. `expense_receipts(expense_id, tenant_id, mime, data BYTEA)`, one per expense. The page shrinks the photo to about 200 kB; the server takes JPEG, PNG or WebP, checked by content, up to 300 kB, else 422. It has its own route, with `nosniff`; the list only says that there is one. The export and the move to a shop's own database must carry it: check how they write `BYTEA`.
+3. `expense_templates(category, amount, payee, method, day_of_month, is_active)`. Nothing is saved by itself: the page lists what is due this month, and one press makes the expense with the amount open to change. `(template_id, month)` is unique, so it cannot be made twice. Day 29 to 31 falls on the last day of a short month.
+
+**Tests:** a file that only claims to be a JPEG 422; another shop's photo 404; export and move keep the bytes; a template pressed twice makes one expense.
+
+Asked for on 2026-12-23; written as sessions on 2026-12-24, after the user chose to have them before the pilot (D15 to D18). Contract form and "Shared rules" as S to V. R6 (purchases) is V2. Run them in Tracker order. Every new text field is optional, trimmed, and empty on old rows; every form is checked at 360 px in Bangla.
+
+Left out on purpose: discount per line (U4 has line prices and one invoice discount), batch and expiry per branch (stays shop-wide), a BIN per branch (D17), staff NID (D16).
+
+**Done.** 2026-12-27: migration 063. Templates are set up by managers, recorded by all staff; only a manager replaces a receipt photo. Aggregated salary rows offer no photo.
+
+# R8. Size and colour on the scan card, more than one bank account
+
+**Needs:** U4, U6. **Files:** new `database/migrations/<MIG>_bank_accounts.sql` and its static test; `apps/api/services/ledger.py`; `apps/api/routers/accounts.py` and the routes that take a payment method; `pos.py`; `services/migration_service.py`; `scripts/check_books.py`; web accounting page and payment forms; mobile product entity, local table and scan screen; tests; `docs/openapi.json`.
+
+**Read first:** `services/ledger.py` (`money_account`, `post_money`); `routers/accounts.py` (`list_accounts`, `transfer_funds`, `_save_transfer`); `routers/pos.py` (`pos_sync_data`); mobile `scan_screen.dart`. Test to copy: `test_ledger_sales.py` (one test).
+
+**Rules:** `/pos/sync` sends `size` and `color` (it does not yet, 2026-12-26); the scan card shows them, and the choice between linked variants uses them. `bank_accounts(id, tenant_id, name, bank_name, account_no, account_code, is_default, is_active)`: the first is `1001`, each new one gets its own asset account from `1011` on. A payment by bank, check or card may name a `bank_account_id`; without one it goes to the default, so old tills keep working. Transfers (T2) allow these accounts. An account with entries can be switched off, not deleted. Trial balance and balance sheet show each one. If this is more than one sitting, do the scan card first and split the rest into R9.
+
+**Tests:** a payment to the second bank, a transfer between banks, then `check_books.py`; an old payload without an account; the local upgrade keeps an unsynced sale.
+
+Asked for on 2026-12-23; written as sessions on 2026-12-24, after the user chose to have them before the pilot (D15 to D18). Contract form and "Shared rules" as S to V. R6 (purchases) is V2. Run them in Tracker order. Every new text field is optional, trimmed, and empty on old rows; every form is checked at 360 px in Bangla.
+
+Left out on purpose: discount per line (U4 has line prices and one invoice discount), batch and expiry per branch (stays shop-wide), a BIN per branch (D17), staff NID (D16).
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/pos.py: `pos.py`, `routers/pos.py`, `pos_sync_data`
+- apps/api/services/migration_service.py: `services/migration_service.py`
+- apps/api/scripts/check_books.py: `scripts/check_books.py`, `check_books.py`
+- apps/api/services/ledger.py: `services/ledger.py`, `money_account`, `post_money`
+- apps/api/routers/accounts.py: `routers/accounts.py`, `list_accounts`, `transfer_funds`, `_save_transfer`
+- shopper-mobile/lib/screens/scan_screen.dart: `scan_screen.dart`
+- apps/api/tests/integration/test_ledger_sales.py: `test_ledger_sales.py`
+
+**Done.** 2026-12-27: migration 064; `/pos/sync` sends size, colour and variant group (till DB version 11). Adding and editing bank accounts is manager-only. No R9 split.

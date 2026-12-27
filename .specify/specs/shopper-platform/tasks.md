@@ -19,7 +19,8 @@
 ## Open (in the order of the master plan Tracker)
 - [ ] U5: check the till's discount and customer screens on a phone.
 - [ ] U6: try shifts on a phone and the day-end report on a printer.
-- [ ] R7, R8, R5 (in this order; R6 is V2): other records (sales, purchases, expenses, till), to be done before the pilot.
+- [ ] R8: check the size and colour choice on a phone.
+- [ ] R5 (R6 is V2): other records (sales), to be done before the pilot.
 - [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
 - [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
 - [ ] V8: error reports from the API, the web and the phone on the platform admin page, and an outside check with e-mail alerts.

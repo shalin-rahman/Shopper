@@ -58,6 +58,8 @@ Acceptance criteria:
 - The shared catalog holds generic items and branded items. A branded item carries its brand and manufacturer. A shop picks a brand from the shared list or types its own; a known brand fills in the manufacturer. The till sync sends both, and the mobile app shows and searches them, also offline.
 - A product can carry brand, size, colour, model, material, supplier, HS code, shelf location, warranty, reorder level, factory barcode and custom fields. A barcode belongs to one product per shop.
 - Size and colour variants are separate products linked in one group.
+- The till shows size and colour on the scan card and switches between linked variants offline (R8).
+- A shop may have several bank accounts, each with its own ledger account; a bank, check or card payment may name one, else the default (R8, migration 064, `test_bank_accounts.py`).
 - Price tags with a readable barcode can be printed.
 
 Tested on PostgreSQL (2026-12-23): `test_catalog_import.py`.
@@ -147,6 +149,8 @@ Branch papers (R4, migration 061, `test_branch_papers.py`, tested on PostgreSQL 
 
 Staff pay (R3, migration 062, `test_staff_pay.py`, tested on PostgreSQL 2026-12-27): staff have contact details, a joining date and a monthly salary. The admin records salary and advances by month; each is an expense paid from the chosen account. Other staff see only a daily "Salary" total in expenses, with no name.
 
+Expense details (R7, migration 063, `test_expense_details.py`, tested on PostgreSQL 2026-12-27): an expense can name a payee and a reference number and carry one receipt photo. A monthly expense is listed when due and recorded by one press, once a month; managers set them up.
+
 Tested (2026-12-24): on PostgreSQL, `test_reports_and_admin.py` checks sales by day against amounts worked out by hand and against the summary (S13, D22): late till sales, returns and refunds on their own days, drafts and cancelled invoices left out, at most 366 days, and the Excel file. It also checks that expense totals cover the whole date range and not one page, and that expiry follows the Bangladesh day at 01:00 (S14). `test_books.py` checks that the trial balance and the balance sheet balance after sales, purchases, stock changes and money at two branches, for several date ranges and per branch, and compares a profit and loss, a balance sheet and a cash book with amounts worked out by hand (T4). `test_party_credit.py` checks customer and supplier statements against what is owed, the credit limit (part paid, manager's override, two invoices issued at once, the shop's default), and that opening dues are owed but are in no sales, purchase, VAT or Mushak report (T5, migration 052).
 
 ### REQ-BR-009: Public storefront and marketplace
@@ -192,7 +196,7 @@ Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspend
 - A cashier sells, collects dues and takes returns; prices, stock, deletes and cancelling an issued invoice need a manager (D7). The API lets cashiers take payments, collect dues and refund returns (S3); the web and the mobile app hide what a role may not do (S6); the API enforces the same limits (S7), checked for every role on the real routes in `tests/integration/test_role_matrix.py`. The buying price reads as null for a cashier.
 - Staff always picks the invoice when collecting a due (D8): the API requires it (S3) and the web form offers the customer's unpaid invoices and unpaid till sales (S4). Old records enter the accounts as one opening entry (D9). Weighed goods sell in decimals, and boxes can be sold by the piece (D10). D9 is built (T3). Of D10 the API takes decimal quantities (U1) and boxes on purchases, stock receipts and invoices (U2, migration 053) and the mobile app both (U3).
 - Excel import before the pilot (D11), an APK signed with the owner's own key (D12), an owner's screen for the change log (D13, built 2026-12-26), and asking how goods without a purchase order were paid (D14). The signed release build is ready and waits for the owner's key (V7); asking about goods without a purchase order is not built yet; the staff member's name is already recorded in the log (S5).
-- 2026-12-24: the pilot waits for all sessions, the leftover record details (R1 to R8) and the VAT consultant (D15). Staff salary and its payments are recorded, staff NID is not (D16). One BIN per shop, with an address and phone per branch (D17). An expense can carry one small receipt photo (D18). None of this is built yet.
+- 2026-12-24: the pilot waits for all sessions, the leftover record details (R1 to R8) and the VAT consultant (D15). Staff salary and its payments are recorded, staff NID is not (D16). One BIN per shop, with an address and phone per branch (D17). An expense can carry one small receipt photo (D18). Staff pay, branch papers and expense details are built.
 - The rules above are checked together by one shop day, end to end through the API (`tests/integration/test_shop_day.py`, S9, 2026-12-24). Since T6 the day has a purchase, a supplier payment and an expense too, and ends with a check of the books; `test_check_books.py` does the same after 200 random events. Selling offline on a real phone is not checked yet (X7).
 
 ## Traceability

@@ -9,11 +9,12 @@ import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { newRequestId } from '../invoices/invoice.service';
+import { BankAccountsComponent } from './bank-accounts.component';
 
 @Component({
   selector: 'app-accounting-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, BankAccountsComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -137,6 +138,8 @@ import { newRequestId } from '../invoices/invoice.service';
         </div>
       </div>
 
+      <app-bank-accounts (changed)="loadAccounts()" />
+
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
         <h3 class="text-lg font-bold mb-6 flex items-center gap-2">
           <span class="h-2 w-2 rounded-full bg-shopper-primary"></span>
@@ -165,7 +168,7 @@ export class AccountingPageComponent implements OnInit {
 
   accounts = signal<any[]>([]);
   /** The API moves money only between these; every other account follows its own records. */
-  readonly moneyAccounts = computed(() => this.accounts().filter((a) => ['1000', '1001', '1002', '1003', '3000'].includes(a.code)));
+  readonly moneyAccounts = computed(() => this.accounts().filter((a) => /^(100[0-3]|10[1-9]\d|3000)$/.test(a.code)));
   readonly isAdmin = computed(() => this.auth.role() === 'admin');
   /** Until the owner has once entered what the shop had in cash, bank or wallet. */
   readonly askOpening = computed(() =>

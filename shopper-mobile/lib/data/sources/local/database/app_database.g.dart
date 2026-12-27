@@ -159,6 +159,12 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
   late final GeneratedColumn<String> size = GeneratedColumn<String>(
       'size', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _variantGroupMeta =
+      const VerificationMeta('variantGroup');
+  @override
+  late final GeneratedColumn<String> variantGroup = GeneratedColumn<String>(
+      'variant_group', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _attributesMeta =
       const VerificationMeta('attributes');
   @override
@@ -216,6 +222,7 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         packs,
         color,
         size,
+        variantGroup,
         attributes,
         specifications,
         variants,
@@ -351,6 +358,12 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
       context.handle(
           _sizeMeta, size.isAcceptableOrUnknown(data['size']!, _sizeMeta));
     }
+    if (data.containsKey('variant_group')) {
+      context.handle(
+          _variantGroupMeta,
+          variantGroup.isAcceptableOrUnknown(
+              data['variant_group']!, _variantGroupMeta));
+    }
     if (data.containsKey('attributes')) {
       context.handle(
           _attributesMeta,
@@ -438,6 +451,8 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
           .read(DriftSqlType.string, data['${effectivePrefix}color']),
       size: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}size']),
+      variantGroup: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}variant_group']),
       attributes: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}attributes']),
       specifications: attachedDatabase.typeMapping
@@ -483,6 +498,7 @@ class Product extends DataClass implements Insertable<Product> {
   final String? packs;
   final String? color;
   final String? size;
+  final String? variantGroup;
   final String? attributes;
   final String? specifications;
   final String? variants;
@@ -514,6 +530,7 @@ class Product extends DataClass implements Insertable<Product> {
       this.packs,
       this.color,
       this.size,
+      this.variantGroup,
       this.attributes,
       this.specifications,
       this.variants,
@@ -583,6 +600,9 @@ class Product extends DataClass implements Insertable<Product> {
     if (!nullToAbsent || size != null) {
       map['size'] = Variable<String>(size);
     }
+    if (!nullToAbsent || variantGroup != null) {
+      map['variant_group'] = Variable<String>(variantGroup);
+    }
     if (!nullToAbsent || attributes != null) {
       map['attributes'] = Variable<String>(attributes);
     }
@@ -649,6 +669,9 @@ class Product extends DataClass implements Insertable<Product> {
       color:
           color == null && nullToAbsent ? const Value.absent() : Value(color),
       size: size == null && nullToAbsent ? const Value.absent() : Value(size),
+      variantGroup: variantGroup == null && nullToAbsent
+          ? const Value.absent()
+          : Value(variantGroup),
       attributes: attributes == null && nullToAbsent
           ? const Value.absent()
           : Value(attributes),
@@ -692,6 +715,7 @@ class Product extends DataClass implements Insertable<Product> {
       packs: serializer.fromJson<String?>(json['packs']),
       color: serializer.fromJson<String?>(json['color']),
       size: serializer.fromJson<String?>(json['size']),
+      variantGroup: serializer.fromJson<String?>(json['variantGroup']),
       attributes: serializer.fromJson<String?>(json['attributes']),
       specifications: serializer.fromJson<String?>(json['specifications']),
       variants: serializer.fromJson<String?>(json['variants']),
@@ -728,6 +752,7 @@ class Product extends DataClass implements Insertable<Product> {
       'packs': serializer.toJson<String?>(packs),
       'color': serializer.toJson<String?>(color),
       'size': serializer.toJson<String?>(size),
+      'variantGroup': serializer.toJson<String?>(variantGroup),
       'attributes': serializer.toJson<String?>(attributes),
       'specifications': serializer.toJson<String?>(specifications),
       'variants': serializer.toJson<String?>(variants),
@@ -762,6 +787,7 @@ class Product extends DataClass implements Insertable<Product> {
           Value<String?> packs = const Value.absent(),
           Value<String?> color = const Value.absent(),
           Value<String?> size = const Value.absent(),
+          Value<String?> variantGroup = const Value.absent(),
           Value<String?> attributes = const Value.absent(),
           Value<String?> specifications = const Value.absent(),
           Value<String?> variants = const Value.absent(),
@@ -797,6 +823,8 @@ class Product extends DataClass implements Insertable<Product> {
         packs: packs.present ? packs.value : this.packs,
         color: color.present ? color.value : this.color,
         size: size.present ? size.value : this.size,
+        variantGroup:
+            variantGroup.present ? variantGroup.value : this.variantGroup,
         attributes: attributes.present ? attributes.value : this.attributes,
         specifications:
             specifications.present ? specifications.value : this.specifications,
@@ -843,6 +871,9 @@ class Product extends DataClass implements Insertable<Product> {
       packs: data.packs.present ? data.packs.value : this.packs,
       color: data.color.present ? data.color.value : this.color,
       size: data.size.present ? data.size.value : this.size,
+      variantGroup: data.variantGroup.present
+          ? data.variantGroup.value
+          : this.variantGroup,
       attributes:
           data.attributes.present ? data.attributes.value : this.attributes,
       specifications: data.specifications.present
@@ -882,6 +913,7 @@ class Product extends DataClass implements Insertable<Product> {
           ..write('packs: $packs, ')
           ..write('color: $color, ')
           ..write('size: $size, ')
+          ..write('variantGroup: $variantGroup, ')
           ..write('attributes: $attributes, ')
           ..write('specifications: $specifications, ')
           ..write('variants: $variants, ')
@@ -918,6 +950,7 @@ class Product extends DataClass implements Insertable<Product> {
         packs,
         color,
         size,
+        variantGroup,
         attributes,
         specifications,
         variants,
@@ -953,6 +986,7 @@ class Product extends DataClass implements Insertable<Product> {
           other.packs == this.packs &&
           other.color == this.color &&
           other.size == this.size &&
+          other.variantGroup == this.variantGroup &&
           other.attributes == this.attributes &&
           other.specifications == this.specifications &&
           other.variants == this.variants &&
@@ -986,6 +1020,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<String?> packs;
   final Value<String?> color;
   final Value<String?> size;
+  final Value<String?> variantGroup;
   final Value<String?> attributes;
   final Value<String?> specifications;
   final Value<String?> variants;
@@ -1018,6 +1053,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.packs = const Value.absent(),
     this.color = const Value.absent(),
     this.size = const Value.absent(),
+    this.variantGroup = const Value.absent(),
     this.attributes = const Value.absent(),
     this.specifications = const Value.absent(),
     this.variants = const Value.absent(),
@@ -1051,6 +1087,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.packs = const Value.absent(),
     this.color = const Value.absent(),
     this.size = const Value.absent(),
+    this.variantGroup = const Value.absent(),
     this.attributes = const Value.absent(),
     this.specifications = const Value.absent(),
     this.variants = const Value.absent(),
@@ -1089,6 +1126,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<String>? packs,
     Expression<String>? color,
     Expression<String>? size,
+    Expression<String>? variantGroup,
     Expression<String>? attributes,
     Expression<String>? specifications,
     Expression<String>? variants,
@@ -1122,6 +1160,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       if (packs != null) 'packs': packs,
       if (color != null) 'color': color,
       if (size != null) 'size': size,
+      if (variantGroup != null) 'variant_group': variantGroup,
       if (attributes != null) 'attributes': attributes,
       if (specifications != null) 'specifications': specifications,
       if (variants != null) 'variants': variants,
@@ -1157,6 +1196,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       Value<String?>? packs,
       Value<String?>? color,
       Value<String?>? size,
+      Value<String?>? variantGroup,
       Value<String?>? attributes,
       Value<String?>? specifications,
       Value<String?>? variants,
@@ -1189,6 +1229,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       packs: packs ?? this.packs,
       color: color ?? this.color,
       size: size ?? this.size,
+      variantGroup: variantGroup ?? this.variantGroup,
       attributes: attributes ?? this.attributes,
       specifications: specifications ?? this.specifications,
       variants: variants ?? this.variants,
@@ -1276,6 +1317,9 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     if (size.present) {
       map['size'] = Variable<String>(size.value);
     }
+    if (variantGroup.present) {
+      map['variant_group'] = Variable<String>(variantGroup.value);
+    }
     if (attributes.present) {
       map['attributes'] = Variable<String>(attributes.value);
     }
@@ -1325,6 +1369,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
           ..write('packs: $packs, ')
           ..write('color: $color, ')
           ..write('size: $size, ')
+          ..write('variantGroup: $variantGroup, ')
           ..write('attributes: $attributes, ')
           ..write('specifications: $specifications, ')
           ..write('variants: $variants, ')
@@ -4586,6 +4631,7 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   Value<String?> packs,
   Value<String?> color,
   Value<String?> size,
+  Value<String?> variantGroup,
   Value<String?> attributes,
   Value<String?> specifications,
   Value<String?> variants,
@@ -4619,6 +4665,7 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<String?> packs,
   Value<String?> color,
   Value<String?> size,
+  Value<String?> variantGroup,
   Value<String?> attributes,
   Value<String?> specifications,
   Value<String?> variants,
@@ -4710,6 +4757,9 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<String> get size => $composableBuilder(
       column: $table.size, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get variantGroup => $composableBuilder(
+      column: $table.variantGroup, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get attributes => $composableBuilder(
       column: $table.attributes, builder: (column) => ColumnFilters(column));
@@ -4818,6 +4868,10 @@ class $$ProductsTableOrderingComposer
   ColumnOrderings<String> get size => $composableBuilder(
       column: $table.size, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get variantGroup => $composableBuilder(
+      column: $table.variantGroup,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get attributes => $composableBuilder(
       column: $table.attributes, builder: (column) => ColumnOrderings(column));
 
@@ -4919,6 +4973,9 @@ class $$ProductsTableAnnotationComposer
   GeneratedColumn<String> get size =>
       $composableBuilder(column: $table.size, builder: (column) => column);
 
+  GeneratedColumn<String> get variantGroup => $composableBuilder(
+      column: $table.variantGroup, builder: (column) => column);
+
   GeneratedColumn<String> get attributes => $composableBuilder(
       column: $table.attributes, builder: (column) => column);
 
@@ -4983,6 +5040,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<String?> packs = const Value.absent(),
             Value<String?> color = const Value.absent(),
             Value<String?> size = const Value.absent(),
+            Value<String?> variantGroup = const Value.absent(),
             Value<String?> attributes = const Value.absent(),
             Value<String?> specifications = const Value.absent(),
             Value<String?> variants = const Value.absent(),
@@ -5016,6 +5074,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             packs: packs,
             color: color,
             size: size,
+            variantGroup: variantGroup,
             attributes: attributes,
             specifications: specifications,
             variants: variants,
@@ -5049,6 +5108,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<String?> packs = const Value.absent(),
             Value<String?> color = const Value.absent(),
             Value<String?> size = const Value.absent(),
+            Value<String?> variantGroup = const Value.absent(),
             Value<String?> attributes = const Value.absent(),
             Value<String?> specifications = const Value.absent(),
             Value<String?> variants = const Value.absent(),
@@ -5082,6 +5142,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             packs: packs,
             color: color,
             size: size,
+            variantGroup: variantGroup,
             attributes: attributes,
             specifications: specifications,
             variants: variants,

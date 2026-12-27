@@ -1,9 +1,11 @@
 from __future__ import annotations
+from uuid import UUID
+
 from fastapi import APIRouter, HTTPException
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
-from core.dependencies import AccountantDep, AdminDep, BranchDep
-from schemas import AccountOpeningSet, AccountTransferCreate
+from core.dependencies import AccountantDep, AdminDep, BranchDep, ManagerDep, StaffDep
+from schemas import AccountOpeningSet, AccountTransferCreate, BankAccountCreate, BankAccountUpdate
 from services.ledger import EQUITY, money_account, post, post_pair, signed_line
 from services.payment_settlement import once_per_request, request_id_used
 from services.stock import main_branch_id
@@ -59,6 +61,11 @@ async def _save_transfer(ctx, body: AccountTransferCreate, auth, branch) -> dict
         
         if not from_acc or not to_acc:
             raise HTTPException(status_code=404, detail="Account(s) not found")
+        # Money may leave a bank account that is switched off, but none goes into it.
+        if await conn.fetchval(
+            "SELECT 1 FROM tenant_data.bank_accounts WHERE account_code = $1 AND NOT is_active", to_code
+        ):
+            raise HTTPException(status_code=409, detail="This bank account is switched off")
 
         tx_id = await conn.fetchval(
             """
@@ -77,6 +84,93 @@ async def _save_transfer(ctx, body: AccountTransferCreate, auth, branch) -> dict
         )
 
     return {"status": "success", "transfer_id": str(tx_id)}
+
+
+_BANKS = (
+    "SELECT id, name, bank_name, account_no, account_code, is_default, is_active"
+    " FROM tenant_data.bank_accounts"
+)
+
+
+@router.get("/banks")
+async def list_bank_accounts(ctx: TenantCtxDep, _auth: StaffDep):
+    """The shop's bank accounts, for the payment forms."""
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(_BANKS + " ORDER BY account_code")
+    return {"items": [dict(r) for r in rows]}
+
+
+async def _lock_banks(conn, ctx) -> None:
+    """The audit trigger's lock, so two requests cannot take one code or two defaults."""
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))", str(ctx.tenant_id))
+
+
+@router.post("/banks", status_code=201)
+async def add_bank_account(ctx: TenantCtxDep, body: BankAccountCreate, _auth: ManagerDep):
+    """The first uses account 1001 and is the default; each later one gets its own from 1011 on."""
+    async with ctx.transaction() as conn:
+        await _lock_banks(conn, ctx)
+        banks = await conn.fetch(_BANKS)
+        if any(b["name"].casefold() == body.name.casefold() for b in banks):
+            raise HTTPException(status_code=409, detail="There is already a bank account with this name")
+        code = "1001"
+        if banks:
+            last = await conn.fetchval(
+                "SELECT max(code) FROM tenant_data.accounts WHERE code ~ '^10[1-9][0-9]$'"
+            )
+            number = int(last) + 1 if last else 1011
+            if number > 1099:
+                raise HTTPException(status_code=409, detail="No more bank accounts can be added")
+            code = str(number)
+        await conn.execute(
+            """
+            INSERT INTO tenant_data.accounts (tenant_id, code, name_en, name_bn, account_type, is_system)
+            VALUES ($1, $2, $3, $3, 'asset', true)
+            ON CONFLICT (tenant_id, code) DO UPDATE SET name_en = $3, name_bn = $3
+            """,
+            ctx.tenant_id, code, body.name,
+        )
+        row = await conn.fetchrow(
+            """
+            INSERT INTO tenant_data.bank_accounts (tenant_id, name, bank_name, account_no, account_code, is_default)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id, name, bank_name, account_no, account_code, is_default, is_active
+            """,
+            ctx.tenant_id, body.name, body.bank_name, body.account_no, code, not banks,
+        )
+    return dict(row)
+
+
+@router.put("/banks/{bank_id}")
+async def update_bank_account(ctx: TenantCtxDep, bank_id: UUID, body: BankAccountUpdate, _auth: ManagerDep):
+    """Renames, switches off or on, or makes it the default. An account is never deleted."""
+    async with ctx.transaction() as conn:
+        await _lock_banks(conn, ctx)
+        banks = await conn.fetch(_BANKS)
+        bank = next((b for b in banks if b["id"] == bank_id), None)
+        if not bank:
+            raise HTTPException(status_code=404, detail="Bank account not found")
+        if any(b["id"] != bank_id and b["name"].casefold() == body.name.casefold() for b in banks):
+            raise HTTPException(status_code=409, detail="There is already a bank account with this name")
+        is_default = body.is_default or bank["is_default"]
+        if is_default and not body.is_active:
+            raise HTTPException(status_code=409, detail="Make another bank account the default first")
+        if is_default and not bank["is_default"]:
+            await conn.execute("UPDATE tenant_data.bank_accounts SET is_default = false WHERE is_default")
+        row = await conn.fetchrow(
+            """
+            UPDATE tenant_data.bank_accounts
+            SET name = $2, bank_name = $3, account_no = $4, is_default = $5, is_active = $6
+            WHERE id = $1
+            RETURNING id, name, bank_name, account_no, account_code, is_default, is_active
+            """,
+            bank_id, body.name, body.bank_name, body.account_no, is_default, body.is_active,
+        )
+        await conn.execute(
+            "UPDATE tenant_data.accounts SET name_en = $2, name_bn = $2 WHERE code = $1",
+            bank["account_code"], body.name,
+        )
+    return dict(row)
 
 
 @router.post("/opening")

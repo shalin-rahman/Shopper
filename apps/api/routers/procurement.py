@@ -10,7 +10,7 @@ from schemas import (
     DebitNoteOut
 )
 from core.tenant_context import TenantCtxDep
-from services.ledger import PAYABLE, money_account, post_pair, post_receipt
+from services.ledger import PAYABLE, money_account_for, post_pair, post_receipt
 from services.packs import find_pack, piece_price, require_active
 from services.payment_settlement import once_per_request, request_id_used
 from services.stock import lock_products, record_movement
@@ -218,7 +218,7 @@ async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch)
             )
         await post_pair(
             conn, ctx, ref_type="supplier_payment", ref_id=row["id"], debit=PAYABLE,
-            credit=money_account(body.payment_method), amount=body.amount,
+            credit=await money_account_for(conn, ctx, body.payment_method, body.bank_account_id), amount=body.amount,
             text=f"Supplier payment {body.payment_no.strip()} ({body.payment_method})",
             branch_id=await branch.resolve(conn), created_by=auth["uid"],
         )

@@ -46,7 +46,8 @@ class Conn:
 
     async def fetchval(self, sql, *args):
         self.calls.append(("fetchval", sql, args))
-        return UUID(int=8)
+        # No bank account is switched off or set up.
+        return None if "bank_accounts" in sql else UUID(int=8)
 
     async def fetch(self, sql, *args):
         return await self.ledger.fetch(sql, *args)

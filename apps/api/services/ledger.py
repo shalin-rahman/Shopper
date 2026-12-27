@@ -10,6 +10,8 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 
+from fastapi import HTTPException
+
 from core.clock import shop_today
 
 ZERO = Decimal("0")
@@ -45,6 +47,31 @@ class LedgerError(Exception):
 
 def money_account(method: str) -> str:
     return _MONEY_ACCOUNTS.get(method, "1000")
+
+
+# Money paid these ways is in one of the shop's bank accounts.
+BANK_METHODS = ("bank", "check", "card")
+
+
+async def money_account_for(conn, ctx, method: str, bank_account_id: UUID | None = None) -> str:
+    """The account the money is in: the named bank account, else the default one, else by the method."""
+    if method not in BANK_METHODS:
+        if bank_account_id:
+            raise HTTPException(status_code=422, detail="A bank account is only for bank, check or card money")
+        return money_account(method)
+    if not bank_account_id:
+        code = await conn.fetchval(
+            "SELECT account_code FROM tenant_data.bank_accounts WHERE tenant_id = $1 AND is_default",
+            ctx.tenant_id,
+        )
+        return code or money_account(method)
+    code = await conn.fetchval(
+        "SELECT account_code FROM tenant_data.bank_accounts WHERE tenant_id = $1 AND id = $2 AND is_active",
+        ctx.tenant_id, bank_account_id,
+    )
+    if not code:
+        raise HTTPException(status_code=422, detail="This bank account is not one that takes money")
+    return code
 
 
 def _stored(value) -> Decimal:
@@ -202,7 +229,7 @@ async def post_sale(
 async def post_money(
     conn, ctx, *, ref_type: str, ref_id: UUID, method: str, amount, entry_date: date, against: str,
     branch_id: UUID | None, money_branch_id: UUID | None = None, created_by: UUID | None = None,
-    refund: bool = False,
+    refund: bool = False, bank_account_id: UUID | None = None,
 ) -> None:
     """Money taken, or with `refund` given back. `against` is what it settles: 1100, or 2300 for an advance.
 
@@ -210,12 +237,13 @@ async def post_money(
     when they differ.
     """
     money_branch_id = money_branch_id or branch_id
+    account = await money_account_for(conn, ctx, method, bank_account_id)
     amount = -_stored(amount) if refund else _stored(amount)
     text = f"{ref_type.replace('_', ' ').capitalize()} ({method})"
     await post(
         conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=entry_date, created_by=created_by,
         lines=[
-            signed_line(money_account(method), amount, text, money_branch_id),
+            signed_line(account, amount, text, money_branch_id),
             signed_line(against, -amount, text, branch_id or money_branch_id),
         ],
     )

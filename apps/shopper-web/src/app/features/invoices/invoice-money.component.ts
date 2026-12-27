@@ -11,6 +11,8 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
 import {
   InvoiceRow, InvoiceService, MoneyPayload, PAY_METHODS, PayMethod, apiError, creditRefusal, moneyText, newRequestId,
 } from './invoice.service';
+import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
 export type MoneyMode = 'pay' | 'refund' | 'issue';
 
@@ -20,7 +22,7 @@ const TITLES: Record<MoneyMode, string> = { pay: 'invoices.takePayment', refund:
 @Component({
   selector: 'app-invoice-money',
   standalone: true,
-  imports: [FormsModule, TranslocoModule, ShopperButtonComponent],
+  imports: [FormsModule, TranslocoModule, ShopperButtonComponent, BankAccountPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [':host { display: block; }'],
   template: `
@@ -43,6 +45,9 @@ const TITLES: Record<MoneyMode, string> = { pay: 'invoices.takePayment', refund:
           }
         </select>
       </label>
+      @if (isBank(method)) {
+      <app-bank-account-picker [(accountId)]="bankAccount" />
+      }
       <label class="field">
         <span class="field__label">{{ 'invoices.reference' | transloco }}</span>
         <input [(ngModel)]="reference" name="reference" type="text" maxlength="128" class="field__control" />
@@ -82,6 +87,8 @@ export class InvoiceMoneyComponent implements OnChanges {
   @Output() busy = new EventEmitter<boolean>();
 
   readonly methods = PAY_METHODS;
+  bankAccount: string | null = null;
+  readonly isBank = isBankMethod;
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   /** The last answer was that the customer's credit limit is passed. */
@@ -98,6 +105,7 @@ export class InvoiceMoneyComponent implements OnChanges {
     // An issue may go without any payment, so nothing is filled in.
     this.amount = this.mode === 'issue' ? null : Number(moneyText(this.limit()));
     this.method = 'cash';
+    this.bankAccount = null;
     this.reference = '';
     this.requestId = newRequestId();
     this.error.set(null);
@@ -133,6 +141,7 @@ export class InvoiceMoneyComponent implements OnChanges {
     const body: MoneyPayload = {
       amount: amount ?? '',
       payment_method: this.method,
+      ...bankRef(this.method, this.bankAccount),
       reference_no: this.reference.trim() || null,
       request_id: this.requestId,
     };

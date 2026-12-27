@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
 import subprocess
 import sys
@@ -104,6 +105,17 @@ async def test_a_shop_with_sales_moves_whole_and_keeps_working(live_settings):  
                 collected = await _collect(client, customer, credit_id, "40.00")
                 assert collected.status_code == 201, collected.text
 
+                # A receipt photo is bytes, which the move and the export must carry.
+                photo = b"\xff\xd8\xff\xe0\x00\t\n\\photo\xff\xd9"
+                category = await main.fetchval(
+                    "INSERT INTO tenant_data.expense_categories (tenant_id, name_en, name_bn)"
+                    " VALUES ($1, 'Rent', 'Rent') RETURNING id", tid)
+                spent = await client.post("/v1/tenant/expenses", json={"category_id": str(category), "amount": "5"})
+                assert spent.status_code == 201, spent.text
+                sent = await client.put(
+                    f"/v1/tenant/expenses/{spent.json()['id']}/receipt", files={"file": ("r.jpg", photo)})
+                assert sent.status_code == 204, sent.text
+
                 refused = await provision()
                 assert refused.status_code == 409, refused.text
 
@@ -111,7 +123,7 @@ async def test_a_shop_with_sales_moves_whole_and_keeps_working(live_settings):  
                 tables = [*await child_first_tables(main), "audit_log"]
                 assert set(tables) == set(TENANT_EXPORT_TABLES), "add new tables to TENANT_EXPORT_TABLES"
                 before = await _rows(main, tables, tid)
-                for table in ("products", "invoices", "customer_collections", "invoice_settlements", "stock_transactions", "ledger_entries", "audit_log"):
+                for table in ("products", "invoices", "customer_collections", "invoice_settlements", "expense_receipts", "stock_transactions", "ledger_entries", "audit_log"):
                     assert before[table], table
 
                 moved = await provision()
@@ -208,6 +220,7 @@ async def test_a_shop_with_sales_moves_whole_and_keeps_working(live_settings):  
                 export = await admin.get(f"/v1/admin/tenants/{tid}/export", headers=KEY)
                 assert export.status_code == 200, export.text
                 assert len(export.json()["data"]["invoices"]) == 3  # from the shop's own database
+                assert base64.b64decode(export.json()["data"]["expense_receipts"][0]["data"]) == photo
 
                 # A shop whose database is gone is left out; the others are still found.
                 await own.close()

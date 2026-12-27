@@ -18,5 +18,6 @@ def test_038_adds_every_profile_field_the_api_returns():
     from routers.settings import PROFILE_FIELDS
 
     for name in PROFILE_FIELDS:
-        assert f"ADD COLUMN IF NOT EXISTS {name} TEXT" in SQL
+        if name != "invoice_terms":  # added by 065
+            assert f"ADD COLUMN IF NOT EXISTS {name} TEXT" in SQL
         assert name in TenantSettingsOut.model_fields

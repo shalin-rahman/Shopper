@@ -17,11 +17,13 @@ import {
   INVOICE_PAGE, INVOICE_STATUSES, InvoiceFilter, InvoiceLineOut, InvoiceRow, InvoiceService, NO_FILTER, PAY_METHODS,
   PayMethod, apiError, canFixBuyer, invoiceActions, invoiceMoney, newRequestId,
 } from './invoice.service';
+import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceFormComponent, InvoiceMoneyComponent, InvoiceBuyerComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceFormComponent, InvoiceMoneyComponent, InvoiceBuyerComponent, BankAccountPickerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -113,6 +115,9 @@ import {
                 <option value="later">{{ 'invoices.refundLater' | transloco }}</option>
               </select>
             </label>
+            @if (isBank(returnRefund)) {
+            <app-bank-account-picker [(accountId)]="bankAccount" />
+            }
             <label class="field">
               <span class="field__label">{{ 'invoices.reference' | transloco }}</span>
               <input [(ngModel)]="returnReference" name="returnReference" type="text" maxlength="128" class="field__control" />
@@ -235,6 +240,11 @@ import {
                 <app-shopper-button variant="outline" size="sm" (btnClick)="downloadMushak(row)">
                   {{ 'invoices.mushak63' | transloco }}
                 </app-shopper-button>
+                @if (row.status !== 'draft' && row.status !== 'cancelled' && !row.is_opening) {
+                  <app-shopper-button variant="outline" size="sm" (btnClick)="downloadChallan(row)">
+                    {{ 'invoices.delivery.challan' | transloco }}
+                  </app-shopper-button>
+                }
                 @if (can(row).qr) {
                   <app-shopper-button variant="outline" size="sm" (btnClick)="previewQr(row)">
                     {{ 'invoices.qrCode' | transloco }}
@@ -292,6 +302,8 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   /** The API lets these roles fill in a buyer. */
   readonly office = computed(() => (OFFICE_ROLES as string[]).includes(this.auth.role() ?? ''));
   readonly methods = PAY_METHODS;
+  bankAccount: string | null = null;
+  readonly isBank = isBankMethod;
   readonly statuses = INVOICE_STATUSES;
 
   readonly page = signal(0);
@@ -465,6 +477,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     this.returnQty = 1;
     this.returnReason = '';
     this.returnRefund = '';
+    this.bankAccount = null;
     this.returnReference = '';
   }
 
@@ -490,6 +503,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
         ? {
             refund: {
               payment_method: method,
+              ...bankRef(method, this.bankAccount),
               reference_no: this.returnReference.trim() || null,
               request_id: this.returnRequestId,
             },
@@ -505,6 +519,22 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
       error: (err: unknown) => {
         this.saving.set(false);
         this.notice.set({ text: apiError(err) ?? this.i18n.translate('invoices.requestFailed'), error: true });
+      }
+    });
+  }
+
+  downloadChallan(row: InvoiceRow) {
+    this.api.downloadChallanPdf(row.id, this.i18n.getActiveLang()).subscribe({
+      next: (blob) => {
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = `challan_${row.invoice_no}.pdf`;
+        a.click();
+        URL.revokeObjectURL(href);
+      },
+      error: (err: unknown) => {
+        this.setMessage(row.id, apiError(err) ?? this.i18n.translate('invoices.requestFailed'), true);
       }
     });
   }

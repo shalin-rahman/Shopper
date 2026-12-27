@@ -65,6 +65,68 @@ def _in_language(row, key: str, bn: bool) -> str:
     return (row.get(f"{key}_bn") if bn else None) or row.get(f"{key}_en") or row.get(f"{key}_bn") or ""
 
 
+def challan_content(sale: Sale, bn: bool) -> tuple[list[str], list[list[str]]]:
+    """What the delivery challan says: the lines under the shop's header, and the table. Never an amount."""
+    invoice, buyer = sale.invoice, sale.buyer
+    head = [
+        f"{'চালান নং' if bn else 'Invoice'}: {invoice['invoice_no']}",
+        f"{'তারিখ' if bn else 'Date'}: {_sold_at(invoice)}",
+    ]
+    for label_en, label_bn, value in (
+        ("Customer", "গ্রাহক", _in_language(buyer, "buyer_name", bn)),
+        ("Phone", "ফোন", buyer.get("phone")),
+        ("Delivery address", "পৌঁছানোর ঠিকানা", invoice.get("delivery_address")),
+        ("Delivered by", "পৌঁছে দিচ্ছেন", invoice.get("delivered_by")),
+    ):
+        if value:
+            head.append(f"{label_bn if bn else label_en}: {value}")
+    rows = [["ক্রম", "বিবরণ", "পরিমাণ"] if bn else ["No", "Item", "Quantity"]]
+    for number, line in enumerate(sale.lines, 1):
+        qty = paper_qty(line, bn)
+        if not line.get("pack_id") and line.get("unit"):
+            qty = f"{qty} {line['unit']}"
+        rows.append([str(number), _in_language(line, "name", bn) or str(line["description"]), qty])
+    return head, rows
+
+
+def challan_pdf(sale: Sale, bn: bool) -> bytes:
+    paper = _Paper(bn)
+    bn, write = paper.bn, paper.write
+    shop = sale.shop
+    head, rows = challan_content(sale, bn)
+
+    story = [write(shop_name(shop, bn, sale.subdomain), 14, bold=True, align=TA_CENTER)]
+    registered = shop if sale.registered is None else sale.registered
+    header = [*header_lines(registered, bn), branch_line(registered, sale.branch, bn)]
+    story += [write(line, 8.5, align=TA_CENTER) for line in header if line]
+    story += [Spacer(0, 3 * mm), write("ডেলিভারি চালান" if bn else "Delivery Challan", 13, bold=True,
+                                       align=TA_CENTER, space=2 * mm)]
+    story += [write(text) for text in head]
+    story.append(Spacer(0, 3 * mm))
+    story.append(Table(
+        [[write(cell, bold=not n) for cell in row] for n, row in enumerate(rows)],
+        colWidths=[14 * mm, 116 * mm, 50 * mm], repeatRows=1, style=TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#c9ced6")),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef1f4")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ])))
+    story.append(Spacer(0, 22 * mm))
+    signed = ("প্রদানকারীর স্বাক্ষর", "গ্রহীতার স্বাক্ষর") if bn else ("Delivered by (signature)", "Received by (signature)")
+    story.append(Table(
+        [[write(signed[0], align=TA_CENTER), "", write(signed[1], align=TA_CENTER)]],
+        colWidths=[65 * mm, 50 * mm, 65 * mm], style=TableStyle([
+            ("LINEABOVE", (0, 0), (0, 0), 0.8, colors.black), ("LINEABOVE", (2, 0), (2, 0), 0.8, colors.black),
+        ])))
+
+    output = io.BytesIO()
+    SimpleDocTemplate(
+        output, pagesize=A4, title=f"Challan {sale.invoice['invoice_no']}", leftMargin=15 * mm, rightMargin=15 * mm,
+        topMargin=14 * mm, bottomMargin=16 * mm,
+    ).build(story, onFirstPage=lambda canvas, _doc: draw_logo(
+        canvas, shop, 15 * mm, A4[1] - 33 * mm, 25 * mm, 18 * mm))
+    return output.getvalue()
+
+
 def _sold_at(invoice) -> str:
     return invoice["created_at"].astimezone(SHOP_TZ).strftime("%Y-%m-%d %H:%M")
 
@@ -204,6 +266,8 @@ def receipt_pdf(sale: Sale, bn: bool) -> bytes:
     ])))
 
     story.append(Spacer(0, 5 * mm))
+    if terms := invoice.get("terms"):
+        story.append(write(f"{'শর্তাবলি' if bn else 'Terms'}: {terms}", space=2 * mm))
     story += [write(text) for text in [*payment_lines(shop, bn), footer_text(shop, bn)] if text]
 
     output = io.BytesIO()
@@ -241,3 +305,20 @@ async def get_pdf_receipt(
     """
     sale = await _read_sale(ctx, invoice_id)
     return Response(content=await run_in_threadpool(receipt_pdf, sale, lang == "bn"), media_type="application/pdf")
+
+
+@router.get("/{invoice_id}/challan")
+async def get_challan(
+    ctx: TenantCtxDep,
+    invoice_id: UUID,
+    _auth: StaffDep,
+    lang: str = Query("en", pattern="^(en|bn)$")
+):
+    """The delivery paper of an issued sale: what goes where, with no prices. It moves no stock."""
+    sale = await _read_sale(ctx, invoice_id)
+    if sale.invoice["status"] in ("draft", "cancelled"):
+        raise HTTPException(status_code=409, detail="A challan is for an issued invoice")
+    return Response(
+        content=await run_in_threadpool(challan_pdf, sale, lang == "bn"), media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="challan_{invoice_id}.pdf"'},
+    )

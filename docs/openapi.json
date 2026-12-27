@@ -92,13 +92,7 @@
             "title": "Description"
           },
           "from_account_code": {
-            "enum": [
-              "1000",
-              "1001",
-              "1002",
-              "1003",
-              "3000"
-            ],
+            "pattern": "^(100[0-3]|10[1-9]\\d|3000)$",
             "title": "From Account Code",
             "type": "string"
           },
@@ -115,13 +109,7 @@
             "title": "Request Id"
           },
           "to_account_code": {
-            "enum": [
-              "1000",
-              "1001",
-              "1002",
-              "1003",
-              "3000"
-            ],
+            "pattern": "^(100[0-3]|10[1-9]\\d|3000)$",
             "title": "To Account Code",
             "type": "string"
           }
@@ -361,6 +349,95 @@
         "title": "BalanceSheetOut",
         "type": "object"
       },
+      "BankAccountCreate": {
+        "properties": {
+          "account_no": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account No"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "BankAccountCreate",
+        "type": "object"
+      },
+      "BankAccountUpdate": {
+        "description": "The whole account. `is_default` only moves the default here; it is never taken away.",
+        "properties": {
+          "account_no": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account No"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_default": {
+            "default": false,
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "BankAccountUpdate",
+        "type": "object"
+      },
       "BatchUpdate": {
         "properties": {
           "batch_no": {
@@ -404,6 +481,21 @@
           "file"
         ],
         "title": "Body_import_file_v1_tenant_import_post",
+        "type": "object"
+      },
+      "Body_put_receipt_v1_tenant_expenses__expense_id__receipt_put": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_put_receipt_v1_tenant_expenses__expense_id__receipt_put",
         "type": "object"
       },
       "BranchCreate": {
@@ -1155,6 +1247,18 @@
               }
             ],
             "title": "Amount"
+          },
+          "bank_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Id"
           },
           "customer_id": {
             "format": "uuid",
@@ -2228,6 +2332,18 @@
             ],
             "title": "Amount"
           },
+          "bank_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Id"
+          },
           "category_id": {
             "format": "uuid",
             "title": "Category Id",
@@ -2257,6 +2373,18 @@
             ],
             "title": "Expense Date"
           },
+          "payee": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
           "payment_method": {
             "default": "cash",
             "enum": [
@@ -2270,6 +2398,18 @@
             ],
             "title": "Payment Method",
             "type": "string"
+          },
+          "reference_no": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference No"
           },
           "request_id": {
             "anyOf": [
@@ -2369,6 +2509,104 @@
           "by_category"
         ],
         "title": "ExpenseListOut",
+        "type": "object"
+      },
+      "ExpenseTemplateIn": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "day_of_month": {
+            "maximum": 31.0,
+            "minimum": 1.0,
+            "title": "Day Of Month",
+            "type": "integer"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "method": {
+            "default": "cash",
+            "enum": [
+              "cash",
+              "bank",
+              "check",
+              "bkash",
+              "nagad",
+              "rocket",
+              "card"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          }
+        },
+        "required": [
+          "category_id",
+          "amount",
+          "day_of_month"
+        ],
+        "title": "ExpenseTemplateIn",
+        "type": "object"
+      },
+      "ExpenseTemplateRecord": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "bank_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Id"
+          }
+        },
+        "title": "ExpenseTemplateRecord",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2617,6 +2855,30 @@
             ],
             "title": "Customer Id"
           },
+          "delivered_by": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered By"
+          },
+          "delivery_address": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Address"
+          },
           "discount": {
             "anyOf": [
               {
@@ -2654,6 +2916,30 @@
               }
             ],
             "title": "Notes"
+          },
+          "salesperson_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesperson Id"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms"
           }
         },
         "required": [
@@ -2987,6 +3273,28 @@
             ],
             "title": "Customer Id"
           },
+          "delivered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered By"
+          },
+          "delivery_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Address"
+          },
           "discount": {
             "default": "0",
             "title": "Discount",
@@ -3052,6 +3360,18 @@
             "title": "Rounding",
             "type": "string"
           },
+          "salesperson_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesperson Id"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -3064,6 +3384,17 @@
             "format": "uuid",
             "title": "Tenant Id",
             "type": "string"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms"
           },
           "total_amount": {
             "title": "Total Amount",
@@ -3112,6 +3443,18 @@
               }
             ],
             "title": "Amount"
+          },
+          "bank_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Id"
           },
           "payment_method": {
             "enum": [
@@ -3164,6 +3507,18 @@
               }
             ],
             "title": "Amount"
+          },
+          "bank_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Id"
           },
           "note": {
             "anyOf": [
@@ -5426,6 +5781,18 @@
       },
       "ReturnRefund": {
         "properties": {
+          "bank_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Id"
+          },
           "payment_method": {
             "enum": [
               "cash",
@@ -6479,6 +6846,18 @@
             ],
             "title": "Amount"
           },
+          "bank_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Id"
+          },
           "expense_date": {
             "anyOf": [
               {
@@ -6911,6 +7290,18 @@
       "StockReceiveRequest": {
         "description": "In base units (`qty`, `unit_cost`), or in packs of the product (`pack_id`, `pack_qty`, `pack_cost`).",
         "properties": {
+          "bank_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Id"
+          },
           "batch_no": {
             "anyOf": [
               {
@@ -7908,6 +8299,18 @@
             ],
             "title": "Amount"
           },
+          "bank_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Id"
+          },
           "is_advance": {
             "default": false,
             "title": "Is Advance",
@@ -8449,6 +8852,17 @@
             ],
             "title": "Invoice Footer En"
           },
+          "invoice_terms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Terms"
+          },
           "legal_title_bn": {
             "anyOf": [
               {
@@ -8818,6 +9232,18 @@
               }
             ],
             "title": "Invoice Footer En"
+          },
+          "invoice_terms": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Terms"
           },
           "legal_title_bn": {
             "anyOf": [
@@ -10221,6 +10647,131 @@
           }
         ],
         "summary": "List Accounts",
+        "tags": [
+          "accounting"
+        ]
+      }
+    },
+    "/v1/tenant/accounts/banks": {
+      "get": {
+        "description": "The shop's bank accounts, for the payment forms.",
+        "operationId": "list_bank_accounts_v1_tenant_accounts_banks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Bank Accounts",
+        "tags": [
+          "accounting"
+        ]
+      },
+      "post": {
+        "description": "The first uses account 1001 and is the default; each later one gets its own from 1011 on.",
+        "operationId": "add_bank_account_v1_tenant_accounts_banks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankAccountCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Bank Account",
+        "tags": [
+          "accounting"
+        ]
+      }
+    },
+    "/v1/tenant/accounts/banks/{bank_id}": {
+      "put": {
+        "description": "Renames, switches off or on, or makes it the default. An account is never deleted.",
+        "operationId": "update_bank_account_v1_tenant_accounts_banks__bank_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bank_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bank Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankAccountUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Bank Account",
         "tags": [
           "accounting"
         ]
@@ -11855,6 +12406,316 @@
         ]
       }
     },
+    "/v1/tenant/expenses/templates": {
+      "get": {
+        "operationId": "list_templates_v1_tenant_expenses_templates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Templates",
+        "tags": [
+          "finance"
+        ]
+      },
+      "post": {
+        "operationId": "create_template_v1_tenant_expenses_templates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseTemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Template",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/v1/tenant/expenses/templates/due": {
+      "get": {
+        "description": "The active templates that have no expense yet for this month.",
+        "operationId": "due_templates_v1_tenant_expenses_templates_due_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Due Templates",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/v1/tenant/expenses/templates/{template_id}": {
+      "put": {
+        "operationId": "update_template_v1_tenant_expenses_templates__template_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseTemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Template",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/v1/tenant/expenses/templates/{template_id}/record": {
+      "post": {
+        "description": "Makes this month's expense from a template, dated today. A second press is refused.",
+        "operationId": "record_template_v1_tenant_expenses_templates__template_id__record_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseTemplateRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record Template",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/v1/tenant/expenses/{expense_id}/receipt": {
+      "get": {
+        "operationId": "get_receipt_v1_tenant_expenses__expense_id__receipt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expense_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Expense Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Receipt",
+        "tags": [
+          "finance"
+        ]
+      },
+      "put": {
+        "operationId": "put_receipt_v1_tenant_expenses__expense_id__receipt_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expense_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Expense Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_put_receipt_v1_tenant_expenses__expense_id__receipt_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Receipt",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/v1/tenant/import": {
       "post": {
         "description": "`dry_run` only checks. Else all rows are saved or, when one is wrong, none: 422 with the report.",
@@ -13091,6 +13952,31 @@
           }
         ],
         "summary": "Create Sales Return",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/salespeople": {
+      "get": {
+        "description": "Who a sale can be put under: the names only, for the invoice form (the staff list is for managers).",
+        "operationId": "list_salespeople_v1_tenant_invoices_salespeople_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Salespeople",
         "tags": [
           "invoices"
         ]
@@ -15137,6 +16023,64 @@
         ]
       }
     },
+    "/v1/tenant/receipts/{invoice_id}/challan": {
+      "get": {
+        "description": "The delivery paper of an issued sale: what goes where, with no prices. It moves no stock.",
+        "operationId": "get_challan_v1_tenant_receipts__invoice_id__challan_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "pattern": "^(en|bn)$",
+              "title": "Lang",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Challan",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/v1/tenant/receipts/{invoice_id}/pdf": {
       "get": {
         "description": "Generates a formal A4 Mushak 6.3 PDF Tax Invoice.",
@@ -15502,6 +16446,7 @@
                 "category",
                 "brand",
                 "cashier",
+                "salesperson",
                 "branch",
                 "method"
               ],

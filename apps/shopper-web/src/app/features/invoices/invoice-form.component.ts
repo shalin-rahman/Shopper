@@ -49,7 +49,8 @@ export class InvoiceFormComponent implements OnInit {
   @Output() closed = new EventEmitter<void>();
 
   readonly products = signal<SaleProduct[]>([]);
-  readonly customers = signal<{ id: string; code: string; name_en: string }[]>([]);
+  readonly customers = signal<{ id: string; code: string; name_en: string; delivery_address?: string | null }[]>([]);
+  readonly salespeople = signal<{ id: string; name: string }[]>([]);
   readonly error = signal<string | null>(null);
   readonly saving = signal(false);
 
@@ -64,6 +65,12 @@ export class InvoiceFormComponent implements OnInit {
   notes = '';
   discount: number | null = null;
   discountMode: 'taka' | 'pct' = 'taka';
+  deliveryAddress = '';
+  deliveredBy = '';
+  salespersonId = '';
+  terms = '';
+  /** What the API fills in on its own: only a change from it is sent. */
+  private defaultTerms = '';
 
   ngOnInit(): void {
     this.http.get<any>(`${this.base}/pos/sync`).subscribe({
@@ -79,6 +86,26 @@ export class InvoiceFormComponent implements OnInit {
       next: (rows) => this.customers.set(Array.isArray(rows) ? rows : []),
       error: () => {},
     });
+    this.http.get<any>(`${this.base}/settings`).subscribe({
+      next: (settings) => {
+        this.defaultTerms = settings?.invoice_terms ?? '';
+        this.terms ||= this.defaultTerms;
+      },
+      error: () => {},
+    });
+    this.api.salespeople().subscribe({
+      next: (rows) => this.salespeople.set(Array.isArray(rows) ? rows : []),
+      error: () => {},
+    });
+  }
+
+  chooseCustomer(id: string): void {
+    this.customerId = id;
+    this.deliveryAddress = this.customerAddress();
+  }
+
+  private customerAddress(): string {
+    return this.customers().find((c) => c.id === this.customerId)?.delivery_address ?? '';
   }
 
   matches(): SaleProduct[] {
@@ -191,6 +218,10 @@ export class InvoiceFormComponent implements OnInit {
       customer_id: this.customerId || null,
       discount: this.totals().discount,
       notes: this.notes.trim() || null,
+      ...(this.deliveryAddress.trim() !== this.customerAddress() ? { delivery_address: this.deliveryAddress.trim() } : {}),
+      ...(this.deliveredBy.trim() ? { delivered_by: this.deliveredBy.trim() } : {}),
+      ...(this.salespersonId ? { salesperson_id: this.salespersonId } : {}),
+      ...(this.terms.trim() !== this.defaultTerms ? { terms: this.terms.trim() } : {}),
       lines: this.lines.map((l) => ({
         product_id: l.product?.id ?? null,
         description: l.description.trim(),

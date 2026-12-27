@@ -93,6 +93,7 @@ class CustomerCollectionCreate(BaseModel):
     invoice_id: UUID
     amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
     payment_method: CounterMethod
+    bank_account_id: UUID | None = None
     reference_no: str | None = None
     notes: str | None = None
     request_id: UUID

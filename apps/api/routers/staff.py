@@ -12,7 +12,7 @@ from core.tenant_context import TenantCtxDep
 from core.dependencies import AdminDep, BranchChoice, BranchDep, ManagerDep, StaffDep
 from schemas import StaffCreate, StaffUpdate
 from schemas.admin_ops import StaffPaymentCreate, StaffPayOut
-from services.ledger import EXPENSES, money_account, post_pair
+from services.ledger import EXPENSES, money_account_for, post_pair
 from services.payment_settlement import once_per_request, request_id_used
 
 router = APIRouter(prefix="/v1/tenant/staff", tags=["management"])
@@ -109,7 +109,7 @@ async def _save_payment(ctx, staff_id, body: StaffPaymentCreate, auth, branch) -
         )
         await post_pair(
             conn, ctx, ref_type="expense", ref_id=row["id"], debit=EXPENSES,
-            credit=money_account(body.payment_method), amount=body.amount, text=SALARY, entry_date=spent_on,
+            credit=await money_account_for(conn, ctx, body.payment_method, body.bank_account_id), amount=body.amount, text=SALARY, entry_date=spent_on,
             branch_id=branch_id, created_by=auth["uid"],
         )
     return dict(row)

@@ -18,6 +18,7 @@ from schemas import (
 )
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
+from core.config import get_settings
 from core.dependencies import MANAGER_ROLES, AccountantDep, BranchDep, StaffDep
 from services.buyer import (
     NUMBER_MISSING_SQL,
@@ -127,6 +128,20 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 raise HTTPException(status_code=404, detail="Customer not found")
             require_number(total_amount, customer)
 
+            delivery_address, terms = body.delivery_address, body.terms
+            if customer_id and "delivery_address" not in body.model_fields_set:
+                delivery_address = await conn.fetchval(
+                    "SELECT delivery_address FROM tenant_data.customers WHERE id = $1", customer_id
+                )
+            if "terms" not in body.model_fields_set:
+                terms = await conn.fetchval(
+                    "SELECT invoice_terms FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id
+                )
+            if body.salesperson_id and not await conn.fetchval(
+                "SELECT id FROM tenant_data.staff WHERE id = $1 AND is_active", body.salesperson_id
+            ):
+                raise HTTPException(status_code=404, detail="Salesperson not found")
+
             for line, pline in zip(body.lines, processed_lines):
                 unit = None
                 if line.product_id:
@@ -152,8 +167,9 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 """
                 INSERT INTO tenant_data.invoices (
                     tenant_id, branch_id, customer_id, invoice_no, subtotal, discount, total_vat,
-                    total_amount, amount_paid, balance_due, status, notes, created_by, rounding
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9, $10, $11)
+                    total_amount, amount_paid, balance_due, status, notes, created_by, rounding,
+                    delivery_address, delivered_by, salesperson_id, terms
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9, $10, $11, $12, $13, $14, $15)
                 RETURNING *
                 """,
                 ctx.tenant_id,
@@ -167,6 +183,10 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 body.notes,
                 auth["uid"],
                 rounding,
+                delivery_address,
+                body.delivered_by,
+                body.salesperson_id,
+                terms,
             )
 
             line_rows = []
@@ -330,6 +350,19 @@ async def list_invoices(
         )
     
     return [_row_to_out(r) for r in rows]
+
+
+@router.get("/salespeople")
+async def list_salespeople(ctx: TenantCtxDep, _auth: StaffDep):
+    """Who a sale can be put under: the names only, for the invoice form (the staff list is for managers)."""
+    if ctx.dedicated_db is None and get_settings().testing:
+        return []
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            "SELECT id, COALESCE(NULLIF(full_name, ''), username) AS name FROM tenant_data.staff"
+            " WHERE is_active ORDER BY 2"
+        )
+    return [dict(row) for row in rows]
 
 
 @router.get("/{id}", response_model=InvoiceOut)
@@ -534,7 +567,7 @@ async def issue_draft(conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, bran
         conn, ctx, ref_type="payment", ref_id=settlement_id, method=body.payment.payment_method,
         amount=body.payment.amount, entry_date=shop_today(), against=RECEIVABLE, branch_id=branch_id,
         money_branch_id=await drawer_branch(conn, branch, {**dict(invoice), "branch_id": branch_id}),
-        created_by=_auth["uid"],
+        created_by=_auth["uid"], bank_account_id=body.payment.bank_account_id,
     )
     return await _read_invoice(conn, id)
 

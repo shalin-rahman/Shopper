@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import logging
 import tempfile
 from contextlib import asynccontextmanager
@@ -44,9 +45,12 @@ TENANT_EXPORT_TABLES: tuple[str, ...] = (
     "invoice_settlements",
     "invoice_refunds",
     "expense_categories",
+    "expense_templates",
     "expenses",
+    "expense_receipts",
     "accounts",
     "account_transfers",
+    "bank_accounts",
     "vat_sales_register_lines",
     "ledger_entries",
     "audit_log",
@@ -233,7 +237,8 @@ async def copy_tenant_rows(source: asyncpg.Connection, tenant_id: UUID, target_d
 async def export_tenant_rows(conn: asyncpg.Connection, tenant_id: UUID) -> dict[str, list[dict[str, Any]]]:
     return {
         table: [
-            dict(r)
+            # The export is JSON, so bytes (receipt photos) go as base64.
+            {k: base64.b64encode(v).decode("ascii") if isinstance(v, bytes) else v for k, v in r.items()}
             for r in await conn.fetch(f"SELECT * FROM tenant_data.{table} WHERE tenant_id = $1", tenant_id)
         ]
         for table in TENANT_EXPORT_TABLES

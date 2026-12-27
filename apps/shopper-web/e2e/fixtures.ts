@@ -182,6 +182,11 @@ const STOCK_HISTORY = [
 ];
 
 /** Before the owner has entered the opening money. */
+// Two, so the payment forms show their bank account list.
+const BANKS = [
+  { id: 'b1', name: 'ডাচ-বাংলা ব্যাংক চলতি হিসাব', bank_name: 'Dutch-Bangla Bank', account_no: '123456789012', account_code: '1001', is_default: true, is_active: true },
+  { id: 'b2', name: 'Islami Bank', bank_name: null, account_no: null, account_code: '1011', is_default: false, is_active: true },
+];
 const ACCOUNTS = [
   ['1000', 'Cash', 'নগদ', 'asset', '12345678.90'], ['1001', 'Bank', 'ব্যাংক', 'asset', '0.00'],
   ['1002', 'Mobile wallet', 'মোবাইল ওয়ালেট', 'asset', '0.00'], ['2100', 'Accounts Payable', 'দেনা (AP)', 'liability', '-234567.00'],
@@ -287,8 +292,17 @@ export const test = base.extend<Fixtures>({
             (!customer || i.customer_id === customer)),
         });
       }
+      if (pathname.endsWith('/v1/tenant/accounts/banks')) {
+        return route.fulfill({ json: { items: BANKS } });
+      }
       if (pathname.endsWith('/v1/tenant/accounts')) {
         return route.fulfill({ json: { items: ACCOUNTS } });
+      }
+      if (pathname.includes('/v1/tenant/expenses/templates')) {
+        return route.fulfill({ json: [{
+          id: 't1', category_id: 'c1', category_name: 'Rent', category_name_bn: 'দোকান ভাড়া', amount: '1234567.00',
+          payee: 'আব্দুল করিম মিয়া', method: 'bkash', day_of_month: 31, is_active: true, due_date: '2026-12-31',
+        }] });
       }
       if (pathname.endsWith('/v1/tenant/expenses') && req.method() === 'GET') {
         return route.fulfill({ json: EXPENSES });

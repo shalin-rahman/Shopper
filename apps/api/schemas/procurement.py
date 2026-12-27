@@ -155,6 +155,7 @@ class SupplierPaymentCreate(BaseModel):
     payment_no: str = Field(..., min_length=1, max_length=64)
     amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
     payment_method: Literal["cash", "bank", "check", "bkash", "nagad", "rocket"]
+    bank_account_id: UUID | None = None
     ref_no: str | None = None
     # Without an order, more than the shop owes this supplier is only taken as an advance.
     is_advance: bool = False

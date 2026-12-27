@@ -10,6 +10,8 @@ import { FormTotalsComponent } from '../../shared/components/form-totals.compone
 import { PackSelectComponent } from '../../shared/components/pack-select.component';
 import { Pack } from '../products/product.service';
 import { newRequestId } from '../invoices/invoice.service';
+import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
 type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
 
@@ -18,7 +20,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
 @Component({
   selector: 'app-procurement-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -173,6 +175,9 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
               }
             </select>
           </div>
+          @if (isBank(payMethod)) {
+          <app-bank-account-picker [(accountId)]="bankAccount" />
+          }
           @if (payTo(); as to) {
             <p class="md:col-span-5 text-sm text-shopper-text break-words">
               <span class="font-bold">{{ 'procurement.payTo' | transloco }}:</span> {{ to }}
@@ -288,6 +293,8 @@ export class ProcurementPageComponent implements OnInit {
   payPoId = '';
   payAmount: number | null = null;
   readonly payMethods = SUPPLIER_PAY_METHODS;
+  bankAccount: string | null = null;
+  readonly isBank = isBankMethod;
   payMethod: (typeof SUPPLIER_PAY_METHODS)[number] = 'cash';
 
   /** The chosen supplier's account or wallet that fits the method; empty when there is none. */
@@ -483,6 +490,7 @@ export class ProcurementPageComponent implements OnInit {
       payment_no: this.payNo.trim(),
       amount: this.payAmount,
       payment_method: this.payMethod,
+      ...bankRef(this.payMethod, this.bankAccount),
       is_advance: !this.payPoId && this.payAdvance,
       request_id: this.requestId,
     }).subscribe({

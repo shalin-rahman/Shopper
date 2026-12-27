@@ -11,7 +11,7 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
 import { ReportBranchComponent } from './report-branch.component';
 import { saveBlob } from './save-blob';
 
-export const GROUPS = ['product', 'category', 'brand', 'cashier', 'branch', 'method'] as const;
+export const GROUPS = ['product', 'category', 'brand', 'cashier', 'branch', 'method', 'salesperson'] as const;
 export type Group = (typeof GROUPS)[number];
 const METHODS = ['cash', 'bkash', 'nagad', 'card', 'bank', 'due'];
 const FIGURES = ['quantity', 'net_sales', 'vat', 'cost', 'profit', 'returns'];

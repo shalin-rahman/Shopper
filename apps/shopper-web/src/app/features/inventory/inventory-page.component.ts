@@ -14,6 +14,8 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 import { ExpiryPanelComponent } from './expiry-panel.component';
+import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
 /** How goods received without a purchase order were paid (D14), as the API names it. */
 const PAID_BY = ['owner', 'cash', 'bank', 'wallet', 'supplier_credit'] as const;
@@ -31,7 +33,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent, BankAccountPickerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -121,6 +123,9 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
                   }
                 </select>
               </div>
+              @if (isBank(paidBy)) {
+              <app-bank-account-picker [(accountId)]="bankAccount" />
+              }
               @if (paidBy === 'supplier_credit') {
                 <div>
                   <label for="inventory-supplierId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
@@ -283,6 +288,8 @@ export class InventoryPageComponent implements OnInit {
   unitCost: number | null = null;
   pack: Pack | null = null;
   readonly paidByOptions = PAID_BY;
+  bankAccount: string | null = null;
+  readonly isBank = isBankMethod;
   paidBy: (typeof PAID_BY)[number] = 'owner';
   supplierId = '';
   fromBranchId = '';
@@ -346,6 +353,7 @@ export class InventoryPageComponent implements OnInit {
 
   toggleMode(mode: InventoryFormMode) {
     this.paidBy = 'owner';
+    this.bankAccount = null;
     this.supplierId = '';
     this.pack = null;
     this.notice.set(null);
@@ -385,6 +393,7 @@ export class InventoryPageComponent implements OnInit {
           ? { pack_id: this.pack.id, pack_qty: this.qty, pack_cost: this.unitCost }
           : { qty: this.qty, unit_cost: this.unitCost }),
         paid_by: paidBy,
+        ...bankRef(paidBy, this.bankAccount),
         supplier_id: paidBy === 'supplier_credit' ? this.supplierId : null,
         notes: this.notes.trim() || null,
         request_id: this.requestId,

@@ -185,6 +185,7 @@ async def _insert_refund(
         conn, ctx, ref_type="refund", ref_id=refund_id, method=refund.payment_method, amount=amount,
         entry_date=shop_today(), against=ADVANCES if invoice["status"] == "cancelled" else RECEIVABLE,
         branch_id=invoice["branch_id"], money_branch_id=drawer, created_by=uid, refund=True,
+        bank_account_id=refund.bank_account_id,
     )
 
 

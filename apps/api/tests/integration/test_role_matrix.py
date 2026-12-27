@@ -67,6 +67,17 @@ ROWS = {
         ("GET", f"{T}/expenses/categories", {}, None, 200),
         ("POST", f"{T}/expenses", {}, lambda f: {"category_id": f["expense_category"], "amount": "10"}, 201),
     ]),
+    "expense templates": (EVERYONE, [
+        ("GET", f"{T}/expenses/templates", {}, None, 200),
+        ("GET", f"{T}/expenses/templates/due", {}, None, 200),
+        ("POST", f"{T}/expenses/templates/{{template_id}}/record", {"template_id": "template"}, lambda f: {}, 201),
+    ]),
+    "set up expense templates": (MANAGERS, [
+        ("POST", f"{T}/expenses/templates", {},
+         lambda f: {"category_id": f["expense_category"], "amount": "5", "day_of_month": 1}, 201),
+        ("PUT", f"{T}/expenses/templates/{{template_id}}", {"template_id": "template"},
+         lambda f: {"category_id": f["expense_category"], "amount": "6", "day_of_month": 2}, 200),
+    ]),
     "cash shift": (EVERYONE, [
         ("POST", f"{T}/shifts", {}, lambda f: {"opening_cash": "0"}, 200),
         ("GET", f"{T}/shifts/current", {}, None, 200),
@@ -157,6 +168,11 @@ ROWS = {
         ("GET", f"{T}/books/{report}?date_from=2026-12-01&date_to=2026-12-31", {}, None, 200)
         for report in ("trial-balance", "profit-loss", "balance-sheet", "ledger")
     ]),
+    "bank accounts for a payment": (EVERYONE, [("GET", f"{T}/accounts/banks", {}, None, 200)]),
+    "bank account setup": (MANAGERS, [
+        ("POST", f"{T}/accounts/banks", {}, lambda f: {"name": "Second"}, 201),
+        ("PUT", f"{T}/accounts/banks/{{bank_id}}", {"bank_id": "bank"}, lambda f: {"name": "Renamed"}, 200),
+    ]),
     "accounts list": (OFFICE, [("GET", f"{T}/accounts", {}, None, 200)]),
     "staff list": (MANAGERS, [("GET", f"{T}/staff", {}, None, 200)]),
     "change log": (("admin",), [("GET", f"{T}/audit", {}, None, 200)]),
@@ -165,6 +181,7 @@ ROWS = {
 
 # Write routes outside the table, each with its own rule and tests.
 EXCEPTIONS = {
+    ("PUT", f"{T}/expenses/{{expense_id}}/receipt"): "multipart; test_expense_details",
     ("POST", f"{T}/auth/login"): "no role yet",
     ("PATCH", f"{T}/settings"): "manager",
     ("POST", f"{T}/branches"): "admin",
@@ -217,6 +234,9 @@ async def _things(client, db, tenant) -> dict:
         "INSERT INTO tenant_data.expense_categories (tenant_id, name_en, name_bn)"
         " VALUES ($1, 'Rent', 'Rent') RETURNING id", tenant))
     f["count"] = (await make("/inventory/counts", {}))["id"]
+    f["template"] = (await make(
+        "/expenses/templates", {"category_id": f["expense_category"], "amount": "100", "day_of_month": 1}))["id"]
+    f["bank"] = (await make("/accounts/banks", {"name": "City"}))["id"]
     return f
 
 

@@ -21,6 +21,7 @@ PROFILE_FIELDS = (
     "trade_license_no",
     "invoice_footer_en",
     "invoice_footer_bn",
+    "invoice_terms",
     "bank_name",
     "bank_branch",
     "bank_account_name",

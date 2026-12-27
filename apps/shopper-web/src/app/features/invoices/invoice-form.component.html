@@ -2,7 +2,7 @@
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <label class="field">
       <span class="field__label">{{ 'invoices.cols.customer' | transloco }}</span>
-      <select class="field__control" name="customerId" [(ngModel)]="customerId">
+      <select class="field__control" name="customerId" [ngModel]="customerId" (ngModelChange)="chooseCustomer($event)">
         <option value="">{{ 'invoices.walkIn' | transloco }}</option>
         @for (c of customers(); track c.id) {
           <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
@@ -86,6 +86,32 @@
     <label class="field">
       <span class="field__label">{{ 'invoices.counter.notes' | transloco }}</span>
       <input class="field__control" name="notes" [(ngModel)]="notes" />
+    </label>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <label class="field">
+      <span class="field__label">{{ 'invoices.delivery.address' | transloco }}</span>
+      <input class="field__control" name="deliveryAddress" maxlength="300" [(ngModel)]="deliveryAddress" />
+    </label>
+    <label class="field">
+      <span class="field__label">{{ 'invoices.delivery.by' | transloco }}</span>
+      <input class="field__control" name="deliveredBy" maxlength="300" [(ngModel)]="deliveredBy" />
+    </label>
+    @if (salespeople().length) {
+      <label class="field">
+        <span class="field__label">{{ 'invoices.delivery.salesperson' | transloco }}</span>
+        <select class="field__control" name="salespersonId" [(ngModel)]="salespersonId">
+          <option value="">—</option>
+          @for (s of salespeople(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+      </label>
+    }
+    <label class="field">
+      <span class="field__label">{{ 'invoices.delivery.terms' | transloco }}</span>
+      <input class="field__control" name="terms" maxlength="300" [(ngModel)]="terms" />
     </label>
   </div>
 
