@@ -36,8 +36,8 @@ async def _receipt(client, invoice_id):
     return got.text
 
 
-async def _mushak(client, invoice_id, monkeypatch):
-    """The header lines of the Mushak download, and the file."""
+async def _paper(client, path, monkeypatch):
+    """The texts written on a PDF, and the file."""
     written: list[str] = []
     real = _Paper.write
 
@@ -46,10 +46,14 @@ async def _mushak(client, invoice_id, monkeypatch):
         return real(self, text, *args, **kwargs)
 
     monkeypatch.setattr(_Paper, "write", record)
-    got = await client.get(f"{T}/invoices/{invoice_id}/mushak")
+    got = await client.get(f"{T}/{path}")
     monkeypatch.undo()
     assert got.status_code == 200, got.text
     return written, got.content
+
+
+async def _mushak(client, invoice_id, monkeypatch):
+    return await _paper(client, f"invoices/{invoice_id}/mushak", monkeypatch)
 
 
 @pytest.mark.asyncio
@@ -85,12 +89,25 @@ async def test_receipt_till_and_mushak_show_the_branch(shop, monkeypatch):  # no
     line = "Branch: Ghat Road, 3 Ghat, Phone: 01800"
     top, _pdf = await _mushak(client, sale["id"], monkeypatch)
     assert "Head Office Road" in top and line in top
+    # The A4 receipt does the same, in both languages.
+    a4, _pdf = await _paper(client, f"receipts/{sale['id']}/pdf", monkeypatch)
+    assert "Head Office Road" in a4 and line in a4 and "3 Ghat" not in a4
+    a4, _pdf = await _paper(client, f"receipts/{sale['id']}/pdf?lang=bn", monkeypatch)
+    assert "শাখা: Ghat Road, 3 Ghat, ফোন: 01800" in a4
     assert not [t for t in (await _mushak(client, main_sale["id"], monkeypatch))[0] if t.startswith("Branch:")]
     # A Bangla branch name is drawn with a Bangla font, not as empty boxes.
     renamed = await client.patch(f"{T}/branches/{branch['id']}", json={"name": "ঘাট রোড"})
     assert renamed.status_code == 200, renamed.text
     top, pdf = await _mushak(client, sale["id"], monkeypatch)
     assert "Branch: ঘাট রোড, 3 Ghat, Phone: 01800" in top and b"NotoSansBengali" in pdf
+    # So are the buyer and the items.
+    await db.execute(
+        "UPDATE tenant_data.invoices SET buyer_name_en = 'রহিম স্টোর', buyer_address_en = 'বাজার রোড' WHERE id = $1",
+        sale["id"],
+    )
+    await db.execute("UPDATE tenant_data.invoice_lines SET description = 'মিনিকেট চাল' WHERE invoice_id = $1", sale["id"])
+    written, _pdf = await _mushak(client, sale["id"], monkeypatch)
+    assert {"Buyer: রহিম স্টোর", "Address: বাজার রোড", "মিনিকেট চাল"} <= set(written)
     assert (await client.patch(f"{T}/settings", json={"mushak_branch_line": False})).status_code == 200
     assert not [t for t in (await _mushak(client, sale["id"], monkeypatch))[0] if t.startswith("Branch:")]
 

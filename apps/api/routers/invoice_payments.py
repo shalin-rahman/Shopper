@@ -31,7 +31,7 @@ from services.payment_settlement import (
     request_id_used,
     settle_invoice,
 )
-from services.shop_print import draw_fitted, draw_logo, footer_text, branch_line, header_lines, payment_lines
+from services.shop_print import draw_logo, footer_text, branch_line, header_lines, payment_lines
 from services.statement_pdf import _Paper
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
@@ -149,14 +149,22 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     width, height = A4
-    
+    # Names, addresses and items may be Bangla, and long text wraps.
+    paper = _Paper(False)
+
+    def place(text, x, y, wide, size=10):
+        """Draw with the first line's baseline at y; return the height it took."""
+        block = paper.write(text, size)
+        _, tall = block.wrapOn(c, wide, height)
+        block.drawOn(c, x, y + size - tall)
+        return tall
+
     # Header: the shop, then Mushak 6.3
     draw_logo(c, tenant_settings, 1 * inch, height - 1.2 * inch, 1 * inch, 0.7 * inch)
     tenant_name = tenant_settings['legal_title_en'] if tenant_settings and tenant_settings.get('legal_title_en') else ctx.subdomain
     c.setFont("Helvetica-Bold", 14)
     c.drawCentredString(width / 2.0, height - 0.7 * inch, tenant_name)
-    # A branch name or address may be Bangla, and a long line wraps clear of the logo.
-    paper = _Paper(False)
+    # A long header line wraps clear of the logo.
     y = height - 0.78 * inch
     for text in filter(None, [*header_lines(tenant_settings), branch_line(tenant_settings, branch)]):
         line = paper.write(text, 8, align=TA_CENTER)
@@ -178,8 +186,7 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
         number_line(buyer),
     ):
         if text:
-            c.drawString(1 * inch, y, text[:95])
-            y -= 0.18 * inch
+            y -= max(0.18 * inch, place(text, 1 * inch, y, width - 2 * inch))
 
     # Lines
     y -= 0.3 * inch
@@ -193,14 +200,23 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     y -= 0.2 * inch
     c.setFont("Helvetica", 10)
     for lr in line_rows:
-        c.drawString(1 * inch, y, str(lr['description'])[:30])
-        draw_fitted(c, 4 * inch, y, paper_qty(lr), 0.95 * inch, "Helvetica", 10)
+        if y < 1 * inch:
+            c.showPage()
+            c.setFont("Helvetica", 10)
+            y = height - 1 * inch
+        tall = max(
+            place(str(lr['description']), 1 * inch, y, 2.9 * inch),
+            place(paper_qty(lr), 4 * inch, y, 0.95 * inch),
+        )
         c.drawString(5 * inch, y, str(paper_price(lr)))
         c.drawString(6 * inch, y, str(lr['vat_amount']))
         c.drawString(7 * inch, y, str(lr['line_total']))
-        y -= 0.2 * inch
+        y -= max(0.2 * inch, tall)
     
     # Totals
+    if y < 2.5 * inch:
+        c.showPage()
+        y = height - 0.6 * inch
     y -= 0.4 * inch
     c.setFont("Helvetica-Bold", 12)
     c.drawString(4 * inch, y, "Subtotal:")
@@ -227,17 +243,14 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     c.drawString(4 * inch, y, "Balance Due:")
     c.drawString(6 * inch, y, str(invoice_row['balance_due']))
 
-    c.setFont("Helvetica", 9)
     y -= 0.4 * inch
     for text in [*payment_lines(tenant_settings), footer_text(tenant_settings)]:
         if not text:
             continue
         if y < 0.5 * inch:
             c.showPage()
-            c.setFont("Helvetica", 9)
             y = height - 1 * inch
-        c.drawString(1 * inch, y, text)
-        y -= 0.16 * inch
+        y -= max(0.16 * inch, place(text, 1 * inch, y, width - 2 * inch, 9))
 
     c.showPage()
     c.save()
