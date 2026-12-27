@@ -17,18 +17,15 @@
 - [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
 ## Open (in the order of the master plan Tracker)
-- [ ] U5: check the till's discount and customer screens on a phone.
-- [ ] U6: try shifts on a phone and the day-end report on a printer.
-- [ ] R8: check the size and colour choice on a phone.
-- [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
+- [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock; shop setting for sales before or after returns; old and new invoice linked.
 - [ ] V8: error reports from the API, the web and the phone on the platform admin page, and an outside check with e-mail alerts.
 - [ ] U15 (one session with V17): trial end date, subscription payments, a dry run before shops are suspended.
 - [ ] V17 (one session with U15): the platform admin page reminds the owner to delete a closed shop's data after 90 days, as the terms promise.
 - [ ] U16: platform admin reports: shops, billing, activity, changes.
 - [ ] U10: Gate: a grocery and a cloth shop.
-- [ ] V2: purchase VAT.
+- [ ] V2: purchase VAT; "VAT registered" and default profit settings.
 - [ ] V9: HSTS and CSP headers; a sign-in limit per account.
-- [ ] V10: the till says when its prices are old.
+- [ ] V10: the till says when its prices are old (times set per shop); staff can change a price at the till.
 - [ ] V11: CI fails on known security faults in dependencies and on lint errors.
 - [ ] V12: the rest: consent at registration; the monthly sales total in the platform report for shops that agreed. The user gave the legal details and rules (2026-12-24, in the draft); the user approved both texts the same day (D28). Left for the user: support hours, and approval of the sentences V12 adds.
 - [ ] V13: The API, web and Render containers run as root; CI does not check the OpenResty configuration.
@@ -88,11 +85,11 @@
 - [ ] V7: The user must make the real signing key and keep two copies.
 - [ ] V3: VAT consultant review.
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
-- [ ] X7: Scan with a real phone camera, and the other device checks.
+- [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13).
 
 ## Waiting on outside input or deferred
 - CI (with the database and browser jobs) and CodeQL are green on 390bf25 (2026-12-24), including the backup test and the image publish. The link check has not run on GitHub.
-- X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 is closed: CI published the images on 050515f. Details in the master plan, "Blocked and deferred".
+- X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. Details in the master plan, "Blocked and deferred".
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run

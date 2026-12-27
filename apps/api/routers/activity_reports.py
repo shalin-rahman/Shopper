@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query
 
 from core.dependencies import AccountantDep
 from core.tenant_context import TenantCtxDep
-from routers.reports import _check_branch, _check_range
+from routers.reports import _check_branch, _check_days
 from services.report_files import FileFormat, Lang, report_file
 
 router = APIRouter(prefix="/v1/tenant/reports", tags=["reports"])
@@ -83,7 +83,7 @@ async def purchases(
     page: int = Query(1, ge=1), format: FileFormat = "json", lang: Lang = "en",
 ):
     """Goods received, what was sent back, and what is ordered but has not arrived."""
-    _check_range(date_from, date_to)
+    _check_days(date_from, date_to)
     key, label, order, heading = _PURCHASE_BY[by]
     async with ctx.transaction() as conn:
         await _check_branch(conn, branch_id)
@@ -92,9 +92,8 @@ async def purchases(
         )]
         waiting = await conn.fetchval(
             f"""SELECT COALESCE(SUM(total_amount), 0) FROM tenant_data.purchase_orders
-                WHERE status IN ('draft', 'sent') AND NOT is_opening AND {_PERIOD.format(at="created_at")}
-                  AND ($3::uuid IS NULL OR branch_id = $3)""",
-            date_from, date_to, branch_id,
+                WHERE status IN ('draft', 'sent') AND NOT is_opening AND {_PERIOD.format(at="created_at")}""",
+            date_from, date_to,
         )
     totals = {name: _sum(rows, name) for name in ("value", "returns", "net")}
     totals["not_received"] = waiting
@@ -131,7 +130,7 @@ _EXPENSE_SQL = f"""
         FROM kept WHERE NOT $4 AND paid_staff_id IS NOT NULL
         GROUP BY date, category_id, category, branch_id
     )
-    SELECT s.date, s.category, b.name_en AS branch, s.method, s.payee, s.description, s.amount
+    SELECT s.date, s.category, b.name AS branch, s.method, s.payee, s.description, s.amount
     FROM seen s LEFT JOIN tenant_data.branches b ON b.id = s.branch_id
     ORDER BY s.date, s.created_at, s.description
 """
@@ -144,7 +143,7 @@ async def expenses(
     page: int = Query(1, ge=1), format: FileFormat = "json", lang: Lang = "en",
 ):
     """Money spent, grouped, with the rows behind each total."""
-    _check_range(date_from, date_to)
+    _check_days(date_from, date_to)
     name = "date" if by == "day" else by
     async with ctx.transaction() as conn:
         await _check_branch(conn, branch_id)
@@ -202,7 +201,7 @@ async def stock_movements(
     page: int = Query(1, ge=1), format: FileFormat = "json", lang: Lang = "en",
 ):
     """Opening, in, out and closing for each product; or each movement, with its reason and who made it."""
-    _check_range(date_from, date_to)
+    _check_days(date_from, date_to)
     if reason or staff_id:
         view = "lines"
     async with ctx.transaction() as conn:
@@ -287,7 +286,7 @@ async def stock_losses(
     page: int = Query(1, ge=1), format: FileFormat = "json", lang: Lang = "en",
 ):
     """Quantity and cost of what was lost, by reason and product."""
-    _check_range(date_from, date_to)
+    _check_days(date_from, date_to)
     async with ctx.transaction() as conn:
         await _check_branch(conn, branch_id)
         found = [dict(r) for r in await conn.fetch(_LOSS_SQL, date_from, date_to, branch_id)]
@@ -340,7 +339,7 @@ async def collections(
     page: int = Query(1, ge=1), format: FileFormat = "json", lang: Lang = "en",
 ):
     """Money taken from customers' dues and paid to suppliers, by day and method."""
-    _check_range(date_from, date_to)
+    _check_days(date_from, date_to)
     async with ctx.transaction() as conn:
         await _check_branch(conn, branch_id)
         rows = [dict(r) for r in await conn.fetch(_COLLECTION_SQL, date_from, date_to, branch_id)]

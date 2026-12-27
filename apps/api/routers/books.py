@@ -7,17 +7,17 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from starlette.concurrency import run_in_threadpool
 
 from core.dependencies import AccountantDep
 from core.tenant_context import TenantCtxDep
-from routers.reports import MAX_REPORT_DAYS, _check_range, _workbook, _xlsx
+from routers.reports import MAX_REPORT_DAYS, _check_range
 from schemas import BalanceSheetOut, LedgerViewOut, ProfitLossOut, TrialBalanceOut
 from schemas.report import LedgerLineOut, TrialBalanceTotals
+from services.report_files import FileFormat, Lang, report_file
 from services.ledger import COST_OF_GOODS, EXPENSES, SALES, STOCK_LOSS, ZERO
 
 router = APIRouter(prefix="/v1/tenant/books", tags=["books"])
@@ -58,6 +58,44 @@ _EXPENSES_SQL = f"""
     ORDER BY c.id IS NULL, amount DESC, c.name_en
 """
 
+# The paper a line `p` was posted from, and who it was with: at most one of these finds anything.
+_PAPER_SQL = """
+    SELECT i.invoice_no AS document_no, c.name_en AS party
+    FROM tenant_data.invoices i
+    LEFT JOIN tenant_data.customers c ON c.id = i.customer_id
+    WHERE i.id = CASE p.reference_type
+        WHEN 'sale' THEN p.reference_id
+        WHEN 'sale_cancel' THEN p.reference_id
+        WHEN 'payment' THEN (SELECT invoice_id FROM tenant_data.invoice_settlements WHERE id = p.reference_id)
+        WHEN 'refund' THEN (SELECT invoice_id FROM tenant_data.invoice_refunds WHERE id = p.reference_id)
+        WHEN 'credit_note' THEN (SELECT invoice_id FROM tenant_data.credit_notes WHERE id = p.reference_id)
+        WHEN 'gateway_payment' THEN (SELECT invoice_id FROM tenant_data.payments WHERE id = p.reference_id)
+        WHEN 'gateway_refund' THEN (
+            SELECT g.invoice_id FROM tenant_data.payment_refunds r
+            JOIN tenant_data.payments g ON g.id = r.payment_id WHERE r.id = p.reference_id)
+    END
+    UNION ALL
+    SELECT (SELECT string_agg(i.invoice_no, ', ' ORDER BY i.invoice_no)
+            FROM tenant_data.invoice_settlements s JOIN tenant_data.invoices i ON i.id = s.invoice_id
+            WHERE s.collection_id = cc.id), c.name_en
+    FROM tenant_data.customer_collections cc
+    JOIN tenant_data.customers c ON c.id = cc.customer_id
+    WHERE p.reference_type = 'collection' AND cc.id = p.reference_id
+    UNION ALL
+    SELECT m.document_no, u.name_en
+    FROM (
+        SELECT po_no AS document_no, supplier_id FROM tenant_data.purchase_orders
+        WHERE p.reference_type = 'purchase' AND id = p.reference_id
+        UNION ALL
+        SELECT payment_no, supplier_id FROM tenant_data.supplier_payments
+        WHERE p.reference_type = 'supplier_payment' AND id = p.reference_id
+        UNION ALL
+        SELECT note_no, supplier_id FROM tenant_data.debit_notes
+        WHERE p.reference_type = 'purchase_return' AND id = p.reference_id
+    ) m
+    LEFT JOIN tenant_data.suppliers u ON u.id = m.supplier_id
+"""
+
 # One statement, so a sale posted meanwhile cannot make the totals and the lines differ.
 _LEDGER_SQL = f"""
     WITH moves AS (
@@ -79,8 +117,9 @@ _LEDGER_SQL = f"""
         ORDER BY entry_date, created_at, id
         LIMIT $5 OFFSET $6
     )
-    SELECT t.*, p.*, t.opening + p.moved AS balance
+    SELECT t.*, p.*, t.opening + p.moved AS balance, d.document_no, d.party
     FROM totals t LEFT JOIN page p ON true
+    LEFT JOIN LATERAL ({_PAPER_SQL}) d ON true
     ORDER BY p.entry_date, p.created_at, p.id
 """
 
@@ -99,14 +138,15 @@ class _Period:
         if branch_id and not await conn.fetchval("SELECT 1 FROM tenant_data.branches WHERE id = $1", branch_id):
             raise HTTPException(status_code=404, detail="Branch not found")
 
-    async def file(self, name: str, headers: list[str], rows: list[list]):
-        output = await run_in_threadpool(_workbook, name, headers, rows)
+    async def file(self, ctx, auth, fmt, lang, title: str, headers: list[str], rows: list[list], slug: str = ""):
         start, end = self.dates.values()
-        return _xlsx(output, f"{name.lower().replace(' ', '_')}_{start}_to_{end}.xlsx")
+        return await report_file(
+            ctx, auth, fmt, lang, title=title, name=f"{slug or title.lower().replace(' ', '_')}_{start}_to_{end}",
+            headers=headers, rows=rows, period=(start, end),
+        )
 
 
 PeriodDep = Annotated[_Period, Depends()]
-Format = Literal["json", "xlsx"]
 
 
 async def _accounts(ctx, period: _Period) -> list[dict]:
@@ -118,16 +158,19 @@ async def _accounts(ctx, period: _Period) -> list[dict]:
 
 
 @router.get("/trial-balance", response_model=TrialBalanceOut)
-async def trial_balance(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodDep, format: Format = "json"):
+async def trial_balance(
+    ctx: TenantCtxDep, auth: AccountantDep, period: PeriodDep, format: FileFormat = "json",
+    lang: Lang = "en",
+):
     """Every account: what it held before, what moved, and what it holds as a debit or a credit."""
     accounts = [
         row | {"closing_debit": max(row["closing"], ZERO), "closing_credit": max(-row["closing"], ZERO)}
         for row in await _accounts(ctx, period)
     ]
     totals = {key: sum((row[key] for row in accounts), ZERO) for key in TrialBalanceTotals.model_fields}
-    if format == "xlsx":
+    if format != "json":
         return await period.file(
-            "Trial balance",
+            ctx, auth, format, lang, "Trial balance",
             ["Code", "Account", "Opening (debit less credit)", "Debit", "Credit", "Closing debit", "Closing credit"],
             [[row["code"], row["name_en"], *(row[key] for key in totals)] for row in accounts]
             + [["", "Total", *totals.values()]],
@@ -136,7 +179,10 @@ async def trial_balance(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodD
 
 
 @router.get("/profit-loss", response_model=ProfitLossOut)
-async def profit_loss(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodDep, format: Format = "json"):
+async def profit_loss(
+    ctx: TenantCtxDep, auth: AccountantDep, period: PeriodDep, format: FileFormat = "json",
+    lang: Lang = "en",
+):
     """Sales less the cost of the goods, the expenses by category and the lost stock."""
     async with ctx.transaction() as conn:
         await period.check_branch(conn)
@@ -149,20 +195,23 @@ async def profit_loss(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodDep
         **period.dates, sales=sales, cost_of_goods=cost, gross_profit=sales - cost, expenses=expenses,
         expenses_total=spent, stock_loss=lost, net_profit=sales - cost - spent - lost,
     )
-    if format == "xlsx":
-        return await period.file("Profit loss", ["Item", "Amount"], [
+    if format != "json":
+        return await period.file(ctx, auth, format, lang, "Profit and loss", ["Item", "Amount"], [
             ["Sales, without VAT", sales],
             ["Cost of goods sold", -cost],
             ["Gross profit", report.gross_profit],
             *([row["name_en"] or "Other expenses", -row["amount"]] for row in expenses),
             ["Stock loss and gain", -lost],
             ["Net profit", report.net_profit],
-        ])
+        ], slug="profit_loss")
     return report
 
 
 @router.get("/balance-sheet", response_model=BalanceSheetOut)
-async def balance_sheet(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodDep, format: Format = "json"):
+async def balance_sheet(
+    ctx: TenantCtxDep, auth: AccountantDep, period: PeriodDep, format: FileFormat = "json",
+    lang: Lang = "en",
+):
     """What the shop has and owes at the end of the last day, with the profit of the dates under equity."""
     accounts = await _accounts(ctx, period)
 
@@ -186,11 +235,11 @@ async def balance_sheet(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodD
         period_profit=period_profit, total_assets=total(assets), total_liabilities=total(liabilities),
         total_equity=total(equity) + earlier + period_profit,
     )
-    if format == "xlsx":
+    if format != "json":
         def lines(rows: list[dict]) -> list[list]:
             return [[row["name_en"], row["amount"]] for row in rows]
 
-        return await period.file("Balance sheet", ["Item", "Amount"], [
+        return await period.file(ctx, auth, format, lang, "Balance sheet", ["Item", "Amount"], [
             *lines(assets), ["Total assets", report.total_assets],
             *lines(liabilities), ["Total liabilities", report.total_liabilities],
             *lines(equity), ["Profit of earlier periods", earlier], ["Profit of these dates", period_profit],
@@ -202,15 +251,16 @@ async def balance_sheet(ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodD
 
 @router.get("/ledger", response_model=LedgerViewOut)
 async def ledger_view(
-    ctx: TenantCtxDep, _auth: AccountantDep, period: PeriodDep,
+    ctx: TenantCtxDep, auth: AccountantDep, period: PeriodDep,
     account: str = Query("1000", max_length=20, description="Left out, it is cash: the cash book"),
-    limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0), format: Format = "json",
+    limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
+    format: FileFormat = "json", lang: Lang = "en",
 ):
     """One account line by line, with the balance after each. The file has every line, not one page."""
     start, end = period.dates.values()
     if (end - start).days >= MAX_REPORT_DAYS:
         raise HTTPException(status_code=422, detail=f"Choose at most {MAX_REPORT_DAYS} days")
-    page = (None, 0) if format == "xlsx" else (limit, offset)
+    page = (None, 0) if format != "json" else (limit, offset)
     async with ctx.transaction() as conn:
         await period.check_branch(conn)
         named = await conn.fetchrow("SELECT name_en, name_bn FROM tenant_data.accounts WHERE code = $1", account)
@@ -221,15 +271,17 @@ async def ledger_view(
     totals, lines = rows[0], [row for row in rows if row["id"]]
     opening, debit, credit = totals["opening"], totals["total_debit"], totals["total_credit"]
     closing = opening + debit - credit
-    if format == "xlsx":
+    if format != "json":
+        columns = ("entry_date", "reference_type", "description", "document_no", "party", "debit", "credit", "balance")
         return await period.file(
-            f"Ledger {account}", ["Date", "Type", "Description", "In", "Out", "Balance"],
+            ctx, auth, format, lang, "Ledger",
+            ["Date", "Type", "Description", "Number", "Party", "In", "Out", "Balance"],
             [
-                [start, "", "Opening balance", None, None, opening],
-                *([row[key] for key in ("entry_date", "reference_type", "description", "debit", "credit", "balance")]
-                  for row in lines),
-                [end, "", "Closing balance", debit, credit, closing],
+                [start, "", "Opening balance", None, None, None, None, opening],
+                *([row[key] for key in columns] for row in lines),
+                [end, "", "Closing balance", None, None, debit, credit, closing],
             ],
+            slug=f"ledger_{account}",
         )
     return LedgerViewOut(
         **period.dates, account_code=account, **dict(named), opening=opening, debit=debit, credit=credit,

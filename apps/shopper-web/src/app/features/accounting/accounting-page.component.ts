@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { LocaleService } from '../../core/i18n/locale.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { shopToday } from '../../core/shop-date';
 import { environment } from '../../../environments/environment';
@@ -92,7 +93,7 @@ import { BankAccountsComponent } from './bank-accounts.component';
             <select id="accounting-fromCode" [(ngModel)]="fromCode" name="fromCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (a of moneyAccounts(); track a.code) {
-                <option [value]="a.code">{{ a.code }} · {{ a.name_en }}</option>
+                <option [value]="a.code">{{ a.code }} · {{ accountName(a) }}</option>
               }
             </select>
           </div>
@@ -101,7 +102,7 @@ import { BankAccountsComponent } from './bank-accounts.component';
             <select id="accounting-toCode" [(ngModel)]="toCode" name="toCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (a of moneyAccounts(); track a.code) {
-                <option [value]="a.code">{{ a.code }} · {{ a.name_en }}</option>
+                <option [value]="a.code">{{ a.code }} · {{ accountName(a) }}</option>
               }
             </select>
           </div>
@@ -179,6 +180,7 @@ export class AccountingPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   private readonly auth = inject(AuthService);
+  private readonly locale = inject(LocaleService);
   readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
   accounts = signal<any[]>([]);
@@ -199,8 +201,12 @@ export class AccountingPageComponent implements OnInit {
   totalLiabilities = signal(0);
 
   readonly transfers = signal<any[]>([]);
+  accountName(a: { name_en: string; name_bn?: string | null }): string {
+    return (this.locale.activeLang() === 'bn' && a.name_bn) || a.name_en;
+  }
+
   readonly transferFields = computed<EntryField[]>(() => {
-    const options = this.moneyAccounts().map((a) => ({ value: a.code, label: `${a.code} · ${a.name_en}` }));
+    const options = this.moneyAccounts().map((a) => ({ value: a.code, label: `${a.code} · ${this.accountName(a)}` }));
     return [
       { key: 'from_account_code', label: 'accounting.fromAccount', type: 'select', options },
       { key: 'to_account_code', label: 'accounting.toAccount', type: 'select', options },

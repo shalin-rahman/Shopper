@@ -1099,6 +1099,18 @@
         "transfer": "Transfer",
         "opening": "Opening balance",
         "legacy": "Older entries"
+      },
+      "told": {
+        "expense": "Business expense",
+        "transfer": "Transfer from {{from}} to {{to}}",
+        "received": "{{item}}: received, {{by}}",
+        "by": {
+          "cash": "paid in cash",
+          "bank": "paid from bank",
+          "wallet": "paid by mobile wallet",
+          "supplier_credit": "on supplier credit",
+          "owner": "from the owner"
+        }
       }
     },
     "tabs": {
@@ -1111,7 +1123,12 @@
       "mushak61": "Mushak 6.1",
       "mushak610": "Mushak 6.10",
       "breakdown": "Sales by…",
-      "dues": "Due list"
+      "dues": "Due list",
+      "purchases": "Purchases",
+      "stock-movements": "Stock movements",
+      "stock-losses": "Losses and gifts",
+      "collections": "Collections and payments",
+      "expenses": "Expenses"
     },
     "cols": {
       "buyerNumber": "BIN / NID / TIN",
@@ -1164,6 +1181,65 @@
       "d61_90": "61–90 days",
       "d90_plus": "Over 90 days",
       "total": "Total"
+    },
+    "exportPdf": "Export PDF",
+    "groups": {
+      "sales": "Sales",
+      "purchases": "Purchases",
+      "stock": "Stock",
+      "money": "Money",
+      "vat": "VAT"
+    },
+    "col": {
+      "sku": "SKU",
+      "reason": "Reason",
+      "staff": "Staff",
+      "label": "Name",
+      "qty": "Quantity",
+      "value": "Value",
+      "returned_qty": "Returned qty",
+      "returns": "Returns",
+      "net": "Net",
+      "date": "Date",
+      "category": "Category",
+      "branch": "Branch",
+      "method": "Method",
+      "payee": "Paid to",
+      "description": "Description",
+      "amount": "Amount",
+      "product": "Product",
+      "opening": "Opening",
+      "in": "In",
+      "out": "Out",
+      "closing": "Closing",
+      "unit_cost": "Unit cost",
+      "cost": "Cost",
+      "collected": "Collected",
+      "paid": "Paid",
+      "not_received": "Not yet received",
+      "days_since_sale": "Days since a sale",
+      "qty_0_30": "0–30 days",
+      "qty_31_60": "31–60 days",
+      "qty_61_90": "61–90 days",
+      "qty_90_plus": "Over 90 days"
+    },
+    "act": {
+      "by": "Group by",
+      "view": "View",
+      "all": "All",
+      "receivedFree": "Received free",
+      "salary": "Salary",
+      "tooMany": "Too many rows. Choose shorter dates.",
+      "options": {
+        "day": "Day",
+        "supplier": "Supplier",
+        "product": "Product",
+        "category": "Category",
+        "branch": "Branch",
+        "method": "Method",
+        "products": "By product",
+        "lines": "Every movement"
+      }
     }
   },
   "branches": {

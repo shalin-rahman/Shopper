@@ -50,6 +50,13 @@ describe('AccountingPageComponent sending again', () => {
     expect(send(201)).not.toBe(first);
   });
 
+  it('names the accounts of the transfer form in Bangla', () => {
+    const { page } = make();
+    (page as unknown as { locale: object }).locale = { activeLang: () => 'bn' };
+    page.accounts.set([{ code: '1000', name_en: 'Cash', name_bn: 'নগদ' }]);
+    expect(page.transferFields()[0].options).toEqual([{ value: '1000', label: '1000 · নগদ' }]);
+  });
+
   it('offers only money accounts and capital for a transfer', () => {
     const { page } = make();
     page.accounts.set(['1000', '1001', '1002', '1003', '1011', '1100', '2100', '3000', '4000'].map((code) => ({ code })));

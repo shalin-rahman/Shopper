@@ -1,8 +1,8 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, Input, OnChanges, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, Input, OnChanges, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslocoModule } from '@ngneat/transloco';
+import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { Subscription } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
@@ -10,7 +10,6 @@ import { LocaleService } from '../../core/i18n/locale.service';
 import { DateRange } from '../../shared/components/date-range.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
-import { BranchDto, BranchService } from '../branches/branch.service';
 import { saveBlob } from './save-blob';
 import { BankAccount } from '../../shared/bank-accounts';
 
@@ -60,7 +59,13 @@ interface Ledger {
   credit: string;
   closing: string;
   line_count: number;
-  lines: { entry_date: string; reference_type: string | null; description: string | null }[];
+  lines: {
+    entry_date: string;
+    reference_type: string | null;
+    description: string | null;
+    document_no: string | null;
+    party: string | null;
+  }[];
 }
 
 /** One line of a statement: a text of ours or a name of the shop's, and an amount. */
@@ -98,17 +103,6 @@ const rows = (list: Row[], sign = 1): Line[] =>
     </div>
 
     <div class="mb-4 flex flex-wrap items-end gap-4">
-      @if (branches().length > 1) {
-        <label class="field">
-          <span class="field__label">{{ 'reports.books.branch' | transloco }}</span>
-          <select class="field__control" [ngModel]="branch()" (ngModelChange)="chooseBranch($event)">
-            <option value="">{{ 'reports.books.wholeShop' | transloco }}</option>
-            @for (item of branches(); track item.id) {
-              <option [value]="item.id">{{ item.name }}</option>
-            }
-          </select>
-        </label>
-      }
       @if (book() === 'ledger') {
         <label class="field">
           <span class="field__label">{{ 'reports.books.account' | transloco }}</span>
@@ -122,8 +116,11 @@ const rows = (list: Row[], sign = 1): Line[] =>
           </select>
         </label>
       }
-      <app-shopper-button variant="primary" [loading]="exporting()" (btnClick)="exportExcel()">
+      <app-shopper-button variant="primary" [loading]="exporting()" (btnClick)="download('xlsx')">
         {{ 'reports.exportExcel' | transloco }}
+      </app-shopper-button>
+      <app-shopper-button variant="secondary" [loading]="exporting()" (btnClick)="download('pdf')">
+        {{ 'reports.exportPdf' | transloco }}
       </app-shopper-button>
     </div>
 
@@ -168,8 +165,11 @@ const rows = (list: Row[], sign = 1): Line[] =>
                 <span class="font-bold">
                   {{ isKnown(row.reference_type) ? ('reports.books.types.' + row.reference_type | transloco) : row.reference_type }}
                 </span>
+                @if (row.document_no || row.party) {
+                  <span class="block text-xs">{{ row.document_no }} {{ row.party }}</span>
+                }
                 @if (row.description && isTold(row.reference_type)) {
-                  <span class="block text-xs text-shopper-muted">{{ row.description }}</span>
+                  <span class="block text-xs text-shopper-muted">{{ told(row.description) }}</span>
                 }
               } @else if (col.key === 'entry_date') {
                 <span class="whitespace-nowrap">{{ row.entry_date }}</span>
@@ -207,12 +207,14 @@ const rows = (list: Row[], sign = 1): Line[] =>
     }
   `,
 })
-export class BooksComponent implements OnInit, OnChanges, OnDestroy {
+export class BooksComponent implements OnChanges, OnDestroy {
   /** A new object loads again, also with the same days. */
   @Input({ required: true }) range!: DateRange;
+  /** '' is the whole shop. */
+  @Input() branch = '';
 
   private readonly http = inject(HttpClient);
-  private readonly branchApi = inject(BranchService);
+  private readonly i18n = inject(TranslocoService);
   private readonly locale = inject(LocaleService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/books`;
   private request?: Subscription;
@@ -224,9 +226,6 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
   readonly cashTotals = ['opening', 'debit', 'credit', 'closing'] as const;
 
   readonly book = signal<Book>('profit-loss');
-  readonly branches = signal<BranchDto[]>([]);
-  /** Empty for the whole shop. */
-  readonly branch = signal('');
   readonly account = signal<string>('1000');
   readonly page = signal(0);
   readonly loading = signal(false);
@@ -255,11 +254,6 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
   readonly isKnown = (type: string | null) => (MOVE_TYPES as readonly (string | null)[]).includes(type);
   readonly isTold = (type: string | null) => !this.isKnown(type) || TOLD.includes(type!);
 
-  ngOnInit(): void {
-    // Without the list the reports still work, for the whole shop.
-    this.branchApi.list().subscribe({ next: (list) => this.branches.set(list ?? []), error: () => undefined });
-  }
-
   ngOnChanges(): void {
     this.loadPage(0);
   }
@@ -272,14 +266,20 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
     return this.locale.activeLang() === 'bn' ? row.name_bn : row.name_en;
   }
 
+  /** A description the API wrote itself, in the language shown. Anything else stays as written. */
+  told(text: string): string {
+    if (text === 'Business Expense') return this.i18n.translate('reports.books.told.expense');
+    const moved = /^Transfer from (\S+) to (\S+)$/.exec(text);
+    if (moved) return this.i18n.translate('reports.books.told.transfer', { from: moved[1], to: moved[2] });
+    const received = /^(.+): received \((cash|bank|wallet|supplier_credit|owner)\)$/.exec(text);
+    if (!received) return text;
+    const by = this.i18n.translate(`reports.books.told.by.${received[2]}`);
+    return this.i18n.translate('reports.books.told.received', { item: received[1], by });
+  }
+
   open(book: Book): void {
     if (book === 'ledger') this.loadBanks();
     this.book.set(book);
-    this.loadPage(0);
-  }
-
-  chooseBranch(id: string): void {
-    this.branch.set(id);
     this.loadPage(0);
   }
 
@@ -308,11 +308,12 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
     });
   }
 
-  exportExcel(): void {
+  download(format: 'xlsx' | 'pdf'): void {
     const { from, to } = this.range;
-    const name = `${this.book().replace('-', '_')}_${from}_to_${to}.xlsx`;
+    const name = `${this.book().replace('-', '_')}_${from}_to_${to}.${format}`;
+    const lang = this.i18n.getActiveLang();
     this.exporting.set(true);
-    this.http.get(`${this.base}/${this.book()}`, { params: { ...this.params(), format: 'xlsx' }, responseType: 'blob' }).subscribe({
+    this.http.get(`${this.base}/${this.book()}`, { params: { ...this.params(), format, lang }, responseType: 'blob' }).subscribe({
       next: (blob) => {
         this.exporting.set(false);
         saveBlob(blob, name);
@@ -362,7 +363,7 @@ export class BooksComponent implements OnInit, OnChanges, OnDestroy {
     return {
       date_from: this.range.from,
       date_to: this.range.to,
-      ...(this.branch() ? { branch_id: this.branch() } : {}),
+      ...(this.branch ? { branch_id: this.branch } : {}),
       ...(this.book() === 'ledger'
         ? { account: this.account(), limit: LEDGER_PAGE, offset: this.page() * LEDGER_PAGE }
         : {}),

@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
+import { shopToday } from '../../core/shop-date';
 import { isManager } from '../../core/nav/nav-items';
 import { PackSelectComponent } from '../../shared/components/pack-select.component';
 import { Pack } from '../products/product.service';
@@ -338,11 +339,11 @@ export class InventoryPageComponent implements OnInit {
       next: (data) => {
         const rows = Array.isArray(data) ? data : [];
         this.history.set(rows);
-        this.calculateStats(rows);
         this.loading.set(false);
       },
       error: () => this.loading.set(false)
     });
+    this.loadStats();
     this.http.get<any[]>(`${this.base}/products`).subscribe({
       next: (rows) => this.products.set(Array.isArray(rows) ? rows : []),
       error: () => {}
@@ -465,18 +466,28 @@ export class InventoryPageComponent implements OnInit {
     });
   }
 
-  private calculateStats(data: any[]) {
-    const s = { damaged: 0, gifts_out: 0, expired: 0, gifts_in: 0 };
-    data.filter(tx => !tx.voided_at).forEach(tx => {
-      const q = Math.abs(parseFloat(tx.quantity)) || 0;
-      const reason = tx.reason_code || tx.transaction_type;
-      if (reason === 'damage') s.damaged += q;
-      if (reason === 'gift_out') s.gifts_out += q;
-      if (reason === 'expired') s.expired += q;
-      if (reason === 'gift_in') s.gifts_in += q;
+  /** This month's totals. The history holds only the newest movements. */
+  private loadStats() {
+    const today = shopToday();
+    const params = { date_from: `${today.slice(0, 8)}01`, date_to: today };
+    this.http.get<LossTotals>(`${this.base}/reports/stock-losses`, { params }).subscribe({
+      next: (res) => {
+        const qty = (reason: string) => Number(res?.groups?.find((g) => g.label === reason)?.qty) || 0;
+        this.stats.set({
+          damaged: qty('damage'),
+          gifts_out: qty('gift_out'),
+          expired: qty('expired'),
+          gifts_in: Number(res?.received_free?.qty) || 0,
+        });
+      },
+      error: () => undefined,
     });
-    this.stats.set(s);
   }
+}
+
+interface LossTotals {
+  groups: { label: string; qty: string }[];
+  received_free: { qty: string };
 }
 
 function invDetail(err: unknown): string | null {

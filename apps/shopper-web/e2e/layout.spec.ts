@@ -219,7 +219,7 @@ test.describe('sales in groups and dues at 360 px, Bangla', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 
   test('both fit, and another group can be chosen', async ({ page, pageErrors }) => {
-    const { breakdown, tabs } = bn.reports;
+    const { breakdown, tabs, groups } = bn.reports;
     await page.goto('/reports');
     const main = page.locator('main');
     const fits = async (view: string) => {
@@ -232,6 +232,7 @@ test.describe('sales in groups and dues at 360 px, Bangla', () => {
     const asked = page.waitForRequest((r) => r.url().includes('/reports/sales?'));
     await page.getByLabel(breakdown.by).selectOption('cashier');
     expect(new URL((await asked).url()).searchParams.get('by')).toBe('cashier');
+    await page.getByRole('button', { name: groups.money, exact: true }).click();
     await page.getByRole('button', { name: tabs.dues, exact: true }).click();
     await expect(main).toContainText('আব্দুল করিম');
     await fits('dues');
@@ -243,8 +244,9 @@ test.describe('books at 360 px, Bangla', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 
   test('each book fits, and a branch can be chosen', async ({ page, pageErrors }) => {
-    const { books, tabs } = bn.reports;
+    const { books, tabs, groups } = bn.reports;
     await page.goto('/reports');
+    await page.getByRole('button', { name: groups.money, exact: true }).click();
     await page.getByRole('button', { name: tabs.books, exact: true }).click();
     const main = page.locator('main');
     for (const [view, wanted] of [

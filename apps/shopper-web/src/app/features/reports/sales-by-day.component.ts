@@ -9,7 +9,6 @@ import { environment } from '../../../environments/environment';
 import { DateRange } from '../../shared/components/date-range.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
-import { ReportBranchComponent } from './report-branch.component';
 import { saveBlob } from './save-blob';
 
 interface SalesTotals {
@@ -39,10 +38,9 @@ export function dayFilter(day: string): { date_from: string; date_to: string } {
   selector: 'app-sales-by-day',
   standalone: true,
   imports: [
-    DecimalPipe, RouterLink, TranslocoModule, ReportBranchComponent, ShopperButtonComponent, ShopperDataGridComponent,
+    DecimalPipe, RouterLink, TranslocoModule, ShopperButtonComponent, ShopperDataGridComponent,
   ],
   template: `
-    <app-report-branch class="mb-4 block" (branchChange)="setBranch($event)" />
     @if (error(); as key) {
       <p role="alert" class="notice notice--error">{{ key | transloco }}</p>
     } @else if (loading()) {
@@ -97,12 +95,8 @@ export class SalesByDayComponent implements OnChanges, OnDestroy {
       .map((key) => ({ key, label: `reports.sales.${key}`, align: 'right' })),
   ];
 
-  private branch = '';
-
-  setBranch(branch: string): void {
-    this.branch = branch;
-    this.ngOnChanges();
-  }
+  /** '' is the whole shop. */
+  @Input() branch = '';
 
   ngOnChanges(): void {
     // A slow answer for an earlier range must not replace this one.

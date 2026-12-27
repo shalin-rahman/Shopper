@@ -61,12 +61,35 @@ describe('ReportsPageComponent', () => {
     for (const [tab, path] of [['breakdown', '/reports/sales'], ['dues', '/reports/due-ages']] as const) {
       fixture.componentInstance.selectTab(tab);
       fixture.detectChanges();
-      http.expectOne((req) => req.url.endsWith('/tenant/branches')).flush([]);
-      http.expectOne((req) => req.url.endsWith(path)).flush({ rows: [], totals: {} });
+        http.expectOne((req) => req.url.endsWith(path)).flush({ rows: [], totals: {} });
       fixture.componentInstance.reloadActive();
       fixture.detectChanges();
       http.expectOne((req) => req.url.endsWith(path)).flush({ rows: [], totals: {} });
     }
+  });
+
+  it('groups the reports and gives every one the same dates and branch', () => {
+    open();
+    fixture.componentInstance.selectTab('purchases');
+    fixture.detectChanges();
+    const purchases = () => http.expectOne((req) => req.url.endsWith('/reports/purchases')).request.params;
+    expect(purchases().get('date_to')).toBe(shopToday());
+    fixture.componentInstance.branch.set('b2');
+    fixture.detectChanges();
+    expect(purchases().get('branch_id')).toBe('b2');
+    expect(fixture.componentInstance.group().id).toBe('purchases');
+    for (const key of Object.values(en.reports.groups)) {
+      expect(fixture.nativeElement.textContent).toContain(key);
+    }
+  });
+
+  it('downloads a register as a PDF in the language shown', () => {
+    open();
+    fixture.componentInstance.selectTab('aging');
+    http.expectOne('/api/v1/tenant/reports/inventory-aging').flush({ items: [], summary: {} });
+    fixture.componentInstance.download('pdf');
+    const file = http.expectOne('/api/v1/tenant/reports/inventory-aging?format=pdf&lang=en');
+    expect(file.request.responseType).toBe('blob');
   });
 
   it('shows the dates of a register as the API writes them', () => {
@@ -83,7 +106,6 @@ describe('ReportsPageComponent', () => {
     open();
     fixture.componentInstance.selectTab('books');
     fixture.detectChanges();
-    http.expectOne((req) => req.url.endsWith('/tenant/branches')).flush([]);
     const books = () => http.expectOne((req) => req.url.endsWith('/books/profit-loss')).request;
     expect(books().params.get('date_to')).toBe(shopToday());
     fixture.componentInstance.reloadActive();

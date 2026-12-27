@@ -20,7 +20,7 @@ The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If t
 | D12 | (user, 2026-12-23) The Android app is given to shops as an APK file signed with the user's own key. Google Play may come later with the same key. | V7 |
 | D13 | (user, 2026-12-23) The change log records the staff member, and the owner gets a screen for it before the pilot. | S5, U12 |
 | D14 | (user, 2026-12-23) Goods received without a purchase order: the form asks how they were paid (cash, bank, mobile wallet, supplier credit, owner's money). Default: owner's money. | T2 |
-| D15 | (user, 2026-12-24) The pilot waits for everything: all sessions, the leftover details (R1 to R8) and the VAT consultant's answers (V3). Accounting (T) comes before the shop features (U). | order, V6 |
+| D15 | (user, 2026-12-24) The pilot waits for everything: all sessions, the leftover details (R1 to R8) and the VAT consultant's answers (V3). Accounting (T) comes before the shop features (U). Changed by D37. | order, V6 |
 | D16 | (user, 2026-12-24) Staff: monthly salary and each payment or advance are recorded and posted as an expense. No attendance, overtime or payslips. Staff NID is not stored. | R3 |
 | D17 | (user, 2026-12-24) One BIN per shop. A branch has its own address and phone, not its own BIN. | R4 |
 | D18 | (user, 2026-12-24) An expense can carry one small receipt photo, kept in the database. | R7 |
@@ -42,3 +42,10 @@ The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If t
 | D34 | (user, 2026-12-26) Two pairs of sessions change the same files and are done as one: R1 with R2, placed before U4, and U15 with V17, placed after V8. Each pair is one sitting with one migration, one full test run and one OpenAPI export. Both IDs stay, and both rows are set to `done` together. No other sessions are merged. | R1, R2, U15, V17 |
 | D35 | (user, 2026-12-26) Public sign-up gets a limit per address and reserved names, and a server setting that makes a new shop wait for the platform owner's approval, off by default. No captcha service. | V19 |
 | D36 | (user, 2026-12-26) Shops' payment gateway passwords and keys are saved encrypted with a new server key. A lost key means shops enter them again. | V21 |
+| D37 | (user, 2026-12-28) The pilot starts with one shop that is not registered for VAT, without V3, on the onrender.com address under the code `shopper-ksuo`. V3 comes before any VAT-registered shop, X4 before the second shop. Changes D15. | V6, V3, X4 |
+| D38 | (user, 2026-12-28) Shop setting "VAT registered": off for new shops, on for shops that already have a BIN. Off: input VAT is part of the goods' cost. On: it is posted to `1300`. | V2 |
+| D39 | (user, 2026-12-28) Kept as built: only managers and admins set a supplier's opening due (D31); costs have a minus sign in the profit and loss. A shop setting chooses whether sales reports show sales before returns (default) or after. | U14 |
+| D40 | (user, 2026-12-28) Staff still give the unit cost of paid goods. A shop may set a default profit, percent or amount (none at first); purchase and stock receiving then suggest the sale price from the cost, and it can be changed. | V2 |
+| D41 | (user, 2026-12-28) An edited invoice keeps getting a new number, and a corrected purchase stays a return plus a new order. The old and new invoice show and link each other. | U14 |
+| D42 | (user, 2026-12-28) The two ages for "old prices" on the till (1 and 24 hours) are settings of each shop. | V10 |
+| D43 | (user, 2026-12-28) Staff may change a line's price while selling, on the web and the till, to any price, for bargaining. No limit; the bill discount limit stays. | V10 |

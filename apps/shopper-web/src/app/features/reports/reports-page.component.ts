@@ -10,13 +10,26 @@ import { shopToday } from '../../core/shop-date';
 import { DateRange, DateRangeComponent, quickRange } from '../../shared/components/date-range.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
+import { ActivityReport, ActivityReportsComponent } from './activity-reports.component';
 import { BooksComponent } from './books.component';
 import { DueAgesComponent } from './due-ages.component';
+import { ReportBranchComponent } from './report-branch.component';
 import { SalesBreakdownComponent } from './sales-breakdown.component';
 import { SalesByDayComponent } from './sales-by-day.component';
 import { saveBlob } from './save-blob';
 
-type ReportTab = 'sales' | 'breakdown' | 'dues' | 'books' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610';
+type ReportTab =
+  | 'sales' | 'breakdown' | 'dues' | 'books' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610'
+  | ActivityReport;
+
+const GROUPS: { id: string; tabs: ReportTab[] }[] = [
+  { id: 'sales', tabs: ['sales', 'breakdown'] },
+  { id: 'purchases', tabs: ['purchases'] },
+  { id: 'stock', tabs: ['valuation', 'aging', 'stock-movements', 'stock-losses', 'analytics'] },
+  { id: 'money', tabs: ['dues', 'collections', 'expenses', 'books'] },
+  { id: 'vat', tabs: ['vat', 'mushak61', 'mushak610'] },
+];
+const ACTIVITY: ReportTab[] = ['purchases', 'expenses', 'stock-movements', 'stock-losses', 'collections'];
 
 @Component({
   selector: 'app-reports-page',
@@ -24,6 +37,7 @@ type ReportTab = 'sales' | 'breakdown' | 'dues' | 'books' | 'valuation' | 'aging
   imports: [
     CommonModule, FormsModule, TranslocoModule, BooksComponent, DateRangeComponent, SalesByDayComponent,
     ShopperButtonComponent, ShopperDataGridComponent, DueAgesComponent, SalesBreakdownComponent,
+    ActivityReportsComponent, ReportBranchComponent,
   ],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -38,28 +52,52 @@ type ReportTab = 'sales' | 'breakdown' | 'dues' | 'books' | 'valuation' | 'aging
           <app-shopper-button variant="outline" (btnClick)="reloadActive()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          @if (activeTab() === 'vat') {
-            <app-shopper-button variant="primary" (btnClick)="exportVatExcel()">
+          @if (!loadsItself()) {
+            <app-shopper-button variant="primary" (btnClick)="activeTab() === 'vat' ? exportVatExcel() : download('xlsx')">
               {{ 'reports.exportExcel' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button variant="secondary" (btnClick)="download('pdf')">
+              {{ 'reports.exportPdf' | transloco }}
             </app-shopper-button>
           }
         </div>
       </div>
 
-      <div class="flex gap-1 p-1 bg-shopper-surface rounded-2xl w-fit max-w-full overflow-x-auto border border-shopper-border">
-        @for (t of tabs; track t.id) {
-          <button
-            type="button"
-            (click)="selectTab(t.id)"
-            class="px-4 py-2 whitespace-nowrap rounded-xl text-xs font-black uppercase tracking-widest transition-all"
-            [class.bg-shopper-primary]="activeTab() === t.id"
-            [class.text-white]="activeTab() === t.id"
-            [class.text-shopper-muted]="activeTab() !== t.id"
-          >
-            {{ t.label | transloco }}
-          </button>
+      <div class="space-y-2">
+        <div class="flex flex-wrap gap-2">
+          @for (g of groups; track g.id) {
+            <button
+              type="button"
+              (click)="selectTab(g.tabs[0])"
+              [attr.aria-pressed]="group().id === g.id"
+              class="px-4 py-2 rounded-xl text-sm font-black border border-shopper-border"
+              [class.bg-shopper-primary]="group().id === g.id"
+              [class.text-white]="group().id === g.id"
+              [class.text-shopper-muted]="group().id !== g.id"
+            >
+              {{ 'reports.groups.' + g.id | transloco }}
+            </button>
+          }
+        </div>
+        @if (group().tabs.length > 1) {
+          <div class="flex flex-wrap gap-1 p-1 bg-shopper-surface rounded-2xl w-fit max-w-full border border-shopper-border">
+            @for (tab of group().tabs; track tab) {
+              <button
+                type="button"
+                (click)="selectTab(tab)"
+                class="px-3 py-2 rounded-xl text-xs font-black uppercase transition-all"
+                [class.bg-shopper-primary]="activeTab() === tab"
+                [class.text-white]="activeTab() === tab"
+                [class.text-shopper-muted]="activeTab() !== tab"
+              >
+                {{ 'reports.tabs.' + tab | transloco }}
+              </button>
+            }
+          </div>
         }
       </div>
+
+      <app-report-branch [class.hidden]="!loadsItself()" (branchChange)="branch.set($event)" />
 
       @if ((loadsItself() && activeTab() !== 'dues') || activeTab() === 'vat' || activeTab() === 'mushak61') {
         <app-date-range [range]="range()" (rangeChange)="setRange($event)" />
@@ -84,14 +122,16 @@ type ReportTab = 'sales' | 'breakdown' | 'dues' | 'books' | 'valuation' | 'aging
       }
 
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm space-y-6">
-        @if (activeTab() === 'sales') {
-          <app-sales-by-day [range]="range()" />
+        @if (activity(); as report) {
+          <app-activity-reports [report]="report" [range]="range()" [branch]="branch()" />
+        } @else if (activeTab() === 'sales') {
+          <app-sales-by-day [range]="range()" [branch]="branch()" />
         } @else if (activeTab() === 'breakdown') {
-          <app-sales-breakdown [range]="range()" />
+          <app-sales-breakdown [range]="range()" [branch]="branch()" />
         } @else if (activeTab() === 'dues') {
-          <app-due-ages [refresh]="range()" />
+          <app-due-ages [refresh]="range()" [branch]="branch()" />
         } @else if (activeTab() === 'books') {
-          <app-books [range]="range()" />
+          <app-books [range]="range()" [branch]="branch()" />
         } @else if (loading()) {
           <div class="py-16 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
@@ -161,8 +201,15 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/reports`;
 
   readonly activeTab = signal<ReportTab>('sales');
+  readonly groups = GROUPS;
+  readonly group = computed(() => GROUPS.find((group) => group.tabs.includes(this.activeTab()))!);
+  readonly activity = computed(() => (ACTIVITY.includes(this.activeTab()) ? (this.activeTab() as ActivityReport) : null));
+  /** '' is the whole shop. Only the tabs with their own component can be limited to a branch. */
+  readonly branch = signal('');
   /** These tabs have their own component, which loads when it gets a range. */
-  readonly loadsItself = computed(() => ['sales', 'breakdown', 'dues', 'books'].includes(this.activeTab()));
+  readonly loadsItself = computed(
+    () => this.activity() !== null || ['sales', 'breakdown', 'dues', 'books'].includes(this.activeTab()),
+  );
   readonly loading = signal(false);
   readonly errorMsg = signal<string | null>(null);
 
@@ -185,19 +232,6 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
   year = Number(shopToday().slice(0, 4));
   private request?: Subscription;
 
-  readonly tabs: { id: ReportTab; label: string }[] = [
-    { id: 'sales', label: 'reports.tabs.sales' },
-    { id: 'breakdown', label: 'reports.tabs.breakdown' },
-    { id: 'dues', label: 'reports.tabs.dues' },
-    { id: 'books', label: 'reports.tabs.books' },
-    { id: 'valuation', label: 'reports.tabs.valuation' },
-    { id: 'aging', label: 'reports.tabs.aging' },
-    { id: 'vat', label: 'reports.tabs.vat' },
-    { id: 'analytics', label: 'reports.tabs.analytics' },
-    { id: 'mushak61', label: 'reports.tabs.mushak61' },
-    { id: 'mushak610', label: 'reports.tabs.mushak610' },
-  ];
-
   readonly valuationCols = [
     { key: 'sku', label: 'inventory.cols.sku', bold: true },
     { key: 'name_en', label: 'inventory.cols.product' },
@@ -210,6 +244,11 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
     { key: 'sku', label: 'inventory.cols.sku', bold: true },
     { key: 'name_en', label: 'inventory.cols.product' },
     { key: 'days_idle', label: 'reports.cols.daysIdle', align: 'right' },
+    { key: 'days_since_sale', label: 'reports.col.days_since_sale', align: 'right' },
+    { key: 'qty_0_30', label: 'reports.col.qty_0_30', align: 'right' },
+    { key: 'qty_31_60', label: 'reports.col.qty_31_60', align: 'right' },
+    { key: 'qty_61_90', label: 'reports.col.qty_61_90', align: 'right' },
+    { key: 'qty_90_plus', label: 'reports.col.qty_90_plus', align: 'right' },
     { key: 'bucket', label: 'reports.cols.bucket', pill: true },
   ];
 
@@ -265,10 +304,10 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
       return;
     }
     this.loading.set(true);
-    const { from, to } = this.range();
+    const url = this.url();
 
     if (tab === 'valuation') {
-      this.request = this.http.get<any>(`${this.base}/stock-valuation`).subscribe({
+      this.request = this.http.get<any>(url).subscribe({
         next: (res) => {
           this.valuationTotal.set(Number(res?.total_inventory_value ?? 0) || 0);
           this.valuationRows.set(Array.isArray(res?.items) ? res.items : []);
@@ -280,7 +319,7 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
     }
 
     if (tab === 'aging') {
-      this.request = this.http.get<any>(`${this.base}/inventory-aging`).subscribe({
+      this.request = this.http.get<any>(url).subscribe({
         next: (res) => {
           this.agingSummary.set(res?.summary && typeof res.summary === 'object' ? res.summary : {});
           this.agingRows.set(Array.isArray(res?.items) ? res.items : []);
@@ -292,7 +331,7 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
     }
 
     if (tab === 'analytics') {
-      this.request = this.http.get<any>(`${this.base}/business-analytics`).subscribe({
+      this.request = this.http.get<any>(url).subscribe({
         next: (res) => {
           if (res && !Array.isArray(res)) {
             this.analytics.set(res);
@@ -303,13 +342,6 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
       });
       return;
     }
-
-    const url =
-      tab === 'vat'
-        ? `${this.base}/vat-register?start_date=${from}&end_date=${to}`
-        : tab === 'mushak61'
-          ? `${this.base}/mushak-6-1?start_date=${from}&end_date=${to}`
-          : `${this.base}/mushak-6-10?month=${this.month}&year=${this.year}`;
 
     this.request = this.http.get<any>(url).subscribe({
       next: (res) => {
@@ -326,6 +358,30 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
         this.loading.set(false);
       },
       error: () => this.onError(),
+    });
+  }
+
+  /** The address of the list of a tab this page loads itself. */
+  private url(): string {
+    const tab = this.activeTab();
+    const { from, to } = this.range();
+    const days = `start_date=${from}&end_date=${to}`;
+    if (tab === 'valuation') return `${this.base}/stock-valuation`;
+    if (tab === 'aging') return `${this.base}/inventory-aging`;
+    if (tab === 'analytics') return `${this.base}/business-analytics`;
+    if (tab === 'vat') return `${this.base}/vat-register?${days}`;
+    if (tab === 'mushak61') return `${this.base}/mushak-6-1?${days}`;
+    return `${this.base}/mushak-6-10?month=${this.month}&year=${this.year}`;
+  }
+
+  download(format: 'xlsx' | 'pdf'): void {
+    const url = this.url();
+    const file = `${this.activeTab()}.${format}`;
+    const query = `${url.includes('?') ? '&' : '?'}format=${format}&lang=${this.i18n.getActiveLang()}`;
+    this.errorMsg.set(null);
+    this.http.get(url + query, { responseType: 'blob' }).subscribe({
+      next: (blob) => saveBlob(blob, file),
+      error: () => this.errorMsg.set(this.i18n.translate('reports.loadFailed')),
     });
   }
 

@@ -91,7 +91,7 @@ _EVENTS_SQL = """
 
 _SALES_SQL = _EVENTS_SQL + """
     SELECT s.*, r.*,
-           (SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0) FROM tenant_data.cost_layers) AS stock_value
+           (SELECT ROUND(COALESCE(SUM(quantity_remaining * unit_cost), 0), 2) FROM tenant_data.cost_layers) AS stock_value
     FROM (
         SELECT COUNT(*) AS sales_count, COALESCE(SUM(total), 0) AS sales_total, COALESCE(SUM(due), 0) AS due_created,
                COUNT(*) FILTER (WHERE over_credit_limit) AS over_limit_count,
@@ -254,7 +254,7 @@ _AGING_SQL = """
            COALESCE(SUM(l.qty) FILTER (WHERE l.age BETWEEN 31 AND 60), 0) AS qty_31_60,
            COALESCE(SUM(l.qty) FILTER (WHERE l.age BETWEEN 61 AND 90), 0) AS qty_61_90,
            COALESCE(SUM(l.qty) FILTER (WHERE l.age > 90), 0) AS qty_90_plus,
-           GREATEST(0, $1::date - s.day)::int AS days_since_sale
+           CASE WHEN s.day IS NOT NULL THEN GREATEST(0, $1::date - s.day)::int END AS days_since_sale
     FROM layers l
     JOIN tenant_data.products p ON p.id = l.product_id
     LEFT JOIN sold s ON s.product_id = p.id

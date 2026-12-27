@@ -9,19 +9,20 @@ import { BOOKS, BooksComponent, LEDGER_PAGE, MONEY_ACCOUNTS, MOVE_TYPES } from '
 
 const CASH = { code: '1000', name_en: 'Cash', name_bn: 'নগদ' };
 const TOTALS = { opening: '0', debit: '1500', credit: '1500', closing_debit: '1500', closing_credit: '1500' };
-const BRANCHES = [{ id: 'b1', name: 'Main shop' }, { id: 'b2', name: 'Banani' }];
 
 const ledger = (line_count: number) => ({
   opening: '-20', debit: '140', credit: '10', closing: '110', line_count,
   lines: [
     { entry_date: '24-12-2026', reference_type: 'expense', description: 'Tea', debit: '0', credit: '10', balance: '70' },
+    { entry_date: '24-12-2026', reference_type: 'stock_in', description: 'TEA-1: received (cash)', debit: '0', credit: '0', balance: '70' },
+    { entry_date: '24-12-2026', reference_type: 'collection', description: 'x', document_no: 'INV-7', party: 'Karim', debit: '0', credit: '0', balance: '70' },
     { entry_date: '24-12-2026', reference_type: 'payment', description: 'Payment (cash)', debit: '40', credit: '0', balance: '110' },
     { entry_date: '24-12-2026', reference_type: 'something_new', description: null, debit: '0', credit: '0', balance: '110' },
   ],
 });
 
 describe('BooksComponent', () => {
-  function make(branches: object[] = BRANCHES) {
+  function make() {
     TestBed.configureTestingModule({
       imports: [BooksComponent, TranslocoTestingModule.forRoot({
         langs: { en }, preloadLangs: true, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
@@ -34,7 +35,6 @@ describe('BooksComponent', () => {
     const asked = (book: string) => http.expectOne((r) => r.url === `/api/v1/tenant/books/${book}` && r.responseType === 'json');
     fixture.componentRef.setInput('range', { from: '2026-12-01', to: '2026-12-24' });
     fixture.detectChanges();
-    http.expectOne('/api/v1/tenant/branches').flush(branches);
     /** Answer a request and show it. */
     const show = (book: string, body: object) => {
       const req = asked(book);
@@ -83,7 +83,8 @@ describe('BooksComponent', () => {
     expect(rows[0]).toContain(en.reports.books.total);
     expect(rows[1]).toContain('1000 · Cash');
 
-    page.chooseBranch('b2');
+    fixture.componentRef.setInput('branch', 'b2');
+    fixture.detectChanges();
     expect(show('trial-balance', { accounts: [], totals: TOTALS }).get('branch_id')).toBe('b2');
   });
 
@@ -93,7 +94,7 @@ describe('BooksComponent', () => {
     page.open('ledger');
     const first = show('ledger', ledger(LEDGER_PAGE + 1));
     expect([first.get('account'), first.get('offset')]).toEqual(['1000', '0']);
-    for (const part of ['-20.00', '140.00', '110.00', 'Tea', en.reports.books.types.payment, 'something_new']) {
+    for (const part of ['-20.00', '140.00', '110.00', 'Tea', 'INV-7 Karim', `TEA-1: received, ${en.reports.books.told.by.cash}`, en.reports.books.types.payment, 'something_new']) {
       expect(text()).toContain(part);
     }
     // The type says it already.
@@ -113,17 +114,17 @@ describe('BooksComponent', () => {
     asked('profit-loss');
     page.open('ledger');
     asked('ledger');
-    page.exportExcel();
+    page.download('pdf');
     const file = http.expectOne((r) => r.responseType === 'blob');
     expect(file.request.url).toBe('/api/v1/tenant/books/ledger');
-    expect([file.request.params.get('format'), file.request.params.get('account')]).toEqual(['xlsx', '1000']);
+    expect([file.request.params.get('format'), file.request.params.get('account')]).toEqual(['pdf', '1000']);
     file.flush(null, { status: 500, statusText: 'x' });
     expect(page.error()).toBe('reports.loadFailed');
     expect(page.exporting()).toBeFalse();
   });
 
-  it('says when the dates are too long, and hides the branches of a shop with one', () => {
-    const { fixture, asked, text } = make([BRANCHES[0]]);
+  it('says when the dates are too long, and asks for no choice of branch itself', () => {
+    const { fixture, asked, text } = make();
     asked('profit-loss').flush({}, { status: 422, statusText: 'x' });
     fixture.detectChanges();
     expect(text()).toContain(en.reports.sales.tooLong);

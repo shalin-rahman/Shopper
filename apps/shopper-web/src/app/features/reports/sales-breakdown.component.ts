@@ -8,7 +8,6 @@ import { environment } from '../../../environments/environment';
 import { DateRange } from '../../shared/components/date-range.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
-import { ReportBranchComponent } from './report-branch.component';
 import { saveBlob } from './save-blob';
 
 export const GROUPS = ['product', 'category', 'brand', 'cashier', 'branch', 'method', 'salesperson'] as const;
@@ -27,7 +26,7 @@ interface GroupRow {
 @Component({
   selector: 'app-sales-breakdown',
   standalone: true,
-  imports: [DecimalPipe, TranslocoModule, ReportBranchComponent, ShopperButtonComponent, ShopperDataGridComponent],
+  imports: [DecimalPipe, TranslocoModule, ShopperButtonComponent, ShopperDataGridComponent],
   template: `
     <div class="mb-4 flex flex-wrap items-end gap-4">
       <label class="field">
@@ -38,7 +37,6 @@ interface GroupRow {
           }
         </select>
       </label>
-      <app-report-branch (branchChange)="setBranch($event)" />
       <app-shopper-button variant="primary" [loading]="exporting()" (btnClick)="exportExcel()">
         {{ 'reports.exportExcel' | transloco }}
       </app-shopper-button>
@@ -73,7 +71,6 @@ export class SalesBreakdownComponent implements OnChanges, OnDestroy {
   private readonly i18n = inject(TranslocoService);
   private readonly url = `${environment.apiBaseUrl}/v1/tenant/reports/sales`;
   private request?: Subscription;
-  private branch = '';
 
   readonly groups = GROUPS;
   readonly by = signal<Group>('product');
@@ -82,6 +79,9 @@ export class SalesBreakdownComponent implements OnChanges, OnDestroy {
   readonly loading = signal(false);
   readonly exporting = signal(false);
   readonly error = signal<string | null>(null);
+
+  /** '' is the whole shop. */
+  @Input() branch = '';
 
   ngOnChanges(): void {
     this.load();
@@ -93,11 +93,6 @@ export class SalesBreakdownComponent implements OnChanges, OnDestroy {
 
   choose(by: string): void {
     this.by.set(by as Group);
-    this.load();
-  }
-
-  setBranch(branch: string): void {
-    this.branch = branch;
     this.load();
   }
 

@@ -1,3 +1,4 @@
+import { shopToday } from '../../core/shop-date';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -195,6 +196,11 @@ describe('InventoryPageComponent stock types', () => {
       { ...row, transaction_type: 'in', reason_code: 'stock take 7' },
       { ...row, transaction_type: 'out', reason_code: null },
     ]);
+    // The totals are this month's, from the report: the history holds only the newest movements.
+    const losses = TestBed.inject(HttpTestingController).expectOne((r) => r.url === '/api/v1/tenant/reports/stock-losses');
+    expect(losses.request.params.get('date_from')).toBe(shopToday().slice(0, 8) + '01');
+    losses.flush({ groups: [{ label: 'gift_out', qty: '140.000' }], received_free: { qty: '2.000' } });
+    expect(fixture.componentInstance.stats()).toEqual({ damaged: 0, gifts_out: 140, expired: 0, gifts_in: 2 });
     fixture.detectChanges();
     const text = (selector: string) =>
       [...fixture.nativeElement.querySelectorAll(selector)].map((e: Element) => e.textContent?.trim());

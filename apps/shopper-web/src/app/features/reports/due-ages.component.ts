@@ -8,7 +8,6 @@ import { Subscription } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
-import { ReportBranchComponent } from './report-branch.component';
 import { saveBlob } from './save-blob';
 
 interface DueRow {
@@ -23,11 +22,10 @@ interface DueRow {
   selector: 'app-due-ages',
   standalone: true,
   imports: [
-    DecimalPipe, RouterLink, TranslocoModule, ReportBranchComponent, ShopperButtonComponent, ShopperDataGridComponent,
+    DecimalPipe, RouterLink, TranslocoModule, ShopperButtonComponent, ShopperDataGridComponent,
   ],
   template: `
     <div class="mb-4 flex flex-wrap items-end gap-4">
-      <app-report-branch (branchChange)="setBranch($event)" />
       <app-shopper-button variant="primary" [loading]="exporting()" (btnClick)="exportExcel()">
         {{ 'reports.exportExcel' | transloco }}
       </app-shopper-button>
@@ -63,7 +61,6 @@ export class DueAgesComponent implements OnChanges, OnDestroy {
   private readonly i18n = inject(TranslocoService);
   private readonly url = `${environment.apiBaseUrl}/v1/tenant/reports/due-ages`;
   private request?: Subscription;
-  private branch = '';
 
   readonly rows = signal<DueRow[]>([]);
   readonly loading = signal(false);
@@ -75,17 +72,15 @@ export class DueAgesComponent implements OnChanges, OnDestroy {
     ...['d0_30', 'd31_60', 'd61_90', 'd90_plus', 'total'].map((key) => ({ key, label: `reports.dues.${key}`, align: 'right' })),
   ];
 
+  /** '' is the whole shop. */
+  @Input() branch = '';
+
   ngOnChanges(): void {
     this.load();
   }
 
   ngOnDestroy(): void {
     this.request?.unsubscribe();
-  }
-
-  setBranch(branch: string): void {
-    this.branch = branch;
-    this.load();
   }
 
   label(row: DueRow): string {

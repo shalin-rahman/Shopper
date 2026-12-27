@@ -68,7 +68,11 @@ async def test_the_totals_are_those_of_the_books(shop):  # noqa: F811
         assert sum(D(g["amount"]) for g in report["groups"]) == books
 
     lost = await _get(client, "stock-losses")
-    net = await _ledger(db, tenant, "5002", "debit - credit", "stock_in", "stock_out")
+    # A paid receipt also leaves its paisa rounding in 5002: that is not a movement lost.
+    net = await db.fetchval(
+        "SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM tenant_data.ledger_entries l"
+        " JOIN tenant_data.stock_transactions st ON st.id = l.reference_id"
+        " WHERE l.tenant_id = $1 AND l.account_code = '5002' AND st.transaction_type <> 'in'", tenant)
     assert D(lost["totals"]["cost"]) == net + D(lost["received_free"]["cost"]) > 0
     assert sum(D(r["cost"]) for r in lost["rows"]) == D(lost["totals"]["cost"])
 
@@ -123,7 +127,7 @@ async def test_more_than_100_movements_page_without_a_repeat_or_a_gap(shop):  # 
     assert D((await _get(client, "stock-losses"))["totals"]["qty"]) == 120
 
     staff = pages[0]["staff"][0]["id"]
-    assert (await _get(client, "stock-movements", staff_id=staff, sku="A"))["count"] == 120
+    assert (await _get(client, "stock-movements", staff_id=staff, sku="A"))["count"] == 121  # and the opening stock
     assert (await _get(client, "stock-movements", staff_id=str(uuid4())))["count"] == 0
 
 
@@ -169,7 +173,7 @@ async def test_salaries_are_one_line_for_a_manager(shop):  # noqa: F811
     category = await _category(db, tenant, "Salary")
     await _expense(client, category, "700")
     await db.execute(
-        "UPDATE tenant_data.expenses SET paid_staff_id = $1, description = 'Karim' WHERE tenant_id = $2", staff, tenant)
+        "UPDATE tenant_data.expenses SET paid_staff_id = $1, pay_month = date_trunc('month', now())::date, pay_kind = 'salary', description = 'Karim' WHERE tenant_id = $2", staff, tenant)
     assert "Karim" in str((await _get(client, "expenses"))["rows"])
 
     await _made(client, "/staff", {"username": "boss", "password": "password-123", "full_name": "B", "role": "manager"})

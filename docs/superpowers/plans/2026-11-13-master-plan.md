@@ -22,10 +22,10 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [V7](sessions/V7.md) | Android app signed with the user's own key | none | blocked | 2026-12-24, committed in da4d5bb: built in a Flutter 3.41.5 container. Without a key the release build stops; with a throwaway key `build_release.sh` made an APK signed by that key (`apksigner`), application id unchanged; the debug key is used only with `SHOPPER_DEBUG_SIGNING=1` and no key file. Mobile 121 passed (8 new), analyze clean. Also refreshed `pubspec.lock` (it still listed removed packages, so every build dirtied the tree). **Waits for the user:** make the real key and keep two copies outside the computer (README, "Release build"). Not installed on a phone. |
 | U8 | Low stock, stock count, cost rules | T6, U2 | done | Decided here (2026-12-26): low is a tracked product with a reorder level above 0 and at most that much at the branch; suggested quantity is twice the level less what is there; a count is one open per branch, over the goods the branch has a stock row for; movements after a line is entered are allowed for by comparing with the stock at entry; approving needs a manager; one journal per count, so check_books.py is unchanged |
 | U9 | Sales reports | T6, U5 | done | 2026-12-26: sales by product, category, brand, cashier, branch and payment method, cost and profit by day, dues by age, branch and Excel; API unit 760, integration 388, web 314 unit and 79 e2e |
-| [R7](sessions/R7.md) | Expenses: payee, reference, receipt photo, repeating | U6 | done | 2026-12-27: migration 063, receipt and monthly-expense routes |
-| [R8](sessions/R8.md) | Size and colour on the scan card, more than one bank account | U4, U6 | done | 2026-12-27: migration 064, till variant choice |
-| [R5](sessions/R5.md) | Sales: delivery challan, salesperson, terms | U4, U7, U17, R1, R4 | done | 2026-12-27: migration 065, challan PDF, sales by salesperson |
-| [U13](sessions/U13.md) | DB+API+web: cancel or edit any saved entry, cancel a purchase order, manage categories, change own password | T6, U6, U12, R3, R7 | done | 2026-12-27, migration 066; phone check not run |
+| R7 | Expenses: payee, reference, receipt photo, repeating | U6 | done | 2026-12-27: migration 063, receipt and monthly-expense routes |
+| R8 | Size and colour on the scan card, more than one bank account | U4, U6 | done | 2026-12-27: migration 064, till variant choice |
+| R5 | Sales: delivery challan, salesperson, terms | U4, U7, U17, R1, R4 | done | 2026-12-27: migration 065, challan PDF, sales by salesperson |
+| U13 | DB+API+web: cancel or edit any saved entry, cancel a purchase order, manage categories, change own password | T6, U6, U12, R3, R7 | done | 2026-12-27, migration 066; phone check not run |
 | [U14](sessions/U14.md) | API+web: purchase, expense and stock reports; Excel and PDF for every report | U9, U13, R4 | todo |  |
 | [V8](sessions/V8.md) | API+web+mobile: error reports and an outside check | S9 | todo |  |
 | [U15](sessions/U15.md) | DB+API+web: platform billing: trial end and subscription payments | S9, V8 | todo | One session with V17 (D34) |
@@ -34,14 +34,14 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [U10](sessions/U10.md) | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, U13, U14, U17, U18, U19, R1, R2, R3, R4, R5, R7, R8 | todo |  |
 | [V2](sessions/V2.md) | Purchases with supplier invoice and input VAT | V1, T6, U13, U14 | todo |  |
 | [V9](sessions/V9.md) | API+infra: security headers and a limit per account | U13 | todo |  |
-| [V10](sessions/V10.md) | Mobile: say when prices are old | U5, U6 | todo |  |
+| [V10](sessions/V10.md) | DB+API+web+mobile: say when prices are old; change a price at the till | U5, U6 | todo |  |
 | [V11](sessions/V11.md) | CI: known security faults and code checks | none | todo |  |
 | [V12](sessions/V12.md) | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16 | todo |  |
 | [V13](sessions/V13.md) | Infra: containers do not run as root | V9, V11 | todo |  |
 | [V14](sessions/V14.md) | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | todo |  |
 | [V15](sessions/V15.md) | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |
 | [V16](sessions/V16.md) | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | todo |  |
-| [V3](sessions/V3.md) | VAT consultant review | user | blocked | Waits for a VAT consultant. |
+| [V3](sessions/V3.md) | VAT consultant review | user | blocked | Waits for a VAT consultant. Needed before a VAT-registered shop, not for the pilot (D37). |
 | [V18](sessions/V18.md) | API: checks at the start and at sign-in | U13 | todo |  |
 | [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | todo |  |
 | [V20](sessions/V20.md) | Infra: transport, gateway and Compose hardening | V13 | todo |  |
@@ -52,7 +52,7 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [V25](sessions/V25.md) | Mobile: a shop with many products | V23, V14, V22 | todo |  |
 | [V26](sessions/V26.md) | API+infra: load check and server size | V23, V15 | todo |  |
 | [V27](sessions/V27.md) | API+web+infra: smaller audit findings | V9, V18 | todo |  |
-| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V3, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, X4, X7 | todo |  |
+| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, X7 | todo |  |
 
 **Done** (notes in the finished sessions file): P0, A1, A2, A3, A4, B1, B2, B3, B4, B5, B6, B7, C1, C2, D1, D2, D3, E1, E2, E3, E4, F1, F2, G1, G2, F3, H3, I0, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6, K1, S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, R1, R2, U4, K2.
 
@@ -63,6 +63,6 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | X1 | bKash, Nagad, Rocket gateways (Rocket returns 501; bKash and Nagad fail closed) | No provider API contracts | Contracts with sandbox keys. Then: add a gateway class like `SSLCommerzGateway` with provider-verified callback (transaction, order, amount, currency, terminal status), tests with recorded sandbox responses, keep fail-closed when keys are missing. |
 | X2 | Per-branch FIFO costing | Accounting policy decision (D5) | User decides per-branch or tenant-wide cost layers. Then: `cost_layers.branch_id` migration and COGS by branch. |
 | X3 | API enforcement of `module_access` | D3 | User asks for it. Then: a dependency `ModuleDep("inventory")` that returns 403 when off, applied per router; mobile must handle 403 on `pos`. |
-| X4 | Live deploy checks | Needs the real host | Wildcard DNS and TLS for `*.<root>`; one SSLCommerz sandbox payment end to end (initiate → gateway → return page → IPN marks it completed); printed QR opens the right tenant. |
+| X4 | Live deploy checks (before the second shop, D37) | Needs the real host | Wildcard DNS and TLS for `*.<root>`; one SSLCommerz sandbox payment end to end (initiate → gateway → return page → IPN marks it completed); printed QR opens the right tenant. |
 | X5 | Storefront orders taking stock | There is no storefront ordering; the storefront lists products and pays existing invoices | A storefront ordering feature is specified. Not a defect. |
-| X7 | Emulator checks of I2 to I4 | No Android SDK or emulator on the dev machine | A phone or emulator. Then: owner login and offline messages in EN and BN, picker Close, home numbers, no action overflow. From S9: sell offline, reconnect, and see the sale on the web. A test APK can be built in Docker (`shopper-mobile/README.md`, "Test build for your own phone"). Before merging `drift_flutter` 0.3: update over an older version and check that saved data stays. |
+| X7 | Emulator checks of I2 to I4 | No Android SDK or emulator on the dev machine | A phone or emulator. Then: owner login and offline messages in EN and BN, picker Close, home numbers, no action overflow. Left from finished sessions: the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13). From S9: sell offline, reconnect, and see the sale on the web. A test APK can be built in Docker (`shopper-mobile/README.md`, "Test build for your own phone"). Before merging `drift_flutter` 0.3: update over an older version and check that saved data stays. |

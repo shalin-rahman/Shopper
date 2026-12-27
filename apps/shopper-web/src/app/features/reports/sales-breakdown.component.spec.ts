@@ -18,7 +18,6 @@ describe('Sales in groups and dues by age', () => {
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
   }));
 
-  const branches = [{ id: 'b1', name: 'Main' }, { id: 'b2', name: 'Second' }];
 
   it('names the rows without a group and asks again for another group or branch', () => {
     const fixture = TestBed.createComponent(SalesBreakdownComponent);
@@ -26,7 +25,6 @@ describe('Sales in groups and dues by age', () => {
     fixture.componentRef.setInput('range', { from: '2026-12-01', to: '2026-12-26' });
     fixture.detectChanges();
     const asked = () => http.expectOne((r) => r.url.endsWith('/reports/sales'));
-    http.expectOne((r) => r.url.endsWith('/tenant/branches')).flush(branches);
     asked().flush({ totals: figures, rows: [{ key: null, name: null, name_bn: null, ...figures }] });
     fixture.detectChanges();
     const text = () => fixture.nativeElement.textContent as string;
@@ -41,7 +39,8 @@ describe('Sales in groups and dues by age', () => {
     expect(text()).toContain(en.reports.breakdown.methods.due);
     expect(text()).not.toContain(en.reports.breakdown.quantity);
 
-    fixture.componentInstance.setBranch('b2');
+    fixture.componentRef.setInput('branch', 'b2');
+    fixture.detectChanges();
     expect(asked().request.params.get('branch_id')).toBe('b2');
   });
 
@@ -50,7 +49,6 @@ describe('Sales in groups and dues by age', () => {
     const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
     fixture.componentInstance.ngOnChanges();
-    http.expectOne((r) => r.url.endsWith('/tenant/branches')).flush([]);
     const ages = { d0_30: '120', d31_60: '0', d61_90: '0', d90_plus: '500', total: '620' };
     http.match((r) => r.url.endsWith('/reports/due-ages')).filter((r) => !r.cancelled)[0]
       .flush({ totals: ages, rows: [{ customer_id: 'c1', name: 'Karim', ...ages }] });
