@@ -11,6 +11,7 @@ import { PackSelectComponent } from '../../shared/components/pack-select.compone
 import { Pack } from '../products/product.service';
 import { newRequestId } from '../invoices/invoice.service';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
 type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
@@ -20,7 +21,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
 @Component({
   selector: 'app-procurement-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent, EntryActionsComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -70,6 +71,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
               }
             </select>
           </div>
+          @if (!manyLines) {
           <div>
             <label for="procurement-poProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
             <select id="procurement-poProductId" [(ngModel)]="poProductId" name="poProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
@@ -89,6 +91,9 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
             <input id="procurement-poUnitCost" [(ngModel)]="poUnitCost" name="poUnitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <app-form-totals class="md:col-span-5" [qty]="poQty" [price]="poUnitCost" [purchase]="true" />
+          } @else {
+          <p class="md:col-span-3 text-sm text-shopper-muted">{{ 'procurement.manyLines' | transloco }}</p>
+          }
           <div class="md:col-span-5 flex flex-wrap justify-end gap-2">
             <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
               {{ 'branches.cancel' | transloco }}
@@ -243,13 +248,41 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
                   <app-shopper-button variant="outline" size="sm" [loading]="receivingId() === row.id" (btnClick)="receivePo(row)">
                     {{ 'procurement.receive' | transloco }}
                   </app-shopper-button>
+                  <app-shopper-button class="po-edit" variant="outline" size="sm" (btnClick)="editPo(row)">
+                    {{ 'staff.edit' | transloco }}
+                  </app-shopper-button>
+                }
+                @if ((row.status === 'draft' || row.status === 'sent') && !(+row.amount_paid > 0)) {
+                  <app-shopper-button class="po-cancel" variant="outline" size="sm" (btnClick)="cancelPo(row)">
+                    {{ 'procurement.cancelPo' | transloco }}
+                  </app-shopper-button>
                 }
               </ng-template>
             </app-shopper-data-grid>
           } @else if (activeTab() === 'returns') {
             <app-shopper-data-grid [data]="returns()" [columns]="returnColumns" />
           } @else if (activeTab() === 'payments') {
-            <app-shopper-data-grid [data]="payments()" [columns]="paymentColumns" />
+            <app-shopper-data-grid [data]="payments()" [columns]="paymentColumns">
+              <ng-template #cell let-row="row" let-col="col">
+                @switch (col.key) {
+                  @case ('amount') {
+                    <span class="whitespace-nowrap">৳ {{ row.amount | number:'1.2-2' }}</span>
+                  }
+                  @case ('payment_method') {
+                    <span class="whitespace-nowrap">{{ 'procurement.methods.' + row.payment_method | transloco }}</span>
+                  }
+                  @case ('created_at') {
+                    <span class="whitespace-nowrap">{{ row.created_at | date:'mediumDate' }}</span>
+                  }
+                  @default {
+                    <span [class.font-black]="col.bold">{{ row[col.key] }}</span>
+                  }
+                }
+              </ng-template>
+              <ng-template #actions let-row="row">
+                <app-entry-actions [row]="row" [url]="base + '/procurement/payments/' + row.id" [fields]="paymentFields" (changed)="loadAll()" />
+              </ng-template>
+            </app-shopper-data-grid>
           }
         }
       </div>
@@ -259,7 +292,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
 export class ProcurementPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
-  private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
+  readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
   activeTab = signal<'pos' | 'returns' | 'payments'>('pos');
   formMode = signal<ProcFormMode>('none');
@@ -282,6 +315,10 @@ export class ProcurementPageComponent implements OnInit {
   /** The cost of what is counted: one pack, or one unit. */
   poUnitCost: number | null = null;
   poPack: Pack | null = null;
+  /** The draft being changed, or null for a new order. */
+  private editing: any = null;
+  /** A draft with several lines keeps them; only its supplier and number change here. */
+  manyLines = false;
 
   retPoId = '';
   retProductId = '';
@@ -336,6 +373,41 @@ export class ProcurementPageComponent implements OnInit {
     { key: 'created_at', label: 'procurement.cols.date', type: 'date' }
   ];
 
+  readonly paymentFields: EntryField[] = [
+    { key: 'amount', label: 'procurement.cols.amount', type: 'number' },
+    {
+      key: 'payment_method',
+      label: 'procurement.cols.method',
+      type: 'select',
+      options: SUPPLIER_PAY_METHODS.map((m) => ({ value: m, label: `procurement.methods.${m}` }))
+    },
+    { key: 'payment_no', label: 'procurement.cols.paymentNo', type: 'text' },
+    { key: 'ref_no', label: 'procurement.cols.reference', type: 'text' }
+  ];
+
+  editPo(po: any) {
+    this.toggleForm('none');
+    this.editing = po;
+    this.manyLines = (po.lines?.length ?? 0) > 1;
+    const line = po.lines?.[0];
+    this.poNo = po.po_no;
+    this.poSupplierId = po.supplier_id;
+    this.poProductId = line?.product_id ?? '';
+    this.poQty = line ? Number(line.qty) : 1;
+    this.poUnitCost = line ? Number(line.unit_cost) : null;
+    this.formMode.set('po');
+  }
+
+  cancelPo(po: any) {
+    if (!window.confirm(this.i18n.translate('procurement.confirmCancel', { no: po.po_no }))) return;
+    this.notice.set(null);
+    this.http.post(`${this.base}/procurement/po/${po.id}/cancel`, {}).subscribe({
+      next: () => this.loadAll(),
+      error: (err: unknown) =>
+        this.notice.set({ text: procDetail(err) ?? this.i18n.translate('procurement.actionFailed'), error: true })
+    });
+  }
+
   ngOnInit() {
     this.loadAll();
   }
@@ -343,6 +415,15 @@ export class ProcurementPageComponent implements OnInit {
   toggleForm(mode: ProcFormMode) {
     // The pack list starts again with the form.
     this.poPack = null;
+    if (this.editing) {
+      this.poNo = '';
+      this.poSupplierId = '';
+      this.poProductId = '';
+      this.poQty = 1;
+      this.poUnitCost = null;
+    }
+    this.editing = null;
+    this.manyLines = false;
     this.notice.set(null);
     this.payAdvance = false;
     this.requestId = newRequestId();
@@ -367,7 +448,7 @@ export class ProcurementPageComponent implements OnInit {
     });
 
     this.http.get<any[]>(`${this.base}/procurement/payments`).subscribe({
-      next: (data) => this.payments.set(Array.isArray(data) ? data : []),
+      next: (data) => this.payments.set(foldEdited<any>(Array.isArray(data) ? data : [])),
       error: () => {}
     });
   }
@@ -419,24 +500,39 @@ export class ProcurementPageComponent implements OnInit {
 
   submitPo() {
     this.notice.set(null);
-    if (!this.poNo.trim() || !this.poSupplierId || !this.poProductId || !this.poQty || this.poQty <= 0 || this.poUnitCost === null || this.poUnitCost < 0) {
+    const lineMissing = !this.poProductId || !this.poQty || this.poQty <= 0 || this.poUnitCost === null || this.poUnitCost < 0;
+    if (!this.poNo.trim() || !this.poSupplierId || (!this.manyLines && lineMissing)) {
       this.notice.set({ text: this.i18n.translate('procurement.validation'), error: true });
       return;
     }
     this.saving.set(true);
-    this.http.post(`${this.base}/procurement/po`, {
+    const po = this.editing;
+    const old = po?.lines?.[0];
+    // A line left as it was is not sent, so one bought by pack stays by pack.
+    const sameLine = !!old && !this.poPack && old.product_id === this.poProductId
+      && Number(old.qty) === this.poQty && Number(old.unit_cost) === this.poUnitCost;
+    const body = {
       supplier_id: this.poSupplierId,
       po_no: this.poNo.trim(),
-      lines: [{
-        product_id: this.poProductId,
-        ...(this.poPack
-          ? { pack_id: this.poPack.id, pack_qty: this.poQty, pack_cost: this.poUnitCost }
-          : { qty: this.poQty, unit_cost: this.poUnitCost }),
-      }],
-    }).subscribe({
+      ...(this.manyLines || sameLine ? {} : {
+        lines: [{
+          product_id: this.poProductId,
+          ...(this.poPack
+            ? { pack_id: this.poPack.id, pack_qty: this.poQty, pack_cost: this.poUnitCost }
+            : { qty: this.poQty, unit_cost: this.poUnitCost }),
+        }],
+      }),
+    };
+    (po
+      ? this.http.patch(`${this.base}/procurement/po/${po.id}`, body)
+      : this.http.post(`${this.base}/procurement/po`, body)
+    ).subscribe({
       next: () => {
         this.saving.set(false);
         this.formMode.set('none');
+        this.editing = null;
+        this.manyLines = false;
+        this.poSupplierId = po ? '' : this.poSupplierId;
         this.poNo = '';
         this.poUnitCost = null;
         this.poPack = null;

@@ -52,7 +52,7 @@ async def staff_pay(ctx: TenantCtxDep, _auth: AdminDep, month: date):
             SELECT s.id AS staff_id, COALESCE(s.full_name, s.username) AS full_name, s.monthly_salary,
                    COALESCE(SUM(e.amount), 0) AS paid, s.monthly_salary - COALESCE(SUM(e.amount), 0) AS left
             FROM tenant_data.staff s
-            LEFT JOIN tenant_data.expenses e ON e.paid_staff_id = s.id AND e.pay_month = $1
+            LEFT JOIN tenant_data.expenses e ON e.paid_staff_id = s.id AND e.pay_month = $1 AND e.voided_at IS NULL
             WHERE s.username <> $2
             GROUP BY s.id
             HAVING s.is_active OR COUNT(e.id) > 0

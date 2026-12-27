@@ -9,19 +9,21 @@ import { LocaleService, ShopperLang } from './core/i18n/locale.service';
 import { visibleNav } from './core/nav/nav-items';
 import { TenantSettingsStore } from './core/tenant/tenant-settings.store';
 import { SHOPPER_THEMES, ShopperTheme, ThemeService } from './core/theme/theme.service';
+import { PasswordChangeComponent } from './shared/components/password-change.component';
 import { ApiHealthStatusComponent } from './shared/components/api-health-status.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslocoPipe, ApiHealthStatusComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslocoPipe, ApiHealthStatusComponent, PasswordChangeComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss',
 })
 export class AppComponent {
   readonly locale = inject(LocaleService);
   readonly theme = inject(ThemeService);
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
+  changingPassword = false;
   private readonly router = inject(Router);
   private readonly store = inject(TenantSettingsStore);
 

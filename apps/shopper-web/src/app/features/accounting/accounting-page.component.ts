@@ -9,12 +9,13 @@ import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { newRequestId } from '../invoices/invoice.service';
+import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
 import { BankAccountsComponent } from './bank-accounts.component';
 
 @Component({
   selector: 'app-accounting-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, BankAccountsComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, BankAccountsComponent, EntryActionsComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -123,6 +124,20 @@ import { BankAccountsComponent } from './bank-accounts.component';
         </form>
       }
 
+      @if (transfers().length) {
+        <details class="rounded-3xl border border-shopper-border bg-shopper-surface p-5">
+          <summary class="cursor-pointer text-sm font-bold text-shopper-text">{{ 'accounting.transfers' | transloco }}</summary>
+          <ul class="mt-3 space-y-3 text-sm text-shopper-text">
+            @for (t of transfers(); track t.id) {
+              <li class="flex flex-wrap items-center justify-between gap-2">
+                <span class="break-words" [class.line-through]="t.voided_at">{{ t.from_account_code }} → {{ t.to_account_code }} · ৳ {{ t.amount | number:'1.2-2' }} · {{ t.created_at | date:'mediumDate' }} {{ t.description }}</span>
+                <app-entry-actions [row]="t" [url]="base + '/accounts/transfers/' + t.id" [fields]="transferFields()" [canVoid]="false" (changed)="loadAccounts()" />
+              </li>
+            }
+          </ul>
+        </details>
+      }
+
       <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div class="p-6 rounded-3xl bg-shopper-surface border border-shopper-border shadow-sm">
           <p class="text-xs font-black uppercase tracking-widest text-shopper-muted mb-1">{{ 'accounting.totalAssets' | transloco }}</p>
@@ -164,7 +179,7 @@ export class AccountingPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   private readonly auth = inject(AuthService);
-  private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
+  readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
   accounts = signal<any[]>([]);
   /** The API moves money only between these; every other account follows its own records. */
@@ -182,6 +197,17 @@ export class AccountingPageComponent implements OnInit {
 
   totalAssets = signal(0);
   totalLiabilities = signal(0);
+
+  readonly transfers = signal<any[]>([]);
+  readonly transferFields = computed<EntryField[]>(() => {
+    const options = this.moneyAccounts().map((a) => ({ value: a.code, label: `${a.code} · ${a.name_en}` }));
+    return [
+      { key: 'from_account_code', label: 'accounting.fromAccount', type: 'select', options },
+      { key: 'to_account_code', label: 'accounting.toAccount', type: 'select', options },
+      { key: 'amount', label: 'entry.amount', type: 'number' },
+      { key: 'description', label: 'expenses.cols.description', type: 'text' },
+    ];
+  });
 
   fromCode = '';
   toCode = '';
@@ -220,7 +246,15 @@ export class AccountingPageComponent implements OnInit {
     this.showOpening.set(!this.showOpening());
   }
 
+  private loadTransfers() {
+    this.http.get<any>(`${this.base}/accounts/transfers`).subscribe({
+      next: (res) => this.transfers.set(foldEdited(Array.isArray(res?.items) ? res.items : [])),
+      error: () => this.transfers.set([]),
+    });
+  }
+
   loadAccounts() {
+    this.loadTransfers();
     this.loading.set(true);
     this.http.get<any>(`${this.base}/accounts`).subscribe({
       next: (res) => {

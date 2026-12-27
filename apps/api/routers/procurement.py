@@ -3,13 +3,14 @@ from decimal import Decimal
 from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query
-from core.dependencies import AccountantDep, BranchDep
+from core.dependencies import AccountantDep, AdminDep, BranchDep, ManagerDep
 from schemas import (
     POCreate, POOut, POLineOut, 
     SupplierPaymentCreate, SupplierPaymentOut,
-    DebitNoteOut
+    DebitNoteOut, POEdit, SupplierPaymentEdit
 )
 from core.tenant_context import TenantCtxDep
+from services import voids
 from services.ledger import PAYABLE, money_account_for, post_pair, post_receipt
 from services.packs import find_pack, piece_price, require_active
 from services.payment_settlement import once_per_request, request_id_used
@@ -29,30 +30,7 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: Accoun
             if not supplier_exists:
                 raise HTTPException(status_code=404, detail="Supplier not found")
 
-            units = {
-                row["id"]: row["unit"]
-                for row in await conn.fetch(
-                    "SELECT id, unit FROM tenant_data.products WHERE id = ANY($1::uuid[])",
-                    [line.product_id for line in body.lines],
-                )
-            }
-            goods = []
-            for line in body.lines:
-                qty, unit_cost, factor = line.qty, line.unit_cost, None
-                if line.pack_id and line.product_id in units:
-                    pack = await find_pack(conn, line.product_id, line.pack_id)
-                    require_active(pack)
-                    factor = pack["factor"]
-                    qty, unit_cost = line.pack_qty * factor, piece_price(line.pack_cost, factor)
-                # An unknown product gets its 404 from the foreign key below.
-                if line.product_id in units:
-                    require_qty(units[line.product_id], qty)
-                elif line.pack_id:
-                    raise HTTPException(status_code=404, detail="Referenced supplier or product not found")
-                goods.append((line, qty, unit_cost, factor))
-
-            decimals = (await shop_rounding(conn, ctx.tenant_id)).purchase_line
-            total_amount = sum(line.amount(decimals) for line in body.lines)
+            goods, decimals, total_amount = await _goods(conn, ctx, body.lines)
 
             # The order takes the change log's lock: products first.
             await lock_products(conn, [line.product_id for line in body.lines])
@@ -68,25 +46,135 @@ async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: Accoun
                 ctx.tenant_id, body.supplier_id, body.po_no.strip(), total_amount
             )
 
-            po_id = po_row["id"]
-            line_rows = []
-            for line, qty, unit_cost, factor in goods:
-                lr = await conn.fetchrow(
-                    """
-                    INSERT INTO tenant_data.po_lines (
-                        po_id, product_id, qty, unit_cost, line_total, pack_id, pack_qty, pack_factor
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                    RETURNING *
-                    """,
-                    po_id, line.product_id, qty, unit_cost, line.amount(decimals), line.pack_id, line.pack_qty, factor
-                )
-                line_rows.append(lr)
+            line_rows = await _add_lines(conn, po_row["id"], goods, decimals)
     except asyncpg.exceptions.UniqueViolationError:
         raise HTTPException(status_code=409, detail="Purchase order number already exists")
     except asyncpg.exceptions.ForeignKeyViolationError:
         raise HTTPException(status_code=404, detail="Referenced supplier or product not found")
 
     return _po_row_to_out(po_row, line_rows)
+
+async def _goods(conn, ctx, lines):
+    """What the lines order, checked: (line, pieces, cost per piece, pack factor), and their total."""
+    units = {
+        row["id"]: row["unit"]
+        for row in await conn.fetch(
+            "SELECT id, unit FROM tenant_data.products WHERE id = ANY($1::uuid[])",
+            [line.product_id for line in lines],
+        )
+    }
+    goods = []
+    for line in lines:
+        qty, unit_cost, factor = line.qty, line.unit_cost, None
+        if line.pack_id and line.product_id in units:
+            pack = await find_pack(conn, line.product_id, line.pack_id)
+            require_active(pack)
+            factor = pack["factor"]
+            qty, unit_cost = line.pack_qty * factor, piece_price(line.pack_cost, factor)
+        # An unknown product gets its 404 from the foreign key below.
+        if line.product_id in units:
+            require_qty(units[line.product_id], qty)
+        elif line.pack_id:
+            raise HTTPException(status_code=404, detail="Referenced supplier or product not found")
+        goods.append((line, qty, unit_cost, factor))
+
+    decimals = (await shop_rounding(conn, ctx.tenant_id)).purchase_line
+    total_amount = sum(line.amount(decimals) for line in lines)
+    return goods, decimals, total_amount
+
+
+async def _add_lines(conn, po_id: UUID, goods, decimals):
+    rows = []
+    for line, qty, unit_cost, factor in goods:
+        rows.append(await conn.fetchrow(
+            """
+            INSERT INTO tenant_data.po_lines (
+                po_id, product_id, qty, unit_cost, line_total, pack_id, pack_qty, pack_factor
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING *
+            """,
+            po_id, line.product_id, qty, unit_cost, line.amount(decimals), line.pack_id, line.pack_qty, factor,
+        ))
+    return rows
+
+
+async def _lock_draft(conn, po_id: UUID):
+    po = await conn.fetchrow("SELECT * FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", po_id)
+    if not po:
+        raise HTTPException(status_code=404, detail="PO not found")
+    if po["is_opening"]:
+        raise HTTPException(status_code=409, detail="An opening due is changed on its supplier")
+    return po
+
+
+async def _has_payment(conn, po_id: UUID) -> bool:
+    return await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM tenant_data.supplier_payments WHERE po_id = $1 AND voided_at IS NULL)", po_id
+    )
+
+
+@router.patch("/po/{po_id}", response_model=POOut)
+async def edit_purchase_order(ctx: TenantCtxDep, po_id: UUID, body: POEdit, _auth: AccountantDep):
+    """Change a draft order's lines, supplier or number."""
+    try:
+        async with ctx.transaction() as conn:
+            po = await _lock_draft(conn, po_id)
+            if po["status"] != "draft":
+                raise HTTPException(status_code=409, detail="Only a draft order can be changed")
+            supplier_id = body.supplier_id or po["supplier_id"]
+            if supplier_id != po["supplier_id"]:
+                if await _has_payment(conn, po_id):
+                    raise HTTPException(status_code=409, detail="The order has a payment to its supplier")
+                if not await conn.fetchval("SELECT id FROM tenant_data.suppliers WHERE id = $1", supplier_id):
+                    raise HTTPException(status_code=404, detail="Supplier not found")
+
+            goods, total = None, po["total_amount"]
+            if body.lines:
+                goods, decimals, total = await _goods(conn, ctx, body.lines)
+                if total < po["amount_paid"]:
+                    raise HTTPException(status_code=409, detail="The order would be less than what is paid on it")
+                # The order takes the change log's lock: products first.
+                await lock_products(conn, [line.product_id for line in body.lines])
+
+            row = await conn.fetchrow(
+                """
+                UPDATE tenant_data.purchase_orders
+                SET supplier_id = $2, po_no = $3, total_amount = $4, balance_due = $4 - amount_paid,
+                    updated_at = now()
+                WHERE id = $1
+                RETURNING *
+                """,
+                po_id, supplier_id, (body.po_no or po["po_no"]).strip(), total,
+            )
+            if goods:
+                await conn.execute("DELETE FROM tenant_data.po_lines WHERE po_id = $1", po_id)
+                await _add_lines(conn, po_id, goods, decimals)
+            lines = await conn.fetch("SELECT * FROM tenant_data.po_lines WHERE po_id = $1", po_id)
+    except asyncpg.exceptions.UniqueViolationError:
+        raise HTTPException(status_code=409, detail="Purchase order number already exists")
+    except asyncpg.exceptions.ForeignKeyViolationError:
+        raise HTTPException(status_code=404, detail="Referenced supplier or product not found")
+    return _po_row_to_out(row, lines)
+
+
+@router.post("/po/{po_id}/cancel", response_model=POOut)
+async def cancel_purchase_order(ctx: TenantCtxDep, po_id: UUID, _auth: AccountantDep):
+    """Cancel an order whose goods have not arrived and that nothing was paid on."""
+    async with ctx.transaction() as conn:
+        po = await _lock_draft(conn, po_id)
+        if po["status"] != "canceled":
+            if po["status"] not in ("draft", "sent"):
+                raise HTTPException(status_code=409, detail="A received order is corrected with a return")
+            if await _has_payment(conn, po_id):
+                raise HTTPException(status_code=409, detail="Cancel the order's payment first")
+            await conn.execute(
+                "UPDATE tenant_data.purchase_orders SET status = 'canceled', updated_at = now() WHERE id = $1",
+                po_id,
+            )
+        row = await conn.fetchrow("SELECT * FROM tenant_data.purchase_orders WHERE id = $1", po_id)
+        lines = await conn.fetch("SELECT * FROM tenant_data.po_lines WHERE po_id = $1", po_id)
+    return _po_row_to_out(row, lines)
+
 
 @router.post("/po/{po_id}/receive", status_code=200)
 async def receive_po(ctx: TenantCtxDep, po_id: UUID, auth: AccountantDep, branch: BranchDep):
@@ -97,6 +185,7 @@ async def receive_po(ctx: TenantCtxDep, po_id: UUID, auth: AccountantDep, branch
         po = await conn.fetchrow("SELECT status, po_no, total_amount FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", po_id)
         if not po: raise HTTPException(status_code=404, detail="PO not found")
         if po["status"] == "received": raise HTTPException(status_code=400, detail="PO already received")
+        if po["status"] == "canceled": raise HTTPException(status_code=409, detail="This order was cancelled")
 
         lines = await conn.fetch("SELECT * FROM tenant_data.po_lines WHERE po_id = $1 ORDER BY product_id", po_id)
         
@@ -159,16 +248,17 @@ async def _owed_to_supplier(conn, supplier_id: UUID) -> Decimal:
         """
         SELECT (SELECT COALESCE(SUM(total_amount), 0) FROM tenant_data.purchase_orders
                 WHERE supplier_id = $1 AND status = 'received')
-             - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments WHERE supplier_id = $1)
+             - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments
+                WHERE supplier_id = $1 AND voided_at IS NULL)
         """,
         supplier_id,
     )
 
 
-async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch):
+async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch, entry_date=None, branch_id=None):
     async with ctx.transaction() as conn:
         po = body.po_id and await conn.fetchrow(
-            "SELECT id, supplier_id, balance_due FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE",
+            "SELECT id, supplier_id, balance_due, status FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE",
             body.po_id,
         )
         # Before the checks below: a repeat of a full payment finds the order with nothing due.
@@ -187,6 +277,8 @@ async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch)
         if body.po_id:
             if not po:
                 raise HTTPException(status_code=404, detail="Purchase order not found")
+            if po["status"] == "canceled":
+                raise HTTPException(status_code=409, detail="This order was cancelled")
             if po["supplier_id"] != body.supplier_id:
                 raise HTTPException(status_code=400, detail="Purchase order belongs to a different supplier")
             if body.amount > Decimal(str(po["balance_due"])):
@@ -220,9 +312,102 @@ async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch)
             conn, ctx, ref_type="supplier_payment", ref_id=row["id"], debit=PAYABLE,
             credit=await money_account_for(conn, ctx, body.payment_method, body.bank_account_id), amount=body.amount,
             text=f"Supplier payment {body.payment_no.strip()} ({body.payment_method})",
-            branch_id=await branch.resolve(conn), created_by=auth["uid"],
+            branch_id=branch_id or await branch.resolve(conn), created_by=auth["uid"], entry_date=entry_date,
         )
     return row
+
+# A payment with who cancelled it.
+_PAYMENTS = """
+    SELECT p.*, (SELECT full_name FROM tenant_data.staff WHERE id = p.voided_by) AS voided_by_name
+    FROM tenant_data.supplier_payments p
+"""
+
+
+def _payment_lock(payment_id: UUID):
+    """The order and then the supplier are locked before the payment."""
+
+    async def lock(conn):
+        payment = await conn.fetchrow(
+            "SELECT po_id, supplier_id FROM tenant_data.supplier_payments WHERE id = $1", payment_id
+        )
+        if not payment:
+            return
+        if payment["po_id"]:
+            await conn.execute(
+                "SELECT 1 FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", payment["po_id"]
+            )
+        await conn.execute(
+            "SELECT 1 FROM tenant_data.suppliers WHERE id = $1 FOR NO KEY UPDATE", payment["supplier_id"]
+        )
+
+    return lock
+
+
+async def _undo_payment(conn, payment) -> None:
+    """The order's paid and due, from the payments that still stand. Returns already lowered its total."""
+    if payment["po_id"]:
+        await conn.execute(
+            """
+            UPDATE tenant_data.purchase_orders po
+            SET amount_paid = s.paid, balance_due = GREATEST(po.total_amount - s.paid, 0), updated_at = now()
+            FROM (SELECT COALESCE(SUM(amount), 0) AS paid FROM tenant_data.supplier_payments
+                  WHERE po_id = $1 AND voided_at IS NULL) s
+            WHERE po.id = $1
+            """,
+            payment["po_id"],
+        )
+
+
+@router.post("/payments/{payment_id}/void", response_model=SupplierPaymentOut)
+async def void_supplier_payment(ctx: TenantCtxDep, payment_id: UUID, body: voids.VoidRequest, auth: ManagerDep):
+    async with ctx.transaction() as conn:
+        await voids.void(
+            voids.Joined(ctx, conn), "supplier_payments", payment_id, auth, body,
+            ref_type="supplier_payment", lock=_payment_lock(payment_id), undo=_undo_payment,
+        )
+        row = await conn.fetchrow(_PAYMENTS + " WHERE p.id = $1", payment_id)
+    return SupplierPaymentOut(**dict(row))
+
+
+@router.patch("/payments/{payment_id}", response_model=SupplierPaymentOut, status_code=201)
+async def edit_supplier_payment(
+    ctx: TenantCtxDep, payment_id: UUID, body: SupplierPaymentEdit, auth: AdminDep, branch: BranchDep
+):
+    """Correct a payment: the old one is cancelled and a new one recorded on the same date."""
+
+    async def save(joined, conn, old):
+        if await conn.fetchval("SELECT 1 FROM tenant_data.supplier_payments WHERE request_id = $1", body.request_id):
+            raise request_id_used()
+        values = voids.given(body, old, "amount", "payment_method", "payment_no", "ref_no")
+        bank, money_branch = await voids.old_money(conn, "supplier_payment", old["id"], "credit")
+        if body.bank_account_id or values["payment_method"] != old["payment_method"]:
+            bank = body.bank_account_id
+        new = await _save_supplier_payment(
+            joined,
+            SupplierPaymentCreate(
+                supplier_id=old["supplier_id"], po_id=old["po_id"], payment_no=values["payment_no"],
+                amount=values["amount"], payment_method=values["payment_method"], bank_account_id=bank,
+                ref_no=values["ref_no"] or None, is_advance=old["is_advance"], request_id=body.request_id,
+            ),
+            auth, branch,
+            entry_date=await voids.old_date(conn, "supplier_payment", old["id"]), branch_id=money_branch,
+        )
+        await conn.execute(
+            "UPDATE tenant_data.supplier_payments SET created_at = $2 WHERE id = $1", new["id"], old["created_at"]
+        )
+        return new["id"]
+
+    try:
+        async with ctx.transaction() as conn:
+            new = await voids.edit(
+                voids.Joined(ctx, conn), "supplier_payments", payment_id, auth, body,
+                ref_type="supplier_payment", save=save, lock=_payment_lock(payment_id), undo=_undo_payment,
+            )
+            row = await conn.fetchrow(_PAYMENTS + " WHERE p.id = $1", new["id"])
+    except asyncpg.exceptions.UniqueViolationError:
+        raise HTTPException(status_code=409, detail="Supplier payment number already exists")
+    return SupplierPaymentOut(**dict(row))
+
 
 @router.get("/po", response_model=list[POOut])
 async def list_purchase_orders(
@@ -243,7 +428,7 @@ async def list_purchase_orders(
 @router.get("/payments", response_model=list[SupplierPaymentOut])
 async def list_supplier_payments(ctx: TenantCtxDep, _auth: AccountantDep):
     async with ctx.transaction() as conn:
-        rows = await conn.fetch("SELECT * FROM tenant_data.supplier_payments ORDER BY created_at DESC")
+        rows = await conn.fetch(_PAYMENTS + " ORDER BY p.created_at DESC")
         return [SupplierPaymentOut(**dict(r)) for r in rows]
 
 @router.get("/returns", response_model=list[DebitNoteOut])

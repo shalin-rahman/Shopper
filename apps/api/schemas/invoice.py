@@ -86,6 +86,8 @@ class InvoiceOut(BaseModel):
     status: str
     # What the customer owed before the shop used Shopper. Not a sale.
     is_opening: bool = False
+    # The cancelled invoice this one was made to correct.
+    replaces_id: UUID | None = None
     # Left the customer owing more than their limit: allowed by a manager, or sold at a till.
     over_credit_limit: bool = False
     notes: str | None

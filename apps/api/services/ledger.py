@@ -151,6 +151,7 @@ async def post_pair(
 
 async def post_stock(
     conn, ctx, movement, against: str, text: str, *, ref_type: str | None = None, created_by: UUID | None = None,
+    entry_date=None,
 ) -> None:
     """A stock_transactions row that is not part of a sale or an order, at the cost its trigger gave it."""
     inward = movement["transaction_type"] == "in"
@@ -158,13 +159,13 @@ async def post_stock(
         conn, ctx, ref_type=ref_type or ("stock_in" if inward else "stock_out"), ref_id=movement["id"],
         debit=INVENTORY if inward else against, credit=against if inward else INVENTORY,
         amount=movement["quantity"] * (movement["unit_cost"] or ZERO), text=text,
-        branch_id=movement["branch_id"], created_by=created_by,
+        branch_id=movement["branch_id"], created_by=created_by, entry_date=entry_date,
     )
 
 
 async def post_receipt(
     conn, ctx, *, ref_type: str, ref_id: UUID, against: str, paid, value, text: str,
-    branch_id: UUID | None, created_by: UUID | None = None,
+    branch_id: UUID | None, created_by: UUID | None = None, entry_date=None,
 ) -> None:
     """Goods bought. They enter stock at `value`, the quantities times their unit costs of 4 decimals.
 
@@ -173,7 +174,7 @@ async def post_receipt(
     paid, value = _stored(paid), _stored(value)
     amounts = ((INVENTORY, value), (against, -paid), (STOCK_LOSS, paid - value))
     await post(
-        conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=shop_today(), created_by=created_by,
+        conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=entry_date or shop_today(), created_by=created_by,
         lines=[signed_line(code, amount, text, branch_id) for code, amount in amounts],
     )
 

@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { Component, EventEmitter, OnInit, Output, inject, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 
@@ -8,7 +8,7 @@ import { environment } from '../../../environments/environment';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { lineTotals } from '../../shared/line-money';
 import { Pack, Product, filterProducts, packLabel, packPrice } from '../products/product.service';
-import { InvoiceRow, InvoiceService, apiError } from './invoice.service';
+import { InvoiceRow, InvoiceService, apiError, creditRefusal, newRequestId } from './invoice.service';
 
 /** A product as `/pos/sync` sends it: with its packs, so a box barcode is found without asking again. */
 type SaleProduct = Product & { packs: Pack[] };
@@ -45,7 +45,10 @@ export class InvoiceFormComponent implements OnInit {
   private readonly i18n = inject(TranslocoService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
+  /** An issued invoice being corrected: saving cancels it and issues this copy instead. */
+  @Input() replacing: InvoiceRow | null = null;
   @Output() created = new EventEmitter<CreatedInvoice>();
+  @Output() replaced = new EventEmitter<InvoiceRow>();
   @Output() closed = new EventEmitter<void>();
 
   readonly products = signal<SaleProduct[]>([]);
@@ -54,6 +57,8 @@ export class InvoiceFormComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly saving = signal(false);
 
+  reason = '';
+  private readonly requestId = newRequestId();
   private defaultVat = 0;
   private lineDecimals = 2;
   private billDecimals = 2;
@@ -79,6 +84,7 @@ export class InvoiceFormComponent implements OnInit {
         this.lineDecimals = data?.sale_line_decimals ?? 2;
         this.billDecimals = data?.bill_total_decimals ?? 2;
         this.products.set(Array.isArray(data?.products) ? data.products : []);
+        if (this.replacing) this.copy(this.replacing);
       },
       error: (err: unknown) => this.fail(err),
     });
@@ -89,13 +95,40 @@ export class InvoiceFormComponent implements OnInit {
     this.http.get<any>(`${this.base}/settings`).subscribe({
       next: (settings) => {
         this.defaultTerms = settings?.invoice_terms ?? '';
-        this.terms ||= this.defaultTerms;
+        if (!this.replacing) this.terms ||= this.defaultTerms;
       },
       error: () => {},
     });
     this.api.salespeople().subscribe({
       next: (rows) => this.salespeople.set(Array.isArray(rows) ? rows : []),
       error: () => {},
+    });
+  }
+
+  /** The same lines, customer and date: the admin changes only what was wrong. */
+  private copy(old: InvoiceRow): void {
+    this.customerId = old.customer_id ?? '';
+    this.notes = old.notes ?? '';
+    this.discount = num(old.discount) || null;
+    this.deliveryAddress = old.delivery_address ?? '';
+    this.deliveredBy = old.delivered_by ?? '';
+    this.salespersonId = old.salesperson_id ?? '';
+    this.terms = old.terms ?? '';
+    this.lines = (old.lines ?? []).map((l) => {
+      const product = l.product_id
+        ? this.products().find((p) => p.id === l.product_id)
+          ?? ({ id: l.product_id, sku: '', name_en: l.description, unit: '', packs: [] } as unknown as SaleProduct)
+        : null;
+      const pack = product?.packs?.find((p) => p.id === l.pack_id) ?? null;
+      return {
+        product,
+        description: l.description,
+        pack,
+        qty: num(pack ? l.pack_qty : l.qty),
+        // The pack price is not stored: it is the line before VAT over the number of packs.
+        price: pack ? Math.round((poisha(num(l.line_total)) - poisha(num(l.vat_amount))) / num(l.pack_qty)) / 100 : num(l.unit_price),
+        vatPct: num(l.vat_rate_pct),
+      };
     });
   }
 
@@ -211,11 +244,59 @@ export class InvoiceFormComponent implements OnInit {
       this.error.set(this.i18n.translate(`invoices.counter.${problem}`));
       return;
     }
+    if (this.replacing && this.reason.trim().length < 3) {
+      this.error.set(this.i18n.translate('entry.reasonShort'));
+      return;
+    }
     this.error.set(null);
     this.saving.set(true);
-    this.api.create({
+    if (this.replacing) return this.replace(false, false);
+    this.api.create({ ...this.body(), customer_id: this.customerId || null }).subscribe({
+      next: (invoice) => {
+        this.saving.set(false);
+        this.created.emit({ invoice, sell });
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.fail(err);
+      },
+    });
+  }
+
+  /** Asks before moving money already taken, and before passing a credit limit. */
+  private replace(movePayments: boolean, overLimit: boolean): void {
+    const body = {
+      ...this.body(),
+      delivery_address: this.deliveryAddress.trim(),
+      terms: this.terms.trim(),
+      reason: this.reason.trim(),
+      request_id: this.requestId,
+      move_payments: movePayments,
+      over_limit: overLimit,
+    };
+    this.api.replace(this.replacing!.id, body).subscribe({
+      next: (invoice) => {
+        this.saving.set(false);
+        this.replaced.emit(invoice);
+      },
+      error: (err: unknown) => {
+        const detail = err instanceof HttpErrorResponse ? err.error?.detail : null;
+        if (detail?.code === 'move_payments' && window.confirm(this.i18n.translate('invoices.replace.move', { amount: detail.amount }))) {
+          return this.replace(true, overLimit);
+        }
+        const refused = creditRefusal(err);
+        if (refused && window.confirm(this.i18n.translate('invoices.replace.overLimit', { limit: refused.limit }))) {
+          return this.replace(movePayments, true);
+        }
+        this.saving.set(false);
+        this.fail(err);
+      },
+    });
+  }
+
+  private body() {
+    return {
       invoice_no: this.invoiceNo.trim(),
-      customer_id: this.customerId || null,
       discount: this.totals().discount,
       notes: this.notes.trim() || null,
       ...(this.deliveryAddress.trim() !== this.customerAddress() ? { delivery_address: this.deliveryAddress.trim() } : {}),
@@ -230,16 +311,7 @@ export class InvoiceFormComponent implements OnInit {
           : { qty: Number(l.qty), unit_price: Number(l.price) }),
         vat_rate_pct: l.vatPct,
       })),
-    }).subscribe({
-      next: (invoice) => {
-        this.saving.set(false);
-        this.created.emit({ invoice, sell });
-      },
-      error: (err: unknown) => {
-        this.saving.set(false);
-        this.fail(err);
-      },
-    });
+    };
   }
 
   private fail(err: unknown): void {

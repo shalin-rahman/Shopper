@@ -34,6 +34,7 @@ from routers.payments import router as payments_router
 from routers.pos import router as pos_router
 from routers.products import router as products_router
 from routers.reports import router as reports_router
+from routers.activity_reports import router as activity_reports_router
 from routers.receipts import router as receipt_router
 from routers.settings import router as settings_router
 from routers.storefront import router as storefront_router
@@ -227,6 +228,7 @@ app.include_router(auth_router)
 app.include_router(pos_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
+app.include_router(activity_reports_router)
 app.include_router(receipt_router)
 app.include_router(customers_router)
 app.include_router(storefront_router)

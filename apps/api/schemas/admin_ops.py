@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from core.clock import shop_today
+from services.voids import VoidRequest
 
 # Cash, banks (1001, then 1011 to 1099), wallet, card clearing and the owner's money. Every other
 # account follows its own records.
@@ -25,6 +26,13 @@ class AccountTransferCreate(BaseModel):
         if self.from_account_code == self.to_account_code:
             raise ValueError("from and to accounts must differ")
         return self
+
+
+class AccountTransferEdit(VoidRequest):
+    from_account_code: TransferAccount | None = None
+    to_account_code: TransferAccount | None = None
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    description: str | None = Field(default=None, max_length=500)
 
 
 class BankAccountCreate(BaseModel):

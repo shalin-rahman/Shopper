@@ -418,6 +418,19 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `ipn_already_processed` | Check replay suppression key |
 | `ipn_record_processed` | Set replay suppression key with TTL |
 
+#### Corrections (U13), all under `/v1/tenant`
+| Method | Path | Does |
+|---|---|---|
+| `POST` | `/{expenses, customers/collections, invoices/payments, procurement/payments}/{id}/void` | cancel a money entry (manager or admin; salary payment admin) |
+| `PATCH` | the same paths without `/void` | admin edit: the old entry is cancelled and a new one replaces it |
+| `GET`, `PATCH` | `/accounts/transfers`, `/accounts/transfers/{id}` | list and edit transfers |
+| `PATCH` | `/inventory/changes/{tx_id}` | admin edit of a hand stock change |
+| `POST` | `/invoices/{id}/replace` | admin correction of an issued invoice |
+| `PATCH`, `POST` | `/procurement/po/{id}`, `/procurement/po/{id}/cancel` | change a draft; cancel an unpaid order |
+| `POST`, `PATCH` | `/expenses/categories` | add, rename, switch off |
+| `PATCH`, `DELETE` | `/products/categories/{id}` | rename; delete an unused one |
+| `POST` | `/auth/password` | staff change their own password; returns a new token |
+
 #### `core/dependencies.py`, `core/db.py`, & `services/*`
 | Module | Symbols | Description |
 |--------|---------|-------------|
@@ -427,6 +440,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/invoice_lines.py` | `_calculate_invoice_totals`, `_split_discount`, `_write_sales_vat_lines`, `_restock_at_sale_cost`, `_insert_refund`, `_read_invoice`, `_row_to_out` | Invoice line sums, VAT lines, restock, refunds and answers shared by the three invoice routers |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
+| `services/voids.py` | the `/void` and edit routes use it | Cancel or replace a saved money entry: reversed journal, `replaces_id`, one request counted once |
 | `services/sales_report.py` | `shares`, `sales_by`, `daily_income`, `due_ages` | Sales in groups from the ledger's amounts, and customer dues by age |
 | `services/units.py` | `allows_decimal`, `check_qty`, `require_qty`, `line_money`, `format_qty` | Quantities by unit (3 decimals for weighed goods, named in English or Bangla, else whole), the price of a sale line in whole paisa, quantities on papers |
 | `services/packs.py` | `check_line`, `find_pack`, `require_active`, `piece_price`, `paper_qty`, `paper_price` | Lines given in packs (box, carton), turned into the product's own unit |

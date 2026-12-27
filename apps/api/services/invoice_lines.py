@@ -1,6 +1,7 @@
 """Invoice helpers used by more than one invoice router: totals, VAT lines, restock, refunds, reading."""
 from __future__ import annotations
 
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
@@ -70,7 +71,7 @@ def _split_discount(subtotals: list[Decimal], discount: Decimal) -> list[Decimal
     return parts
 
 
-async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal) -> None:
+async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal, day: date | None = None) -> None:
     """Mushak 6.3 lines for an issue (sign 1) or its reversal on cancel (sign -1)."""
     subtotals = [_line_subtotal(l) for l in lines]
     discounts = _split_discount(subtotals, Decimal(str(invoice["discount"] or 0)))
@@ -86,7 +87,7 @@ async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal) -> No
             """,
             ctx.tenant_id,
             invoice["invoice_no"],
-            shop_today(),
+            day or shop_today(),
             invoice.get("buyer_name_en"),
             line["description"],
             sign * Decimal(str(line["qty"])),

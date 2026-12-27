@@ -25,7 +25,7 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [R7](sessions/R7.md) | Expenses: payee, reference, receipt photo, repeating | U6 | done | 2026-12-27: migration 063, receipt and monthly-expense routes |
 | [R8](sessions/R8.md) | Size and colour on the scan card, more than one bank account | U4, U6 | done | 2026-12-27: migration 064, till variant choice |
 | [R5](sessions/R5.md) | Sales: delivery challan, salesperson, terms | U4, U7, U17, R1, R4 | done | 2026-12-27: migration 065, challan PDF, sales by salesperson |
-| [U13](sessions/U13.md) | DB+API+web: cancel or edit any saved entry, cancel a purchase order, manage categories, change own password | T6, U6, U12, R3, R7 | todo |  |
+| [U13](sessions/U13.md) | DB+API+web: cancel or edit any saved entry, cancel a purchase order, manage categories, change own password | T6, U6, U12, R3, R7 | done | 2026-12-27, migration 066; phone check not run |
 | [U14](sessions/U14.md) | API+web: purchase, expense and stock reports; Excel and PDF for every report | U9, U13, R4 | todo |  |
 | [V8](sessions/V8.md) | API+web+mobile: error reports and an outside check | S9 | todo |  |
 | [U15](sessions/U15.md) | DB+API+web: platform billing: trial end and subscription payments | S9, V8 | todo | One session with V17 (D34) |

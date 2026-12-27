@@ -7,11 +7,14 @@ from typing import Literal
 
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import Field
 
+from schemas.common import OptionalText
 from schemas import (
     InvoiceBuyerUpdate,
     InvoiceCreate,
     InvoiceIssue,
+    InvoiceLineCreate,
     InvoiceLineOut,
     InvoiceOut,
     InvoicePaymentCreate,
@@ -19,7 +22,8 @@ from schemas import (
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.config import get_settings
-from core.dependencies import MANAGER_ROLES, AccountantDep, BranchDep, StaffDep
+from core.dependencies import MANAGER_ROLES, AccountantDep, AdminDep, BranchDep, StaffDep
+from services import voids
 from services.buyer import (
     NUMBER_MISSING_SQL,
     buyer_number,
@@ -470,14 +474,14 @@ async def _issued_before(conn, id: UUID, payment: InvoicePaymentCreate) -> bool:
     return True
 
 
-async def _check_credit(conn, invoice, body: InvoiceIssue) -> bool:
+async def _check_credit(conn, invoice, body: InvoiceIssue, moved: Decimal) -> bool:
     """Refuse an invoice that takes its customer above their limit. True when a manager allows it.
 
     The customer's lock makes two invoices issued at once count each other.
     """
     if not await lock_customers(conn, [invoice["customer_id"]]):
         raise HTTPException(status_code=404, detail="Customer not found")
-    unpaid = invoice["total_amount"] - (body.payment.amount if body.payment else 0)
+    unpaid = invoice["total_amount"] - moved - (body.payment.amount if body.payment else 0)
     exceeded = await credit_exceeded(conn, invoice["customer_id"], unpaid) if unpaid > 0 else None
     if exceeded and not body.over_limit:
         raise HTTPException(status_code=409, detail={
@@ -486,14 +490,20 @@ async def _check_credit(conn, invoice, body: InvoiceIssue) -> bool:
     return exceeded is not None
 
 
-async def issue_draft(conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, branch) -> InvoiceOut:
-    """The whole of one issue, with its payment if there is one, in the caller's transaction."""
+async def issue_draft(
+    conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, branch, day: date | None = None,
+    moved: Decimal = Decimal("0"),
+) -> InvoiceOut:
+    """The whole of one issue, with its payment if there is one, in the caller's transaction.
+
+    A copy that replaces an invoice keeps its `day`; `moved` is the money that comes over with it.
+    """
     invoice = await _lock_invoice(conn, id)
     if invoice["status"] != "draft":
         if body.payment and await _issued_before(conn, id, body.payment):
             return await _read_invoice(conn, id)
         raise HTTPException(status_code=409, detail="Only draft invoices can be issued")
-    over_limit = bool(invoice["customer_id"]) and await _check_credit(conn, invoice, body)
+    over_limit = bool(invoice["customer_id"]) and await _check_credit(conn, invoice, body, moved)
     # Again, as on creation: the customer may have changed since.
     customer = await customer_as_buyer(conn, invoice["customer_id"])
     require_number(Decimal(str(invoice["total_amount"])), customer)
@@ -543,7 +553,7 @@ async def issue_draft(conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, bran
 
     if customer:
         invoice = await store_buyer(conn, invoice, customer)
-    await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("1"))
+    await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("1"), day)
     if not invoice.get("branch_id"):
         # Store it so a later cancel or return restocks the branch the goods left.
         await conn.execute(
@@ -558,7 +568,7 @@ async def issue_draft(conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, bran
     )
     await post_sale(
         conn, ctx, ref_type="sale", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
-        entry_date=shop_today(), movements="sale", text=f"Sale {invoice['invoice_no']}",
+        entry_date=day or shop_today(), movements="sale", text=f"Sale {invoice['invoice_no']}",
         branch_id=branch_id, created_by=_auth.get("uid"),
     )
     if not settlement_id:
@@ -632,6 +642,125 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
         updated = await _set_invoice_status(conn, id, "cancelled")
 
     return _row_to_out(updated, lines)
+
+
+class InvoiceReplace(voids.VoidRequest):
+    invoice_no: str = Field(default="", max_length=128)  # blank: the server numbers it
+    lines: list[InvoiceLineCreate] = Field(..., min_length=1)
+    discount: Decimal = Field(default=Decimal("0"), ge=0)
+    notes: str | None = None
+    delivery_address: OptionalText = None
+    delivered_by: OptionalText = None
+    salesperson_id: UUID | None = None
+    terms: OptionalText = None
+    # Take the payments made at the shop over to the new invoice.
+    move_payments: bool = False
+    over_limit: bool = False
+
+
+_BUYER = ("buyer_name_en", "buyer_name_bn", "phone", "buyer_address_en", "buyer_bin", "buyer_nid", "buyer_tin")
+
+
+async def _refuse_replace(conn, invoice) -> None:
+    refuse_opening(invoice)
+    if invoice["status"] == "draft":
+        raise HTTPException(status_code=409, detail="A draft is not issued yet")
+    if invoice["status"] == "cancelled":
+        raise HTTPException(status_code=409, detail="Invoice is already cancelled")
+    if await conn.fetchval(
+        "SELECT 1 FROM tenant_data.credit_notes WHERE invoice_id = $1"
+        " UNION ALL SELECT 1 FROM tenant_data.invoice_refunds WHERE invoice_id = $1 LIMIT 1", invoice["id"]
+    ):
+        raise HTTPException(status_code=409, detail="An invoice with a return or refund cannot be edited")
+    if await conn.fetchval(
+        "SELECT 1 FROM tenant_data.payments WHERE invoice_id = $1 AND (status = 'completed'"
+        " OR (status = 'pending' AND created_at > now() - $2::interval)) LIMIT 1",
+        invoice["id"], PENDING_PAYMENT_HOLD,
+    ):
+        raise HTTPException(status_code=409, detail="An invoice paid online cannot be edited")
+
+
+@router.post("/{id}/replace", response_model=InvoiceOut, status_code=201)
+async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, auth: AdminDep, branch: BranchDep):
+    """Correct an issued invoice: cancel it and issue a corrected copy with a new number, in one step.
+
+    The copy keeps the customer, the branch and the date. A return, a refund or an online payment is a
+    409, and so is a payment taken at the shop unless `move_payments` is set.
+    """
+    try:
+        async with ctx.transaction() as conn:
+            old = await _lock_invoice(conn, id)
+            if old["branch_id"]:
+                await branch.check_access(conn, old["branch_id"])
+            earlier = await conn.fetchrow(
+                "SELECT id, replace_request_id FROM tenant_data.invoices WHERE replaces_id = $1", id
+            )
+            if earlier:
+                if earlier["replace_request_id"] != body.request_id:
+                    raise HTTPException(status_code=409, detail="This invoice was already changed")
+                return await _read_invoice(conn, earlier["id"])
+            await _refuse_replace(conn, old)
+            moved = Decimal(str(old["amount_paid"] or 0))
+            if moved > 0 and not body.move_payments:
+                raise HTTPException(status_code=409, detail={
+                    "code": "move_payments", "message": "Move the payments to the new invoice first",
+                    "amount": str(moved),
+                })
+            lines = await conn.fetch(
+                "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id", id
+            )
+            await lock_customers(conn, [old["customer_id"]])
+            await lock_products(
+                conn, [l["product_id"] for l in lines if l["product_id"]] + [l.product_id for l in body.lines if l.product_id]
+            )
+            # Before the first audited insert, as on a new invoice.
+            number = body.invoice_no.strip() or await _next_invoice_no(conn, ctx.tenant_id)
+            day = await voids.old_date(conn, "sale", id)
+            text = f"Invoice replaced: {old['invoice_no']}"
+            for line in sorted((l for l in lines if l["product_id"]), key=lambda l: l["product_id"]):
+                await _restock_at_sale_cost(
+                    conn, ctx, id, line["product_id"], Decimal(str(line["qty"])), "sale_cancel", id, text,
+                    branch_id=old["branch_id"],
+                )
+            # Dated like the sale, so that period's register holds one live line.
+            await _write_sales_vat_lines(conn, ctx, old, lines, Decimal("-1"), day)
+            await _set_invoice_status(conn, id, "cancelled")
+
+            joined = voids.Joined(ctx, conn)
+            fields = body.model_dump(exclude={"reason", "request_id", "move_payments", "over_limit", "invoice_no"},
+                                     exclude_unset=True)
+            draft = await create_invoice(
+                joined, InvoiceCreate(**fields, invoice_no=number, customer_id=old["customer_id"]), auth, branch
+            )
+            if draft.total_amount < moved:
+                raise HTTPException(status_code=409, detail="The new total is less than what was already paid")
+            await conn.execute(
+                "UPDATE tenant_data.invoices SET branch_id = $2, created_at = $3, replaces_id = $4,"
+                " replace_request_id = $5 WHERE id = $1",
+                draft.id, old["branch_id"] or draft.branch_id, old["created_at"], id, body.request_id,
+            )
+            if not old["customer_id"]:
+                # A walk-in's details are only on the invoice.
+                await conn.execute(
+                    f"UPDATE tenant_data.invoices n SET {', '.join(f'{c} = o.{c}' for c in _BUYER)}"
+                    " FROM tenant_data.invoices o WHERE n.id = $1 AND o.id = $2", draft.id, id,
+                )
+            await issue_draft(
+                conn, joined, draft.id, InvoiceIssue(over_limit=body.over_limit), auth, branch, day, moved
+            )
+            await conn.execute(
+                "UPDATE tenant_data.invoice_settlements SET invoice_id = $2"
+                " WHERE invoice_id = $1 AND status = 'completed'", id, draft.id,
+            )
+            await post_sale(
+                conn, ctx, ref_type="sale_cancel", ref_id=id, total=old["total_amount"], vat=_lines_vat(lines),
+                entry_date=shop_today(), movements="sale_cancel", text=text,
+                branch_id=old["branch_id"], created_by=auth["uid"], back=True,
+            )
+            await voids.note_reason(conn, ctx, "invoices", old, draft.id, auth, body.reason)
+            return await _read_invoice(conn, draft.id)
+    except asyncpg.exceptions.UniqueViolationError:
+        raise request_id_used()
 
 
 @router.post("/{id}/buyer", response_model=InvoiceOut)

@@ -2,23 +2,27 @@
 from __future__ import annotations
 
 from uuid import UUID
-from datetime import timedelta
+from datetime import datetime, timedelta
+from decimal import Decimal
 
 import io
 
 import asyncpg
 import qrcode
 from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, Field
 from reportlab.pdfgen import canvas
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import inch
 
 from schemas import CheckoutLinkOut, InvoiceOut, InvoicePaymentCreate, InvoiceRefundCreate
+from schemas.customer import CounterMethod
 from core.clock import shop_today
 from core.storefront_url import tenant_storefront_url
 from core.tenant_context import TenantCtxDep
-from core.dependencies import BranchDep, SettingsDep, StaffDep
+from core.dependencies import AdminDep, BranchDep, ManagerDep, SettingsDep, StaffDep
+from services import voids
 from services.buyer import buyer_on_paper, number_line, refuse_opening
 from services.checkout_link import new_checkout_link
 from services.invoice_lines import _earlier_refund, _insert_refund, _read_invoice
@@ -29,6 +33,7 @@ from services.payment_settlement import (
     lock_invoice,
     refund_due,
     request_id_used,
+    reverse_settlement,
     settle_invoice,
 )
 from services.shop_print import draw_logo, footer_text, branch_line, header_lines, payment_lines
@@ -59,6 +64,135 @@ async def take_payment(
             return await _read_invoice(conn, id)
     except asyncpg.exceptions.UniqueViolationError:
         # Two invoices sent the same request id at the same moment.
+        raise request_id_used()
+
+
+class InvoicePaymentOut(BaseModel):
+    id: UUID
+    invoice_id: UUID
+    amount: Decimal
+    payment_method: str
+    source: str
+    status: str
+    reference_no: str | None
+    collection_id: UUID | None
+    created_at: datetime
+    voided_at: datetime | None
+    void_reason: str | None
+    voided_by_name: str | None
+    replaces_id: UUID | None
+
+
+class PaymentEdit(voids.VoidRequest):
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    payment_method: CounterMethod | None = None
+    bank_account_id: UUID | None = None
+    reference_no: str | None = Field(default=None, max_length=128)
+
+
+# A payment taken as a collection is cancelled with its collection, so its reason is read from there.
+_PAYMENTS = """
+    SELECT s.id, s.invoice_id, s.amount, s.payment_method, s.source, s.status, s.reference_no,
+           s.collection_id, s.created_at, s.replaces_id,
+           COALESCE(s.voided_at, c.voided_at) AS voided_at,
+           COALESCE(s.void_reason, c.void_reason) AS void_reason,
+           (SELECT full_name FROM tenant_data.staff WHERE id = COALESCE(s.voided_by, c.voided_by))
+               AS voided_by_name
+    FROM tenant_data.invoice_settlements s
+    LEFT JOIN tenant_data.customer_collections c ON c.id = s.collection_id
+"""
+
+
+@router.get("/{id}/payments", response_model=list[InvoicePaymentOut])
+async def list_payments(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep):
+    """The money recorded on an invoice, cancelled entries included."""
+    async with ctx.transaction() as conn:
+        invoice = await conn.fetchrow("SELECT branch_id FROM tenant_data.invoices WHERE id = $1", id)
+        if not invoice:
+            raise HTTPException(status_code=404, detail="Invoice not found")
+        if invoice["branch_id"]:
+            await branch.check_access(conn, invoice["branch_id"])
+        rows = await conn.fetch(_PAYMENTS + " WHERE s.invoice_id = $1 ORDER BY s.created_at, s.id", id)
+    return [InvoicePaymentOut(**dict(row)) for row in rows]
+
+
+def _lock_of(branch, settlement_id: UUID):
+    """The payment's invoice is locked before the payment."""
+
+    async def lock(conn):
+        invoice_id = await conn.fetchval(
+            "SELECT invoice_id FROM tenant_data.invoice_settlements WHERE id = $1", settlement_id
+        )
+        if invoice_id:
+            await lock_invoice(conn, branch, invoice_id)
+
+    return lock
+
+
+async def _undo_payment(conn, settlement) -> None:
+    if settlement["source"] not in ("counter", "collection"):
+        raise HTTPException(status_code=409, detail="This payment is given back with a refund")
+    if settlement["status"] != "completed":
+        raise HTTPException(status_code=409, detail="This entry was already cancelled or changed")
+    await reverse_settlement(conn, settlement)
+
+
+@router.post("/payments/{settlement_id}/void", response_model=InvoicePaymentOut)
+async def void_payment(
+    ctx: TenantCtxDep, settlement_id: UUID, body: voids.VoidRequest, auth: ManagerDep, branch: BranchDep
+):
+    """Cancel a payment taken at the counter; the invoice is due again."""
+    async with ctx.transaction() as conn:
+        await voids.void(
+            voids.Joined(ctx, conn), "invoice_settlements", settlement_id, auth, body,
+            ref_type="payment", lock=_lock_of(branch, settlement_id), undo=_undo_payment,
+        )
+        row = await conn.fetchrow(_PAYMENTS + " WHERE s.id = $1", settlement_id)
+    return InvoicePaymentOut(**dict(row))
+
+
+@router.patch("/payments/{settlement_id}", response_model=InvoicePaymentOut, status_code=201)
+async def edit_payment(
+    ctx: TenantCtxDep, settlement_id: UUID, body: PaymentEdit, auth: AdminDep, branch: BranchDep
+):
+    """Correct a counter payment: the old one is cancelled and a new one recorded on the same date."""
+    uid = UUID(str(auth["uid"]))
+
+    async def save(_joined, conn, old):
+        if old["source"] != "counter":
+            raise HTTPException(status_code=409, detail="Correct this payment on its collection")
+        invoice = await conn.fetchrow("SELECT * FROM tenant_data.invoices WHERE id = $1", old["invoice_id"])
+        values = voids.given(body, old, "amount", "payment_method", "reference_no")
+        bank, money_branch = await voids.old_money(conn, "payment", old["id"], "debit")
+        if body.bank_account_id or values["payment_method"] != old["payment_method"]:
+            bank = body.bank_account_id
+        new_id = await settle_invoice(
+            conn, old["invoice_id"], values["amount"], values["payment_method"], "counter",
+            body.request_id, uid, values["reference_no"] or None,
+        )
+        if not new_id:
+            raise request_id_used()
+        await conn.execute(
+            "UPDATE tenant_data.invoice_settlements SET created_at = $2 WHERE id = $1", new_id, old["created_at"]
+        )
+        await post_money(
+            conn, ctx, ref_type="payment", ref_id=new_id, method=values["payment_method"],
+            amount=values["amount"], entry_date=await voids.old_date(conn, "payment", old["id"]),
+            against=RECEIVABLE, branch_id=invoice["branch_id"],
+            money_branch_id=money_branch or await drawer_branch(conn, branch, invoice), created_by=uid,
+            bank_account_id=bank,
+        )
+        return new_id
+
+    try:
+        async with ctx.transaction() as conn:
+            new = await voids.edit(
+                voids.Joined(ctx, conn), "invoice_settlements", settlement_id, auth, body,
+                ref_type="payment", save=save, lock=_lock_of(branch, settlement_id), undo=_undo_payment,
+            )
+            row = await conn.fetchrow(_PAYMENTS + " WHERE s.id = $1", new["id"])
+        return InvoicePaymentOut(**dict(row))
+    except asyncpg.exceptions.UniqueViolationError:
         raise request_id_used()
 
 

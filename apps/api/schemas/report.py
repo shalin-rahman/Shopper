@@ -16,6 +16,12 @@ class InventoryAgingItem(BaseModel):
     reference_date: FormattedDate
     days_idle: int
     bucket: InventoryAgingBucket
+    # What is left of the stock, by the age of the cost layer it is in.
+    qty_0_30: Decimal = Decimal("0")
+    qty_31_60: Decimal = Decimal("0")
+    qty_61_90: Decimal = Decimal("0")
+    qty_90_plus: Decimal = Decimal("0")
+    days_since_sale: int | None = None
 
 class InventoryAgingReportOut(BaseModel):
     as_of: FormattedDate
@@ -208,6 +214,9 @@ class LedgerLineOut(BaseModel):
     reference_type: str | None
     reference_id: UUID | None
     description: str | None
+    # The invoice or other paper number, and the customer or supplier.
+    document_no: str | None = None
+    party: str | None = None
     debit: Decimal
     credit: Decimal
     # After this line.

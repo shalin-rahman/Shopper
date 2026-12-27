@@ -1,11 +1,13 @@
 from __future__ import annotations
 from uuid import UUID
 
+import asyncpg
 from fastapi import APIRouter, HTTPException
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, AdminDep, BranchDep, ManagerDep, StaffDep
-from schemas import AccountOpeningSet, AccountTransferCreate, BankAccountCreate, BankAccountUpdate
+from schemas import AccountOpeningSet, AccountTransferCreate, AccountTransferEdit, BankAccountCreate, BankAccountUpdate
+from services import voids
 from services.ledger import EQUITY, money_account, post, post_pair, signed_line
 from services.payment_settlement import once_per_request, request_id_used
 from services.stock import main_branch_id
@@ -33,7 +35,7 @@ async def transfer_funds(ctx: TenantCtxDep, body: AccountTransferCreate, auth: A
     return await once_per_request(body.request_id, lambda: _save_transfer(ctx, body, auth, branch))
 
 
-async def _save_transfer(ctx, body: AccountTransferCreate, auth, branch) -> dict:
+async def _save_transfer(ctx, body: AccountTransferCreate, auth, branch, entry_date=None, branch_id=None) -> dict:
     from_code = body.from_account_code
     to_code = body.to_account_code
     amount = body.amount
@@ -80,10 +82,64 @@ async def _save_transfer(ctx, body: AccountTransferCreate, auth, branch) -> dict
         await post_pair(
             conn, ctx, ref_type="transfer", ref_id=tx_id, debit=to_code, credit=from_code, amount=amount,
             text=body.description or f"Transfer from {from_code} to {to_code}",
-            branch_id=await branch.resolve(conn), created_by=auth["uid"],
+            branch_id=branch_id or await branch.resolve(conn), created_by=auth["uid"], entry_date=entry_date,
         )
 
     return {"status": "success", "transfer_id": str(tx_id)}
+
+
+_TRANSFERS = """
+    SELECT t.id, f.code AS from_account_code, d.code AS to_account_code, t.amount, t.description,
+           t.created_at, t.voided_at, t.void_reason, v.full_name AS voided_by_name, t.replaces_id
+    FROM tenant_data.account_transfers t
+    JOIN tenant_data.accounts f ON f.id = t.from_account_id
+    JOIN tenant_data.accounts d ON d.id = t.to_account_id
+    LEFT JOIN tenant_data.staff v ON v.id = t.voided_by
+"""
+
+
+@router.get("/transfers")
+async def list_transfers(ctx: TenantCtxDep, _auth: AccountantDep):
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(_TRANSFERS + " ORDER BY t.created_at DESC LIMIT 100")
+    return {"items": [dict(r) for r in rows]}
+
+
+@router.patch("/transfers/{transfer_id}", status_code=201)
+async def edit_transfer(
+    ctx: TenantCtxDep, transfer_id: UUID, body: AccountTransferEdit, auth: AdminDep, branch: BranchDep
+):
+    """Correct a transfer: the old one is cancelled and a new one recorded on the same date."""
+
+    async def save(joined, conn, old):
+        if await conn.fetchval("SELECT 1 FROM tenant_data.account_transfers WHERE request_id = $1", body.request_id):
+            raise request_id_used()
+        row = await conn.fetchrow(_TRANSFERS + " WHERE t.id = $1", old["id"])
+        values = voids.given(body, row, "from_account_code", "to_account_code", "amount", "description")
+        if values["from_account_code"] == values["to_account_code"]:
+            raise HTTPException(status_code=422, detail="from and to accounts must differ")
+        values["description"] = values["description"] or None
+        _, money_branch = await voids.old_money(conn, "transfer", old["id"], "debit")
+        made = await _save_transfer(
+            joined, AccountTransferCreate(**values, request_id=body.request_id), auth, branch,
+            entry_date=await voids.old_date(conn, "transfer", old["id"]), branch_id=money_branch,
+        )
+        new_id = UUID(made["transfer_id"])
+        await conn.execute(
+            "UPDATE tenant_data.account_transfers SET created_at = $2 WHERE id = $1", new_id, old["created_at"]
+        )
+        return new_id
+
+    try:
+        async with ctx.transaction() as conn:
+            new = await voids.edit(
+                voids.Joined(ctx, conn), "account_transfers", transfer_id, auth, body,
+                ref_type="transfer", save=save,
+            )
+            row = await conn.fetchrow(_TRANSFERS + " WHERE t.id = $1", new["id"])
+    except asyncpg.UniqueViolationError:
+        raise request_id_used()
+    return dict(row)
 
 
 _BANKS = (

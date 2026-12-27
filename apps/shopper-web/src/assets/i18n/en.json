@@ -302,7 +302,8 @@
       "nameBn": "Name (BN)",
       "type": "Type",
       "balance": "Balance (BDT)"
-    }
+    },
+    "transfers": "Recent transfers"
   },
   "expenses": {
     "subtitle": "Track running costs and business spending.",
@@ -336,7 +337,13 @@
       "day": "Day of the month",
       "active": "In use",
       "add": "Add monthly cost"
-    }
+    },
+    "manageCategories": "Manage categories",
+    "nameEn": "Name (English)",
+    "nameBn": "Name (Bangla)",
+    "addCategory": "Add category",
+    "switchOn": "Switch on",
+    "switchOff": "Switch off"
   },
   "packs": {
     "title": "Boxes and other packs",
@@ -419,7 +426,9 @@
     "fieldName": "Field name",
     "fieldValue": "Value",
     "addField": "Add a field",
-    "lowStock": "Low stock"
+    "lowStock": "Low stock",
+    "deleteCategory": "Delete category",
+    "confirmDeleteCategory": "Delete the category {{name}}?"
   },
   "customers": {
     "collectionInvoice": "Invoice",
@@ -694,7 +703,13 @@
     }
   },
   "invoices": {
-    "delivery": {"address": "Delivery address", "by": "Delivered by", "salesperson": "Salesperson", "terms": "Terms", "challan": "Delivery challan"},
+    "delivery": {
+      "address": "Delivery address",
+      "by": "Delivered by",
+      "salesperson": "Salesperson",
+      "terms": "Terms",
+      "challan": "Delivery challan"
+    },
     "walkIn": "Walk-in",
     "counter": {
       "numberAuto": "Given automatically",
@@ -788,7 +803,16 @@
     "overLimitAsk": "Take more money now, or ask a manager to allow it.",
     "overLimitAllow": "Take more money now, or issue it above the limit.",
     "reviewFilter": "Price or discount to check",
-    "overLimitFilter": "Above credit limit"
+    "overLimitFilter": "Above credit limit",
+    "payments": "Payments",
+    "noPayments": "No payment taken yet.",
+    "replace": {
+      "title": "Correct invoice {{no}}. The old one is cancelled when you save.",
+      "save": "Save correction",
+      "done": "Corrected. The new invoice is {{no}}.",
+      "move": "৳{{amount}} was already taken on the old invoice. Move it to the new one?",
+      "overLimit": "This passes the customer's credit limit of ৳{{limit}}. Save anyway?"
+    }
   },
   "checkout": {
     "gateways": {
@@ -944,7 +968,10 @@
       "rocket": "Rocket"
     },
     "payTo": "Pay to",
-    "advance": "This is an advance: it may be more than the shop owes this supplier."
+    "advance": "This is an advance: it may be more than the shop owes this supplier.",
+    "cancelPo": "Cancel order",
+    "confirmCancel": "Cancel purchase order {{no}}?",
+    "manyLines": "This order has several lines. Only the supplier and number change here."
   },
   "suppliers": {
     "subtitle": "Manage the suppliers you buy from.",
@@ -1532,5 +1559,28 @@
       "expired": "Expired",
       "pos": "Till"
     }
+  },
+  "entry": {
+    "edited": "edited",
+    "edit": "Edit",
+    "void": "Cancel entry",
+    "cancelledBy": "Cancelled by {{name}}: {{reason}}",
+    "earlierElsewhere": "The earlier entry is on another page or date.",
+    "voidTitle": "Cancel this entry",
+    "editTitle": "Correct this entry",
+    "reason": "Reason",
+    "back": "Back",
+    "confirm": "Confirm",
+    "reasonShort": "Write the reason, at least 3 characters.",
+    "failed": "It could not be saved.",
+    "notes": "Notes",
+    "amount": "Amount"
+  },
+  "password": {
+    "title": "Change password",
+    "current": "Current password",
+    "new": "New password",
+    "short": "The new password needs at least 8 characters.",
+    "done": "Password changed. Other devices are signed out."
   }
 }

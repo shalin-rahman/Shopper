@@ -91,6 +91,12 @@ export class AuthService {
     }
   }
 
+  /** The token the API gave after a password change: the old one no longer works. */
+  useToken(token: string): void {
+    sessionStorage.setItem(SHOPPER_TOKEN_STORAGE, token);
+    this.raw.set(token);
+  }
+
   logout(): void {
     this.platformLogout();
     try {

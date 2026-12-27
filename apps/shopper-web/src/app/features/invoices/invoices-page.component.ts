@@ -12,6 +12,7 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
 import { OFFICE_ROLES } from '../../core/nav/nav-items';
 import { InvoiceBuyerComponent } from './invoice-buyer.component';
 import { CreatedInvoice, InvoiceFormComponent } from './invoice-form.component';
+import { InvoicePaymentsComponent } from './invoice-payments.component';
 import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
 import {
   INVOICE_PAGE, INVOICE_STATUSES, InvoiceFilter, InvoiceLineOut, InvoiceRow, InvoiceService, NO_FILTER, PAY_METHODS,
@@ -23,7 +24,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceFormComponent, InvoiceMoneyComponent, InvoiceBuyerComponent, BankAccountPickerComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceFormComponent, InvoiceMoneyComponent, InvoiceBuyerComponent, BankAccountPickerComponent, InvoicePaymentsComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -54,6 +55,14 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
       @if (showCreate()) {
         <app-invoice-form (created)="invoiceCreated($event)" (closed)="showCreate.set(false)" />
+      }
+
+      @if (replacing(); as old) {
+        <app-invoice-form [replacing]="old" (replaced)="replacedWith($event)" (closed)="replacing.set(null)" />
+      }
+
+      @if (paymentsOf(); as target) {
+        <app-invoice-payments [invoice]="target" (changed)="loadInvoices()" (closed)="paymentsOf.set(null)" />
       }
 
       @if (money(); as m) {
@@ -196,7 +205,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
         } @else {
           <app-shopper-data-grid [data]="invoices()" [columns]="columns">
             <ng-template #actions let-row="row">
-              <div class="flex flex-wrap justify-end gap-2">
+              <div class="flex min-w-[18rem] flex-wrap justify-end gap-2">
                 @if (can(row).issue) {
                   <app-shopper-button variant="outline" [disabled]="!!busyId()" (btnClick)="openMoney('issue', row)">
                     {{ 'invoices.issue' | transloco }}
@@ -215,6 +224,16 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
                 @if (can(row).refund) {
                   <app-shopper-button variant="outline" size="sm" [disabled]="!!busyId()" (btnClick)="openMoney('refund', row)">
                     {{ 'invoices.refund' | transloco }}
+                  </app-shopper-button>
+                }
+                @if (row.status !== 'draft' && office()) {
+                  <app-shopper-button variant="ghost" size="sm" (btnClick)="openPayments(row)">
+                    {{ 'invoices.payments' | transloco }}
+                  </app-shopper-button>
+                }
+                @if (mayReplace(row)) {
+                  <app-shopper-button variant="ghost" size="sm" [disabled]="!!busyId()" (btnClick)="openReplace(row)">
+                    {{ 'entry.edit' | transloco }}
                   </app-shopper-button>
                 }
                 @if (row.buyer_number_missing && office()) {
@@ -301,6 +320,8 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   buyerOf = signal<InvoiceRow | null>(null);
   /** The API lets these roles fill in a buyer. */
   readonly office = computed(() => (OFFICE_ROLES as string[]).includes(this.auth.role() ?? ''));
+  readonly paymentsOf = signal<InvoiceRow | null>(null);
+  readonly replacing = signal<InvoiceRow | null>(null);
   readonly methods = PAY_METHODS;
   bankAccount: string | null = null;
   readonly isBank = isBankMethod;
@@ -423,6 +444,37 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     this.closeReturn();
     this.notice.set(null);
     this.money.set({ mode, invoice });
+  }
+
+  mayReplace(row: InvoiceRow): boolean {
+    return this.auth.role() === 'admin' && !row.is_opening && !['draft', 'cancelled'].includes(row.status);
+  }
+
+  openPayments(row: InvoiceRow) {
+    this.paymentsOf.set(row);
+    window.scrollTo?.({ top: 0 });
+  }
+
+  openReplace(row: InvoiceRow) {
+    this.showCreate.set(false);
+    this.money.set(null);
+    this.buyerOf.set(null);
+    this.paymentsOf.set(null);
+    this.closeReturn();
+    this.notice.set(null);
+    this.api.get(row.id).subscribe({
+      next: (full) => {
+        this.replacing.set({ ...row, ...full });
+        window.scrollTo?.({ top: 0 });
+      },
+      error: (err: unknown) => this.notice.set({ text: apiError(err) ?? this.i18n.translate('invoices.requestFailed'), error: true }),
+    });
+  }
+
+  replacedWith(invoice: InvoiceRow) {
+    this.replacing.set(null);
+    this.notice.set({ text: this.i18n.translate('invoices.replace.done', { no: invoice.invoice_no }), error: false });
+    this.loadInvoices(0);
   }
 
   openBuyer(row: InvoiceRow) {

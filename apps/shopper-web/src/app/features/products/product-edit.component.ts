@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { TranslocoPipe } from '@ngneat/transloco';
+import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ProductPacksComponent } from './product-packs.component';
@@ -39,6 +39,7 @@ const FIELDS: { key: keyof Product; label: string; kind: Kind; required?: boolea
 })
 export class ProductEditComponent implements OnInit {
   private readonly api = inject(ProductService);
+  private readonly i18n = inject(TranslocoService);
 
   @Input({ required: true }) product!: Product;
   @Output() saved = new EventEmitter<Product>();
@@ -90,6 +91,31 @@ export class ProductEditComponent implements OnInit {
         this.categories.update((rows) => [...rows, category]);
         this.categoryId = category.id;
         this.newCategory = '';
+      },
+      error: (err: unknown) => this.fail(err),
+    });
+  }
+
+  chosenCategory(): Category | undefined {
+    return this.categories().find((c) => c.id === this.categoryId);
+  }
+
+  renameCategory(id: string, nameEn: string, nameBn: string): void {
+    if (!nameEn.trim()) return;
+    const body = { name_en: nameEn.trim(), ...(nameBn.trim() ? { name_bn: nameBn.trim() } : {}) };
+    this.api.renameCategory(id, body).subscribe({
+      next: (category) => this.categories.update((rows) => rows.map((c) => (c.id === id ? category : c))),
+      error: (err: unknown) => this.fail(err),
+    });
+  }
+
+  /** The API refuses while a product still uses it. */
+  deleteCategory(category: Category): void {
+    if (!window.confirm(this.i18n.translate('products.confirmDeleteCategory', { name: category.name_en }))) return;
+    this.api.deleteCategory(category.id).subscribe({
+      next: () => {
+        this.categories.update((rows) => rows.filter((c) => c.id !== category.id));
+        this.categoryId = '';
       },
       error: (err: unknown) => this.fail(err),
     });

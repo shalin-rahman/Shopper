@@ -1,8 +1,15 @@
 <form class="space-y-4 p-4 md:p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+  @if (replacing; as old) {
+    <h3 class="text-sm font-black text-shopper-text break-words">{{ 'invoices.replace.title' | transloco: { no: old.invoice_no } }}</h3>
+    <label class="field">
+      <span class="field__label">{{ 'entry.reason' | transloco }}</span>
+      <input class="field__control" name="reason" maxlength="200" [(ngModel)]="reason" />
+    </label>
+  }
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <label class="field">
       <span class="field__label">{{ 'invoices.cols.customer' | transloco }}</span>
-      <select class="field__control" name="customerId" [ngModel]="customerId" (ngModelChange)="chooseCustomer($event)">
+      <select class="field__control" name="customerId" [disabled]="!!replacing" [ngModel]="customerId" (ngModelChange)="chooseCustomer($event)">
         <option value="">{{ 'invoices.walkIn' | transloco }}</option>
         @for (c of customers(); track c.id) {
           <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
@@ -135,7 +142,11 @@
 
   <div class="flex flex-wrap justify-end gap-2">
     <app-shopper-button variant="outline" (btnClick)="closed.emit()">{{ 'branches.cancel' | transloco }}</app-shopper-button>
-    <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="submit(false)">{{ 'invoices.counter.saveDraft' | transloco }}</app-shopper-button>
-    <app-shopper-button variant="primary" [loading]="saving()" (btnClick)="submit(true)">{{ 'invoices.counter.sell' | transloco }}</app-shopper-button>
+    @if (replacing) {
+      <app-shopper-button variant="primary" [loading]="saving()" (btnClick)="submit(false)">{{ 'invoices.replace.save' | transloco }}</app-shopper-button>
+    } @else {
+      <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="submit(false)">{{ 'invoices.counter.saveDraft' | transloco }}</app-shopper-button>
+      <app-shopper-button variant="primary" [loading]="saving()" (btnClick)="submit(true)">{{ 'invoices.counter.sell' | transloco }}</app-shopper-button>
+    }
   </div>
 </form>

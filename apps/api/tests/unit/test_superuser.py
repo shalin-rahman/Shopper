@@ -254,5 +254,5 @@ def test_nginx_limits_sign_in_in_both_servers():
     )
     assert "limit_req_zone $binary_remote_addr zone=shopper_login:10m rate=10r/m;" in conf
     assert "limit_req_status 429;" in conf
-    assert conf.count("location ~ ^/api/v1/(admin/login|tenant/auth/login)$ {") == 2
+    assert conf.count("location ~ ^/api/v1/(admin/login|tenant/auth/(login|password))$ {") == 2
     assert conf.count("limit_req zone=shopper_login burst=5 nodelay;") == 2

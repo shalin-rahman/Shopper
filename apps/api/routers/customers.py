@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import asyncpg
 from fastapi import APIRouter, HTTPException
+from pydantic import Field
 
 from schemas import (
     CollectionApply,
@@ -17,16 +18,17 @@ from schemas import (
     OpeningDueSet,
     StatementOut,
 )
-from schemas.customer import CreditTerms, CustomerType
+from schemas.customer import CounterMethod, CreditTerms, CustomerType
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
-from core.dependencies import MANAGER_ROLES, AccountantDep, BranchDep, ManagerDep, StaffDep
+from core.dependencies import MANAGER_ROLES, AccountantDep, AdminDep, BranchDep, ManagerDep, StaffDep
+from services import voids
 from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money
 from services.party import (
     CUSTOMER, credit_exceeded, lock_customers, parties_with_dues, party_with_dues, set_opening_due,
 )
-from services.payment_settlement import drawer_branch, lock_invoice, request_id_used, settle_invoice
+from services.payment_settlement import drawer_branch, lock_invoice, request_id_used, settle_invoice, reverse_settlement
 from services.statement_pdf import StatementDep, answer_statement
 
 router = APIRouter(prefix="/v1/tenant/customers", tags=["customers"])
@@ -180,10 +182,12 @@ async def customer_statement(ctx: TenantCtxDep, customer_id: UUID, _auth: StaffD
 
 _COLLECTION_SQL = """
     SELECT c.id, c.customer_id, c.amount, c.payment_method, c.reference_no, c.notes, c.created_at,
-           c.amount - COALESCE((
+           c.voided_at, c.void_reason, c.replaces_id,
+           (SELECT full_name FROM tenant_data.staff WHERE id = c.voided_by) AS voided_by_name,
+           CASE WHEN c.voided_at IS NOT NULL THEN 0 ELSE c.amount - COALESCE((
                SELECT SUM(s.amount) FROM tenant_data.invoice_settlements s
                WHERE s.collection_id = c.id AND s.status = 'completed'
-           ), 0) AS unapplied_amount
+           ), 0) END AS unapplied_amount
     FROM tenant_data.customer_collections c
 """
 
@@ -276,13 +280,15 @@ async def apply_collection(
             # The lock makes two applies of one collection take turns.
             collection = await conn.fetchrow(
                 """
-                SELECT id, customer_id, payment_method, reference_no
+                SELECT id, customer_id, payment_method, reference_no, voided_at
                 FROM tenant_data.customer_collections WHERE id = $1 FOR UPDATE
                 """,
                 collection_id,
             )
             if not collection:
                 raise HTTPException(status_code=404, detail="Collection not found")
+            if collection["voided_at"] is not None:
+                raise HTTPException(status_code=409, detail="This collection was cancelled")
             rest = (await _read_collection(conn, collection_id)).unapplied_amount
             await _claim_invoice(conn, invoice, collection["customer_id"], body.amount)
             applied = await settle_invoice(
@@ -314,6 +320,107 @@ async def list_collections(ctx: TenantCtxDep, _auth: StaffDep, customer_id: UUID
     async with ctx.transaction() as conn:
         rows = await conn.fetch(query, *args)
     return [CustomerCollectionOut(**dict(r)) for r in rows]
+
+
+class CollectionEdit(voids.VoidRequest):
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    payment_method: CounterMethod | None = None
+    bank_account_id: UUID | None = None
+    reference_no: str | None = None
+    notes: str | None = None
+
+
+async def _lock_applied(conn, branch, collection_id: UUID) -> list:
+    """Lock the invoices this collection pays, before the collection itself."""
+    rows = await conn.fetch(
+        "SELECT DISTINCT invoice_id FROM tenant_data.invoice_settlements"
+        " WHERE collection_id = $1 AND status = 'completed' ORDER BY invoice_id",
+        collection_id,
+    )
+    return [await lock_invoice(conn, branch, row["invoice_id"]) for row in rows]
+
+
+async def _unapply(conn, collection) -> None:
+    for settlement in await conn.fetch(
+        "SELECT * FROM tenant_data.invoice_settlements"
+        " WHERE collection_id = $1 AND status = 'completed' ORDER BY invoice_id",
+        collection["id"],
+    ):
+        await reverse_settlement(conn, settlement)
+
+
+@router.post("/collections/{collection_id}/void", response_model=CustomerCollectionOut)
+async def void_collection(
+    ctx: TenantCtxDep, collection_id: UUID, body: voids.VoidRequest, auth: ManagerDep, branch: BranchDep
+):
+    """Cancel a collection. Its invoices are due again."""
+    async with ctx.transaction() as conn:
+
+        async def lock(conn):
+            await _lock_applied(conn, branch, collection_id)
+
+        await voids.void(
+            voids.Joined(ctx, conn), "customer_collections", collection_id, auth, body,
+            ref_type="collection", lock=lock, undo=_unapply,
+        )
+        return await _read_collection(conn, collection_id)
+
+
+@router.patch("/collections/{collection_id}", response_model=CustomerCollectionOut, status_code=201)
+async def edit_collection(
+    ctx: TenantCtxDep, collection_id: UUID, body: CollectionEdit, auth: AdminDep, branch: BranchDep
+):
+    """Correct a collection: the old one is cancelled and a new one paid against the same invoice."""
+    uid = UUID(str(auth["uid"]))
+    applied: list = []
+
+    async def lock(conn):
+        applied.extend(await _lock_applied(conn, branch, collection_id))
+
+    async def save(_joined, conn, old):
+        if len(applied) > 1:
+            raise HTTPException(
+                status_code=409, detail="This collection pays several invoices. Cancel it and take it again."
+            )
+        invoice = applied[0] if applied else None
+        values = voids.given(body, old, "amount", "payment_method", "reference_no", "notes")
+        bank, money_branch = await voids.old_money(conn, "collection", old["id"], "debit")
+        if body.bank_account_id or values["payment_method"] != old["payment_method"]:
+            bank = body.bank_account_id
+        new_id = await conn.fetchval(
+            """
+            INSERT INTO tenant_data.customer_collections (
+                tenant_id, customer_id, amount, payment_method, reference_no, notes, collected_by,
+                request_id, collection_date, created_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            RETURNING id
+            """,
+            ctx.tenant_id, old["customer_id"], values["amount"], values["payment_method"],
+            values["reference_no"] or None, values["notes"] or None, old["collected_by"], body.request_id,
+            old["collection_date"], old["created_at"],
+        )
+        if invoice and not await settle_invoice(
+            conn, invoice["id"], values["amount"], values["payment_method"], "collection",
+            body.request_id, uid, values["reference_no"] or None, new_id,
+        ):
+            raise request_id_used()
+        branch_id = invoice["branch_id"] if invoice else money_branch
+        await post_money(
+            conn, ctx, ref_type="collection", ref_id=new_id, method=values["payment_method"],
+            amount=values["amount"], entry_date=old["collection_date"], against=RECEIVABLE, branch_id=branch_id,
+            money_branch_id=money_branch or await branch.resolve(conn), created_by=uid, bank_account_id=bank,
+        )
+        return new_id
+
+    try:
+        async with ctx.transaction() as conn:
+            new = await voids.edit(
+                voids.Joined(ctx, conn), "customer_collections", collection_id, auth, body,
+                ref_type="collection", save=save, lock=lock, undo=_unapply,
+            )
+            return await _read_collection(conn, new["id"])
+    except asyncpg.exceptions.UniqueViolationError:
+        raise request_id_used()
 
 
 def _row_to_out(row: asyncpg.Record) -> CustomerOut:

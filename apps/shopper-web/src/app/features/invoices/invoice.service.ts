@@ -14,6 +14,8 @@ export interface InvoiceLineOut {
   vat_rate_pct: string | number;
   vat_amount: string | number;
   line_total: string | number;
+  pack_id?: string | null;
+  pack_qty?: string | number | null;
 }
 
 export interface InvoiceRow {
@@ -34,6 +36,12 @@ export interface InvoiceRow {
   over_credit_limit?: boolean;
   /** What the customer owed before the shop used Shopper: it can be collected, but is no sale. */
   is_opening?: boolean;
+  discount?: string | number;
+  notes?: string | null;
+  delivery_address?: string | null;
+  delivered_by?: string | null;
+  salesperson_id?: string | null;
+  terms?: string | null;
   total_amount: string | number;
   amount_paid: string | number;
   balance_due: string | number;
@@ -183,6 +191,10 @@ export class InvoiceService {
     return this.http.post<InvoiceRow>(this.base, body);
   }
 
+  replace(id: string, body: ReplacePayload): Observable<InvoiceRow> {
+    return this.http.post<InvoiceRow>(`${this.base}/${id}/replace`, body);
+  }
+
   issue(id: string, body: IssuePayload = {}): Observable<InvoiceRow> {
     return this.http.post<InvoiceRow>(`${this.base}/${id}/issue`, body);
   }
@@ -272,6 +284,13 @@ export function apiError(err: unknown): string | null {
   if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
   return null;
 }
+
+export type ReplacePayload = Omit<Parameters<InvoiceService['create']>[0], 'customer_id'> & {
+  reason: string;
+  request_id: string;
+  move_payments: boolean;
+  over_limit: boolean;
+};
 
 /** The figures when the customer's credit limit stopped an issue, else null. */
 export function creditRefusal(err: unknown): CreditRefusal | null {

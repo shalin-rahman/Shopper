@@ -163,6 +163,20 @@ async def settle_invoice(
     )
 
 
+async def reverse_settlement(conn: asyncpg.Connection, settlement) -> None:
+    """Take one payment off its invoice. The balance and status follow by trigger."""
+    invoice = await conn.fetchrow(
+        "SELECT status, amount_paid FROM tenant_data.invoices WHERE id = $1 FOR UPDATE", settlement["invoice_id"]
+    )
+    if invoice["status"] == "cancelled":
+        raise HTTPException(status_code=409, detail="The invoice is cancelled")
+    if _money(invoice["amount_paid"]) < _money(settlement["amount"]):
+        raise HTTPException(status_code=409, detail="Money from this payment was already given back")
+    await conn.execute(
+        "UPDATE tenant_data.invoice_settlements SET status = 'reversed' WHERE id = $1", settlement["id"]
+    )
+
+
 def request_id_used() -> HTTPException:
     return HTTPException(status_code=409, detail="This request id was already used for something else")
 

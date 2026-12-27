@@ -104,6 +104,10 @@ class CollectionApply(BaseModel):
     request_id: UUID
 
 class CustomerCollectionOut(BaseModel):
+    voided_at: datetime | None = None
+    void_reason: str | None = None
+    voided_by_name: str | None = None
+    replaces_id: UUID | None = None
     id: UUID
     customer_id: UUID
     amount: Decimal

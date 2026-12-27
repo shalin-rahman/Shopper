@@ -102,21 +102,41 @@ class DayEndOut(BaseModel):
 _CASH_SQL = """
     SELECT
         (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.invoice_settlements
-          WHERE shift_id = $1 AND status = 'completed' AND payment_method <> ALL($2::text[])) AS received,
+          WHERE shift_id = $1 AND source <> 'collection' AND payment_method <> ALL($2::text[]))
+        -- A collection is counted whole, however it is tied to invoices.
+        + (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.customer_collections
+          WHERE shift_id = $1 AND payment_method <> ALL($2::text[]))
+        -- Cancelled money leaves the drawer of the shift that cancelled it; a closed shift keeps its figures.
+        - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.invoice_settlements
+          WHERE void_shift_id = $1 AND source = 'counter' AND payment_method <> ALL($2::text[]))
+        - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.customer_collections
+          WHERE void_shift_id = $1 AND payment_method <> ALL($2::text[])) AS received,
         (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.invoice_refunds
           WHERE shift_id = $1 AND payment_method <> ALL($2::text[])) AS refunded,
         (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.expenses
-          WHERE shift_id = $1 AND payment_method <> ALL($2::text[])) AS expenses,
+          WHERE shift_id = $1 AND payment_method <> ALL($2::text[]))
+        - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.expenses
+          WHERE void_shift_id = $1 AND payment_method <> ALL($2::text[])) AS expenses,
         (SELECT COALESCE(SUM(paid_amount), 0) FROM tenant_data.stock_transactions
-          WHERE shift_id = $1 AND paid_by = 'cash') AS purchases,
+          WHERE shift_id = $1 AND paid_by = 'cash')
+        - (SELECT COALESCE(SUM(paid_amount), 0) FROM tenant_data.stock_transactions
+          WHERE void_shift_id = $1 AND paid_by = 'cash') AS purchases,
         (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments
-          WHERE shift_id = $1 AND payment_method <> ALL($2::text[])) AS supplier_payments,
+          WHERE shift_id = $1 AND payment_method <> ALL($2::text[]))
+        - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments
+          WHERE void_shift_id = $1 AND payment_method <> ALL($2::text[])) AS supplier_payments,
         (SELECT COALESCE(SUM(t.amount), 0) FROM tenant_data.account_transfers t
           JOIN tenant_data.accounts a ON a.id = t.from_account_id
-          WHERE t.shift_id = $1 AND a.code = '1000') AS moved_out,
+          WHERE t.shift_id = $1 AND a.code = '1000')
+        - (SELECT COALESCE(SUM(t.amount), 0) FROM tenant_data.account_transfers t
+          JOIN tenant_data.accounts a ON a.id = t.from_account_id
+          WHERE t.void_shift_id = $1 AND a.code = '1000') AS moved_out,
         (SELECT COALESCE(SUM(t.amount), 0) FROM tenant_data.account_transfers t
           JOIN tenant_data.accounts a ON a.id = t.to_account_id
-          WHERE t.shift_id = $1 AND a.code = '1000') AS moved_in
+          WHERE t.shift_id = $1 AND a.code = '1000')
+        - (SELECT COALESCE(SUM(t.amount), 0) FROM tenant_data.account_transfers t
+          JOIN tenant_data.accounts a ON a.id = t.to_account_id
+          WHERE t.void_shift_id = $1 AND a.code = '1000') AS moved_in
 """
 
 _SHIFT_SQL = """
@@ -303,6 +323,7 @@ _DAY_SQL = """
             JOIN tenant_data.invoices i ON i.id = s.invoice_id
             WHERE s.collection_id = c.id LIMIT 1
         ) t ON true
+        WHERE c.voided_at IS NULL
         UNION ALL
         SELECT i.branch_id, NULL, p.gateway, p.amount, p.created_at
         FROM tenant_data.payments p LEFT JOIN tenant_data.invoices i ON i.id = p.invoice_id

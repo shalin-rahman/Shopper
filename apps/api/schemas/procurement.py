@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 from datetime import datetime
+from services.voids import VoidRequest
 from pydantic import BaseModel, Field, model_validator
 
 from core.tax_numbers import Bin, Nid, Tin
@@ -132,6 +133,13 @@ class POCreate(BaseModel):
     po_no: str = Field(..., min_length=1, max_length=64)
     lines: list[POLineCreate] = Field(..., min_length=1)
 
+class POEdit(BaseModel):
+    """What a draft order can change. A value left out stays as it is."""
+
+    supplier_id: UUID | None = None
+    po_no: str | None = Field(default=None, min_length=1, max_length=64)
+    lines: list[POLineCreate] | None = Field(default=None, min_length=1)
+
 class POOut(BaseModel):
     id: UUID
     tenant_id: UUID
@@ -162,6 +170,13 @@ class SupplierPaymentCreate(BaseModel):
     # The same id on a retry, so it counts once.
     request_id: UUID | None = None
 
+class SupplierPaymentEdit(VoidRequest):
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    payment_method: Literal["cash", "bank", "check", "bkash", "nagad", "rocket"] | None = None
+    bank_account_id: UUID | None = None
+    payment_no: str | None = Field(default=None, min_length=1, max_length=64)
+    ref_no: str | None = None
+
 class SupplierPaymentOut(BaseModel):
     id: UUID
     tenant_id: UUID
@@ -173,5 +188,9 @@ class SupplierPaymentOut(BaseModel):
     ref_no: str | None
     is_advance: bool = False
     created_at: datetime
+    voided_at: datetime | None = None
+    void_reason: str | None = None
+    voided_by_name: str | None = None
+    replaces_id: UUID | None = None
 
     model_config = {"from_attributes": True}

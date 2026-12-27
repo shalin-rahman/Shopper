@@ -13,6 +13,7 @@ import { newRequestId } from '../invoices/invoice.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
+import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
 import { ExpiryPanelComponent } from './expiry-panel.component';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
@@ -33,7 +34,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent, BankAccountPickerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent, BankAccountPickerComponent, EntryActionsComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -221,7 +222,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
           </div>
         } @else {
           <app-shopper-data-grid
-            [data]="history()"
+            [data]="rows()"
             [columns]="columns"
           >
             <ng-template #cell let-row="row" let-col="col">
@@ -251,6 +252,9 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
                   {{ 'inventory.mushak65' | transloco }}
                 </app-shopper-button>
               }
+              @if (byHand(row)) {
+                <app-entry-actions [row]="row" [url]="base + '/inventory/changes/' + row.id" [fields]="row.transaction_type === 'in' ? inFields : outFields" [canVoid]="false" [canEdit]="!row.voided_at" (changed)="loadAll()" />
+              }
             </ng-template>
           </app-shopper-data-grid>
         }
@@ -261,12 +265,19 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 export class InventoryPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
-  private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
+  readonly base = `${environment.apiBaseUrl}/v1/tenant`;
   private readonly auth = inject(AuthService);
   /** Changing stock. An accountant only looks. */
   readonly canManage = computed(() => isManager(this.auth.role()));
 
   history = signal<any[]>([]);
+  /** A corrected change sits under the one that replaced it. */
+  readonly rows = computed(() => foldEdited(this.history()));
+  readonly outFields: EntryField[] = [
+    { key: 'qty', from: 'quantity', label: 'inventory.cols.qty', type: 'number' },
+    { key: 'notes', label: 'entry.notes', type: 'text' },
+  ];
+  readonly inFields: EntryField[] = [...this.outFields, { key: 'unit_cost', label: 'inventory.unitCost', type: 'number' }];
   products = signal<any[]>([]);
   branches = signal<any[]>([]);
   suppliers = signal<any[]>([]);
@@ -306,6 +317,11 @@ export class InventoryPageComponent implements OnInit {
     { key: 'reason_code', label: 'inventory.cols.reason' },
     { key: 'created_at', label: 'inventory.cols.date' }
   ];
+
+  /** Only a change made by hand can be corrected; a sale or purchase is corrected there. */
+  byHand(row: any): boolean {
+    return row.reference_type === 'manual' && (row.transaction_type === 'in' || row.transaction_type === 'out');
+  }
 
   /** An unknown type, such as a reason sent by another program, is shown as it is stored. */
   known(type: string | null): boolean {
@@ -451,7 +467,7 @@ export class InventoryPageComponent implements OnInit {
 
   private calculateStats(data: any[]) {
     const s = { damaged: 0, gifts_out: 0, expired: 0, gifts_in: 0 };
-    data.forEach(tx => {
+    data.filter(tx => !tx.voided_at).forEach(tx => {
       const q = Math.abs(parseFloat(tx.quantity)) || 0;
       const reason = tx.reason_code || tx.transaction_type;
       if (reason === 'damage') s.damaged += q;

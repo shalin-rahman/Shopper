@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
 import io
+import asyncpg
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, model_validator
 from reportlab.pdfgen import canvas
@@ -12,12 +13,13 @@ from reportlab.lib.units import inch
 
 from core.clock import SHOP_TZ, shop_today
 from core.tenant_context import TenantCtxDep
-from core.dependencies import AccountantDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
-from services.ledger import EQUITY, PAYABLE, STOCK_LOSS, money_account_for, post_receipt, post_stock
+from core.dependencies import AccountantDep, AdminDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
+from services import voids
+from services.ledger import EQUITY, INVENTORY, PAYABLE, STOCK_LOSS, money_account_for, post_receipt, post_stock
 from services.packs import check_line, find_pack, piece_price, require_active
 from services.payment_settlement import request_id_used
 from services.stock import (
-    earlier_movement, lock_levels, lock_products, record_movement, request_id_conflicts, same_qty,
+    change_stock, earlier_movement, lock_levels, lock_products, record_movement, request_id_conflicts, same_qty,
 )
 from services.units import QTY_LIMIT, format_qty, line_money, require_qty, shop_rounding
 
@@ -435,14 +437,133 @@ async def get_inventory_history(ctx: TenantCtxDep, _auth: AccountantDep):
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
             """
-            SELECT tx.*, p.sku, p.name_en, p.name_bn
+            SELECT tx.*, p.sku, p.name_en, p.name_bn, v.full_name AS voided_by_name
             FROM tenant_data.stock_transactions tx
             JOIN tenant_data.products p ON tx.product_id = p.id
+            LEFT JOIN tenant_data.staff v ON v.id = tx.voided_by
             ORDER BY tx.created_at DESC
             LIMIT 100
             """
         )
         return [dict(r) for r in rows]
+
+
+class StockChangeEdit(voids.VoidRequest):
+    qty: Decimal | None = Field(default=None, gt=0, lt=QTY_LIMIT)
+    # Only for goods that came in.
+    unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+async def _undo_change(conn, ctx, old) -> None:
+    """Take back a movement made by hand, at the cost it was made at."""
+    if old["reference_type"] != "manual" or old["transaction_type"] not in ("in", "out"):
+        raise HTTPException(status_code=409, detail="Only a stock change made by hand can be edited")
+    if old["transaction_type"] == "out":
+        await change_stock(conn, ctx, old["branch_id"], old["product_id"], old["quantity"])
+        await conn.execute(
+            "INSERT INTO tenant_data.cost_layers"
+            " (tenant_id, product_id, transaction_id, quantity_original, quantity_remaining, unit_cost)"
+            " VALUES ($1, $2, $3, $4, $4, $5)",
+            ctx.tenant_id, old["product_id"], old["id"], old["quantity"], old["unit_cost"] or 0,
+        )
+    else:
+        untouched = await conn.fetchval(
+            "UPDATE tenant_data.cost_layers SET quantity_remaining = 0"
+            " WHERE transaction_id = $1 AND quantity_remaining = quantity_original RETURNING id",
+            old["id"],
+        )
+        if untouched is None:
+            raise HTTPException(status_code=409, detail="Some of these goods have already left stock")
+        await change_stock(conn, ctx, old["branch_id"], old["product_id"], -old["quantity"])
+    await conn.execute(
+        """
+        UPDATE tenant_data.products p SET wac_cost = s.value / s.stock
+        FROM (SELECT SUM(quantity_remaining) AS stock, SUM(quantity_remaining * unit_cost) AS value
+              FROM tenant_data.cost_layers WHERE product_id = $1 AND quantity_remaining > 0) s
+        WHERE p.id = $1 AND s.stock > 0
+        """,
+        old["product_id"],
+    )
+
+
+async def _save_change(conn, ctx, old, body: StockChangeEdit, auth) -> UUID:
+    """The corrected movement and its journal, dated like the old one."""
+    values = voids.given(body, old, "notes")
+    qty = old["quantity"] if body.qty is None else body.qty
+    product = await conn.fetchrow("SELECT sku, unit FROM tenant_data.products WHERE id = $1", old["product_id"])
+    require_qty(product["unit"], qty)
+    inward = old["transaction_type"] == "in"
+    ref_type = "stock_in" if inward else "stock_out"
+    day = await voids.old_date(conn, ref_type, old["id"])
+    unit_cost, paid = None, None
+    if inward:
+        unit_cost = old["unit_cost"] if body.unit_cost is None else body.unit_cost
+    by = old["paid_by"] if inward else None
+    if by not in (None, "owner"):
+        if not unit_cost:
+            raise HTTPException(status_code=422, detail="Goods that were paid for need a unit cost")
+        if body.qty is None and body.unit_cost is None:
+            paid = old["paid_amount"] or await conn.fetchval(
+                "SELECT sum(credit) FROM tenant_data.ledger_entries"
+                " WHERE reference_type = $1 AND reference_id = $2 AND account_code <> ALL($3::text[])",
+                ref_type, old["id"], [INVENTORY, STOCK_LOSS],
+            )
+        else:
+            paid = line_money(qty, unit_cost, (await shop_rounding(conn, ctx.tenant_id)).purchase_line)
+    bank, _ = await voids.old_money(conn, ref_type, old["id"], "credit")
+    tx = await record_movement(
+        conn, ctx, old["branch_id"], old["product_id"], old["transaction_type"], qty, "manual", None,
+        values["notes"] or None, unit_cost=unit_cost, reason_code=old["reason_code"], paid_by=by,
+        paid_amount=paid if by == "cash" else None,
+    )
+    await conn.execute("UPDATE tenant_data.stock_transactions SET created_at = $2 WHERE id = $1", tx["id"], old["created_at"])
+    if inward:
+        await conn.execute(
+            "UPDATE tenant_data.cost_layers n SET batch_no = o.batch_no, expiry_date = o.expiry_date"
+            " FROM tenant_data.cost_layers o WHERE n.transaction_id = $1 AND o.transaction_id = $2",
+            tx["id"], old["id"],
+        )
+    sku, staff, reason = product["sku"], auth["uid"], old["reason_code"]
+    if by not in (None, "owner"):
+        await post_receipt(
+            conn, ctx, ref_type=ref_type, ref_id=tx["id"],
+            against=await money_account_for(conn, ctx, by, bank), paid=paid, value=qty * unit_cost,
+            text=f"{sku}: received ({by})", branch_id=old["branch_id"], created_by=staff, entry_date=day,
+        )
+    else:
+        against = EQUITY if by == "owner" else STOCK_LOSS
+        await post_stock(conn, ctx, tx, against, f"{sku}: {reason}", created_by=staff, entry_date=day)
+    return tx["id"]
+
+
+@router.patch("/changes/{tx_id}", status_code=201)
+async def edit_stock_change(ctx: TenantCtxDep, tx_id: UUID, body: StockChangeEdit, auth: AdminDep):
+    """Correct a change made by hand: the old one is undone and a new one recorded on the same date."""
+    ref: dict = {}
+
+    async def lock(conn):
+        row = await conn.fetchrow(
+            "SELECT product_id, transaction_type FROM tenant_data.stock_transactions WHERE id = $1", tx_id
+        )
+        if row:
+            await lock_products(conn, [row["product_id"]])
+            ref["type"] = "stock_in" if row["transaction_type"] == "in" else "stock_out"
+
+    async def save(joined, conn, old):
+        return await _save_change(conn, joined, old, body, auth)
+
+    try:
+        async with ctx.transaction() as conn:
+            await lock(conn)
+            new = await voids.edit(
+                voids.Joined(ctx, conn), "stock_transactions", tx_id, auth, body,
+                ref_type=ref.get("type", "stock_in"), save=save,
+                undo=lambda c, old: _undo_change(c, ctx, old),
+            )
+    except asyncpg.UniqueViolationError:
+        raise request_id_used()
+    return dict(new)
 
 
 @router.get("/low-stock")

@@ -48,6 +48,16 @@
           </button>
         </div>
 
+        @if (auth.token()) {
+          <button type="button" class="password-open whitespace-nowrap rounded-lg px-2 py-1.5 sm:px-3 text-xs font-bold hover:bg-shopper-primary/10 hover:text-shopper-primary" (click)="changingPassword = true">
+            <span class="text-base sm:hidden" aria-hidden="true">🔑</span>
+            <span class="sr-only sm:not-sr-only">{{ 'password.title' | transloco }}</span>
+          </button>
+        }
+        @if (changingPassword) {
+          <app-password-change (closed)="changingPassword = false" />
+        }
+
         <button
           type="button"
           class="whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-all hover:bg-shopper-primary/10 hover:text-shopper-primary"

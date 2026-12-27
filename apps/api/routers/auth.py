@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import jwt
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 import asyncpg
 from fastapi import APIRouter, HTTPException
 from passlib.context import CryptContext
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from core.dependencies import StaffDep
 from core.superuser import ensure_superuser_staff, is_reserved_username, is_superuser_login
 from core.tenant_context import TenantCtxDep
 
@@ -85,4 +87,39 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
         "iat": issued_at,
     }, STAFF_TOKEN_LIFETIME)
     
+    return {"access_token": token, "token_type": "bearer"}
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/password", response_model=TokenResponse)
+async def change_password(ctx: TenantCtxDep, body: PasswordChange, auth: StaffDep):
+    """Change your own password. Every older session ends; the answer is the new one."""
+    from core.config import get_settings
+    async with ctx.transaction() as conn:
+        row = await conn.fetchrow(
+            "SELECT username, password_hash FROM tenant_data.staff WHERE id = $1 FOR NO KEY UPDATE",
+            UUID(str(auth["uid"])),
+        )
+        # The super user's password is a server setting, not this row.
+        if row and is_reserved_username(row["username"], get_settings()):
+            raise HTTPException(status_code=409, detail="This password is set on the server")
+        # 403, not 401: the session is fine, and the screens sign out on a 401.
+        if not row or not await run_in_threadpool(pwd_context.verify, body.current_password, row["password_hash"]):
+            raise HTTPException(status_code=403, detail="The current password is wrong")
+        changed = datetime.now(timezone.utc)
+        await conn.execute(
+            "UPDATE tenant_data.staff SET password_hash = $2, sessions_valid_from = $3, updated_at = now()"
+            " WHERE id = $1",
+            UUID(str(auth["uid"])), await run_in_threadpool(pwd_context.hash, body.new_password), changed,
+        )
+    token = create_access_token({
+        "uid": str(auth["uid"]),
+        "tid": str(ctx.tenant_id),
+        "role": auth["role"],
+        "iat": changed.timestamp(),
+    }, STAFF_TOKEN_LIFETIME)
     return {"access_token": token, "token_type": "bearer"}

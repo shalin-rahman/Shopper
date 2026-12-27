@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import asyncpg.exceptions
 from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, Field
 
 from core.dependencies import BranchDep, ManagerDep, SettingsDep, StaffDep
 from core.tenant_context import TenantCtxDep
@@ -124,6 +125,46 @@ async def create_category(ctx: TenantCtxDep, body: CategoryCreate, _auth: Manage
     except asyncpg.exceptions.UniqueViolationError:
         raise HTTPException(status_code=409, detail="Category already exists")
     return CategoryOut(**dict(row))
+
+
+class CategoryChange(BaseModel):
+    name_en: str | None = Field(default=None, min_length=1, max_length=120)
+    name_bn: str | None = Field(default=None, min_length=1, max_length=120)
+
+
+@router.patch("/categories/{category_id}", response_model=CategoryOut)
+async def rename_category(ctx: TenantCtxDep, category_id: UUID, body: CategoryChange, _auth: ManagerDep):
+    try:
+        async with ctx.transaction() as conn:
+            row = await conn.fetchrow(
+                "UPDATE tenant_data.product_categories SET name_en = COALESCE($2, name_en),"
+                " name_bn = COALESCE($3, name_bn) WHERE id = $1 RETURNING id, name_en, name_bn",
+                category_id, (body.name_en or "").strip() or None, (body.name_bn or "").strip() or None,
+            )
+    except asyncpg.exceptions.UniqueViolationError:
+        raise HTTPException(status_code=409, detail="Category already exists")
+    if not row:
+        raise HTTPException(status_code=404, detail="Category not found")
+    return CategoryOut(**dict(row))
+
+
+@router.delete("/categories/{category_id}", status_code=204)
+async def delete_category(ctx: TenantCtxDep, category_id: UUID, _auth: ManagerDep):
+    in_use = HTTPException(status_code=409, detail="Products are in this category")
+    try:
+        async with ctx.transaction() as conn:
+            if await conn.fetchval(
+                "SELECT 1 FROM tenant_data.products WHERE category_id = $1 LIMIT 1", category_id,
+            ):
+                raise in_use
+            found = await conn.fetchval(
+                "DELETE FROM tenant_data.product_categories WHERE id = $1 RETURNING true", category_id,
+            )
+    except asyncpg.exceptions.ForeignKeyViolationError:
+        raise in_use
+    if not found:
+        raise HTTPException(status_code=404, detail="Category not found")
+    return Response(status_code=204)
 
 
 @router.get("/brands", response_model=list[BrandOut])

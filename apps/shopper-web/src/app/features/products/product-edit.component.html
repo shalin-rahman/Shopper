@@ -27,6 +27,14 @@
         }
       </select>
     </label>
+    @if (chosenCategory(); as cat) {
+      <div class="flex flex-wrap items-center gap-2">
+        <input #en class="field__control !w-36" [value]="cat.name_en" [attr.aria-label]="'expenses.nameEn' | transloco" />
+        <input #bn class="field__control !w-36" [value]="cat.name_bn" [attr.aria-label]="'expenses.nameBn' | transloco" />
+        <button type="button" class="category-save text-xs font-bold text-shopper-primary" (click)="renameCategory(cat.id, en.value, bn.value)">{{ 'products.save' | transloco }}</button>
+        <button type="button" class="category-delete text-xs font-bold text-shopper-danger" (click)="deleteCategory(cat)">{{ 'products.deleteCategory' | transloco }}</button>
+      </div>
+    }
     <div class="flex items-end gap-2">
       <label class="field min-w-0 flex-1">
         <span class="field__label">{{ 'products.newCategory' | transloco }}</span>

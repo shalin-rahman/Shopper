@@ -229,7 +229,7 @@ async def test_create_supplier_defaults_name_bn_and_update_works():
 async def test_supplier_payment_blocks_overpayment():
     sup_id = UUID(int=11)
     po_id = UUID(int=12)
-    conn = FakeConn(po_row={"id": po_id, "supplier_id": sup_id, "balance_due": Decimal("100.00")})
+    conn = FakeConn(po_row={"id": po_id, "supplier_id": sup_id, "status": "received", "balance_due": Decimal("100.00")})
     with pytest.raises(HTTPException) as exc:
         await record_supplier_payment(
             FakeCtx(conn),

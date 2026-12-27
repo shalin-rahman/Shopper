@@ -20,7 +20,6 @@
 - [ ] U5: check the till's discount and customer screens on a phone.
 - [ ] U6: try shifts on a phone and the day-end report on a printer.
 - [ ] R8: check the size and colour choice on a phone.
-- [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
 - [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
 - [ ] V8: error reports from the API, the web and the phone on the platform admin page, and an outside check with e-mail alerts.
 - [ ] U15 (one session with V17): trial end date, subscription payments, a dry run before shops are suspended.
@@ -97,7 +96,8 @@
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
-- 2026-12-27 (R7, R8, R5, migrations 063 to 065, drift schema 11): API unit 786 passed, 12 skipped; integration 429 passed; web 327 unit, 82 e2e, build ok; mobile 181 passed, analyze clean. Next session: U13.
+- 2026-12-27 (U13, migration 066): API unit 796 passed, 12 skipped; integration 442 passed, 0 skipped; web 331 unit, 82 e2e, build ok; mobile not rerun (no change there). The next free migration number is 067. Next session: U14.
+- 2026-12-27 (R7, R8, R5, migrations 063 to 065, drift schema 11): API unit 786 passed, 12 skipped; integration 429 passed; web 327 unit, 82 e2e, build ok; mobile 181 passed, analyze clean. 
 - 2026-12-27 (U12, R4, R3, migrations 060 to 062): API unit 773 passed, 12 skipped; integration 405 passed, 0 skipped; web 319 unit, 82 e2e, build ok; mobile not rerun (no change there). The next free migration number is 063.
 - 2026-12-26 (U6, migration 058): API unit 757 passed, 12 skipped; integration 365 passed, 0 skipped; web 306 unit, 72 e2e, build ok; mobile 180 passed, analyze clean. The next free migration number is 059.
 - 2026-12-26 (U7, no migration): API unit 750 passed, 12 skipped; integration 342 passed, 0 skipped; mobile 162 passed (19 new), analyze clean; web not rerun (no change there). Not tried on a real printer (X7). Next session: U4.

@@ -1,12 +1,11 @@
 from __future__ import annotations
 import calendar
-from collections import Counter
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 import asyncpg
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 import io
 import openpyxl
@@ -19,6 +18,7 @@ from schemas import (
     SalesByDayOut, SalesTotalsOut, SalesBreakdownOut, DueAgesOut
 )
 from core.clock import shop_today
+from services.report_files import FileFormat, Lang, report_file
 from services.sales_report import BUCKETS, daily_income, due_ages, sales_by
 from core.tax_numbers import HIGH_VALUE
 from core.tenant_context import TenantCtxDep
@@ -64,6 +64,7 @@ _EVENTS_SQL = """
                (SELECT l.branch_id FROM tenant_data.ledger_entries l
                 WHERE l.reference_type = 'collection' AND l.reference_id = c.id LIMIT 1)
         FROM tenant_data.customer_collections c
+        WHERE c.voided_at IS NULL
         UNION ALL
         SELECT p.gateway, p.amount, 0, p.created_at, i.branch_id
         FROM tenant_data.payments p
@@ -163,8 +164,8 @@ async def sales_summary(ctx: TenantCtxDep, _auth: AccountantDep, date_from: date
 
 @router.get("/sales-by-day", response_model=SalesByDayOut)
 async def sales_by_day(
-    ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date,
-    branch_id: UUID | None = None, format: Literal["json", "xlsx"] = "json",
+    ctx: TenantCtxDep, auth: AccountantDep, date_from: date, date_to: date,
+    branch_id: UUID | None = None, format: FileFormat = "json", lang: Lang = "en",
 ):
     """One row for each day, days without sales included, and the totals. The totals equal /summary.
 
@@ -179,145 +180,195 @@ async def sales_by_day(
         row["net_sales"], row["cost"] = income[row["day"]]
         row["profit"] = row["net_sales"] - row["cost"]
     totals = {key: sum(row[key] for row in rows) for key in SalesTotalsOut.model_fields}
-    if format == "xlsx":
+    if format != "json":
         lines = [[row["day"], *(row[key] for key in totals)] for row in rows]
-        output = await run_in_threadpool(
-            _workbook, "Sales by day",
-            ["Date", "Sales", "Sold", "Returned", "Net", "VAT", "Received", "Refunded", "Still due",
-             "Net sales", "Cost", "Profit"],
-            [*lines, ["Total", *totals.values()]],
+        return await report_file(
+            ctx, auth, format, lang, title="Sales by day", name=f"sales_by_day_{date_from}_to_{date_to}",
+            headers=["Date", "Sales", "Sold", "Returned", "Net", "VAT", "Received", "Refunded", "Still due",
+                     "Net sales", "Cost", "Profit"],
+            rows=[*lines, ["Total", *totals.values()]], period=(date_from, date_to),
         )
-        return _xlsx(output, f"sales_by_day_{date_from}_to_{date_to}.xlsx")
     return SalesByDayOut(date_from=date_from, date_to=date_to, days=rows, totals=totals)
 
 
 @router.get("/sales", response_model=SalesBreakdownOut)
 async def sales_breakdown(
-    ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date,
-    by: Literal["product", "category", "brand", "cashier", "salesperson", "branch", "method"],
-    branch_id: UUID | None = None, format: Literal["json", "xlsx"] = "json",
+    ctx: TenantCtxDep, auth: AccountantDep, date_from: date, date_to: date,
+    by: Literal["product", "category", "brand", "cashier", "salesperson", "branch", "method"] = "product",
+    branch_id: UUID | None = None, format: FileFormat = "json", lang: Lang = "en",
 ):
     """Sales of a range of days in groups. Net sales adds up to sales income in the books."""
     _check_days(date_from, date_to)
     async with ctx.transaction() as conn:
         await _check_branch(conn, branch_id)
         rows, totals = await sales_by(conn, by, date_from, date_to, branch_id)
-    if format == "xlsx":
+    if format != "json":
         columns = ("quantity", "net_sales", "vat", "cost", "profit", "returns")
         lines = [[row["name"] or "-", *(row[key] for key in columns)] for row in rows]
-        output = await run_in_threadpool(
-            _workbook, f"Sales by {by}", [by.title(), "Quantity", "Net sales", "VAT", "Cost", "Profit", "Returns"],
-            [*lines, ["Total", *(totals[key] for key in columns)]],
+        return await report_file(
+            ctx, auth, format, lang, title=f"Sales by {by}", name=f"sales_by_{by}_{date_from}_to_{date_to}",
+            headers=[by.title(), "Quantity", "Net sales", "VAT", "Cost", "Profit", "Returns"],
+            rows=[*lines, ["Total", *(totals[key] for key in columns)]], period=(date_from, date_to), qty=(1,),
         )
-        return _xlsx(output, f"sales_by_{by}_{date_from}_to_{date_to}.xlsx")
     return SalesBreakdownOut(by=by, date_from=date_from, date_to=date_to, rows=rows, totals=totals)
 
 
 @router.get("/due-ages", response_model=DueAgesOut)
 async def due_ages_report(
-    ctx: TenantCtxDep, _auth: AccountantDep, branch_id: UUID | None = None,
-    format: Literal["json", "xlsx"] = "json",
+    ctx: TenantCtxDep, auth: AccountantDep, branch_id: UUID | None = None,
+    format: FileFormat = "json", lang: Lang = "en",
 ):
     """What customers owe today, by the age of the invoices."""
     today = shop_today()
     async with ctx.transaction() as conn:
         await _check_branch(conn, branch_id)
         rows, totals = await due_ages(conn, today, branch_id)
-    if format == "xlsx":
+    if format != "json":
         columns = (*BUCKETS, "total")
         lines = [[row["name"], row["phone"], *(row[key] for key in columns)] for row in rows]
-        output = await run_in_threadpool(
-            _workbook, "Dues by age",
-            ["Customer", "Phone", "0-30 days", "31-60 days", "61-90 days", "Over 90 days", "Total"],
-            [*lines, ["Total", "", *(totals[key] for key in columns)]],
+        return await report_file(
+            ctx, auth, format, lang, title="Dues by age", name=f"dues_by_age_{today}",
+            headers=["Customer", "Phone", "0-30 days", "31-60 days", "61-90 days", "Over 90 days", "Total"],
+            rows=[*lines, ["Total", "", *(totals[key] for key in columns)]], period=(today,),
         )
-        return _xlsx(output, f"dues_by_age_{today}.xlsx")
     return DueAgesOut(as_of=today, rows=rows, totals=totals)
 
 
+_AGES = ("0_30", "31_60", "61_90", "90_plus")
+
+# What is left of each cost layer, in a bucket by the layer's own date. $1 is the day ages are counted to.
+_AGING_SQL = """
+    WITH layers AS (
+        SELECT product_id, quantity_remaining AS qty, created_at::date AS day,
+               GREATEST(0, $1::date - created_at::date) AS age
+        FROM tenant_data.cost_layers WHERE quantity_remaining > 0
+    ),
+    sold AS (
+        SELECT product_id, MAX(created_at)::date AS day FROM tenant_data.stock_transactions
+        WHERE reference_type = 'sale' AND voided_at IS NULL AND created_at < $1::date + 1
+        GROUP BY product_id
+    )
+    SELECT p.sku, p.name_en, p.name_bn, p.unit, p.sell_price, MIN(l.day) AS reference_date,
+           MAX(l.age)::int AS days_idle,
+           COALESCE(SUM(l.qty) FILTER (WHERE l.age <= 30), 0) AS qty_0_30,
+           COALESCE(SUM(l.qty) FILTER (WHERE l.age BETWEEN 31 AND 60), 0) AS qty_31_60,
+           COALESCE(SUM(l.qty) FILTER (WHERE l.age BETWEEN 61 AND 90), 0) AS qty_61_90,
+           COALESCE(SUM(l.qty) FILTER (WHERE l.age > 90), 0) AS qty_90_plus,
+           GREATEST(0, $1::date - s.day)::int AS days_since_sale
+    FROM layers l
+    JOIN tenant_data.products p ON p.id = l.product_id
+    LEFT JOIN sold s ON s.product_id = p.id
+    GROUP BY p.id, s.day
+    ORDER BY days_idle DESC, p.sku
+"""
+
+
 @router.get("/inventory-aging", response_model=InventoryAgingReportOut)
-async def inventory_aging_report(ctx: TenantCtxDep, _auth: AccountantDep, as_of: date | None = None):
+async def inventory_aging_report(
+    ctx: TenantCtxDep, auth: AccountantDep, as_of: date | None = None,
+    format: FileFormat = "json", lang: Lang = "en",
+):
+    """The stock held, by how long ago each part of it came in."""
     as_of_d = as_of or shop_today()
-
     async with ctx.transaction() as conn:
-        rows = await conn.fetch(
-            """
-            WITH last_stock AS (
-                SELECT product_id, MAX(created_at)::date AS d
-                FROM tenant_data.stock_transactions
-                GROUP BY product_id
-            )
-            SELECT p.sku, p.name_en, p.name_bn, p.unit, p.sell_price,
-                COALESCE(ls.d, p.created_at::date) AS reference_date,
-                GREATEST(0, ($1::date - COALESCE(ls.d, p.created_at::date)))::int AS days_idle,
-                CASE
-                    WHEN GREATEST(0, ($1::date - COALESCE(ls.d, p.created_at::date))) <= 30 THEN '0_30'
-                    WHEN GREATEST(0, ($1::date - COALESCE(ls.d, p.created_at::date))) <= 60 THEN '31_60'
-                    WHEN GREATEST(0, ($1::date - COALESCE(ls.d, p.created_at::date))) <= 90 THEN '61_90'
-                    ELSE '90_plus'
-                END AS bucket
-            FROM tenant_data.products p
-            LEFT JOIN last_stock ls ON ls.product_id = p.id
-            WHERE p.is_active = true
-            ORDER BY days_idle DESC, p.sku
-            """,
-            as_of_d,
-        )
-
+        rows = [dict(row) for row in await conn.fetch(_AGING_SQL, as_of_d)]
     items = []
-    for r in rows:
-        d = dict(r)
-        if d.get("sell_price") is not None: d["sell_price"] = Decimal(str(d["sell_price"]))
-        items.append(InventoryAgingItem(**d))
-
-    summary = Counter(i.bucket for i in items)
+    for row in rows:
+        days = row["days_idle"]
+        bucket = "0_30" if days <= 30 else "31_60" if days <= 60 else "61_90" if days <= 90 else "90_plus"
+        items.append(InventoryAgingItem(**row, bucket=bucket))
+    if format != "json":
+        lines = [
+            [i.sku, i.name_en, *(getattr(i, f"qty_{age}") for age in _AGES), i.days_since_sale] for i in items
+        ]
+        totals = [sum((getattr(i, f"qty_{age}") for i in items), Decimal("0")) for age in _AGES]
+        return await report_file(
+            ctx, auth, format, lang, title="Stock by age", name=f"inventory_aging_{as_of_d}",
+            headers=["SKU", "Product", "0-30 days", "31-60 days", "61-90 days", "Over 90 days",
+                     "Days since last sale"],
+            rows=[*lines, ["Total", "", *totals, None]], period=(as_of_d,), qty=(2, 3, 4, 5),
+        )
     return InventoryAgingReportOut(
         as_of=as_of_d,
         items=items,
-        summary={k: summary[k] for k in ("0_30", "31_60", "61_90", "90_plus")},
+        summary={age: sum(1 for item in items if getattr(item, f"qty_{age}") > 0) for age in _AGES},
     )
 
+
 @router.get("/stock-valuation", response_model=StockValuationReportOut)
-async def stock_valuation_report(ctx: TenantCtxDep, _auth: AccountantDep):
-    """
-    Returns inventory value based on Weighted Average Cost (WAC).
-    """
+async def stock_valuation_report(
+    ctx: TenantCtxDep, auth: AccountantDep, format: FileFormat = "json", lang: Lang = "en",
+):
+    """The stock held, at the cost of its cost layers, as on the home page and account 1200."""
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
             """
-            SELECT sku, name_en, name_bn, stock_quantity, wac_cost,
-                   (stock_quantity * wac_cost) as total_value
-            FROM tenant_data.products
-            WHERE is_active = true AND stock_quantity > 0
-            ORDER BY total_value DESC
+            SELECT p.sku, p.name_en, p.name_bn, p.stock_quantity, p.wac_cost, COALESCE(v.value, 0) AS total_value
+            FROM tenant_data.products p
+            LEFT JOIN (
+                SELECT product_id, SUM(quantity_remaining * unit_cost) AS value
+                FROM tenant_data.cost_layers GROUP BY product_id
+            ) v ON v.product_id = p.id
+            WHERE (p.is_active AND p.stock_quantity > 0) OR v.value > 0
+            ORDER BY total_value DESC, p.sku
             """
         )
-    
-    items = []
-    total_inv_value = Decimal("0")
-    for r in rows:
-        items.append(StockValuationItem(
-            sku=r['sku'],
-            name_en=r['name_en'],
-            name_bn=r['name_bn'],
-            stock_quantity=Decimal(str(r['stock_quantity'])),
-            wac_cost=Decimal(str(r['wac_cost'])),
-            total_value=Decimal(str(r['total_value']))
-        ))
-        total_inv_value += Decimal(str(r['total_value']))
-    
-    return StockValuationReportOut(total_inventory_value=total_inv_value, items=items)
+    items = [StockValuationItem(**dict(r)) for r in rows]
+    total = sum((item.total_value for item in items), Decimal("0")).quantize(Decimal("0.01"))
+    if format != "json":
+        lines = [[i.sku, i.name_en, i.stock_quantity, i.wac_cost, i.total_value] for i in items]
+        today = shop_today()
+        return await report_file(
+            ctx, auth, format, lang, title="Stock value", name=f"stock_valuation_{today}",
+            headers=["SKU", "Product", "Quantity", "Unit cost", "Value"],
+            rows=[*lines, ["Total", "", None, None, total]], period=(today,), qty=(2,),
+        )
+    return StockValuationReportOut(total_inventory_value=total, items=items)
+
+
+def _dates(
+    start_date: date | None = None, end_date: date | None = None,
+    date_from: date | None = None, date_to: date | None = None,
+) -> tuple[date, date]:
+    """The first and the last day, under the names the VAT reports began with or those of the other reports."""
+    first, last = date_from or start_date, date_to or end_date
+    if not first or not last:
+        raise HTTPException(status_code=422, detail="date_from and date_to are required")
+    return first, last
+
+
+Dates = Annotated[tuple[date, date], Depends(_dates)]
+
+
+async def _vat_file(ctx, auth, fmt, lang, report: VatRegisterReportOut, *, title, name, buyer=False):
+    """The file of a VAT report; `buyer` adds the address and number that 6.10 has."""
+    headers = ["Invoice No", "Date", "Buyer Name", "Qty", "Taxable Value", "VAT", "Discount", "Total"]
+    lines = [
+        [l.invoice_no, l.invoice_date, l.buyer_name_en, l.qty, l.taxable_value, l.vat_amount, l.discount_amount,
+         l.total_amount] for l in report.lines
+    ]
+    total = ["Total", None, None, None, report.total_taxable_value, report.total_vat_amount,
+             report.total_discount_amount, sum((l.total_amount for l in report.lines), Decimal("0"))]
+    if buyer:
+        headers[3:3] = ["Address", "BIN / NID / TIN"]
+        for line, l in zip(lines, report.lines):
+            line[3:3] = [l.buyer_address, l.buyer_number]
+        total[3:3] = [None, None]
+    return await report_file(
+        ctx, auth, fmt, lang, title=title, name=name, headers=headers, rows=[*lines, total],
+        period=(report.start_date, report.end_date), qty=(5 if buyer else 3,),
+    )
+
 
 @router.get("/vat-register", response_model=VatRegisterReportOut)
 async def vat_register_report(
-    ctx: TenantCtxDep, 
-    _auth: AccountantDep,
-    start_date: date = Query(...),
-    end_date: date = Query(...)
+    ctx: TenantCtxDep, auth: AccountantDep, dates: Dates,
+    format: FileFormat = "json", lang: Lang = "en",
 ):
     """
     Summarized Mushak 6.3 VAT Sales Register.
     """
+    start_date, end_date = dates
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
             """
@@ -354,7 +405,7 @@ async def vat_register_report(
         grand_vat += Decimal(str(r['total_vat']))
         grand_discount += Decimal(str(r['total_discount']))
 
-    return VatRegisterReportOut(
+    report = VatRegisterReportOut(
         start_date=start_date,
         end_date=end_date,
         total_taxable_value=grand_taxable,
@@ -362,6 +413,10 @@ async def vat_register_report(
         total_discount_amount=grand_discount,
         lines=lines
     )
+    if format != "json":
+        return await _vat_file(ctx, auth, format, lang, report, title="VAT register",
+                               name=f"vat_register_{start_date}_to_{end_date}")
+    return report
 
 def _inventory_turnover(cogs_annual: Decimal, avg_inv_value: Decimal) -> Decimal:
     # A tenant with no stock value yet has no meaningful turnover.
@@ -371,7 +426,9 @@ def _inventory_turnover(cogs_annual: Decimal, avg_inv_value: Decimal) -> Decimal
 
 
 @router.get("/business-analytics", response_model=BusinessAnalyticsOut)
-async def business_analytics_report(ctx: TenantCtxDep, _auth: AccountantDep):
+async def business_analytics_report(
+    ctx: TenantCtxDep, auth: AccountantDep, format: FileFormat = "json", lang: Lang = "en",
+):
     """
     Calculates Inventory Turnover Ratio (ITR) and Economic Order Quantity (EOQ).
     """
@@ -398,7 +455,7 @@ async def business_analytics_report(ctx: TenantCtxDep, _auth: AccountantDep):
 
         # Average Inventory Value (simplified: current value)
         avg_inv_value = await conn.fetchval(
-            "SELECT COALESCE(SUM(stock_quantity * wac_cost), 0) FROM tenant_data.products WHERE is_active = true"
+            "SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0) FROM tenant_data.cost_layers"
         )
         avg_inv_value = Decimal(str(avg_inv_value))
 
@@ -432,6 +489,15 @@ async def business_analytics_report(ctx: TenantCtxDep, _auth: AccountantDep):
             eoq = math.sqrt((2 * D * S) / H)
             eoq_list.append({"sku": p['sku'], "eoq": round(eoq, 2)})
 
+    if format != "json":
+        today = shop_today()
+        return await report_file(
+            ctx, auth, format, lang, title="Business analytics", name=f"business_analytics_{today}",
+            headers=["Item", "Amount"], period=(today,),
+            rows=[["Turnover ratio", itr], ["Average stock value", avg_inv_value],
+                  ["Yearly cost of goods sold", cogs_annual],
+                  *[[f"EOQ {row['sku']}", row["eoq"]] for row in eoq_list]],
+        )
     return BusinessAnalyticsOut(
         inventory_turnover_ratio=itr,
         average_inventory_value=avg_inv_value,
@@ -500,10 +566,10 @@ async def vat_register_excel_export(
 
 @router.get("/mushak-6-10", response_model=VatRegisterReportOut)
 async def mushak_6_10_report(
-    ctx: TenantCtxDep, 
-    _auth: AccountantDep,
+    ctx: TenantCtxDep, auth: AccountantDep,
     month: int = Query(..., ge=1, le=12),
-    year: int = Query(..., ge=2000)
+    year: int = Query(..., ge=2000),
+    format: FileFormat = "json", lang: Lang = "en",
 ):
     """
     NBR Mushak 6.10: Monthly report for transactions >= BDT 200,000.
@@ -549,7 +615,7 @@ async def mushak_6_10_report(
         ) for r in rows
     ]
 
-    return VatRegisterReportOut(
+    report = VatRegisterReportOut(
         start_date=date(year, month, 1),
         end_date=date(year, month, calendar.monthrange(year, month)[1]),
         total_taxable_value=sum(l.taxable_value for l in lines) if lines else Decimal("0"),
@@ -557,18 +623,21 @@ async def mushak_6_10_report(
         total_discount_amount=sum(l.discount_amount for l in lines) if lines else Decimal("0"),
         lines=lines
     )
+    if format != "json":
+        return await _vat_file(ctx, auth, format, lang, report, title="Mushak 6.10",
+                               name=f"mushak_6_10_{year}_{month:02}", buyer=True)
+    return report
 
 
 @router.get("/mushak-6-1", response_model=VatRegisterReportOut)
 async def mushak_6_1_report(
-    ctx: TenantCtxDep, 
-    _auth: AccountantDep,
-    start_date: date = Query(...),
-    end_date: date = Query(...)
+    ctx: TenantCtxDep, auth: AccountantDep, dates: Dates,
+    format: FileFormat = "json", lang: Lang = "en",
 ):
     """
     NBR Mushak 6.1: Monthly Purchase Register.
     """
+    start_date, end_date = dates
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
             """
@@ -601,10 +670,14 @@ async def mushak_6_1_report(
         ) for r in rows
     ]
 
-    return VatRegisterReportOut(
+    report = VatRegisterReportOut(
         start_date=start_date,
         end_date=end_date,
         total_taxable_value=sum(l.taxable_value for l in lines) if lines else Decimal("0"),
         total_vat_amount=sum(l.vat_amount for l in lines) if lines else Decimal("0"),
         lines=lines
     )
+    if format != "json":
+        return await _vat_file(ctx, auth, format, lang, report, title="Mushak 6.1",
+                               name=f"mushak_6_1_{start_date}_to_{end_date}")
+    return report

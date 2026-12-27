@@ -33,6 +33,7 @@ import { TranslocoPipe } from '@ngneat/transloco';
               <td 
                 *ngFor="let col of columns" 
                 class="px-6 py-4 text-sm text-shopper-text font-medium"
+                [class.line-through]="item.voided_at"
                 [attr.align]="col.align || 'left'"
               >
                 <ng-container *ngIf="cellTemplate; else default">

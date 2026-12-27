@@ -60,10 +60,12 @@ _RECORDS = """
          WHERE tenant_id = $1 AND (journal_id IS NULL OR reference_type = 'legacy')) AS older,
         (SELECT COALESCE(SUM(total_amount - amount_paid), 0) FROM tenant_data.invoices
          WHERE tenant_id = $1 AND status NOT IN ('draft', 'cancelled'))
-        - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.customer_collections WHERE tenant_id = $1)
+        - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.customer_collections
+           WHERE tenant_id = $1 AND voided_at IS NULL)
         + (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.invoice_settlements
            WHERE tenant_id = $1 AND collection_id IS NOT NULL AND status = 'completed') AS receivable,
-        (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments WHERE tenant_id = $1)
+        (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments
+         WHERE tenant_id = $1 AND voided_at IS NULL)
         - (SELECT COALESCE(SUM(total_amount), 0) FROM tenant_data.purchase_orders
            WHERE tenant_id = $1 AND status = 'received') AS payable,
         (SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0) FROM tenant_data.cost_layers

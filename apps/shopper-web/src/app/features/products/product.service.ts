@@ -126,6 +126,14 @@ export class ProductService {
     return this.http.post<Category>(`${this.base}/v1/tenant/products/categories`, { name_en: name });
   }
 
+  renameCategory(id: string, body: { name_en: string; name_bn?: string }): Observable<Category> {
+    return this.http.patch<Category>(`${this.base}/v1/tenant/products/categories/${id}`, body);
+  }
+
+  deleteCategory(id: string): Observable<unknown> {
+    return this.http.delete(`${this.base}/v1/tenant/products/categories/${id}`);
+  }
+
   brands(): Observable<Brand[]> {
     return this.http.get<Brand[]>(`${this.base}/v1/tenant/products/brands`);
   }

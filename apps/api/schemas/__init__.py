@@ -26,9 +26,9 @@ from schemas.procurement import (
     DebitNoteOut, PurchaseReturnCreate,
     SupplierBase, SupplierCreate, SupplierUpdate, SupplierOut,
     POLineBase, POLineCreate, POLineOut, POCreate, POOut,
-    SupplierPaymentCreate, SupplierPaymentOut,
+    SupplierPaymentCreate, SupplierPaymentOut, POEdit, SupplierPaymentEdit,
 )
-from schemas.admin_ops import AccountOpeningSet, AccountTransferCreate, BankAccountCreate, BankAccountUpdate, ExpenseCreate, StaffCreate, StaffUpdate
+from schemas.admin_ops import AccountOpeningSet, AccountTransferCreate, AccountTransferEdit, BankAccountCreate, BankAccountUpdate, ExpenseCreate, StaffCreate, StaffUpdate
 
 __all__ = [
     "parse_date", "FormattedDate", "BankAccountCreate", "BankAccountUpdate",

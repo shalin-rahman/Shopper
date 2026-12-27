@@ -15,6 +15,8 @@ import { ExpenseTemplatesComponent } from './expense-templates.component';
 import { receiptPhoto } from './receipt-photo';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
+import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
+import { ExpenseCategoriesComponent } from './expense-categories.component';
 
 interface CategoryTotal {
   category_id: string;
@@ -29,7 +31,7 @@ export const EXPENSE_PAGE = 50;
 @Component({
   selector: 'app-expenses-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, DateRangeComponent, ShopperDataGridComponent, ShopperButtonComponent, ExpenseTemplatesComponent, BankAccountPickerComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, DateRangeComponent, ShopperDataGridComponent, ShopperButtonComponent, ExpenseTemplatesComponent, BankAccountPickerComponent, EntryActionsComponent, ExpenseCategoriesComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -64,8 +66,8 @@ export const EXPENSE_PAGE = 50;
             <label for="expenses-categoryId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.category' | transloco }}</label>
             <select id="expenses-categoryId" [(ngModel)]="categoryId" name="categoryId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
-              @for (cat of categories(); track cat.id) {
-                <option [value]="cat.id">{{ cat.name_en }}</option>
+              @for (cat of activeCategories(); track cat.id) {
+                <option [value]="cat.id">{{ categoryName(cat) }}</option>
               }
             </select>
           </div>
@@ -115,7 +117,9 @@ export const EXPENSE_PAGE = 50;
         </form>
       }
 
-      <app-expense-templates [categories]="categories()" (recorded)="loadExpenses()" />
+      <app-expense-categories [categories]="categories()" (changed)="loadData()" />
+
+      <app-expense-templates [categories]="activeCategories()" (recorded)="loadExpenses()" />
 
       <app-date-range [range]="range()" (rangeChange)="setRange($event)" />
 
@@ -160,6 +164,7 @@ export const EXPENSE_PAGE = 50;
                       <input #pick type="file" accept="image/*" class="sr-only" (change)="addReceipt(row.id, pick)" />
                     </label>
                   }
+                  <app-entry-actions [row]="row" [url]="base + '/' + row.id" [fields]="editFields()" (changed)="loadExpenses(page())" />
                 </ng-template>
               </app-shopper-data-grid>
               @if (page() > 0 || hasNext()) {
@@ -183,7 +188,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   readonly locale = inject(LocaleService);
-  private readonly base = `${environment.apiBaseUrl}/v1/tenant/expenses`;
+  readonly base = `${environment.apiBaseUrl}/v1/tenant/expenses`;
 
   expenses = signal<any[]>([]);
   categories = signal<any[]>([]);
@@ -197,6 +202,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
   total = signal(0);
   byCategory = signal<CategoryTotal[]>([]);
   private request?: Subscription;
+  private language?: Subscription;
   notice = signal<{ text: string; error: boolean } | null>(null);
 
   categoryId = '';
@@ -216,18 +222,21 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
 
   columns = [
     { key: 'expense_date', label: 'expenses.cols.date', type: 'date' },
-    { key: 'category_name', label: 'expenses.cols.category', pill: true },
-    { key: 'description', label: 'expenses.cols.description' },
-    { key: 'payment_method', label: 'expenses.paidFrom' },
+    { key: 'category_label', label: 'expenses.cols.category', pill: true },
+    { key: 'details', label: 'expenses.cols.description' },
+    { key: 'method_label', label: 'expenses.paidFrom' },
     { key: 'amount', label: 'expenses.cols.amount', type: 'currency', align: 'right' }
   ];
 
   ngOnInit() {
+    // The category and method names in the rows follow the chosen language.
+    this.language = this.i18n.selectTranslation().subscribe(() => this.expenses.update((rows) => rows.map((row) => this.label(row))));
     this.loadData();
   }
 
   ngOnDestroy() {
     this.request?.unsubscribe();
+    this.language?.unsubscribe();
   }
 
   setRange(range: DateRange) {
@@ -249,6 +258,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     this.http.get<any>(`${this.base}/categories`).subscribe({
       next: (cats) => {
         this.categories.set(Array.isArray(cats) ? cats : (Array.isArray(cats?.items) ? cats.items : []));
+        this.expenses.update((rows) => rows.map((row) => this.label(row)));
       },
       error: () => {}
     });
@@ -274,12 +284,50 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** A switched-off category stays on old expenses but takes no new one. */
+  activeCategories(): any[] {
+    return this.categories().filter((cat) => cat.is_active !== false);
+  }
+
+  categoryName(cat: { name_en: string; name_bn?: string }): string {
+    return (this.locale.activeLang() === 'bn' && cat.name_bn) || cat.name_en;
+  }
+
+  editFields(): EntryField[] {
+    return [
+      { key: 'amount', label: 'expenses.cols.amount', type: 'number' },
+      { key: 'expense_date', label: 'expenses.cols.date', type: 'date' },
+      {
+        key: 'category_id', label: 'expenses.cols.category', type: 'select',
+        // The template translates each label; a shop's own name is no key, so it stays as it is.
+        options: this.activeCategories().map((cat) => ({ value: cat.id, label: this.categoryName(cat) })),
+      },
+      {
+        key: 'payment_method', label: 'expenses.paidFrom', type: 'select',
+        options: this.methods.map((m) => ({ value: m, label: `invoices.methods.${m}` })),
+      },
+      { key: 'description', label: 'expenses.cols.description', type: 'text' },
+      { key: 'payee', label: 'expenses.payee', type: 'text' },
+      { key: 'reference_no', label: 'expenses.reference', type: 'text' },
+    ];
+  }
+
+  private label(row: any): any {
+    const cat = this.categories().find((c) => c.id === row.category_id);
+    return {
+      ...row,
+      category_label: cat ? this.categoryName(cat) : row.category_name,
+      method_label: row.payment_method ? this.i18n.translate(`invoices.methods.${row.payment_method}`) : '',
+    };
+  }
+
   private show(res: any) {
+
     const items = Array.isArray(res?.items) ? res.items : [];
     // Only the admin's answer names which staff member was paid.
-    this.expenses.set(items.slice(0, EXPENSE_PAGE).map((row: any) => ({
+    this.expenses.set(foldEdited<any>(items.slice(0, EXPENSE_PAGE)).map((row) => this.label({
       ...row,
-      description: [row.description, row.paid_staff_name, row.payee, row.reference_no].filter(Boolean).join(' · '),
+      details: [row.description, row.paid_staff_name, row.payee, row.reference_no].filter(Boolean).join(' · '),
     })));
     this.hasNext.set(items.length > EXPENSE_PAGE);
     this.total.set(Number(res?.total ?? 0));

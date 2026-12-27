@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
+import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
 import { LocaleService } from '../../core/i18n/locale.service';
 import { isManager } from '../../core/nav/nav-items';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
@@ -39,7 +40,7 @@ function creditChoice(row: any): CreditChoice {
 @Component({
   selector: 'app-customers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent, BankAccountPickerComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent, BankAccountPickerComponent, EntryActionsComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -291,7 +292,24 @@ function creditChoice(row: any): CreditChoice {
           {{ 'customers.collectionsHistory' | transloco }}
         </h3>
         <app-shopper-data-grid [data]="collections()" [columns]="collectionColumns">
+          <ng-template #cell let-row="row" let-col="col">
+            @switch (col.key) {
+              @case ('amount') {
+                <span class="whitespace-nowrap">৳ {{ row.amount | number:'1.2-2' }}</span>
+              }
+              @case ('payment_method') {
+                <span class="whitespace-nowrap">{{ 'invoices.methods.' + row.payment_method | transloco }}</span>
+              }
+              @case ('created_at') {
+                <span class="whitespace-nowrap">{{ row.created_at | date:'mediumDate' }}</span>
+              }
+              @default {
+                <span [class.font-black]="col.bold">{{ row[col.key] }}</span>
+              }
+            }
+          </ng-template>
           <ng-template #actions let-row="row">
+            <app-entry-actions [row]="row" [url]="base + '/collections/' + row.id" [fields]="collectionFields" (changed)="collectionChanged()" />
             @if (hasRest(row)) {
               <div class="flex flex-wrap items-center justify-end gap-2">
                 <span class="text-xs font-semibold text-shopper-danger">
@@ -317,7 +335,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   private readonly locale = inject(LocaleService);
   private readonly shop = inject(TenantSettingsStore);
   private readonly invoiceApi = inject(InvoiceService);
-  private readonly base = `${environment.apiBaseUrl}/v1/tenant/customers`;
+  readonly base = `${environment.apiBaseUrl}/v1/tenant/customers`;
 
   customers = signal<any[]>([]);
   readonly types = CUSTOMER_TYPES;
@@ -394,10 +412,27 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   collectionColumns = [
     { key: 'customer_name', label: 'invoices.cols.customer', bold: true },
     { key: 'amount', label: 'payments.amount', type: 'currency', align: 'right' },
-    { key: 'payment_method', label: 'procurement.cols.method', pill: true },
+    { key: 'payment_method', label: 'procurement.cols.method' },
     { key: 'reference_no', label: 'procurement.cols.reference' },
     { key: 'created_at', label: 'invoices.cols.date', type: 'date' }
   ];
+
+  readonly collectionFields: EntryField[] = [
+    { key: 'amount', label: 'payments.amount', type: 'number' },
+    {
+      key: 'payment_method',
+      label: 'procurement.cols.method',
+      type: 'select',
+      options: ['cash', 'bkash', 'nagad', 'rocket', 'bank', 'card'].map((m) => ({ value: m, label: `invoices.methods.${m}` }))
+    },
+    { key: 'reference_no', label: 'procurement.cols.reference', type: 'text' },
+    { key: 'notes', label: 'entry.notes', type: 'text' }
+  ];
+
+  collectionChanged() {
+    this.refreshDues();
+    this.loadCollections(this.customers());
+  }
 
   ngOnInit() {
     this.loadAll();
@@ -433,7 +468,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.http.get<any[]>(`${this.base}/collections`).subscribe({
       next: (res) => {
         const rows = Array.isArray(res) ? res : [];
-        this.collections.set(rows.map((r) => ({ ...r, customer_name: byId.get(r.customer_id) ?? r.customer_id })));
+        this.collections.set(foldEdited<any>(rows).map((r) => ({ ...r, customer_name: byId.get(r.customer_id) ?? r.customer_id })));
       },
       error: () => {}
     });
@@ -698,7 +733,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   }
 
   hasRest(collection: any): boolean {
-    return Number(collection.unapplied_amount) > 0;
+    return !collection.voided_at && Number(collection.unapplied_amount) > 0;
   }
 
   /** The balance of the chosen invoice, or what is left of an old collection if that is less. */

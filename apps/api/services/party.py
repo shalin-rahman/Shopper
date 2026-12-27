@@ -41,7 +41,7 @@ CUSTOMER = Party(
     owed="d.status NOT IN ('draft', 'cancelled')", journal="sale", net="d.total_amount - d.amount_paid",
     # The part of the collections that is not on an invoice.
     loose="""
-        SELECT customer_id AS party_id, amount FROM tenant_data.customer_collections
+        SELECT customer_id AS party_id, amount FROM tenant_data.customer_collections WHERE voided_at IS NULL
         UNION ALL
         SELECT c.customer_id, -s.amount FROM tenant_data.invoice_settlements s
         JOIN tenant_data.customer_collections c ON c.id = s.collection_id
@@ -51,7 +51,7 @@ CUSTOMER = Party(
 SUPPLIER = Party(
     name="Supplier", table="suppliers", papers="purchase_orders", party_id="supplier_id", paper_no="po_no",
     owed="d.status = 'received'", journal="purchase", net="d.total_amount",
-    loose="SELECT supplier_id AS party_id, amount FROM tenant_data.supplier_payments",
+    loose="SELECT supplier_id AS party_id, amount FROM tenant_data.supplier_payments WHERE voided_at IS NULL",
 )
 
 
@@ -271,7 +271,7 @@ _STATEMENT_SQL = {
                        FROM tenant_data.invoice_settlements s JOIN tenant_data.invoices i ON i.id = s.invoice_id
                        WHERE s.collection_id = c.id AND s.status = 'completed'
                    ), c.payment_method, -c.amount
-            FROM tenant_data.customer_collections c WHERE c.customer_id = $1
+            FROM tenant_data.customer_collections c WHERE c.customer_id = $1 AND c.voided_at IS NULL
             UNION ALL
             SELECT p.created_at::date, 1, p.created_at, 'payment', own.invoice_no, p.gateway, -p.amount
             FROM tenant_data.payments p JOIN own ON own.id = p.invoice_id
@@ -302,7 +302,7 @@ _STATEMENT_SQL = {
             FROM tenant_data.debit_notes n JOIN own ON own.id = n.po_id
             UNION ALL
             SELECT created_at::date, 1, created_at, 'payment', payment_no, payment_method, -amount
-            FROM tenant_data.supplier_payments WHERE supplier_id = $1
+            FROM tenant_data.supplier_payments WHERE supplier_id = $1 AND voided_at IS NULL
         )
     """,
 }
