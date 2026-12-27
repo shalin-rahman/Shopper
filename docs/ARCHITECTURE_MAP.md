@@ -1255,6 +1255,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `062_staff_pay.sql` | staff contact details and salary; `paid_staff_id`, `pay_month`, `pay_kind` on `expenses` |
 | `063_expense_details.sql` | `payee`, `reference_no` on `expenses`; `expense_templates`, `expense_receipts` |
 | `064_bank_accounts.sql` | `bank_accounts` |
+| `065_invoice_delivery.sql` | delivery address, delivered by, salesperson and terms on `invoices`; `invoice_terms` in `tenant_settings` |
 
 ### 5.4 RLS Policies
 

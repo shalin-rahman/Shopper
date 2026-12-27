@@ -63,6 +63,7 @@
    - 062 adds staff contact details, salary and salary payments. Apply it before the new API: without it, the staff and expense pages fail.
    - 063 adds expense payee, reference, receipt photos and monthly expenses. Apply it before the new API: without it, the expense page fails.
    - 064 adds bank accounts. Apply it before the new API: without it, payments by bank, check or card and the accounts page fail. Release the API before the new app.
+   - 065 adds delivery details to invoices and the shop's invoice terms. Apply it before the new API: without it, invoices and shop settings fail. Release the API before the new web.
    - Online payments are taken in BDT only since this version. Before the release, look for unfinished ones in another currency: `SELECT id, amount, currency FROM tenant_data.payments WHERE status = 'pending' AND upper(currency) <> 'BDT';`. One that completes later is recorded but not posted to the ledger; the API log names it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash

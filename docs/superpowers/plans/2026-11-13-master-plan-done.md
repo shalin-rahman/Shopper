@@ -3205,3 +3205,17 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 - apps/api/tests/integration/test_ledger_sales.py: `test_ledger_sales.py`
 
 **Done.** 2026-12-27: migration 064; `/pos/sync` sends size, colour and variant group (till DB version 11). Adding and editing bank accounts is manager-only. No R9 split.
+
+# R5. Sales: delivery challan, salesperson, terms
+
+**Needs:** U4, U7, U17, R1, R4. **Files:** new `database/migrations/<MIG>_invoice_delivery.sql` and its static test; `apps/api/routers/invoices.py`, `receipts.py`; `apps/api/schemas/invoice.py`; web invoice form and list; `en.json`, `bn.json`; an integration test; `docs/openapi.json`.
+
+**Read first:** `routers/invoices.py` (`create_invoice`, `list_invoices`); `services/invoice_lines.py` (`_row_to_out`); `routers/receipts.py` (`get_pdf_receipt`); `services/shop_print.py` (`draw_fitted`); web invoice form (from U4). Test to copy: `test_invoice_money.py` (one test).
+
+**Rules:** invoices gain `delivery_address` (filled from the customer, can be changed), `delivered_by`, `salesperson_id` (staff of this shop; `created_by` stays the cashier) and `terms` (default from a new shop setting). The challan is a PDF in both languages: shop and branch header, customer, delivery address, lines with unit, pack and quantity, two signature lines, **no prices**. It is a delivery paper, not a VAT form, moves no stock, and is offered only for issued invoices. U9's report by cashier gains "by salesperson". **Tests:** the challan holds no amount; a later change of the customer's address does not change it; another shop's staff id is refused.
+
+Asked for on 2026-12-23; written as sessions on 2026-12-24, after the user chose to have them before the pilot (D15 to D18). Contract form and "Shared rules" as S to V. R6 (purchases) is V2. Run them in Tracker order. Every new text field is optional, trimmed, and empty on old rows; every form is checked at 360 px in Bangla.
+
+Left out on purpose: discount per line (U4 has line prices and one invoice discount), batch and expiry per branch (stays shop-wide), a BIN per branch (D17), staff NID (D16).
+
+**Done.** 2026-12-27: migration 065; `GET /invoices/salespeople` and `/receipts/{id}/challan`. Terms is one setting (not per language, max 300), printed on the A4 invoice; delivery details are set when the invoice is created; till sales have no salesperson or terms.

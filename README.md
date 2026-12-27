@@ -16,6 +16,7 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 - Excel import of products with opening stock, customers and suppliers with their opening dues: download the template, check the file, then save it all or nothing.
 - Shop logo, address, tax numbers and bank or wallet details on invoices and receipts, also on the till's Bluetooth printer (58 or 80 mm, English or Bangla).
 - Retail and wholesale customers with a delivery address, supplier bank and wallet details shown when paying, and your own fields on both.
+- Delivery challan PDF without prices, salesperson and shop terms on invoices, and sales by salesperson.
 - Price tag printing, and product scanning in the mobile app, which shows the brand and manufacturer.
 - Size and colour variants, custom product fields, batch and expiry tracking.
 - Low-stock list with suggested quantities, and stock counts that a manager approves.

@@ -60,6 +60,7 @@ Acceptance criteria:
 - Size and colour variants are separate products linked in one group.
 - The till shows size and colour on the scan card and switches between linked variants offline (R8).
 - A shop may have several bank accounts, each with its own ledger account; a bank, check or card payment may name one, else the default (R8, migration 064, `test_bank_accounts.py`).
+- An invoice keeps delivery address, delivered by, salesperson and terms; an issued invoice has a delivery challan PDF without prices; sales can be grouped by salesperson (R5, migration 065, `test_invoice_delivery.py`, `test_challan.py`).
 - Price tags with a readable barcode can be printed.
 
 Tested on PostgreSQL (2026-12-23): `test_catalog_import.py`.
