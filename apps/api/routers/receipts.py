@@ -19,7 +19,7 @@ from core.dependencies import StaffDep
 from core.tenant_context import TenantCtxDep
 from services.buyer import buyer_on_paper, number_line, refuse_opening
 from services.packs import PAPER_LINES, paper_price, paper_qty
-from services.shop_print import at_branch, draw_logo, footer_text, header_lines, payment_lines, shop_name
+from services.shop_print import at_branch, branch_line, draw_logo, footer_text, header_lines, payment_lines, shop_name
 from services.statement_pdf import _Paper
 
 router = APIRouter(prefix="/v1/tenant/receipts", tags=["pos"])
@@ -34,6 +34,8 @@ class Sale(NamedTuple):
     shop: Any
     subdomain: str
     cashier: str | None
+    registered: Any = None  # the settings before the branch's address and phone replace them
+    branch: Any = None
 
 
 async def _read_sale(ctx, invoice_id: UUID) -> Sale:
@@ -54,6 +56,8 @@ async def _read_sale(ctx, invoice_id: UUID) -> Sale:
             at_branch(settings, branch),
             ctx.subdomain or "",
             seller["full_name"] if seller else None,
+            dict(settings or {}),
+            branch,
         )
 
 
@@ -131,7 +135,10 @@ def receipt_pdf(sale: Sale, bn: bool) -> bytes:
     invoice, buyer, shop = sale.invoice, sale.buyer, sale.shop
 
     story = [write(shop_name(shop, bn, sale.subdomain), 14, bold=True, align=TA_CENTER)]
-    story += [write(line, 8.5, align=TA_CENTER) for line in header_lines(shop, bn)]
+    # Like the Mushak download: the registered address, and the branch on a line of its own.
+    registered = shop if sale.registered is None else sale.registered
+    header = [*header_lines(registered, bn), branch_line(registered, sale.branch, bn)]
+    story += [write(line, 8.5, align=TA_CENTER) for line in header if line]
     title = "মূসক ৬.৩ - কর চালান" if bn else "Mushak 6.3 - Tax Invoice"
     story += [Spacer(0, 3 * mm), write(title, 13, bold=True, align=TA_CENTER, space=2 * mm)]
 

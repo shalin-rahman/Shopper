@@ -143,7 +143,7 @@ Not yet covered (checked in the code, 2026-12-24; master plan session in bracket
 
 Sales reports (U9, `test_sales_reports.py`, tested on PostgreSQL 2026-12-26): sales by day, product, category, brand, cashier, branch and payment method, with cost and profit, for any range and branch, and dues by age. Each report's net sales equals account `4000` for the same dates.
 
-Branch papers (R4, migration 061, `test_branch_papers.py`, tested on PostgreSQL 2026-12-27): a sale's receipt, A4 PDF and till receipt carry the selling branch's address and phone when filled, else the shop's; an old invoice without a branch prints as before. The Mushak download keeps the registered address and adds a branch line unless the shop turns it off.
+Branch papers (R4, migration 061, `test_branch_papers.py`, tested on PostgreSQL 2026-12-27): a sale's 80 mm and till receipts carry the selling branch's address and phone when filled, else the shop's; an old invoice without a branch prints as before. The A4 PDF and the Mushak download keep the registered address and add a branch line unless the shop turns it off.
 
 Staff pay (R3, migration 062, `test_staff_pay.py`, tested on PostgreSQL 2026-12-27): staff have contact details, a joining date and a monthly salary. The admin records salary and advances by month; each is an expense paid from the chosen account. Other staff see only a daily "Salary" total in expenses, with no name.
 

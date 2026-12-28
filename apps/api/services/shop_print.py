@@ -56,17 +56,18 @@ def at_branch(settings: Any, branch: Any) -> dict:
     return shop
 
 
-def branch_line(settings: Any, branch: Any) -> str:
+def branch_line(settings: Any, branch: Any, bn: bool = False) -> str:
     """The branch on a line of its own, for the Mushak form that keeps the registered address.
 
     Empty when the shop turned it off, and for the main branch with nothing of its own.
     """
     if not branch or not dict(settings or {}).get("mushak_branch_line", True):
         return ""
-    address, phone = _get(branch, "address_en"), _get(branch, "phone")
+    address, phone = _pick(branch, "address", bn), _get(branch, "phone")
     if dict(branch).get("is_main") and not (address or phone):
         return ""
-    parts = [f"Branch: {_get(branch, 'name')}", address, f"Phone: {phone}" if phone else ""]
+    parts = [f"{'শাখা' if bn else 'Branch'}: {_get(branch, 'name')}", address,
+             f"{'ফোন' if bn else 'Phone'}: {phone}" if phone else ""]
     return ", ".join(part for part in parts if part)
 
 
