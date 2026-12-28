@@ -12,6 +12,7 @@ from fastapi import HTTPException
 
 import routers.payments as payments
 from schemas.payment import PaymentGateway, PaymentReviewResolve
+from tests.unit.ledger_fake import LedgerFake
 
 TENANT = UUID("44444444-4444-4444-8444-444444444444")
 PAYMENT = UUID("55555555-5555-4555-8555-555555555555")
@@ -35,16 +36,25 @@ def test_029_adds_review_columns_and_can_rerun():
 
 
 class IpnConn:
-    def __init__(self):
+    def __init__(self, invoice_status):
         self.executed = []
+        self.ledger = LedgerFake()
+        self.invoice_status = invoice_status
+
+    async def fetch(self, sql, *args):
+        return await self.ledger.fetch(sql, *args)
 
     async def fetchrow(self, sql, *args):
+        if "FROM tenant_data.invoices" in sql:
+            return {"status": self.invoice_status, "branch_id": None}
         return {
-            "id": PAYMENT, "amount": Decimal("100"), "currency": "BDT", "status": "pending",
+            "id": PAYMENT, "gateway": "sslcommerz", "amount": Decimal("100"), "currency": "BDT", "status": "pending",
             "gateway_transaction_id": None, "order_id": "order-1", "invoice_id": INVOICE,
         }
 
     async def execute(self, sql, *args):
+        if self.ledger.handles(sql):
+            return await self.ledger.execute(sql, *args)
         self.executed.append((" ".join(sql.split()), args))
 
 
@@ -82,9 +92,9 @@ def _patch_ipn(monkeypatch, conn, problem):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("problem", [None, "invoice_cancelled"])
-async def test_ipn_stores_the_review_reason_on_the_payment(monkeypatch, problem):
-    conn = IpnConn()
+@pytest.mark.parametrize("problem, account", [(None, "1100"), ("invoice_cancelled", "2300")])
+async def test_ipn_stores_the_review_reason_on_the_payment(monkeypatch, problem, account):
+    conn = IpnConn("cancelled" if problem else "issued")
     _patch_ipn(monkeypatch, conn, problem)
 
     result = await payments.handle_ipn(object(), PaymentGateway.sslcommerz, SimpleNamespace(), tenant="demo")
@@ -93,6 +103,7 @@ async def test_ipn_stores_the_review_reason_on_the_payment(monkeypatch, problem)
     assert "review_reason = $4" in sql
     assert args[3] == problem
     assert result.get("needs_review") == problem
+    assert conn.ledger.lines() == [("1003", 100, 0, None), (account, 0, 100, None)]
 
 
 def _review_row(**overrides):

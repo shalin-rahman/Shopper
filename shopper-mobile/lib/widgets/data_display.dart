@@ -107,6 +107,9 @@ class ShopperGrid extends StatelessWidget {
   final double crossAxisSpacing;
   final double mainAxisSpacing;
 
+  /// Scrolls by itself and builds only the cards in view. Leave it off inside another scroll view.
+  final bool scrolls;
+
   const ShopperGrid({
     super.key,
     required this.children,
@@ -114,13 +117,14 @@ class ShopperGrid extends StatelessWidget {
     this.childAspectRatio = 1.0,
     this.crossAxisSpacing = kSpacing16,
     this.mainAxisSpacing = kSpacing16,
+    this.scrolls = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: !scrolls,
+      physics: scrolls ? const AlwaysScrollableScrollPhysics() : const NeverScrollableScrollPhysics(),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: crossAxisCount,
         childAspectRatio: childAspectRatio,

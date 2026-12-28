@@ -6,12 +6,9 @@ import pytest
 from pydantic import ValidationError
 from fastapi import HTTPException
 
-from routers.invoices import (
-    _allocate_return_item,
-    _apply_return_discount,
-    _calculate_invoice_totals,
-)
+from routers.invoice_returns import _allocate_return_item, _apply_return_discount
 from routers.products import _row_to_out
+from services.invoice_lines import _calculate_invoice_totals
 from schemas import (
     InvoiceCreate,
     InvoiceLineCreate,
@@ -39,6 +36,16 @@ def test_calculate_invoice_totals_respects_vat():
     assert vat == Decimal("20")
     assert total_amount == Decimal("220")
     assert processed[0]["line_total"] == Decimal("220")
+
+def test_calculate_invoice_totals_rounds_each_line_to_paisa():
+    line = InvoiceLineCreate(
+        description="Widget", qty=Decimal("1"), unit_price=Decimal("89.90"), vat_rate_pct=Decimal("7.5")
+    )
+
+    subtotal, vat, total_amount, _ = _calculate_invoice_totals([line, line])
+
+    assert (subtotal, vat, total_amount) == (Decimal("179.80"), Decimal("13.48"), Decimal("193.28"))
+
 
 def test_calculate_invoice_totals_applies_discount_after_vat():
     line = InvoiceLineCreate(
@@ -91,9 +98,13 @@ def test_sales_return_uses_original_invoice_price_and_allocates_discount():
             "product_id": product_id,
             "qty": Decimal("2"),
             "unit_price": Decimal("100"),
+            "unit": "pcs",
             "vat_rate_pct": Decimal("10"),
+            "vat_amount": Decimal("20"),
+            "line_total": Decimal("220"),
         }],
         returned_by_line,
+        {},
     )
 
     terms = {invoice_line_id: {"qty": Decimal("2"), "share": Decimal("20"),
@@ -172,9 +183,13 @@ def test_sales_return_rejects_quantity_beyond_remaining_sold_units():
                 "product_id": product_id,
                 "qty": Decimal("2"),
                 "unit_price": Decimal("100"),
+                "unit": "pcs",
                 "vat_rate_pct": Decimal("0"),
+                "vat_amount": Decimal("0"),
+                "line_total": Decimal("200"),
             }],
             {invoice_line_id: Decimal("1")},
+            {},
         )
 
     assert exc.value.status_code == 400

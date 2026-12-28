@@ -1,28 +1,77 @@
 from __future__ import annotations
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 import io
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, model_validator
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import inch
 
+from core.clock import SHOP_TZ, shop_today
 from core.tenant_context import TenantCtxDep
-from core.dependencies import BranchChoice, BranchDep, StaffDep, limited_staff_uid
-from services.stock import lock_levels, record_movement
+from core.dependencies import AccountantDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
+from services.ledger import EQUITY, PAYABLE, STOCK_LOSS, money_account_for, post_receipt, post_stock
+from services.packs import check_line, find_pack, piece_price, require_active
+from services.payment_settlement import request_id_used
+from services.stock import (
+    earlier_movement, lock_levels, lock_products, record_movement, request_id_conflicts, same_qty,
+)
+from services.units import QTY_LIMIT, format_qty, line_money, require_qty, shop_rounding
 
 router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"])
 
 
 class StockReceiveRequest(BaseModel):
+    """In base units (`qty`, `unit_cost`), or in packs of the product (`pack_id`, `pack_qty`, `pack_cost`)."""
     sku: str = Field(..., min_length=1)
-    qty: Decimal = Field(..., gt=0)
+    qty: Decimal | None = Field(default=None, gt=0)
     type: Literal["in", "receive", "return_in", "gift_in"] = "receive"
-    unit_cost: Decimal | None = Field(default=None, ge=0)
+    unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    pack_id: UUID | None = None
+    pack_qty: Decimal | None = Field(default=None, gt=0, lt=QTY_LIMIT)
+    pack_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    # How goods without a purchase order were paid (D14). Gifts and returns have no payment.
+    paid_by: Literal["cash", "bank", "wallet", "supplier_credit", "owner"] = "owner"
+    bank_account_id: UUID | None = None
+    supplier_id: UUID | None = None
     notes: str | None = None
     reason_code: str | None = None
+    batch_no: str | None = Field(default=None, max_length=64)
+    expiry_date: date | None = None
+    # The same id on a retry, so the change counts once.
+    request_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def _payment(self):
+        check_line(self, ("qty",), ("pack_qty",))
+        if (self.unit_cost if self.pack_id else self.pack_cost) is not None:
+            raise ValueError("Give pack_cost with a pack, and unit_cost without one")
+        if self.paid_by != "owner":
+            if self.is_free:
+                raise ValueError("Gifts and returns are not paid for")
+            if not (self.unit_cost or self.pack_cost):
+                raise ValueError("Goods that were paid for need a unit cost")
+        if self.paid_by == "supplier_credit" and self.supplier_id is None:
+            raise ValueError("Choose the supplier who gave the credit")
+        return self
+
+    def paid(self, decimals: int = 2) -> Decimal:
+        """Rounded like a purchase order."""
+        if self.pack_id:
+            return line_money(self.pack_qty, self.pack_cost, decimals)
+        return line_money(self.qty, self.unit_cost, decimals)
+
+    @property
+    def is_free(self) -> bool:
+        return self.type in ("gift_in", "return_in")
+
+
+class BatchUpdate(BaseModel):
+    batch_no: str | None = Field(default=None, max_length=64)
+    expiry_date: date | None = None
 
 
 class StockAdjustRequest(BaseModel):
@@ -31,6 +80,8 @@ class StockAdjustRequest(BaseModel):
     type: Literal["out", "damage", "return_out", "gift_out", "expired"] = "damage"
     notes: str | None = None
     reason_code: str | None = None
+    # The same id on a retry, so the change counts once.
+    request_id: UUID | None = None
 
 
 class StockTransferRequest(BaseModel):
@@ -42,6 +93,8 @@ class StockTransferRequest(BaseModel):
     # None means the main branch.
     from_branch_id: UUID | None = None
     notes: str | None = None
+    # The same id on a retry, so the change counts once.
+    request_id: UUID | None = None
 
     @model_validator(mode="after")
     def _one_product_key(self):
@@ -52,73 +105,251 @@ class StockTransferRequest(BaseModel):
         return self
 
 
+def _active_or_repeat(arg: int) -> str:
+    """A repeat is still answered when the product was switched off after the first request."""
+    return (
+        "(is_active OR EXISTS (SELECT 1 FROM tenant_data.stock_transactions t"
+        f" WHERE t.request_id = ${arg}::uuid))"
+    )
+
+
+async def _same_delivery(conn, earlier, body: StockReceiveRequest, unit_cost: Decimal | None) -> bool:
+    """Whether a repeated request names the same cost and payment as the first one."""
+    # A repeat without a cost is not compared: the first one took the average of that moment.
+    same_cost = unit_cost is None or (
+        earlier["unit_cost"] is not None and same_qty(earlier["unit_cost"], unit_cost)
+    )
+    if not same_cost or (earlier["paid_by"] or "owner") != body.paid_by:
+        return False
+    return body.paid_by != "supplier_credit" or body.supplier_id == await conn.fetchval(
+        "SELECT supplier_id FROM tenant_data.purchase_orders WHERE id = $1", earlier["reference_id"]
+    )
+
+
+async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID, qty, unit_cost, factor, paid):
+    """A received order for goods taken on credit, so that they are paid and returned like any other."""
+    if not await conn.fetchval("SELECT id FROM tenant_data.suppliers WHERE id = $1", body.supplier_id):
+        raise HTTPException(status_code=404, detail="Supplier not found")
+    order_id = uuid4()
+    order = await conn.fetchrow(
+        """
+        INSERT INTO tenant_data.purchase_orders (
+            id, tenant_id, supplier_id, po_no, total_amount, balance_due, status
+        ) VALUES ($1, $2, $3, $4, $5, $5, 'received')
+        RETURNING id, po_no, total_amount
+        """,
+        order_id, ctx.tenant_id, body.supplier_id, f"DR-{shop_today():%y%m%d}-{order_id.hex[:6].upper()}",
+        paid,
+    )
+    await conn.execute(
+        """
+        INSERT INTO tenant_data.po_lines (
+            po_id, product_id, qty, unit_cost, line_total, pack_id, pack_qty, pack_factor
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        """,
+        order["id"], product_id, qty, unit_cost, order["total_amount"], body.pack_id, body.pack_qty, factor,
+    )
+    return order
+
+
+def _default_cost(product) -> Decimal | None:
+    """The cost of goods received without one: the average, else the buy price. None when both are missing."""
+    return product["wac_cost"] or product["buy_price"] or None
+
+
 @router.post("/receive", status_code=201)
-async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, _auth: StaffDep, branch: BranchDep):
+async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: ManagerDep, branch: BranchDep):
     """
     Increases stock. Reasons: purchase, gift_in, return_in.
     """
-    async with ctx.transaction() as conn:
+    async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            "SELECT id FROM tenant_data.products WHERE sku = $1 AND is_active = true FOR UPDATE",
+            "SELECT id, unit, wac_cost, buy_price FROM tenant_data.products"
+            f" WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
             body.sku.strip(),
+            body.request_id,
         )
         if not product:
             raise HTTPException(status_code=404, detail="Product SKU not found")
-
-        tx = await record_movement(
-            conn, ctx, await branch.resolve(conn), product["id"], "in", body.qty,
-            "manual", None, body.notes,
-            unit_cost=body.unit_cost, reason_code=body.reason_code or body.type,
+        branch_id = await branch.resolve(conn)
+        reason = body.reason_code or body.type
+        qty, unit_cost, pack, factor = body.qty, body.unit_cost, None, None
+        if body.pack_id:
+            pack = await find_pack(conn, product["id"], body.pack_id)
+            factor = pack["factor"]
+            qty = body.pack_qty * factor
+            unit_cost = None if body.pack_cost is None else piece_price(body.pack_cost, factor)
+        earlier = await earlier_movement(
+            conn, body.request_id, branch_id, product["id"], "in", qty, reason
         )
+        if earlier:
+            if not await _same_delivery(conn, earlier, body, unit_cost):
+                raise request_id_used()
+            return {"id": earlier["id"], "type": body.type, "status": "recorded"}
+        if pack:
+            require_active(pack)
+        require_qty(product["unit"], qty)
+        if unit_cost is None:
+            unit_cost = _default_cost(product)
+            if unit_cost is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="This product has no average cost or buy price yet: enter a unit cost (0 if it cost nothing)",
+                )
+
+        order, paid = None, None
+        if not body.is_free and body.paid_by != "owner":
+            paid = body.paid((await shop_rounding(conn, ctx.tenant_id)).purchase_line)
+        if body.paid_by == "supplier_credit":
+            order = await _credit_order(conn, ctx, body, product["id"], qty, unit_cost, factor, paid)
+        tx = await record_movement(
+            conn, ctx, branch_id, product["id"], "in", qty,
+            "po" if order else "manual", order and order["id"], body.notes,
+            unit_cost=unit_cost, reason_code=reason, request_id=body.request_id,
+            paid_by=None if body.is_free else body.paid_by,
+            paid_amount=paid if body.paid_by == "cash" else None,
+        )
+        if body.batch_no or body.expiry_date:
+            await conn.execute(
+                "UPDATE tenant_data.cost_layers SET batch_no = $2, expiry_date = $3 WHERE transaction_id = $1",
+                tx["id"], (body.batch_no or "").strip() or None, body.expiry_date,
+            )
+        sku = body.sku.strip()
+        if order:
+            await post_receipt(
+                conn, ctx, ref_type="purchase", ref_id=order["id"], against=PAYABLE, paid=order["total_amount"],
+                value=qty * unit_cost, text=f"Goods on credit, order {order['po_no']}",
+                branch_id=branch_id, created_by=auth["uid"],
+            )
+        elif body.is_free:
+            await post_stock(conn, ctx, tx, STOCK_LOSS, f"{sku}: {reason}", created_by=auth["uid"])
+        elif body.paid_by == "owner":
+            await post_stock(conn, ctx, tx, EQUITY, f"{sku}: received (owner)", created_by=auth["uid"])
+        else:
+            await post_receipt(
+                conn, ctx, ref_type="stock_in", ref_id=tx["id"], against=await money_account_for(conn, ctx, body.paid_by, body.bank_account_id),
+                paid=paid, value=qty * unit_cost, text=f"{sku}: received ({body.paid_by})",
+                branch_id=branch_id, created_by=auth["uid"],
+            )
         return {"id": tx["id"], "type": body.type, "status": "recorded"}
 
+
+_BATCH_SELECT = """
+    SELECT c.id, p.sku, p.name_en, p.name_bn, c.batch_no, c.expiry_date, c.quantity_remaining,
+           c.created_at
+      FROM tenant_data.cost_layers c
+      JOIN tenant_data.products p ON p.id = c.product_id
+     WHERE c.quantity_remaining > 0
+"""
+
+
+@router.get("/batches")
+async def list_batches(ctx: TenantCtxDep, _auth: AccountantDep, sku: str = Query(..., min_length=1)):
+    """Deliveries of one product that still have stock, in the order they will be sold."""
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            _BATCH_SELECT + " AND p.sku = $1 ORDER BY c.expiry_date ASC NULLS LAST, c.created_at",
+            sku.strip(),
+        )
+    return [dict(r) for r in rows]
+
+
+@router.get("/expiring")
+async def list_expiring(ctx: TenantCtxDep, _auth: AccountantDep, days: int = Query(90, ge=0, le=3650)):
+    """Stock that has expired or expires within `days`, across all branches."""
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            _BATCH_SELECT + " AND c.expiry_date <= $1 ORDER BY c.expiry_date, p.sku",
+            shop_today() + timedelta(days=days),
+        )
+    return [dict(r) for r in rows]
+
+
+@router.patch("/batches/{batch_id}", status_code=204)
+async def update_batch(ctx: TenantCtxDep, batch_id: UUID, body: BatchUpdate, _auth: ManagerDep):
+    """Add or correct the batch and expiry of a delivery, however the stock came in."""
+    async with ctx.transaction() as conn:
+        result = await conn.execute(
+            "UPDATE tenant_data.cost_layers SET batch_no = $2, expiry_date = $3 WHERE id = $1",
+            batch_id, (body.batch_no or "").strip() or None, body.expiry_date,
+        )
+    if result == "UPDATE 0":
+        raise HTTPException(status_code=404, detail="Delivery not found")
+
 @router.post("/adjust", status_code=201)
-async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, _auth: StaffDep, branch: BranchDep):
+async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, auth: ManagerDep, branch: BranchDep):
     """
     Decreases stock. Reasons: damage, return_out, gift_out, expired.
     """
-    async with ctx.transaction() as conn:
+    async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            "SELECT id FROM tenant_data.products WHERE sku = $1 AND is_active = true FOR UPDATE",
+            f"SELECT id, unit FROM tenant_data.products WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
             body.sku.strip(),
+            body.request_id,
         )
         if not product:
             raise HTTPException(status_code=404, detail="Product SKU not found")
+        branch_id = await branch.resolve(conn)
+        reason = body.reason_code or body.type
+        earlier = await earlier_movement(
+            conn, body.request_id, branch_id, product["id"], "out", body.qty, reason
+        )
+        if earlier:
+            return {"id": earlier["id"], "type": body.type, "status": "recorded"}
+        require_qty(product["unit"], body.qty)
 
         # Raises 409 if the branch holds less than qty.
         tx = await record_movement(
-            conn, ctx, await branch.resolve(conn), product["id"], "out", body.qty,
-            "manual", None, body.notes, reason_code=body.reason_code or body.type,
+            conn, ctx, branch_id, product["id"], "out", body.qty,
+            "manual", None, body.notes, reason_code=reason, request_id=body.request_id,
         )
+        await post_stock(conn, ctx, tx, STOCK_LOSS, f"{body.sku.strip()}: {reason}", created_by=auth["uid"])
         return {"id": tx["id"], "type": body.type, "status": "recorded"}
 
 @router.post("/transfer", status_code=201)
-async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, auth: StaffDep):
+async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, auth: ManagerDep):
     """
     Moves stock from one branch to another and returns Mushak 6.5 info.
     The returned id is the transfer_out row, which the 6.5 PDF prints.
     """
-    async with ctx.transaction() as conn:
+    async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            """
-            SELECT id FROM tenant_data.products
-            WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR sku = $2) AND is_active = true
+            f"""
+            SELECT id, unit FROM tenant_data.products
+            WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR sku = $2) AND {_active_or_repeat(3)}
             FOR UPDATE
             """,
             body.product_id,
             body.sku,
+            body.request_id,
         )
         if not product:
             raise HTTPException(status_code=404, detail="Product not found")
 
-        # Cashiers and accountants may only send from their own branch.
+        # A role held to its own branch may only send from there.
         from_id = await BranchChoice(body.from_branch_id, limited_staff_uid(auth)).resolve(conn)
         to_id = await BranchChoice(body.to_branch_id).resolve(conn)
         if from_id == to_id:
             raise HTTPException(status_code=400, detail="Source and destination branch are the same")
+
+        earlier = await earlier_movement(
+            conn, body.request_id, from_id, product["id"], "transfer_out", body.qty, "branch_transfer"
+        )
+        if earlier:
+            sent_to = await conn.fetchval(
+                """
+                SELECT branch_id FROM tenant_data.stock_transactions
+                WHERE reference_type = 'transfer' AND reference_id = $1 AND transaction_type = 'transfer_in'
+                """,
+                earlier["id"],
+            )
+            if sent_to != to_id:
+                raise request_id_used()
+            return {"id": earlier["id"], "mushak_form": "6.5", "status": "recorded"}
+        require_qty(product["unit"], body.qty)
 
         # Lock both branches' rows in branch order so two opposite transfers cannot deadlock.
         levels = {}
@@ -130,7 +361,7 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
         notes = body.notes or "Branch transfer"
         sent = await record_movement(
             conn, ctx, from_id, product["id"], "transfer_out", body.qty,
-            "transfer", None, notes, reason_code="branch_transfer",
+            "transfer", None, notes, reason_code="branch_transfer", request_id=body.request_id,
         )
         await record_movement(
             conn, ctx, to_id, product["id"], "transfer_in", body.qty,
@@ -139,7 +370,7 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
         return {"id": sent["id"], "mushak_form": "6.5", "status": "recorded"}
 
 @router.get("/transfer/{tx_id}/mushak-6-5", responses={200: {"content": {"application/pdf": {}}}})
-async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: StaffDep):
+async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: AccountantDep):
     async with ctx.transaction() as conn:
         tx = await conn.fetchrow(
             """
@@ -175,7 +406,7 @@ async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: StaffDep):
     c.drawCentredString(width/2, height - 1.6*inch, "Mushak 6.5 - Challan for Transfer of Goods")
 
     c.setFont("Helvetica", 10)
-    c.drawRightString(width - 1*inch, height - 2*inch, f"Date: {tx['created_at'].strftime('%Y-%m-%d')}")
+    c.drawRightString(width - 1*inch, height - 2*inch, f"Date: {tx['created_at'].astimezone(SHOP_TZ).strftime('%Y-%m-%d')}")
     c.drawString(1*inch, height - 2*inch, f"BIN: {settings['bin'] if settings else 'N/A'}")
     c.drawString(1*inch, height - 2.2*inch, f"Registered Name: {settings['legal_title_en'] if settings else ctx.subdomain}")
 
@@ -183,7 +414,7 @@ async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: StaffDep):
     c.rect(1*inch, height - 4*inch, width - 2*inch, 1.5*inch)
     c.drawString(1.2*inch, height - 2.8*inch, f"Product SKU: {tx['sku']}")
     c.drawString(1.2*inch, height - 3.0*inch, f"Description: {tx['name_en']}")
-    c.drawString(1.2*inch, height - 3.2*inch, f"Quantity: {abs(tx['quantity'])} {tx['unit']}")
+    c.drawString(1.2*inch, height - 3.2*inch, f"Quantity: {format_qty(abs(tx['quantity']))} {tx['unit']}")
     # Transfers made before per-branch stock have no transfer_in row; their notes name the places.
     movement = f"{tx['from_branch']} -> {tx['to_branch']}" if tx["to_branch"] else str(tx["notes"])
     c.drawString(1.2*inch, height - 3.4*inch, f"Movement: {movement[:70]}")
@@ -197,7 +428,7 @@ async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: StaffDep):
     return Response(content=buf.getvalue(), media_type="application/pdf")
 
 @router.get("/history", status_code=200)
-async def get_inventory_history(ctx: TenantCtxDep, _auth: StaffDep):
+async def get_inventory_history(ctx: TenantCtxDep, _auth: AccountantDep):
     """
     Returns full history of stock transactions for auditing.
     """
@@ -212,3 +443,224 @@ async def get_inventory_history(ctx: TenantCtxDep, _auth: StaffDep):
             """
         )
         return [dict(r) for r in rows]
+
+
+@router.get("/low-stock")
+async def low_stock(ctx: TenantCtxDep, _auth: AccountantDep, branch: BranchDep):
+    """Active products at or under their reorder level in the branch. Suggests filling to twice the level."""
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT p.id AS product_id, p.sku, p.name_en, p.name_bn, p.unit,
+                   COALESCE(s.quantity, 0) AS quantity, p.reorder_level,
+                   GREATEST(2 * p.reorder_level - COALESCE(s.quantity, 0), 1) AS suggested_qty
+              FROM tenant_data.products p
+              LEFT JOIN tenant_data.stock_levels s ON s.product_id = p.id AND s.branch_id = $1
+             WHERE p.is_active AND COALESCE(s.quantity, 0) <= p.reorder_level
+             ORDER BY p.name_en, p.sku
+            """,
+            await branch.resolve(conn),
+        )
+    return [dict(r) for r in rows]
+
+
+class CountCreate(BaseModel):
+    note: str | None = Field(default=None, max_length=200)
+
+
+class CountedLine(BaseModel):
+    product_id: UUID
+    # None takes the line back to "not counted".
+    counted_qty: Decimal | None = Field(..., ge=0, lt=QTY_LIMIT, decimal_places=4)
+
+
+class CountedLines(BaseModel):
+    lines: list[CountedLine] = Field(..., min_length=1, max_length=500)
+
+
+_COUNT_COLUMNS = "id, branch_id, status, note, created_at, closed_at"
+
+
+async def _count_row(conn, branch: BranchChoice, count_id: UUID, *, lock: bool = False):
+    row = await conn.fetchrow(
+        f"SELECT {_COUNT_COLUMNS} FROM tenant_data.stock_counts WHERE id = $1" + (" FOR UPDATE" if lock else ""),
+        count_id,
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Stock count not found")
+    await branch.check_access(conn, row["branch_id"])
+    return row
+
+
+def _require_open(count) -> None:
+    if count["status"] != "open":
+        raise HTTPException(status_code=409, detail=f"This stock count is already {count['status']}")
+
+
+async def _count_detail(conn, count_id: UUID) -> dict:
+    """moved_qty is what changed between the start and the counting; difference is what approval writes."""
+    count = await conn.fetchrow(f"SELECT {_COUNT_COLUMNS} FROM tenant_data.stock_counts WHERE id = $1", count_id)
+    lines = await conn.fetch(
+        """
+        SELECT l.product_id, p.sku, p.name_en, p.name_bn, p.unit, l.snapshot_qty, l.counted_qty,
+               l.expected_qty - l.snapshot_qty AS moved_qty, l.counted_qty - l.expected_qty AS difference
+          FROM tenant_data.stock_count_lines l
+          JOIN tenant_data.products p ON p.id = l.product_id
+         WHERE l.count_id = $1
+         ORDER BY p.name_en, p.sku
+        """,
+        count_id,
+    )
+    return {**dict(count), "lines": [dict(line) for line in lines]}
+
+
+@router.post("/counts", status_code=201)
+async def start_count(ctx: TenantCtxDep, body: CountCreate, auth: AccountantDep, branch: BranchDep):
+    """Start a count of the branch: one line per active product, with the stock of this moment."""
+    async with ctx.transaction() as conn:
+        branch_id = await branch.resolve(conn)
+        count_id = await conn.fetchval(
+            """
+            INSERT INTO tenant_data.stock_counts (tenant_id, branch_id, note, created_by)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (tenant_id, branch_id) WHERE status = 'open' DO NOTHING
+            RETURNING id
+            """,
+            ctx.tenant_id, branch_id, (body.note or "").strip() or None, UUID(str(auth["uid"])),
+        )
+        if count_id is None:
+            raise HTTPException(status_code=409, detail="A stock count is already open in this branch")
+        await conn.execute(
+            """
+            INSERT INTO tenant_data.stock_count_lines (tenant_id, count_id, product_id, snapshot_qty)
+            SELECT $1, $2, p.id, COALESCE(s.quantity, 0)
+              FROM tenant_data.products p
+              LEFT JOIN tenant_data.stock_levels s ON s.product_id = p.id AND s.branch_id = $3
+             WHERE p.is_active
+            """,
+            ctx.tenant_id, count_id, branch_id,
+        )
+        return await _count_detail(conn, count_id)
+
+
+@router.get("/counts")
+async def list_counts(ctx: TenantCtxDep, _auth: AccountantDep, branch: BranchDep):
+    """The last 20 counts of the branch, newest first."""
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            f"SELECT {_COUNT_COLUMNS} FROM tenant_data.stock_counts"
+            " WHERE branch_id = $1 ORDER BY created_at DESC LIMIT 20",
+            await branch.resolve(conn),
+        )
+    return [dict(r) for r in rows]
+
+
+@router.get("/counts/{count_id}")
+async def get_count(ctx: TenantCtxDep, count_id: UUID, _auth: AccountantDep, branch: BranchDep):
+    async with ctx.transaction() as conn:
+        await _count_row(conn, branch, count_id)
+        return await _count_detail(conn, count_id)
+
+
+@router.put("/counts/{count_id}/lines")
+async def enter_counts(
+    ctx: TenantCtxDep, count_id: UUID, body: CountedLines, _auth: AccountantDep, branch: BranchDep
+):
+    """
+    Save counted quantities. The stock of this moment is kept beside each, so sales before and after
+    the counting are allowed for. A value sent again unchanged keeps the stock it was first counted against.
+    """
+    async with ctx.transaction() as conn:
+        count = await _count_row(conn, branch, count_id, lock=True)
+        _require_open(count)
+        for entry in body.lines:
+            line = await conn.fetchrow(
+                """
+                SELECT l.id, l.counted_qty, p.unit, COALESCE(s.quantity, 0) AS stock
+                  FROM tenant_data.stock_count_lines l
+                  JOIN tenant_data.products p ON p.id = l.product_id
+                  LEFT JOIN tenant_data.stock_levels s ON s.product_id = p.id AND s.branch_id = $3
+                 WHERE l.count_id = $1 AND l.product_id = $2
+                """,
+                count_id, entry.product_id, count["branch_id"],
+            )
+            if line is None:
+                raise HTTPException(status_code=404, detail="Product is not in this stock count")
+            if entry.counted_qty == line["counted_qty"]:
+                continue
+            if entry.counted_qty is not None:
+                require_qty(line["unit"], entry.counted_qty)
+            await conn.execute(
+                "UPDATE tenant_data.stock_count_lines SET counted_qty = $2, expected_qty = $3 WHERE id = $1",
+                line["id"], entry.counted_qty, None if entry.counted_qty is None else line["stock"],
+            )
+        return await _count_detail(conn, count_id)
+
+
+async def _close_count(conn, count_id: UUID, status: str, auth) -> None:
+    await conn.execute(
+        "UPDATE tenant_data.stock_counts SET status = $2, closed_by = $3, closed_at = now() WHERE id = $1",
+        count_id, status, UUID(str(auth["uid"])),
+    )
+
+
+@router.post("/counts/{count_id}/approve")
+async def approve_count(ctx: TenantCtxDep, count_id: UUID, auth: ManagerDep, branch: BranchDep):
+    """Write the differences as stock movements with reason `count` and post them. Uncounted lines stay."""
+    async with ctx.transaction() as conn:
+        count = await _count_row(conn, branch, count_id, lock=True)
+        if count["status"] == "approved":
+            return await _count_detail(conn, count_id)
+        _require_open(count)
+        lines = await conn.fetch(
+            """
+            SELECT product_id, counted_qty - expected_qty AS difference
+              FROM tenant_data.stock_count_lines
+             WHERE count_id = $1 AND counted_qty <> expected_qty
+             ORDER BY product_id
+            """,
+            count_id,
+        )
+        ids = [line["product_id"] for line in lines]
+        await lock_products(conn, ids)
+        levels = await lock_levels(conn, count["branch_id"], ids)
+        # Read after the lock, so that a delivery just made is in the average.
+        products = {
+            p["id"]: p for p in await conn.fetch(
+                "SELECT id, sku, wac_cost, buy_price FROM tenant_data.products WHERE id = ANY($1::uuid[])", ids
+            )
+        }
+        movements = []
+        for line in lines:
+            product, difference = products[line["product_id"]], line["difference"]
+            if levels[line["product_id"]] + difference < 0:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"{product['sku']}: more has left the branch than the count leaves. Count it again.",
+                )
+            unit_cost = None
+            if difference > 0:
+                unit_cost = _default_cost(product)
+                if unit_cost is None:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"{product['sku']}: no average cost or buy price. Set its buy price first.",
+                    )
+            movements.append((product["sku"], await record_movement(
+                conn, ctx, count["branch_id"], product["id"], "in" if difference > 0 else "out",
+                abs(difference), "stock_count", count_id, None, unit_cost=unit_cost, reason_code="count",
+            )))
+        for sku, movement in movements:
+            await post_stock(
+                conn, ctx, movement, STOCK_LOSS, f"{sku}: stock count", created_by=auth["uid"]
+            )
+        await _close_count(conn, count_id, "approved", auth)
+        return await _count_detail(conn, count_id)
+
+
+@router.post("/counts/{count_id}/cancel")
+async def cancel_count(ctx: TenantCtxDep, count_id: UUID, auth: ManagerDep, branch: BranchDep):
+    async with ctx.transaction() as conn:
+        _require_open(await _count_row(conn, branch, count_id, lock=True))
+        await _close_count(conn, count_id, "cancelled", auth)
+        return await _count_detail(conn, count_id)

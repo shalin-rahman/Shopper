@@ -1,16 +1,33 @@
-from datetime import datetime
-from decimal import Decimal
+import json
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
+import asyncpg
 from fastapi import APIRouter, HTTPException
-from schemas import PurchaseReturnCreate, DebitNoteOut
+from schemas import OpeningDueSet, PurchaseReturnCreate, DebitNoteOut, StatementOut, SupplierCreate, SupplierOut, SupplierUpdate
+from core.clock import shop_now
 from core.tenant_context import TenantCtxDep
-from core.dependencies import BranchDep, StaffDep
-from services.stock import lock_products, record_movement, return_items
+from core.dependencies import AccountantDep, BranchDep, ManagerDep
+from services.ledger import post_purchase_return
+from services.party import SUPPLIER, parties_with_dues, party_with_dues, set_opening_due
+from services.payment_settlement import once_per_request, request_id_used
+from services.statement_pdf import StatementDep, answer_statement
+from services.stock import lock_products, record_movement, return_items, same_qty
+from services.units import require_qty
 
 router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"])
 
+# Several returns of one order may each be rounded by half a paisa.
+_TOTAL_SLACK = Decimal("0.05")
+
+def _row_to_out(row: asyncpg.Record) -> dict:
+    d = dict(row)
+    if isinstance(d.get("attributes"), str):
+        d["attributes"] = json.loads(d["attributes"])
+    return d
+
+
 @router.get("")
-async def list_suppliers(ctx: TenantCtxDep, _auth: StaffDep):
+async def list_suppliers(ctx: TenantCtxDep, _auth: AccountantDep):
     from core.config import get_settings
     settings = get_settings()
 
@@ -19,35 +36,174 @@ async def list_suppliers(ctx: TenantCtxDep, _auth: StaffDep):
         return {"items": seed_suppliers(ctx.subdomain or "demo")}
 
     async with ctx.transaction() as conn:
-        rows = await conn.fetch("SELECT * FROM tenant_data.suppliers ORDER BY name_en")
-    return {"items": [dict(r) for r in rows]}
+        rows = await parties_with_dues(conn, SUPPLIER, "name_en")
+    return {"items": [SupplierOut(**_row_to_out(r)) for r in rows]}
 
-@router.post("", status_code=201)
-async def create_supplier(ctx: TenantCtxDep, body: dict, _auth: StaffDep):
+@router.post("", response_model=SupplierOut, status_code=201)
+async def create_supplier(ctx: TenantCtxDep, body: SupplierCreate, _auth: AccountantDep):
+    name_en = body.name_en.strip()
+    name_bn = (body.name_bn or "").strip() or name_en
     async with ctx.transaction() as conn:
-        row = await conn.fetchrow(
-            """
-            INSERT INTO tenant_data.suppliers (tenant_id, code, name_en, name_bn, phone, email, address)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            RETURNING id, code, name_en
-            """,
-            ctx.tenant_id, body.get("code"), body.get("name_en"), body.get("name_bn"),
-            body.get("phone"), body.get("email"), body.get("address")
+        try:
+            made = await conn.fetchrow(
+                """
+                INSERT INTO tenant_data.suppliers (
+                    tenant_id, code, name_en, name_bn, contact_person, phone, email, address,
+                    bin, nid, tin, payment_terms_days,
+                    trade_license_no, bank_name, bank_branch, bank_account_name, bank_account_no,
+                    bank_routing_no, wallet_type, wallet_no, attributes
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+                          $13, $14, $15, $16, $17, $18, $19, $20, $21::jsonb)
+                RETURNING id
+                """,
+                ctx.tenant_id,
+                body.code.strip(),
+                name_en,
+                name_bn,
+                body.contact_person,
+                body.phone,
+                body.email,
+                body.address,
+                body.bin,
+                body.nid,
+                body.tin,
+                body.payment_terms_days,
+                body.trade_license_no,
+                body.bank_name,
+                body.bank_branch,
+                body.bank_account_name,
+                body.bank_account_no,
+                body.bank_routing_no,
+                body.wallet_type,
+                body.wallet_no,
+                json.dumps(body.attributes),
+            )
+        except asyncpg.exceptions.UniqueViolationError:
+            raise HTTPException(status_code=409, detail="Supplier code already exists")
+        return _row_to_out(await party_with_dues(conn, SUPPLIER, made["id"]))
+
+
+@router.patch("/{supplier_id}", response_model=SupplierOut)
+async def update_supplier(ctx: TenantCtxDep, supplier_id: UUID, body: SupplierUpdate, _auth: AccountantDep):
+    async with ctx.transaction() as conn:
+        existing = await conn.fetchrow(
+            "SELECT id FROM tenant_data.suppliers WHERE id = $1 FOR NO KEY UPDATE",
+            supplier_id,
         )
-    return dict(row)
+        if not existing:
+            raise HTTPException(status_code=404, detail="Supplier not found")
+
+        await conn.execute(
+            """
+            UPDATE tenant_data.suppliers
+            SET name_en = COALESCE($2, name_en),
+                name_bn = COALESCE($3, name_bn),
+                contact_person = COALESCE($4, contact_person),
+                phone = COALESCE($5, phone),
+                email = COALESCE($6, email),
+                address = COALESCE($7, address),
+                bin = CASE WHEN 'bin' = ANY($11::text[]) THEN $8 ELSE bin END,
+                nid = CASE WHEN 'nid' = ANY($11::text[]) THEN $9 ELSE nid END,
+                tin = CASE WHEN 'tin' = ANY($11::text[]) THEN $10 ELSE tin END,
+                payment_terms_days = CASE WHEN 'payment_terms_days' = ANY($11::text[]) THEN $12
+                                          ELSE payment_terms_days END,
+                trade_license_no = CASE WHEN 'trade_license_no' = ANY($11::text[]) THEN $13 ELSE trade_license_no END,
+                bank_name = CASE WHEN 'bank_name' = ANY($11::text[]) THEN $14 ELSE bank_name END,
+                bank_branch = CASE WHEN 'bank_branch' = ANY($11::text[]) THEN $15 ELSE bank_branch END,
+                bank_account_name = CASE WHEN 'bank_account_name' = ANY($11::text[]) THEN $16 ELSE bank_account_name END,
+                bank_account_no = CASE WHEN 'bank_account_no' = ANY($11::text[]) THEN $17 ELSE bank_account_no END,
+                bank_routing_no = CASE WHEN 'bank_routing_no' = ANY($11::text[]) THEN $18 ELSE bank_routing_no END,
+                wallet_type = CASE WHEN 'wallet_type' = ANY($11::text[]) THEN $19 ELSE wallet_type END,
+                wallet_no = CASE WHEN 'wallet_no' = ANY($11::text[]) THEN $20 ELSE wallet_no END,
+                attributes = CASE WHEN 'attributes' = ANY($11::text[]) THEN $21::jsonb ELSE attributes END,
+                updated_at = now()
+            WHERE id = $1
+            """,
+            supplier_id,
+            body.name_en.strip() if body.name_en is not None else None,
+            body.name_bn.strip() if body.name_bn is not None else None,
+            body.contact_person,
+            body.phone,
+            body.email,
+            body.address,
+            body.bin,
+            body.nid,
+            body.tin,
+            list(body.model_fields_set),
+            body.payment_terms_days,
+            body.trade_license_no,
+            body.bank_name,
+            body.bank_branch,
+            body.bank_account_name,
+            body.bank_account_no,
+            body.bank_routing_no,
+            body.wallet_type,
+            body.wallet_no,
+            json.dumps(body.attributes),
+        )
+        return _row_to_out(await party_with_dues(conn, SUPPLIER, supplier_id))
+
+
+@router.post("/{supplier_id}/opening-due", response_model=SupplierOut)
+async def set_supplier_opening_due(
+    ctx: TenantCtxDep, supplier_id: UUID, body: OpeningDueSet, auth: ManagerDep, branch: BranchDep
+):
+    """What the shop owed this supplier before it used Shopper. Paid like an order; send it again to correct it."""
+    return _row_to_out(await set_opening_due(ctx, SUPPLIER, supplier_id, body, auth, branch))
+
+
+@router.get("/{supplier_id}/statement", response_model=StatementOut)
+async def supplier_statement(ctx: TenantCtxDep, supplier_id: UUID, _auth: AccountantDep, choice: StatementDep):
+    """Every purchase, return and payment of a range of days, with the balance after each."""
+    return await answer_statement(ctx, SUPPLIER, supplier_id, choice)
 
 
 @router.post("/returns", response_model=DebitNoteOut, status_code=201)
-async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, _auth: StaffDep, branch: BranchDep):
+async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, auth: AccountantDep, branch: BranchDep):
     """
     Creates a Purchase Return (Mushak 6.8) and generates a Debit Note.
-    Decreases the stock and potentially adjusts the general ledger.
+    Decreases the stock and what the shop owes the supplier.
     """
+    return await once_per_request(body.request_id, lambda: _save_purchase_return(ctx, body, auth, branch))
+
+
+async def _earlier_purchase_return(conn, body: PurchaseReturnCreate, branch):
+    """The debit note this request already made, if any. The caller holds the order's lock."""
+    if body.request_id is None:
+        return None
+    note = await conn.fetchrow("SELECT * FROM tenant_data.debit_notes WHERE request_id = $1", body.request_id)
+    if not note:
+        return None
+    sent = dict(return_items(body.items))
+    moved = await conn.fetch(
+        """
+        SELECT product_id, branch_id, SUM(quantity) AS qty FROM tenant_data.stock_transactions
+        WHERE reference_type = 'purchase_return' AND reference_id = $1
+        GROUP BY product_id, branch_id
+        """,
+        note["id"],
+    )
+    returned = {row["product_id"]: row["qty"] for row in moved}
+    if (
+        note["po_id"] != body.po_id
+        or returned.keys() != sent.keys()
+        or not all(same_qty(returned[p], sent[p]) for p in sent)
+        or {row["branch_id"] for row in moved} - {await branch.resolve(conn)}
+    ):
+        raise request_id_used()
+    return note
+
+
+async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -> DebitNoteOut:
     async with ctx.transaction() as conn:
         # 1. Fetch original PO. The lock keeps two returns from both lowering its balance at once.
         po = await conn.fetchrow(
             "SELECT * FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", body.po_id
         )
+        # Before the checks below: a repeat finds less, or nothing, left to return.
+        earlier = await _earlier_purchase_return(conn, body, branch)
+        if earlier:
+            return DebitNoteOut(**dict(earlier))
         if not po:
             raise HTTPException(status_code=404, detail="Purchase Order not found")
         # Stock from a PO only arrives on receive, so there is nothing to send back before that.
@@ -58,14 +214,17 @@ async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, 
         # product can go back in larger numbers than the PO brought in, less earlier returns.
         items = return_items(body.items)
         on_po: dict[UUID, tuple[Decimal, Decimal]] = {}
+        units = {}
         for line in await conn.fetch(
-            "SELECT product_id, qty, unit_cost FROM tenant_data.po_lines WHERE po_id = $1", body.po_id
+            "SELECT l.product_id, l.qty, l.line_total, p.unit FROM tenant_data.po_lines l"
+            " JOIN tenant_data.products p ON p.id = l.product_id WHERE l.po_id = $1", body.po_id
         ):
+            units[line["product_id"]] = line["unit"]
             qty_so_far, cost_so_far = on_po.get(line["product_id"], (Decimal("0"), Decimal("0")))
             line_qty = Decimal(str(line["qty"]))
             on_po[line["product_id"]] = (
                 qty_so_far + line_qty,
-                cost_so_far + line_qty * Decimal(str(line["unit_cost"])),
+                cost_so_far + Decimal(str(line["line_total"])),
             )
         returned = {
             row["product_id"]: Decimal(str(row["qty"]))
@@ -83,7 +242,9 @@ async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, 
         for product_id, qty in items:
             if product_id not in on_po:
                 raise HTTPException(status_code=400, detail=f"Product {product_id} is not on this purchase order")
-            if qty > on_po[product_id][0] - returned.get(product_id, Decimal("0")):
+            left = on_po[product_id][0] - returned.get(product_id, Decimal("0"))
+            require_qty(units[product_id], qty, left)
+            if qty > left:
                 raise HTTPException(
                     status_code=400,
                     detail=f"Return of product {product_id} is more than the purchase order has left to return",
@@ -101,22 +262,33 @@ async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, 
             total_taxable += cost
             total_vat += vat
 
+        # In whole paisa, like the order, so that what is left of it can be paid in full.
+        total_taxable = total_taxable.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        back = dict(items)
+        if all(
+            returned.get(product_id, Decimal("0")) + back.get(product_id, Decimal("0")) == line_qty
+            for product_id, (line_qty, _) in on_po.items()
+        ):
+            # Everything is back, so the order must end at exactly 0.
+            slack = Decimal(str(po["total_amount"])) - total_taxable
+            if abs(slack) <= _TOTAL_SLACK:
+                total_taxable += slack
         total_adjustment = total_taxable + total_vat
         # note_no is unique per tenant, so it comes from the note's own id, not the PO's.
         note_id = uuid4()
-        note_no = f"DN-{datetime.now().strftime('%Y%m%d')}-{note_id.hex[:8].upper()}"
+        note_no = f"DN-{shop_now().strftime('%Y%m%d')}-{note_id.hex[:8].upper()}"
 
         # 3. Insert Debit Note (Mushak 6.8)
         dn_row = await conn.fetchrow(
             """
             INSERT INTO tenant_data.debit_notes (
                 id, tenant_id, note_no, reason, reference_id, po_id, supplier_id,
-                adjustment_amount_taxable, adjustment_amount_vat, total_adjustment
-            ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9)
+                adjustment_amount_taxable, adjustment_amount_vat, total_adjustment, request_id
+            ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10)
             RETURNING *
             """,
             note_id, ctx.tenant_id, note_no, body.reason, body.po_id, po["supplier_id"],
-            total_taxable, total_vat, total_adjustment
+            total_taxable, total_vat, total_adjustment, body.request_id
         )
 
         await conn.execute(
@@ -137,5 +309,9 @@ async def create_purchase_return(ctx: TenantCtxDep, body: PurchaseReturnCreate, 
                 conn, ctx, branch_id, product_id, "out", qty, "purchase_return", dn_row["id"],
                 f"Purchase Return: {note_no}",
             )
+        await post_purchase_return(
+            conn, ctx, note_id=dn_row["id"], credited=total_taxable, text=f"Return to supplier {note_no}",
+            branch_id=branch_id, created_by=auth["uid"],
+        )
 
     return DebitNoteOut(**dict(dn_row))

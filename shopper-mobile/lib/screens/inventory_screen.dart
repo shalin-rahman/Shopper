@@ -1,12 +1,23 @@
-import '../core/design_system.dart';
-import '../widgets/index.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/bloc/products/products_bloc.dart';
+import '../core/design_system.dart';
+import '../core/di/injection.dart';
+import '../core/localized_text.dart';
+import '../core/money.dart';
+import '../data/repositories/auth_repository.dart';
+import '../data/sources/local/preferences/app_preferences.dart';
+import '../domain/entities/product.dart';
+import '../widgets/index.dart';
+import 'home_screen.dart' show RefusedAdjustmentsNotice;
 
 class InventoryScreen extends StatefulWidget {
-  const InventoryScreen({super.key});
+  const InventoryScreen({super.key, this.loadRole});
+
+  // Tests pass this; the app reads the token.
+  final Future<String?> Function()? loadRole;
 
   @override
   State<InventoryScreen> createState() => _InventoryScreenState();
@@ -14,10 +25,17 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryScreenState extends State<InventoryScreen> {
   final TextEditingController _searchController = TextEditingController();
+  bool _mayAdjust = false;
+
+  Future<void> _loadRole() async {
+    final role = await (widget.loadRole ?? () => signedInRole(getIt<AppPreferences>()))();
+    if (mounted) setState(() => _mayAdjust = mayAdjustStock(role));
+  }
 
   @override
   void initState() {
     super.initState();
+    _loadRole();
     context.read<ProductsBloc>().add(const ProductsLoaded());
   }
 
@@ -31,27 +49,29 @@ class _InventoryScreenState extends State<InventoryScreen> {
     context.read<ProductsBloc>().add(ProductsSearched(query));
   }
 
-  void _showAdjustmentDialog(BuildContext context, dynamic product) {
+  void _showAdjustmentDialog(BuildContext context, Product product, AppLocalizations l10n) {
     double quantity = 1.0;
     String type = 'damage';
     String notes = '';
-    
+    final productsBloc = context.read<ProductsBloc>();
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+
     final types = [
-      {'value': 'damage', 'label': 'Damaged'},
-      {'value': 'gift_out', 'label': 'Gift/Promotional'},
-      {'value': 'expired', 'label': 'Expired'},
-      {'value': 'lost', 'label': 'Lost/Theft'},
-      {'value': 'correction', 'label': 'Audit Correction'},
+      {'value': 'damage', 'label': l10n.reasonDamaged},
+      {'value': 'gift_out', 'label': l10n.reasonGiftOut},
+      {'value': 'expired', 'label': l10n.reasonExpired},
+      {'value': 'return_out', 'label': l10n.reasonReturnOut},
+      {'value': 'out', 'label': l10n.reasonAuditOut},
     ];
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => Container(
+      builder: (modalContext) => StatefulBuilder(
+        builder: (modalContext, setState) => Container(
           padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom,
+            bottom: MediaQuery.of(modalContext).viewInsets.bottom,
           ),
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -66,21 +86,24 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Adjust Stock', style: kHeadline6.copyWith(fontWeight: FontWeight.w900)),
+                    Text(l10n.adjustStock, style: kHeadline6.copyWith(fontWeight: FontWeight.w900)),
                     IconButton(
                       icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => Navigator.pop(modalContext),
                     ),
                   ],
                 ),
                 Text(
-                  product.displayName,
+                  productName(l10n, product),
                   style: kBodyMedium.copyWith(color: kPrimaryColor, fontWeight: FontWeight.bold),
                 ),
                 const ShopperDivider(),
-                
+
                 // Adjustment Type
-                const Text('Adjustment Reason', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey)),
+                Text(
+                  l10n.adjustmentReason,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey),
+                ),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -88,11 +111,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     final isSelected = type == t['value'];
                     return FilterChip(
                       selected: isSelected,
-                      label: Text(t['label']!, style: TextStyle(
-                        fontSize: 12, 
-                        color: isSelected ? Colors.white : Colors.black87,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      )),
+                      label: Text(
+                        t['label']!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isSelected ? Colors.white : Colors.black87,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
                       selectedColor: kPrimaryColor,
                       checkmarkColor: Colors.white,
                       onSelected: (val) => setState(() => type = t['value']!),
@@ -103,26 +129,43 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 // Quantity
                 Row(
                   children: [
-                    const Expanded(
-                      child: Text('Quantity to Deduct', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey)),
+                    Expanded(
+                      child: Text(
+                        l10n.quantityToDeduct,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey),
+                      ),
                     ),
                     Row(
                       children: [
                         IconButton(
                           icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
-                          onPressed: quantity > 1 ? () => setState(() => quantity--) : null,
+                          onPressed: quantity > 1 ? () => setState(() => quantity = roundQty(quantity - 1)) : null,
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          decoration: BoxDecoration(
-                            border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
-                            borderRadius: BorderRadius.circular(8),
+                        InkWell(
+                          onTap: product.allowDecimal
+                              ? () async {
+                                  final given =
+                                      await askQuantity(modalContext, product, initial: quantity, byMoney: false);
+                                  if (given != null && modalContext.mounted) setState(() => quantity = given);
+                                }
+                              : null,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              product.allowDecimal
+                                  ? '${formatQty(quantity)} ${product.unit ?? ''}'
+                                  : formatQty(quantity),
+                              style: kHeadline6,
+                            ),
                           ),
-                          child: Text(quantity.toInt().toString(), style: kHeadline6),
                         ),
                         IconButton(
                           icon: const Icon(Icons.add_circle_outline, color: Colors.green),
-                          onPressed: () => setState(() => quantity++),
+                          onPressed: () => setState(() => quantity = roundQty(quantity + 1)),
                         ),
                       ],
                     ),
@@ -131,26 +174,30 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
                 // Notes
                 ShopperInputField(
-                  label: 'Notes (Optional)',
+                  label: l10n.notesOptional,
                   onChanged: (val) => notes = val,
-                  
                 ),
 
                 const SizedBox(height: kSpacing12),
-                
+
                 ShopperPrimaryButton(
-                  text: 'Confirm Adjustment',
+                  text: l10n.confirmAdjustment,
                   onPressed: () {
-                    context.read<ProductsBloc>().add(AdjustStockRequested(
-                      sku: product.sku,
+                    final sku = product.sku?.trim() ?? '';
+                    if (sku.isEmpty) {
+                      Navigator.pop(modalContext);
+                      return;
+                    }
+                    productsBloc.add(AdjustStockRequested(
+                      sku: sku,
                       quantity: quantity,
                       type: type,
                       notes: notes,
                       reasonCode: type.toUpperCase(),
                     ));
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Adjustment recorded and syncing...')),
+                    Navigator.pop(modalContext);
+                    scaffoldMessenger.showSnackBar(
+                      SnackBar(content: Text(l10n.adjustmentRecordedSyncing)),
                     );
                   },
                 ),
@@ -164,10 +211,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-
+    final l10n = AppLocalizations.of(context)!;
 
     return ShopperScreen(
-      title: 'Inventory Audit',
+      title: l10n.inventoryAudit,
       body: ShopperColumn(
         spacing: kSpacing16,
         children: [
@@ -175,10 +222,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
             padding: const EdgeInsets.symmetric(horizontal: kSpacing16),
             child: ShopperSearchBar(
               controller: _searchController,
-              hintText: 'Search SKU or Name...',
+              hintText: l10n.searchSkuOrName,
               onChanged: _onSearchChanged,
             ),
           ),
+
+          const RefusedAdjustmentsNotice(),
 
           Expanded(
             child: BlocBuilder<ProductsBloc, ProductsState>(
@@ -187,8 +236,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   return const Center(child: ShopperLoadingIndicator());
                 } else if (state is ProductsLoadSuccess) {
                   if (state.products.isEmpty) {
-                    return const ShopperEmptyState(
-                      title: 'Inventory', icon: Icons.inventory_2_outlined, message: 'No items matching search', action: SizedBox.shrink(),
+                    return ShopperEmptyState(
+                      title: l10n.inventoryAudit,
+                      icon: Icons.inventory_2_outlined,
+                      message: l10n.noMatchingItems,
+                      action: const SizedBox.shrink(),
                     );
                   }
 
@@ -216,11 +268,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(product.displayName, style: kBodyLarge.copyWith(fontWeight: FontWeight.bold)),
+                                  Text(productName(l10n, product), style: kBodyLarge.copyWith(fontWeight: FontWeight.bold)),
                                   Text('SKU: ${product.sku}', style: kBodySmall.copyWith(color: Colors.grey)),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Stock: ${product.stockQuantity.toInt()}', 
+                                    '${l10n.stockLabel}: ${formatQty(product.stockQuantity)}',
                                     style: TextStyle(
                                       color: product.stockQuantity < 5 ? Colors.red : Colors.green,
                                       fontWeight: FontWeight.bold,
@@ -230,18 +282,20 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 ],
                               ),
                             ),
-                            ShopperSecondaryButton(
-                              text: 'Adjust',
-                              
-                              onPressed: () => _showAdjustmentDialog(context, product),
-                            ),
+                            if (_mayAdjust)
+                              ShopperSecondaryButton(
+                                text: l10n.adjustLabel,
+                                onPressed: (product.sku != null && product.sku!.trim().isNotEmpty)
+                                    ? () => _showAdjustmentDialog(context, product, l10n)
+                                    : null,
+                              ),
                           ],
                         ),
                       );
                     },
                   );
                 } else if (state is ProductsError) {
-                  return Center(child: ShopperErrorText(error: state.message));
+                  return Center(child: ShopperErrorText(error: errorText(l10n, state.message)));
                 }
                 return const SizedBox.shrink();
               },

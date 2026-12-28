@@ -1,0 +1,162 @@
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
+import 'package:shopper_mobile/domain/entities/cart.dart';
+import 'package:shopper_mobile/domain/entities/product.dart';
+import 'package:shopper_mobile/l10n/app_localizations.dart';
+import 'package:shopper_mobile/screens/cart_screen.dart';
+
+class _MockCartBloc extends MockBloc<CartEvent, CartState> implements CartBloc {}
+
+void main() {
+  testWidgets('kilos, pieces and boxes fit at 360 px in Bangla, and each is changed its own way', (tester) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final now = DateTime(2026);
+    const box = ProductPack(id: 'k1', nameEn: 'box', nameBn: 'বক্স', factor: 24, sellPrice: 130, unit: 'pcs');
+    Product product(String id, String name, {bool weighed = false, List<ProductPack> packs = const []}) => Product(
+          id: id, nameEn: name, nameBn: 'অতিরিক্ত লম্বা নামের পণ্য $id', price: 89.5, stockQuantity: 9, isActive: true,
+          isTaxable: false, unit: weighed ? 'kg' : 'pcs', allowDecimal: weighed, packs: packs,
+          createdAt: now, updatedAt: now,
+        );
+    CartItem line(String id, Product p, double quantity, [ProductPack? pack]) =>
+        CartItem(id: id, product: p, quantity: quantity, unitPrice: 89.5, pack: pack, vatRatePct: 0, addedAt: now);
+    final bloc = _MockCartBloc();
+    when(() => bloc.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c',
+      items: [
+        line('kg', product('p1', 'Lentils', weighed: true), 0.333),
+        line('box', product('p2', 'Soap', packs: const [box]), 48, box),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    )));
+    await tester.pumpWidget(BlocProvider<CartBloc>.value(
+      value: bloc,
+      child: const MaterialApp(
+        locale: Locale('bn'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: CartScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('= ৳29.80'), findsOneWidget);
+    expect(find.text('= ৳260.00'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('রাউন্ডিং'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.text('0.333 kg'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.enterText(find.byKey(const Key('quantity-pad')), '১.২৫৫');
+    await tester.pump();
+    await tester.tap(find.text('নিশ্চিত করুন'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('বক্স (24 pcs)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('বক্স (24 pcs)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('pcs').last);
+    await tester.pumpAndSettle();
+    verify(() => bloc.add(const CartItemUpdated(cartItemId: 'box', quantity: 3))).called(1);
+    verify(() => bloc.add(const CartItemUpdated(cartItemId: 'kg', quantity: 1.255))).called(1);
+    verify(() => bloc.add(const CartItemPackChanged(cartItemId: 'box'))).called(1);
+  });
+
+  testWidgets('a tap on the count takes a typed whole number past 99', (tester) async {
+    final now = DateTime(2026);
+    final bloc = _MockCartBloc();
+    when(() => bloc.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c',
+      items: [
+        CartItem(
+          id: 'soap',
+          product: Product(
+              id: 'p1', nameEn: 'Soap', price: 10, stockQuantity: 999, isActive: true, isTaxable: false,
+              unit: 'pcs', createdAt: now, updatedAt: now),
+          quantity: 99,
+          unitPrice: 10,
+          vatRatePct: 0,
+          addedAt: now,
+        ),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    )));
+    await tester.pumpWidget(BlocProvider<CartBloc>.value(
+      value: bloc,
+      child: const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: CartScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // 99 is no longer where the plus button stops.
+    await tester.tap(find.byIcon(Icons.add));
+    verify(() => bloc.add(const CartItemUpdated(cartItemId: 'soap', quantity: 100))).called(1);
+
+    await tester.tap(find.text('99'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('quantity-pad')), '2.5');
+    await tester.pump();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quantity-pad')), findsOneWidget); // a fraction is not taken
+    await tester.enterText(find.byKey(const Key('quantity-pad')), '২৫০');
+    await tester.pump();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    verify(() => bloc.add(const CartItemUpdated(cartItemId: 'soap', quantity: 250))).called(1);
+  });
+
+  testWidgets('the rounding of the bill is shown when there is some', (tester) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final now = DateTime(2026);
+    final bloc = _MockCartBloc();
+    when(() => bloc.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c',
+      items: [
+        CartItem(
+          id: 'i1',
+          product: Product(
+            id: 'p1', nameEn: 'Biscuit', price: 34.27, stockQuantity: 9, isActive: true, isTaxable: false,
+            createdAt: now, updatedAt: now,
+          ),
+          quantity: 1,
+          unitPrice: 34.27,
+          addedAt: now,
+        ),
+      ],
+      totalDecimals: 0,
+      createdAt: now,
+      updatedAt: now,
+    )));
+    await tester.pumpWidget(BlocProvider<CartBloc>.value(
+      value: bloc,
+      child: const MaterialApp(
+        locale: Locale('bn'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: CartScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('রাউন্ডিং'), findsOneWidget);
+    expect(find.text('-0.27'), findsOneWidget);
+    expect(find.text('34.00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
-import '../widgets/index.dart';
 import '../core/design_system.dart';
+import '../navigation/app_router.dart';
+import '../widgets/index.dart';
 
 class ReportsScreen extends StatelessWidget {
   const ReportsScreen({super.key});
@@ -9,7 +10,7 @@ class ReportsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    
+
     return ShopperScreen(
       title: l10n.reports,
       body: SingleChildScrollView(
@@ -17,17 +18,47 @@ class ReportsScreen extends StatelessWidget {
         child: ShopperColumn(
           spacing: kSpacing16,
           children: [
-            _buildReportCard(context, 'Inventory Summary', 'Detailed valuation of stock', Icons.inventory),
-            _buildReportCard(context, 'Sales Register', 'Daily and monthly sales logs', Icons.receipt_long, onTap: () => Navigator.pushNamed(context, '/sales-register')),
-            _buildReportCard(context, 'VAT Report', 'Mushak compliance exports', Icons.account_balance),
-            _buildReportCard(context, 'Business Analytics', 'ITR & EOQ metrics', Icons.insights),
+            _buildReportCard(
+              context,
+              l10n.inventorySummary,
+              l10n.inventorySummaryDesc,
+              Icons.inventory,
+              onTap: () => Navigator.pushNamed(context, AppRouter.inventorySummary),
+            ),
+            _buildReportCard(
+              context,
+              l10n.salesRegister,
+              l10n.salesRegisterDesc,
+              Icons.receipt_long,
+              onTap: () => Navigator.pushNamed(context, AppRouter.salesRegister),
+            ),
+            _buildReportCard(
+              context,
+              l10n.vatReport,
+              l10n.vatReportDesc,
+              Icons.account_balance,
+              onTap: () => Navigator.pushNamed(context, AppRouter.vatReport),
+            ),
+            _buildReportCard(
+              context,
+              l10n.businessAnalytics,
+              l10n.businessAnalyticsDesc,
+              Icons.insights,
+              onTap: () => Navigator.pushNamed(context, AppRouter.businessAnalytics),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildReportCard(BuildContext context, String title, String subtitle, IconData icon, {VoidCallback? onTap}) {
+  Widget _buildReportCard(
+    BuildContext context,
+    String title,
+    String subtitle,
+    IconData icon, {
+    VoidCallback? onTap,
+  }) {
     return ShopperCard(
       child: ListTile(
         leading: CircleAvatar(

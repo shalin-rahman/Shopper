@@ -32,11 +32,13 @@ import '../../domain/usecases/orders/get_orders_usecase.dart';
 import '../../domain/usecases/orders/sync_orders_usecase.dart';
 import '../../domain/usecases/settings/get_settings_usecase.dart';
 import '../../domain/usecases/settings/update_settings_usecase.dart';
+import '../services/printer_service.dart';
 import '../bloc/auth/auth_bloc.dart';
 import '../bloc/products/products_bloc.dart';
 import '../bloc/cart/cart_bloc.dart';
 import '../bloc/orders/orders_bloc.dart';
 import '../bloc/settings/settings_bloc.dart';
+import '../bloc/printer/printer_bloc.dart';
 
 final getIt = GetIt.instance;
 
@@ -74,6 +76,7 @@ Future<void> setupDependencyInjection() async {
     () => AuthRepositoryImpl(
       apiClient: getIt<ApiClient>(),
       preferences: getIt<AppPreferences>(),
+      database: getIt<AppDatabase>(),
     ),
   );
 
@@ -85,16 +88,18 @@ Future<void> setupDependencyInjection() async {
   );
 
   getIt.registerLazySingleton<CartRepository>(
-    () => CartRepositoryImpl(getIt<AppDatabase>()),
+    () => CartRepositoryImpl(getIt<AppDatabase>(), getIt<AppPreferences>()),
   );
 
   getIt.registerLazySingleton<OrderRepository>(
-    () => OrderRepositoryImpl(getIt<AppDatabase>(), getIt<ApiClient>()),
+    () => OrderRepositoryImpl(getIt<AppDatabase>(), getIt<ApiClient>(), getIt<AppPreferences>()),
   );
 
   getIt.registerLazySingleton<SettingsRepository>(
-    () => SettingsRepositoryImpl(getIt<AppPreferences>()),
+    () => SettingsRepositoryImpl(getIt<AppPreferences>(), getIt<ApiClient>()),
   );
+
+  getIt.registerLazySingleton<PrinterService>(() => PrinterService());
 
   // Use Cases
   // Auth
@@ -136,6 +141,10 @@ Future<void> setupDependencyInjection() async {
     () => UpdateCartItemUseCase(getIt<CartRepository>()),
   );
 
+  getIt.registerLazySingleton<ChangePackUseCase>(
+    () => ChangePackUseCase(getIt<CartRepository>()),
+  );
+
   getIt.registerLazySingleton<RemoveFromCartUseCase>(
     () => RemoveFromCartUseCase(getIt<CartRepository>()),
   );
@@ -153,6 +162,10 @@ Future<void> setupDependencyInjection() async {
     () => GetOrdersUseCase(getIt<OrderRepository>()),
   );
 
+  getIt.registerLazySingleton<SyncOrdersUseCase>(
+    () => SyncOrdersUseCase(getIt<OrderRepository>()),
+  );
+
   // Settings
   getIt.registerLazySingleton<GetSettingsUseCase>(
     () => GetSettingsUseCase(getIt<SettingsRepository>()),
@@ -167,6 +180,7 @@ Future<void> setupDependencyInjection() async {
     () => AuthBloc(
       loginUseCase: getIt<LoginUseCase>(),
       logoutUseCase: getIt<LogoutUseCase>(),
+      authRepository: getIt<AuthRepository>(),
     ),
   );
 
@@ -176,6 +190,8 @@ Future<void> setupDependencyInjection() async {
       searchProductsUseCase: getIt<SearchProductsUseCase>(),
       adjustStockUseCase: getIt<AdjustStockUseCase>(),
       syncAdjustmentsUseCase: getIt<SyncAdjustmentsUseCase>(),
+      savedProducts: () async =>
+          (await getIt<ProductRepository>().getLocalProducts()).getOrElse(() => const []),
     ),
   );
 
@@ -184,6 +200,7 @@ Future<void> setupDependencyInjection() async {
       addToCartUseCase: getIt<AddToCartUseCase>(),
       getCartUseCase: getIt<GetCartUseCase>(),
       updateCartItemUseCase: getIt<UpdateCartItemUseCase>(),
+      changePackUseCase: getIt<ChangePackUseCase>(),
       removeFromCartUseCase: getIt<RemoveFromCartUseCase>(),
       clearCartUseCase: getIt<ClearCartUseCase>(),
     ),
@@ -202,5 +219,9 @@ Future<void> setupDependencyInjection() async {
       getSettingsUseCase: getIt<GetSettingsUseCase>(),
       updateSettingsUseCase: getIt<UpdateSettingsUseCase>(),
     ),
+  );
+
+  getIt.registerFactory<PrinterBloc>(
+    () => PrinterBloc(getIt<PrinterService>(), getIt<AppPreferences>(), getIt<ProductRepository>()),
   );
 }

@@ -9,11 +9,12 @@ import { LocaleService, ShopperLang } from './core/i18n/locale.service';
 import { visibleNav } from './core/nav/nav-items';
 import { TenantSettingsStore } from './core/tenant/tenant-settings.store';
 import { SHOPPER_THEMES, ShopperTheme, ThemeService } from './core/theme/theme.service';
+import { ApiHealthStatusComponent } from './shared/components/api-health-status.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslocoPipe],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslocoPipe, ApiHealthStatusComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss',
 })
@@ -28,7 +29,7 @@ export class AppComponent {
   readonly bare = toSignal(
     this.router.events.pipe(
       filter((e): e is NavigationEnd => e instanceof NavigationEnd),
-      map((e) => /^\/(login|checkout)(\/|\?|$)/.test(e.urlAfterRedirects)),
+      map((e) => /^\/(login|register|marketplace|checkout|privacy|terms)(\/|\?|$)/.test(e.urlAfterRedirects)),
     ),
     { initialValue: false },
   );

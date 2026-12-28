@@ -1,54 +1,172 @@
 from __future__ import annotations
 
+import json
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import asyncpg
 import asyncpg.exceptions
 from fastapi import APIRouter, HTTPException, Response
-from reportlab.graphics.barcode import code128
-from reportlab.lib.units import inch
-from reportlab.pdfgen import canvas
 
-from core.dependencies import BranchDep, SettingsDep, StaffDep
+from core.dependencies import BranchDep, ManagerDep, SettingsDep, StaffDep
 from core.tenant_context import TenantCtxDep
-from schemas import ProductCreate, ProductOut, ProductUpdate
+from schemas import (
+    BrandOut,
+    CategoryCreate,
+    CategoryOut,
+    LabelRequest,
+    PackCreate,
+    PackOut,
+    PackUpdate,
+    ProductCreate,
+    ProductOut,
+    ProductUpdate,
+    VariantRequest,
+    VariantResult,
+)
+from services.brand_data import MANUFACTURERS, manufacturer_of
+from services.ledger import EQUITY, STOCK_LOSS, post_stock
+from services.price_tags import price_tags_pdf
 from services.stock import record_movement
+from services.units import require_qty
 from utils.codes import barcode_for_sku, qr_payload_for_product
 
 router = APIRouter(prefix="/v1/tenant/products", tags=["products"])
+
+_COLUMNS = (
+    "id, tenant_id, category_id, sku, name_en, name_bn, description_en, description_bn, unit, "
+    "buy_price, sell_price, mrp, vat_rate_pct, barcode, qr_payload, stock_quantity, is_active, "
+    "marketplace_enabled, brand, manufacturer, size, color, variant_group, model, material, supplier_id, hs_code, "
+    "shelf_location, warranty_months, reorder_level, attributes, created_at, updated_at"
+)
+
+# Saved after the insert, the same way an edit saves them.
+_DETAIL_FIELDS = (
+    "manufacturer", "model", "material", "supplier_id", "hs_code", "shelf_location", "warranty_months",
+    "reorder_level",
+)
+
+
+def _for_role(product: ProductOut, auth: dict) -> ProductOut:
+    """A cashier may not see what the shop paid (D7)."""
+    if auth.get("role") == "cashier":
+        product.buy_price = None
+    return product
+
+
+async def _check_links(conn, fields: dict, product_id: UUID | None) -> None:
+    """The supplier must be this shop's, and no other product may already use the barcode."""
+    if fields.get("supplier_id") is not None and not await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM tenant_data.suppliers WHERE id = $1)", fields["supplier_id"]
+    ):
+        raise HTTPException(status_code=422, detail="Supplier does not exist for this tenant")
+    if fields.get("barcode") is not None:
+        other = await conn.fetchval(
+            "SELECT sku FROM tenant_data.products WHERE barcode = $1 AND is_active "
+            "AND id IS DISTINCT FROM $2::uuid LIMIT 1",
+            fields["barcode"], product_id,
+        )
+        if other:
+            raise HTTPException(status_code=409, detail=f"Barcode is already used by {other}")
+        await _check_pack_barcodes(conn, fields["barcode"])
+
+
+async def _check_pack_barcodes(conn, barcode: str, pack_id: UUID | None = None) -> None:
+    """A barcode names one thing in the shop: a product or a pack."""
+    other = await conn.fetchrow(
+        "SELECT k.name_en, p.sku FROM tenant_data.product_packs k JOIN tenant_data.products p ON p.id = k.product_id "
+        "WHERE k.barcode = $1 AND k.is_active AND k.id IS DISTINCT FROM $2::uuid LIMIT 1",
+        barcode, pack_id,
+    )
+    if other:
+        raise HTTPException(status_code=409, detail=f"Barcode is already used by {other['name_en']} of {other['sku']}")
+
+
+async def _update_row(conn, product_id: UUID, fields: dict):
+    set_parts = []
+    args = []
+    for key, value in fields.items():
+        cast = ""
+        if key == "attributes":
+            value, cast = json.dumps(value), "::jsonb"
+        args.append(value)
+        set_parts.append(f"{key} = ${len(args)}{cast}")
+    set_parts.append("updated_at = now()")
+    args.append(product_id)
+    return await conn.fetchrow(
+        f"UPDATE tenant_data.products SET {', '.join(set_parts)} WHERE id = ${len(args)} RETURNING {_COLUMNS}",
+        *args,
+    )
+
+
+@router.get("/categories", response_model=list[CategoryOut])
+async def list_categories(ctx: TenantCtxDep, _auth: StaffDep):
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            "SELECT id, name_en, name_bn FROM tenant_data.product_categories ORDER BY sort_order, name_en"
+        )
+    return [CategoryOut(**dict(r)) for r in rows]
+
+
+@router.post("/categories", response_model=CategoryOut, status_code=201)
+async def create_category(ctx: TenantCtxDep, body: CategoryCreate, _auth: ManagerDep):
+    name = body.name_en.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Name must not be blank")
+    slug = "-".join(name.lower().split())
+    try:
+        async with ctx.transaction() as conn:
+            row = await conn.fetchrow(
+                "INSERT INTO tenant_data.product_categories (tenant_id, name_en, name_bn, slug) "
+                "VALUES ($1, $2, $3, $4) RETURNING id, name_en, name_bn",
+                ctx.tenant_id, name, (body.name_bn or "").strip() or name, slug,
+            )
+    except asyncpg.exceptions.UniqueViolationError:
+        raise HTTPException(status_code=409, detail="Category already exists")
+    return CategoryOut(**dict(row))
+
+
+@router.get("/brands", response_model=list[BrandOut])
+async def list_brands(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDep):
+    """Brands to choose from: the shared list, and the ones this shop typed itself."""
+    brands: dict[str, BrandOut] = {}
+    if ctx.dedicated_db is not None or not settings.testing:
+        async with ctx.transaction() as conn:
+            rows = await conn.fetch(
+                "SELECT btrim(brand) AS name, max(manufacturer) AS manufacturer FROM tenant_data.products "
+                "WHERE btrim(brand) <> '' GROUP BY 1 ORDER BY 1"
+            )
+        brands = {r["name"].lower(): BrandOut(**dict(r)) for r in rows}
+    # The shared list wins, so a known brand always has the same spelling and maker.
+    brands |= {name.lower(): BrandOut(name=name, manufacturer=maker) for name, maker in MANUFACTURERS.items()}
+    return sorted(brands.values(), key=lambda b: b.name.lower())
+
 
 @router.get("", response_model=list[ProductOut])
 async def list_products(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDep):
     if ctx.dedicated_db is None and settings.testing:
         from utils.seed_loader import products as seed_products
         return [
-            ProductOut(**{k: Decimal(v) if k in ("buy_price", "sell_price", "mrp", "vat_rate_pct", "stock_quantity") and v else v for k, v in p.items()})
+            _for_role(ProductOut(**{k: Decimal(v) if k in ("buy_price", "sell_price", "mrp", "vat_rate_pct", "stock_quantity") and v else v for k, v in p.items()}), _auth)
             for p in seed_products(ctx.subdomain or "demo")
         ]
 
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
-            """
-            SELECT id, tenant_id, category_id, sku, name_en, name_bn,
-                   description_en, description_bn, unit,
-                   buy_price, sell_price, mrp, vat_rate_pct,
-                   barcode, qr_payload, stock_quantity, is_active, marketplace_enabled, created_at, updated_at
+            f"""
+            SELECT {_COLUMNS}
             FROM tenant_data.products
             ORDER BY sku
             """
         )
-    return [_row_to_out(r) for r in rows]
+    return [_for_role(_row_to_out(r), _auth) for r in rows]
 
 @router.get("/{product_id}", response_model=ProductOut)
 async def get_product(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
     async with ctx.transaction() as conn:
         row = await conn.fetchrow(
-            """
-            SELECT id, tenant_id, category_id, sku, name_en, name_bn,
-                   description_en, description_bn, unit,
-                   buy_price, sell_price, mrp, vat_rate_pct,
-                   barcode, qr_payload, stock_quantity, is_active, marketplace_enabled, created_at, updated_at
+            f"""
+            SELECT {_COLUMNS}
             FROM tenant_data.products
             WHERE id = $1
             """,
@@ -56,11 +174,11 @@ async def get_product(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
         )
     if not row:
         raise HTTPException(status_code=404, detail="Product not found")
-    return _row_to_out(row)
+    return _for_role(_row_to_out(row), _auth)
 
 @router.post("", response_model=ProductOut, status_code=201)
-async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: SettingsDep, _auth: StaffDep, branch: BranchDep):
-    bc = barcode_for_sku(body.sku)
+async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: SettingsDep, auth: ManagerDep, branch: BranchDep):
+    bc = body.barcode or barcode_for_sku(body.sku)
     qr = qr_payload_for_product(settings.storefront_public_base_url or "", ctx.subdomain, body.sku)
 
     async with ctx.transaction() as conn:
@@ -72,20 +190,26 @@ async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: Setti
                 )
                 if not category_exists:
                     raise HTTPException(status_code=422, detail="Category does not exist for this tenant")
+            details = {k: getattr(body, k) for k in _DETAIL_FIELDS if getattr(body, k) is not None}
+            # A known brand names its maker, unless the shop gave one.
+            if not body.manufacturer and (maker := manufacturer_of(body.brand)):
+                details["manufacturer"] = maker
+            if body.attributes:
+                details["attributes"] = body.attributes
+            await _check_links(conn, {**details, "barcode": body.barcode}, None)
+            if not body.barcode:
+                await _check_pack_barcodes(conn, bc)
 
             row = await conn.fetchrow(
-                """
+                f"""
                 INSERT INTO tenant_data.products (
                     tenant_id, category_id, sku, name_en, name_bn,
                     description_en, description_bn, unit,
                     buy_price, sell_price, mrp, vat_rate_pct,
-                    barcode, qr_payload, stock_quantity, is_active, marketplace_enabled
+                    barcode, qr_payload, stock_quantity, is_active, marketplace_enabled, brand, size, color
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, true, $16)
-                RETURNING id, tenant_id, category_id, sku, name_en, name_bn,
-                          description_en, description_bn, unit,
-                          buy_price, sell_price, mrp, vat_rate_pct,
-                          barcode, qr_payload, stock_quantity, is_active, marketplace_enabled, created_at, updated_at
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, true, $16, $17, $18, $19)
+                RETURNING {_COLUMNS}
                 """,
                 ctx.tenant_id,
                 body.category_id,
@@ -103,26 +227,36 @@ async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: Setti
                 qr,
                 Decimal("0"),
                 body.marketplace_enabled,
+                body.brand,
+                body.size,
+                body.color,
             )
+            if details:
+                row = await _update_row(conn, row["id"], details)
 
             # The product total comes from stock_levels, so the opening stock goes in as a movement.
             if body.stock_quantity > 0:
-                await record_movement(
+                opening = await record_movement(
                     conn, ctx, await branch.resolve(conn), row["id"], "in", body.stock_quantity,
                     "manual", None, "Initial stock", unit_cost=body.buy_price, reason_code="opening",
                 )
                 row = {**dict(row), "stock_quantity": await conn.fetchval(
                     "SELECT stock_quantity FROM tenant_data.products WHERE id = $1", row["id"]
                 )}
+                await post_stock(
+                    conn, ctx, opening, EQUITY, f"Opening stock of {body.sku.strip()}", ref_type="stock_opening",
+                    created_by=auth["uid"],
+                )
         except asyncpg.exceptions.UniqueViolationError:
             raise HTTPException(status_code=409, detail="SKU already exists")
     return _row_to_out(row)
 
 @router.patch("/{product_id}", response_model=ProductOut)
-async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdate, _auth: StaffDep, branch: BranchDep):
+async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdate, auth: ManagerDep, branch: BranchDep):
     fields = body.model_dump(exclude_unset=True)
+    moved = None
     if not fields:
-        return await get_product(ctx, product_id, _auth)
+        return await get_product(ctx, product_id, auth)
 
     async with ctx.transaction() as conn:
         category_id = fields.get("category_id")
@@ -135,7 +269,7 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
                 raise HTTPException(status_code=422, detail="Category does not exist for this tenant")
 
         old = await conn.fetchrow(
-            "SELECT stock_quantity, buy_price FROM tenant_data.products WHERE id = $1 FOR UPDATE",
+            "SELECT sku, unit, stock_quantity, buy_price FROM tenant_data.products WHERE id = $1 FOR UPDATE",
             product_id,
         )
         if not old:
@@ -145,6 +279,11 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
         # trigger updates the product total, so the column is never set here. A total cannot be
         # split across branches, so this only works while no other branch holds stock.
         new_qty = fields.pop("stock_quantity", None)
+        unit = fields.get("unit", old["unit"])
+        stock = old["stock_quantity"] if new_qty is None else new_qty
+        # Stock that already breaks the rule must not stop other edits.
+        if unit != old["unit"] or stock != old["stock_quantity"]:
+            require_qty(unit, stock)
         if new_qty is not None:
             diff = Decimal(str(new_qty)) - Decimal(str(old["stock_quantity"]))
             if diff != 0:
@@ -160,73 +299,240 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
                         status_code=409,
                         detail="This product has stock at more than one branch. Use /inventory/adjust for each branch.",
                     )
-                await record_movement(
+                moved = await record_movement(
                     conn, ctx, branch_id, product_id, "in" if diff > 0 else "out", abs(diff),
                     "manual", None, "Stock adjustment",
                     unit_cost=fields.get("buy_price", old["buy_price"]), reason_code="adjustment",
                 )
 
-        set_parts = [f"{key} = ${index + 1}" for index, key in enumerate(fields.keys())]
-        set_parts.append("updated_at = now()")
-        args = list(fields.values())
-        args.append(product_id)
+        # A cleared barcode goes back to the one made from the SKU.
+        if "barcode" in fields and fields["barcode"] is None:
+            sku = await conn.fetchval("SELECT sku FROM tenant_data.products WHERE id = $1", product_id)
+            fields["barcode"] = barcode_for_sku(sku)
+        await _check_links(conn, fields, product_id)
 
-        row = await conn.fetchrow(
-            f"UPDATE tenant_data.products SET {', '.join(set_parts)} WHERE id = ${len(args)} "
-            "RETURNING id, tenant_id, category_id, sku, name_en, name_bn, description_en, description_bn, "
-            "unit, buy_price, sell_price, mrp, vat_rate_pct, barcode, qr_payload, stock_quantity, is_active, marketplace_enabled, created_at, updated_at",
-            *args,
-        )
+        row = await _update_row(conn, product_id, fields)
+        # Last: posting locks the shop, and the product was still to be written.
+        if moved:
+            raised = moved["transaction_type"] == "in"
+            await post_stock(
+                conn, ctx, moved, EQUITY if raised else STOCK_LOSS, f"Stock total of {old['sku']} corrected",
+                ref_type="stock_opening" if raised else None, created_by=auth["uid"],
+            )
     return _row_to_out(row)
 
+_PACK_COLUMNS = "id, product_id, name_en, name_bn, factor, sell_price, barcode, is_active"
+
+
+async def _pack_product(conn, product_id: UUID):
+    """The product, locked: two people changing its packs take turns."""
+    product = await conn.fetchrow("SELECT unit FROM tenant_data.products WHERE id = $1 FOR UPDATE", product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return product
+
+
+async def _check_barcode_free(conn, barcode: str, pack_id: UUID | None) -> None:
+    sku = await conn.fetchval(
+        "SELECT sku FROM tenant_data.products WHERE barcode = $1 AND is_active LIMIT 1", barcode
+    )
+    if sku:
+        raise HTTPException(status_code=409, detail=f"Barcode is already used by {sku}")
+    await _check_pack_barcodes(conn, barcode, pack_id)
+
+
+@router.get("/{product_id}/packs", response_model=list[PackOut])
+async def list_packs(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
+    """The boxes, cartons and sacks this product is bought and sold in, also the ones switched off."""
+    async with ctx.transaction() as conn:
+        rows = await conn.fetch(
+            f"SELECT {_PACK_COLUMNS} FROM tenant_data.product_packs WHERE product_id = $1"
+            " ORDER BY is_active DESC, factor, name_en",
+            product_id,
+        )
+    return [PackOut(**dict(r)) for r in rows]
+
+
+@router.post("/{product_id}/packs", response_model=PackOut, status_code=201)
+async def create_pack(ctx: TenantCtxDep, product_id: UUID, body: PackCreate, _auth: ManagerDep):
+    try:
+        async with ctx.transaction() as conn:
+            product = await _pack_product(conn, product_id)
+            require_qty(product["unit"], body.factor)
+            if body.barcode:
+                await _check_barcode_free(conn, body.barcode, None)
+            row = await conn.fetchrow(
+                f"""
+                INSERT INTO tenant_data.product_packs (
+                    tenant_id, product_id, name_en, name_bn, factor, sell_price, barcode
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                RETURNING {_PACK_COLUMNS}
+                """,
+                ctx.tenant_id, product_id, body.name_en, body.name_bn or body.name_en, body.factor,
+                body.sell_price, body.barcode,
+            )
+    except asyncpg.exceptions.UniqueViolationError as exc:
+        raise _pack_taken(exc)
+    return PackOut(**dict(row))
+
+
+@router.patch("/{product_id}/packs/{pack_id}", response_model=PackOut)
+async def update_pack(ctx: TenantCtxDep, product_id: UUID, pack_id: UUID, body: PackUpdate, _auth: ManagerDep):
+    try:
+        async with ctx.transaction() as conn:
+            product = await _pack_product(conn, product_id)
+            old = await conn.fetchrow(
+                f"SELECT {_PACK_COLUMNS} FROM tenant_data.product_packs WHERE id = $1 AND product_id = $2",
+                pack_id, product_id,
+            )
+            if not old:
+                raise HTTPException(status_code=404, detail="Pack not found")
+            new = dict(old) | body.model_dump(exclude_unset=True)
+            if any(new[key] != old[key] for key in ("name_en", "name_bn", "factor")):
+                if await conn.fetchval(
+                    """
+                    SELECT EXISTS (SELECT 1 FROM tenant_data.po_lines WHERE pack_id = $1)
+                        OR EXISTS (SELECT 1 FROM tenant_data.invoice_lines WHERE pack_id = $1)
+                    """,
+                    pack_id,
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="This pack is on a purchase or a sale, so its name and size stay. "
+                               "Switch it off and make a new one.",
+                    )
+            if new["factor"] != old["factor"]:
+                require_qty(product["unit"], new["factor"])
+            if new["is_active"] and new["barcode"] and (
+                not old["is_active"] or new["barcode"] != old["barcode"]
+            ):
+                await _check_barcode_free(conn, new["barcode"], pack_id)
+            row = await conn.fetchrow(
+                f"""
+                UPDATE tenant_data.product_packs
+                SET name_en = $2, name_bn = $3, factor = $4, sell_price = $5, barcode = $6, is_active = $7,
+                    updated_at = now()
+                WHERE id = $1
+                RETURNING {_PACK_COLUMNS}
+                """,
+                pack_id, new["name_en"], new["name_bn"], new["factor"], new["sell_price"], new["barcode"],
+                new["is_active"],
+            )
+    except asyncpg.exceptions.UniqueViolationError as exc:
+        raise _pack_taken(exc)
+    return PackOut(**dict(row))
+
+
+def _pack_taken(exc: asyncpg.exceptions.UniqueViolationError) -> HTTPException:
+    what = "Barcode is already used" if "barcode" in (exc.constraint_name or "") else "This product already has a pack with this name"
+    return HTTPException(status_code=409, detail=what)
+
+
+@router.post("/{product_id}/variants", response_model=VariantResult, status_code=201)
+async def create_variants(
+    ctx: TenantCtxDep, product_id: UUID, body: VariantRequest, settings: SettingsDep, _auth: ManagerDep
+):
+    """Make one product per size and colour, copied from this one and linked to it."""
+    combos = [(size, color) for size in body.sizes or [None] for color in body.colors or [None]]
+    if combos == [(None, None)]:
+        raise HTTPException(status_code=422, detail="Give at least one size or colour")
+    if len(combos) > 100:
+        raise HTTPException(status_code=422, detail="Make at most 100 variants at a time")
+
+    base_url = settings.storefront_public_base_url or ""
+    created = 0
+    async with ctx.transaction() as conn:
+        base = await conn.fetchrow(
+            f"SELECT {_COLUMNS} FROM tenant_data.products WHERE id = $1 FOR UPDATE", product_id
+        )
+        if not base:
+            raise HTTPException(status_code=404, detail="Product not found")
+        if base["size"] or base["color"]:
+            raise HTTPException(status_code=409, detail="This is already a variant. Start from the original product.")
+
+        for size, color in combos:
+            parts = [part for part in (size, color) if part]
+            sku = "-".join([base["sku"], *("".join(part.split()) for part in parts)])
+            label = f" ({', '.join(parts)})"
+            if len(sku) > 128:
+                raise HTTPException(status_code=422, detail=f"SKU is too long: {sku}")
+            # Random, not built from the SKU: Bangla sizes would all reduce to the same code.
+            barcode = f"V{uuid4().hex[:11].upper()}"
+            added = await conn.fetchval(
+                """
+                INSERT INTO tenant_data.products (
+                    tenant_id, category_id, sku, name_en, name_bn, description_en, description_bn, unit,
+                    buy_price, sell_price, mrp, vat_rate_pct, brand, manufacturer, model, material, supplier_id, hs_code,
+                    shelf_location, warranty_months, reorder_level, attributes,
+                    barcode, qr_payload, size, color, variant_group
+                )
+                SELECT tenant_id, category_id, $2, name_en || $3, name_bn || $3, description_en,
+                       description_bn, unit, buy_price, sell_price, mrp, vat_rate_pct, brand, manufacturer, model,
+                       material, supplier_id, hs_code, shelf_location, warranty_months, reorder_level,
+                       attributes, $4, $5, $6, $7, id
+                  FROM tenant_data.products WHERE id = $1
+                ON CONFLICT (tenant_id, sku) DO NOTHING
+                RETURNING id
+                """,
+                product_id, sku, label, barcode, qr_payload_for_product(base_url, ctx.subdomain, sku), size, color,
+            )
+            created += added is not None
+
+        # The original now only stands for the style. Hide it from the till unless it still holds stock.
+        await conn.execute(
+            "UPDATE tenant_data.products SET variant_group = $1, is_active = (stock_quantity > 0), "
+            "updated_at = now() WHERE id = $1",
+            product_id,
+        )
+    return VariantResult(created=created, skipped=len(combos) - created)
+
+
 @router.delete("/{product_id}", status_code=204)
-async def delete_product(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
+async def delete_product(ctx: TenantCtxDep, product_id: UUID, _auth: ManagerDep):
     async with ctx.transaction() as conn:
         res = await conn.execute("UPDATE tenant_data.products SET is_active = false, updated_at = now() WHERE id = $1", product_id)
     if res == "UPDATE 0": raise HTTPException(status_code=404, detail="Product not found")
     return None
 
-@router.get("/{product_id}/label", responses={200: {"content": {"application/pdf": {}}}})
-async def get_product_label(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
-    """Generate a printable PDF product label."""
+async def _tag_pdf(ctx: TenantCtxDep, wanted: list[tuple[UUID, int]], layout: str) -> Response:
     async with ctx.transaction() as conn:
-        row = await conn.fetchrow(
-            "SELECT sku, name_en, sell_price, barcode FROM tenant_data.products WHERE id = $1",
-            product_id,
+        rows = await conn.fetch(
+            "SELECT id, sku, name_en, sell_price, barcode, brand FROM tenant_data.products WHERE id = ANY($1::uuid[])",
+            [product_id for product_id, _ in wanted],
         )
-        tenant_settings = await conn.fetchrow(
+        shop = await conn.fetchval(
             "SELECT legal_title_en FROM platform.tenant_settings WHERE tenant_id = $1",
             ctx.tenant_id,
         )
-    if not row:
+    by_id = {r["id"]: r for r in rows}
+    if any(product_id not in by_id for product_id, _ in wanted):
         raise HTTPException(status_code=404, detail="Product not found")
+    pdf = price_tags_pdf(
+        shop or ctx.subdomain or "Shopper",
+        [(dict(by_id[product_id]), copies) for product_id, copies in wanted],
+        layout,
+    )
+    return Response(content=pdf, media_type="application/pdf")
 
-    tenant_name = tenant_settings["legal_title_en"] if tenant_settings and tenant_settings["legal_title_en"] else ctx.subdomain or "Shopper"
-    buf = __import__("io").BytesIO()
-    c = canvas.Canvas(buf, pagesize=(2 * inch, 1 * inch))
 
-    prod_name = str(row["name_en"])[:25]
-    price = f"BDT {row['sell_price']}" if row["sell_price"] else ""
-    barcode_val = row["barcode"] or row["sku"]
+@router.post("/labels", responses={200: {"content": {"application/pdf": {}}}})
+async def print_product_labels(ctx: TenantCtxDep, body: LabelRequest, _auth: StaffDep):
+    """Price tags for several products at once."""
+    if sum(item.copies for item in body.items) > 2400:
+        raise HTTPException(status_code=422, detail="Print at most 2400 tags at a time")
+    return await _tag_pdf(ctx, [(item.product_id, item.copies) for item in body.items], body.layout)
 
-    c.setFont("Helvetica-Bold", 6)
-    c.drawString(0.05 * inch, 0.85 * inch, tenant_name[:20])
-    c.setFont("Helvetica", 6)
-    c.drawString(0.05 * inch, 0.75 * inch, prod_name)
 
-    barcode = code128.Code128(barcode_val, barHeight=0.4 * inch, barWidth=0.012 * inch)
-    barcode.drawOn(c, 0.1 * inch, 0.25 * inch)
-
-    c.setFont("Helvetica-Bold", 8)
-    c.drawRightString(1.9 * inch, 0.1 * inch, price)
-
-    c.showPage()
-    c.save()
-
-    return Response(content=buf.getvalue(), media_type="application/pdf")
+@router.get("/{product_id}/label", responses={200: {"content": {"application/pdf": {}}}})
+async def get_product_label(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
+    """Generate a printable PDF product label."""
+    return await _tag_pdf(ctx, [(product_id, 1)], "roll")
 
 def _row_to_out(row: asyncpg.Record) -> ProductOut:
     d = dict(row)
-    for k in ("buy_price", "sell_price", "mrp", "vat_rate_pct", "stock_quantity"):
+    for k in ("buy_price", "sell_price", "mrp", "vat_rate_pct", "stock_quantity", "reorder_level"):
         if d.get(k) is not None: d[k] = Decimal(str(d[k]))
+    # The pool has no JSONB codec, so asyncpg returns the column as text.
+    if isinstance(d.get("attributes"), str):
+        d["attributes"] = json.loads(d["attributes"])
     return ProductOut(**d)

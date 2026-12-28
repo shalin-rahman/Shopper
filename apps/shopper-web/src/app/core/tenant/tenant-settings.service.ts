@@ -3,7 +3,30 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
-export interface TenantSettingsDto {
+/** What a shop prints on its invoices: contact, licences, bank and mobile wallet numbers. */
+export const PROFILE_FIELDS = [
+  'address_en',
+  'address_bn',
+  'phone',
+  'email',
+  'website',
+  'tin',
+  'trade_license_no',
+  'invoice_footer_en',
+  'invoice_footer_bn',
+  'invoice_terms',
+  'bank_name',
+  'bank_branch',
+  'bank_account_name',
+  'bank_account_no',
+  'bank_routing_no',
+  'pay_bkash_no',
+  'pay_nagad_no',
+  'pay_rocket_no',
+] as const;
+export type ProfileField = (typeof PROFILE_FIELDS)[number];
+
+export interface TenantSettingsDto extends Partial<Record<ProfileField, string | null>> {
   tenant_id: string;
   theme_id: string;
   default_language: string;
@@ -12,12 +35,20 @@ export interface TenantSettingsDto {
   legal_title_bn: string | null;
   bin: string | null;
   default_vat_rate_pct: string;
+  /** What a customer without a limit of their own may owe. Null: no limit. */
+  default_credit_limit?: string | null;
+  cashier_discount_limit_pct?: string;
+  mushak_branch_line?: boolean;
+  /** Decimals an amount is rounded to (0 to 2), for new papers only. Missing: 2. */
+  sale_line_decimals?: number;
+  purchase_line_decimals?: number;
+  bill_total_decimals?: number;
   module_access: Record<string, unknown>;
   created_at: string;
   updated_at: string;
 }
 
-export interface TenantSettingsUpdate {
+export interface TenantSettingsUpdate extends Partial<Record<ProfileField, string | null>> {
   theme_id?: string;
   default_language?: 'en' | 'bn';
   logo_url?: string | null;
@@ -25,6 +56,12 @@ export interface TenantSettingsUpdate {
   legal_title_bn?: string | null;
   bin?: string | null;
   default_vat_rate_pct?: number;
+  default_credit_limit?: number | null;
+  cashier_discount_limit_pct?: number;
+  mushak_branch_line?: boolean;
+  sale_line_decimals?: number;
+  purchase_line_decimals?: number;
+  bill_total_decimals?: number;
   module_access?: Record<string, boolean>;
 }
 

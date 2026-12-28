@@ -113,9 +113,9 @@ class ValidationUtils {
   }
 
   static ValidationResult validateBarcode(String barcode, String fieldName) {
-    // Basic barcode validation - should be numeric and reasonable length
-    if (!RegExp(r'^\d{8,18}$').hasMatch(barcode)) {
-      return ValidationResult.invalid(['$fieldName must be 8-18 digits']);
+    // Printable ASCII, as Code128 carries: the API builds barcodes from the SKU, e.g. SOAP1.
+    if (!RegExp(r'^[\x20-\x7E]{1,64}$').hasMatch(barcode)) {
+      return ValidationResult.invalid(['$fieldName must be 1-64 letters, digits or symbols']);
     }
     return ValidationResult.valid();
   }

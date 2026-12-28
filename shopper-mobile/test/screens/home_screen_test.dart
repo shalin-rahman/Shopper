@@ -1,0 +1,72 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
+import 'package:shopper_mobile/l10n/app_localizations.dart';
+import 'package:shopper_mobile/screens/home_screen.dart';
+
+import '../helpers/test_database.dart';
+
+void main() {
+  testWidgets('home shows local numbers and the shop code at 360 px in Bangla', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('bn'),
+      home: HomeScreen(
+        loadStats: () async =>
+            const HomeStats(salesTotal: 1250.5, salesCount: 3, unsyncedSales: 2, lowStock: 4),
+        loadShopCode: () async => 'demo',
+        loadRole: () async => 'manager',
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('demo'), findsOneWidget);
+    expect(find.text('৳1250.50'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+    expect(find.text('মজুদ সমন্বয়'), findsOneWidget);
+    // The test font is wider than any Bangla font, so check that the label may wrap.
+    expect(tester.widget<Text>(find.text('মজুদ সমন্বয়')).maxLines, 2);
+    expect(find.text('PRO PLAN • ACTIVE'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stock adjustment is hidden from a cashier and an accountant', (tester) async {
+    for (final role in ['cashier', 'accountant', null]) {
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(role),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: HomeScreen(
+          loadStats: () async => const HomeStats(salesTotal: 0, salesCount: 0, unsyncedSales: 0, lowStock: 0),
+          loadShopCode: () async => 'demo',
+          loadRole: () async => role,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Stock adjustment'), findsNothing, reason: '$role');
+      expect(find.byIcon(Icons.qr_code_scanner), findsOneWidget);
+    }
+  });
+
+  testWidgets('the notice asks for a manager only while stock changes are refused', (tester) async {
+    final database = createTestDatabase();
+    addTearDown(database.close);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: RefusedAdjustmentsNotice(database: database)),
+    ));
+    expect(find.byType(Text), findsNothing);
+
+    database.refusedAdjustments.value = {'a', 'b'};
+    await tester.pump();
+    expect(find.textContaining('waiting on this phone: 2. A manager must sign in'), findsOneWidget);
+  });
+}

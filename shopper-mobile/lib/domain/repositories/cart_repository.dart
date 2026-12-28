@@ -5,16 +5,22 @@ import '../entities/cart.dart';
 abstract class CartRepository {
   Future<Either<Failure, Cart>> getCart();
 
+  /// [quantity] counts packs when [packId] is given, and units otherwise.
   Future<Either<Failure, Cart>> addToCart({
     required String productId,
-    required int quantity,
+    required double quantity,
+    String? packId,
     double? discount,
     String? notes,
   });
 
+  /// Counts the line in another pack, or in units when [packId] is null.
+  Future<Either<Failure, Cart>> changePack({required String cartItemId, String? packId});
+
+  /// [quantity] counts what the line counts: packs or units.
   Future<Either<Failure, Cart>> updateCartItem({
     required String cartItemId,
-    int? quantity,
+    double? quantity,
     double? discount,
     String? notes,
   });

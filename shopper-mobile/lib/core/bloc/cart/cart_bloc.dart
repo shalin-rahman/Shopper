@@ -21,24 +21,26 @@ class CartLoaded extends CartEvent {}
 
 class ItemAddedToCart extends CartEvent {
   final String productId;
-  final int quantity;
+  final double quantity;
+  final String? packId;
   final double? discount;
   final String? notes;
 
   const ItemAddedToCart({
     required this.productId,
     required this.quantity,
+    this.packId,
     this.discount,
     this.notes,
   });
 
   @override
-  List<Object?> get props => [productId, quantity, discount, notes];
+  List<Object?> get props => [productId, quantity, packId, discount, notes];
 }
 
 class CartItemUpdated extends CartEvent {
   final String cartItemId;
-  final int? quantity;
+  final double? quantity;
   final double? discount;
   final String? notes;
 
@@ -51,6 +53,17 @@ class CartItemUpdated extends CartEvent {
 
   @override
   List<Object?> get props => [cartItemId, quantity, discount, notes];
+}
+
+/// Counts a line in another pack, or in units when [packId] is null.
+class CartItemPackChanged extends CartEvent {
+  final String cartItemId;
+  final String? packId;
+
+  const CartItemPackChanged({required this.cartItemId, this.packId});
+
+  @override
+  List<Object?> get props => [cartItemId, packId];
 }
 
 class ItemRemovedFromCart extends CartEvent {
@@ -99,6 +112,7 @@ class CartBloc extends Bloc<CartEvent, CartState> {
   final AddToCartUseCase addToCartUseCase;
   final GetCartUseCase getCartUseCase;
   final UpdateCartItemUseCase updateCartItemUseCase;
+  final ChangePackUseCase changePackUseCase;
   final RemoveFromCartUseCase removeFromCartUseCase;
   final ClearCartUseCase clearCartUseCase;
 
@@ -106,12 +120,14 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     required this.addToCartUseCase,
     required this.getCartUseCase,
     required this.updateCartItemUseCase,
+    required this.changePackUseCase,
     required this.removeFromCartUseCase,
     required this.clearCartUseCase,
   }) : super(CartInitial()) {
     on<CartLoaded>(_onCartLoaded);
     on<ItemAddedToCart>(_onItemAddedToCart);
     on<CartItemUpdated>(_onCartItemUpdated);
+    on<CartItemPackChanged>(_onCartItemPackChanged);
     on<ItemRemovedFromCart>(_onItemRemovedFromCart);
     on<CartCleared>(_onCartCleared);
   }
@@ -146,6 +162,7 @@ class CartBloc extends Bloc<CartEvent, CartState> {
       AddToCartParams(
         productId: event.productId,
         quantity: event.quantity,
+        packId: event.packId,
         discount: event.discount,
         notes: event.notes,
       ),
@@ -176,6 +193,22 @@ class CartBloc extends Bloc<CartEvent, CartState> {
         discount: event.discount,
         notes: event.notes,
       ),
+    );
+
+    result.fold(
+      (failure) => emit(CartError(failure.message)),
+      (cart) => emit(CartLoadSuccess(cart)),
+    );
+  }
+
+  Future<void> _onCartItemPackChanged(
+    CartItemPackChanged event,
+    Emitter<CartState> emit,
+  ) async {
+    emit(CartLoading());
+
+    final result = await changePackUseCase(
+      ChangePackParams(cartItemId: event.cartItemId, packId: event.packId),
     );
 
     result.fold(

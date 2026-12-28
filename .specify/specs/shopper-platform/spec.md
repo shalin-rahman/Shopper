@@ -54,6 +54,16 @@ Acceptance criteria:
 - A product is created with valid tenant-scoped identity, stock quantity, and SKU.
 - Search results are scoped to the correct tenant.
 - The initialized/migrated product schema contains stock quantity, enforces non-negative stock, and tenant-qualifies category references.
+- A shop can import all, some or whole categories of a shared product catalog. Importing again does not duplicate or overwrite products.
+- The shared catalog holds generic items and branded items. A branded item carries its brand and manufacturer. A shop picks a brand from the shared list or types its own; a known brand fills in the manufacturer. The till sync sends both, and the mobile app shows and searches them, also offline.
+- A product can carry brand, size, colour, model, material, supplier, HS code, shelf location, warranty, reorder level, factory barcode and custom fields. A barcode belongs to one product per shop.
+- Size and colour variants are separate products linked in one group.
+- The till shows size and colour on the scan card and switches between linked variants offline (R8).
+- A shop may have several bank accounts, each with its own ledger account; a bank, check or card payment may name one, else the default (R8, migration 064, `test_bank_accounts.py`).
+- An invoice keeps delivery address, delivered by, salesperson and terms; an issued invoice has a delivery challan PDF without prices; sales can be grouped by salesperson (R5, migration 065, `test_invoice_delivery.py`, `test_challan.py`).
+- Price tags with a readable barcode can be printed.
+
+Tested on PostgreSQL (2026-12-23): `test_catalog_import.py`.
 
 Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py::test_product_create_records_opening_stock`, `test_rls_isolation.py` (product fetch and category checks).
 
@@ -66,16 +76,34 @@ Acceptance criteria:
 - A partially paid invoice retains correct balance due.
 - Unpaid finalized offline sales retain the full balance due and are not represented as drafts.
 - Offline POS settlement equals the collected amount; omitted `amount_paid` means unpaid and overpayment is rejected.
+- A sale line takes up to 3 decimals for goods sold by weight, volume or length, and whole numbers for all others; at the till a wrong quantity rejects only that order. Its price is rounded half up to paisa, the same way on invoices and on sales sent by the till (U1, `test_units.py`, `line_money.json`, `test_pos_e2e.py`, tested on PostgreSQL 2026-12-25).
+- Amounts on new invoices are in whole paisa, line by line. Returns, in one or several parts, give back exactly what was sold.
+- Counter payments and collections never exceed the balance, also when two arrive at once. A collection always names its invoice.
+- After a return the invoice shows what is owed back, and refunds never exceed it.
+- A repeated payment, collection, refund or return request is recorded once. So is a repeated expense, supplier payment, supplier return or account transfer (S12, migration 048, `test_repeated_requests.py`, tested on PostgreSQL 2026-12-24).
+- Every sale, payment, collection, refund, return and cancellation posts one balanced ledger journal, once, and Accounts Receivable equals what customers owe (T1, migration 049, `test_ledger_sales.py`, tested on PostgreSQL 2026-12-24). Purchases, supplier payments and returns, stock changes, expenses and transfers do the same, and Accounts Payable equals what the shop owes suppliers (T2, migration 050, `test_ledger_purchases.py`, tested on PostgreSQL 2026-12-24). A shop from before the ledger gets one opening entry, and its owner enters cash, bank and wallet (T3, migration 051, `test_opening_balances.py`, tested on PostgreSQL 2026-12-24). The three are released together.
+- An invoice whose unpaid part takes a customer above the credit limit is not issued unless a manager allows it; a till sale is accepted and marked (T5).
+- A cashier's bill discount above the shop's limit needs a manager's sign-in at the till. A till sale priced below the list or discounted above the limit offline is accepted and marked for the office to check; a new customer typed at the till is created once (U5, migration 057, `test_till_limits.py`, tested on PostgreSQL 2026-12-26).
+- Staff see the buyer's name and phone on a till sale; the public payment link does not show them.
+- An issued invoice keeps the buyer's name, address and BIN, NID or TIN; a sale of 200,000 or more without a number is refused on the web and listed for completion from the till (V1, migration 047, `test_party_tax.py`, tested on PostgreSQL 2026-12-24).
+- Each new sale records the staff member who made it (for a till sale, the one signed in on the phone when it was made, also when another one syncs it; U3).
+- Printed invoices and receipts show the shop's own details: address, contacts, tax numbers, payment details and, on A4 papers, the logo. The till prints them too, also offline, on 58 or 80 mm paper, in English or Bangla; a reprint says "Copy" (U7).
 
-Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid) and `test_pos_e2e.py`.
+Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel with VAT, partial return with credit note, refund that raises the balance and is capped at the amount paid, an invoice keeps the branch it was created in when issued from another) and `test_pos_e2e.py`. Tested on PostgreSQL (2026-12-23): `test_sale_integrity.py` (full and part returns, paying off an old total with 4 decimals, the seller, two tills syncing at once) and `test_invoice_money.py` (payments, collections, refunds, retries; API only, the web screens are S4).
 
 ### REQ-BR-005: Inventory control and stock movement
 - Stock-in and stock-out events shall update inventory and preserve audit evidence.
 
 Acceptance criteria:
 - Stock-out reduces product quantity and reconciles with invoice or sale data.
+- A repeated receive, adjustment or transfer request is recorded once (migration 046, `test_repeated_requests.py`, tested on PostgreSQL 2026-12-24).
 - Failed steps cause transaction rollback rather than partial state.
+- Purchases, stock receipts, adjustments, transfers and returns follow the same quantity rule by unit. A return may always bring back all that is left of a line, and a product's unit cannot change to pieces while its stock is not whole (U1).
+- Stock is counted in the product's own unit only; a purchase or sale line may be given in packs, such as 2 boxes of 24 (U2, migration 053, `test_product_packs.py`, tested on PostgreSQL 2026-12-25).
+- Rounding is a setting of each shop: 0, 1 or 2 decimals for sale lines, purchase lines and the bill total; the difference on a bill is part of sales income (U18, migrations 054 and 055, `test_rounding.py`, tested on PostgreSQL 2026-12-25). The till rounds the same way, and a sale keeps the rounding it was made with, also when it is sent later (U19, `money_test.dart`, `order_sync_test.dart`).
+- A customer is retail or wholesale (a label and filter, no price change) and may have a delivery address; a supplier may have a trade licence number, bank account and mobile wallet, shown on the payment form; both may have up to 20 custom fields (R1, R2, migration 056, `test_party_details.py`, tested on PostgreSQL 2026-12-26).
 - POS sync rejects aggregate demand greater than locked, available stock.
+- Stock-in can record a batch number and expiry date; dated stock is used first-expiry-first, and stock near expiry can be listed.
 
 Tested on PostgreSQL (2026-11-27): `test_commerce_flows.py` (an issue above stock is refused and changes nothing; stock without cost layers sells at the backfilled cost, migration 033) and `test_pos_e2e.py`.
 
@@ -88,6 +116,7 @@ Acceptance criteria:
 - Valid orders sync successfully.
 - Invalid payloads are rejected with clear error semantics.
 - Mobile tender values are API-compatible, with explicit bKash/Nagad/Rocket choices and zero-settlement credit sales.
+- Scanning or typing a product code in the app shows the product and adds it to the sale.
 
 ### REQ-BR-007: Payments and gateways
 - The platform shall support Bangladesh payment methods and verify callbacks safely.
@@ -107,6 +136,24 @@ Acceptance criteria:
 - VAT output matches transaction evidence.
 - Inventory-turnover COGS uses recorded inventory cost, not selling price.
 
+Shifts and day-end (U6, migration 058, `test_shifts.py`, tested on PostgreSQL 2026-12-26): one open shift per staff member; closing posts the cash difference; a late sale marks the closed shift and keeps the closing figures; day-end report per branch and cashier with print and Excel; the till opens and closes offline.
+
+Excel import (U11, D11, `test_excel_import.py`, tested on PostgreSQL 2026-12-26): a manager imports products with opening stock, customers and suppliers with opening dues from one `.xlsx` template. The file is checked first; it is saved whole or not at all, and a SKU or code that the shop already has is skipped.
+
+Low stock and stock count (U8, `test_stock_counts.py`, tested on PostgreSQL 2026-12-26): a branch lists its goods at or below the reorder level with a suggested quantity. A stock count is started, entered and reviewed, and a manager approves it; the differences become stock movements and one journal, and sales made after a line was entered are kept. Goods received without a cost take the average cost, then the buying price, and are refused if the product has neither.
+
+Not yet covered (checked in the code, 2026-12-24; master plan session in brackets): purchase, expense, stock movement and loss reports, and Excel and PDF for every report (U14); purchase VAT (V2). Only the 6.3 register, the sales and dues reports and the account reports export today, to Excel.
+
+Sales reports (U9, `test_sales_reports.py`, tested on PostgreSQL 2026-12-26): sales by day, product, category, brand, cashier, branch and payment method, with cost and profit, for any range and branch, and dues by age. Each report's net sales equals account `4000` for the same dates.
+
+Branch papers (R4, migration 061, `test_branch_papers.py`, tested on PostgreSQL 2026-12-27): a sale's 80 mm and till receipts carry the selling branch's address and phone when filled, else the shop's; an old invoice without a branch prints as before. The A4 PDF and the Mushak download keep the registered address and add a branch line unless the shop turns it off.
+
+Staff pay (R3, migration 062, `test_staff_pay.py`, tested on PostgreSQL 2026-12-27): staff have contact details, a joining date and a monthly salary. The admin records salary and advances by month; each is an expense paid from the chosen account. Other staff see only a daily "Salary" total in expenses, with no name.
+
+Expense details (R7, migration 063, `test_expense_details.py`, tested on PostgreSQL 2026-12-27): an expense can name a payee and a reference number and carry one receipt photo. A monthly expense is listed when due and recorded by one press, once a month; managers set them up.
+
+Tested (2026-12-24): on PostgreSQL, `test_reports_and_admin.py` checks sales by day against amounts worked out by hand and against the summary (S13, D22): late till sales, returns and refunds on their own days, drafts and cancelled invoices left out, at most 366 days, and the Excel file. It also checks that expense totals cover the whole date range and not one page, and that expiry follows the Bangladesh day at 01:00 (S14). `test_books.py` checks that the trial balance and the balance sheet balance after sales, purchases, stock changes and money at two branches, for several date ranges and per branch, and compares a profit and loss, a balance sheet and a cash book with amounts worked out by hand (T4). `test_party_credit.py` checks customer and supplier statements against what is owed, the credit limit (part paid, manager's override, two invoices issued at once, the shop's default), and that opening dues are owed but are in no sales, purchase, VAT or Mushak report (T5, migration 052).
+
 ### REQ-BR-009: Public storefront and marketplace
 - Public or storefront flows shall remain scoped to the appropriate tenant.
 
@@ -124,7 +171,9 @@ Acceptance criteria:
 - Only authorized global users can manage platform state.
 - Suspended or inactive tenants cannot process new transactions.
 
-Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspended, canceled, pending and deleted shops cannot log in or appear in listings, while trialing and past_due shops can. The role checks on transfers, supplier payments and staff create have unit tests only. Platform admin access has no DB-backed test yet.
+Not yet covered (2026-12-24): trial end dates and subscription payments are not recorded, so the trial check never acts (U15); there are no platform reports (U16).
+
+Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspended, canceled, pending and deleted shops cannot log in or appear in listings, while trialing and past_due shops can. Tested (2026-12-23): `test_reports_and_admin.py` covers, on PostgreSQL, platform admin key checks, suspend and reactivate with their audit row, and the role checks on transfers, supplier payments and staff create.
 
 ## Risks and assumptions
 - The repo contains both completed and incomplete areas; the spec must not claim production readiness without verification.
@@ -140,8 +189,19 @@ Tested (2026-11-27): on PostgreSQL, `test_public_and_lifecycle.py` shows suspend
 - Product stock is present and non-negative in both fresh schema initialization and the forward migration; product categories are tenant-qualified.
 - COGS for inventory turnover is based on stock-movement cost evidence.
 
+## Approved decisions (2026-12-23)
+- Variants are linked products, each with its own SKU, barcode, price and stock.
+- A product without a selling price is not sent to the till.
+- Stock with an expiry date is used first-expiry-first, shop-wide.
+- Every staff request checks the staff row: a disabled account or a changed role applies at once, and a password reset ends open sessions. Staff tokens last 12 hours. Built and tested on PostgreSQL (`test_staff_access.py`).
+- A cashier sells, collects dues and takes returns; prices, stock, deletes and cancelling an issued invoice need a manager (D7). The API lets cashiers take payments, collect dues and refund returns (S3); the web and the mobile app hide what a role may not do (S6); the API enforces the same limits (S7), checked for every role on the real routes in `tests/integration/test_role_matrix.py`. The buying price reads as null for a cashier.
+- Staff always picks the invoice when collecting a due (D8): the API requires it (S3) and the web form offers the customer's unpaid invoices and unpaid till sales (S4). Old records enter the accounts as one opening entry (D9). Weighed goods sell in decimals, and boxes can be sold by the piece (D10). D9 is built (T3). Of D10 the API takes decimal quantities (U1) and boxes on purchases, stock receipts and invoices (U2, migration 053) and the mobile app both (U3).
+- Excel import before the pilot (D11), an APK signed with the owner's own key (D12), an owner's screen for the change log (D13, built 2026-12-26), and asking how goods without a purchase order were paid (D14). The signed release build is ready and waits for the owner's key (V7); asking about goods without a purchase order is not built yet; the staff member's name is already recorded in the log (S5).
+- 2026-12-24: the pilot waits for all sessions, the leftover record details (R1 to R8) and the VAT consultant (D15). Staff salary and its payments are recorded, staff NID is not (D16). One BIN per shop, with an address and phone per branch (D17). An expense can carry one small receipt photo (D18). Staff pay, branch papers and expense details are built.
+- The rules above are checked together by one shop day, end to end through the API (`tests/integration/test_shop_day.py`, S9, 2026-12-24). Since T6 the day has a purchase, a supplier payment and an expense too, and ends with a check of the books; `test_check_books.py` does the same after 200 random events. Selling offline on a real phone is not checked yet (X7).
+
 ## Traceability
-- Source requirement file: [docs/ShopperRequirements.txt](../../../docs/ShopperRequirements.txt)
+- Source requirement file: [docs/ShopperRequirements.md](../../../docs/ShopperRequirements.md)
 - Implementation evidence: [apps/api](../../../apps/api)
 - Status tracking: [tasks.md](tasks.md); open work: [master plan](../../../docs/superpowers/plans/2026-11-13-master-plan.md)
-- Verification status: automated evidence in apps/api/tests (unit and integration) and the web and mobile suites; see tasks.md
+- Verification status: automated evidence in apps/api/tests (unit and integration) and the web and mobile suites; see tasks.md and the [task history](../../../docs/archive/2026-12-24-tasks-history.md)

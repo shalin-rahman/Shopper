@@ -18,7 +18,7 @@ const KNOWN: ResultStatus[] = ['success', 'fail', 'cancel'];
           role="status"
           class="text-lg font-extrabold"
           [class.text-shopper-primary]="status() === 'success'"
-          [class.text-red-500]="status() !== 'success'"
+          [class.text-shopper-danger]="status() !== 'success'"
         >
           {{ 'checkout.result.' + status() | transloco }}
         </p>

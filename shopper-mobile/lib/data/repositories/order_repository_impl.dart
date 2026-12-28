@@ -1,29 +1,101 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../core/error/failures.dart';
+import '../../core/money.dart';
 import '../../domain/entities/cart.dart';
 import '../../domain/entities/order.dart' as entity;
 import '../../domain/repositories/order_repository.dart';
 import '../sources/local/database/app_database.dart';
+import '../sources/local/pack_json.dart';
+import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
+import 'till_shifts.dart';
+
+/// Sales sent to the server in one request.
+const kSyncBatchSize = 50;
+
+final _random = Random.secure();
+
+String _randomBase36(int length) =>
+    [for (var i = 0; i < length; i++) _random.nextInt(36).toRadixString(36)].join();
+
+@visibleForTesting
+String newLocalId() => '${DateTime.now().millisecondsSinceEpoch}_${_randomBase36(8)}';
+
+String _numberSecond = '';
+final _secondSuffixes = <String>{};
+
+/// `ORD-<yyMMdd>-<HHmmss>-<4 random base36>`. Never repeats on this phone; the random
+/// part keeps two phones apart.
+@visibleForTesting
+String newOrderNumber(DateTime now) {
+  String two(int v) => (v % 100).toString().padLeft(2, '0');
+  final second = '${two(now.year)}${two(now.month)}${two(now.day)}'
+      '-${two(now.hour)}${two(now.minute)}${two(now.second)}';
+  if (second != _numberSecond) {
+    _numberSecond = second;
+    _secondSuffixes.clear();
+  }
+  String suffix;
+  do {
+    suffix = _randomBase36(4).toUpperCase();
+  } while (!_secondSuffixes.add(suffix));
+  return 'ORD-$second-$suffix';
+}
 
 class OrderRepositoryImpl implements OrderRepository {
   final AppDatabase database;
   final ApiClient remoteDataSource;
 
-  OrderRepositoryImpl(this.database, this.remoteDataSource);
+  final AppPreferences? preferences;
+
+  OrderRepositoryImpl(this.database, this.remoteDataSource, [this.preferences]);
+
+  /// The signed-in staff member. A sale is never stopped for want of it.
+  Future<String?> _seller() => signedInStaff(preferences);
+
+  entity.OrderItem _item(OrderItem i, int lineDecimals) => entity.OrderItem(
+        id: i.id,
+        productId: i.productId,
+        productName: i.productName,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        pack: packFromText(i.pack),
+        discount: i.discount,
+        taxAmount: i.taxAmount,
+        vatRatePct: i.vatRatePct,
+        vatAmount: i.vatAmount,
+        notes: i.notes,
+        lineDecimals: lineDecimals,
+      );
 
   // The server takes money with at most 2 decimals; raw doubles carry float noise.
   String? _money(double? v) => v?.toStringAsFixed(2);
 
-  String _generateId() {
-    return '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(999)}';
+  // Prices may have 4. The line money was worked out with all of them.
+  String _price(double v) => v.toStringAsFixed(4).replaceFirst(RegExp(r'0{1,2}$'), '');
+
+  // What the shop keeps: never more than the total, and nothing on credit.
+  double _collected(String method, double paid, double total) =>
+      method == 'credit' ? 0 : max(0, min(paid, total));
+
+  // `error` is a list of validation errors, or plain text.
+  String _rejectionMessage(dynamic error) {
+    if (error is List && error.isNotEmpty) {
+      final first = error.first;
+      return (first is Map ? first['msg'] ?? first : first).toString();
+    }
+    return error?.toString() ?? '';
   }
 
   @override
   Future<Either<Failure, entity.Order>> createOrder({
     required Cart cart,
+    String? customerId,
+    bool newCustomer = false,
     String? customerName,
     String? customerPhone,
     String? notes,
@@ -31,11 +103,14 @@ class OrderRepositoryImpl implements OrderRepository {
     double? amountPaid,
   }) async {
     try {
+      final seller = await _seller();
       final result = await database.transaction(() async {
-        final orderId = _generateId();
-        final orderNumber = 'ORD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-        
+        final orderId = newLocalId();
         final now = DateTime.now();
+        final orderNumber = newOrderNumber(now);
+        final method = (paymentMethod ?? 'cash').trim().toLowerCase();
+
+        final shift = seller == null ? null : await database.openShiftOf(seller);
 
         // 1. Create Order entry
         final orderCompanion = OrdersCompanion.insert(
@@ -43,15 +118,22 @@ class OrderRepositoryImpl implements OrderRepository {
           orderNumber: orderNumber,
           subtotal: cart.subtotal,
           total: cart.total,
-          discount: Value(cart.totalDiscount),
-          taxAmount: const Value(0.0),
+          lineDecimals: Value(cart.lineDecimals),
+          totalDecimals: Value(cart.totalDecimals),
+          rounding: Value(cart.rounding),
+          discount: Value(cart.discount),
+          taxAmount: Value(cart.taxAmount),
           status: entity.OrderStatus.completed.value,
           paymentStatus: entity.PaymentStatus.pending.value,
+          customerId: Value(customerId),
+          newCustomer: Value(newCustomer),
           customerName: Value(customerName),
           customerPhone: Value(customerPhone),
           notes: Value(notes),
-          paymentMethod: Value(paymentMethod ?? 'cash'),
-          amountPaid: Value(amountPaid ?? 0),
+          paymentMethod: Value(method),
+          amountPaid: Value(_collected(method, amountPaid ?? 0, cart.total)),
+          soldBy: Value(seller),
+          shiftId: Value(shift?.id),
           isSynced: const Value(false),
           createdAt: now,
           updatedAt: now,
@@ -61,7 +143,7 @@ class OrderRepositoryImpl implements OrderRepository {
         // 2. Process Items and Atomic Stock Deduction
         final List<entity.OrderItem> createdItems = [];
         for (final item in cart.items) {
-          final itemId = _generateId();
+          final itemId = newLocalId();
           
           await database.insertOrderItem(OrderItemsCompanion.insert(
             id: itemId,
@@ -70,6 +152,7 @@ class OrderRepositoryImpl implements OrderRepository {
             productName: item.productName,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
+            pack: Value(packToText(item.pack)),
             discount: Value(item.discount),
             taxAmount: Value(item.taxAmount ?? 0.0),
             vatRatePct: Value(item.vatRatePct ?? 0.0),
@@ -81,7 +164,7 @@ class OrderRepositoryImpl implements OrderRepository {
           final product = await database.getProductById(item.productId);
           if (product != null) {
             await database.updateProduct(product.toCompanion(false).copyWith(
-              stockQuantity: Value(product.stockQuantity - item.quantity),
+              stockQuantity: Value(roundQty(product.stockQuantity - item.quantity)),
               updatedAt: Value(now),
             ));
           }
@@ -92,11 +175,13 @@ class OrderRepositoryImpl implements OrderRepository {
             productName: item.productName,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
+            pack: item.pack,
             discount: item.discount,
             taxAmount: item.taxAmount,
             vatRatePct: item.vatRatePct ?? 0.0,
             vatAmount: item.vatAmount ?? 0.0,
             notes: item.notes,
+            lineDecimals: item.lineDecimals,
           ));
         }
 
@@ -109,6 +194,9 @@ class OrderRepositoryImpl implements OrderRepository {
           items: createdItems,
           subtotal: cart.subtotal,
           total: cart.total,
+          lineDecimals: cart.lineDecimals,
+          totalDecimals: cart.totalDecimals,
+          rounding: cart.rounding,
           discount: cart.discount,
           taxAmount: cart.taxAmount,
           status: entity.OrderStatus.completed,
@@ -119,6 +207,8 @@ class OrderRepositoryImpl implements OrderRepository {
           createdAt: now,
           updatedAt: now,
           isSynced: false,
+          amountPaid: _collected(method, amountPaid ?? 0, cart.total),
+          soldBy: seller,
         );
       });
       
@@ -135,18 +225,7 @@ class OrderRepositoryImpl implements OrderRepository {
       if (order == null) return const Left(BusinessLogicFailure('Order not found'));
       
       final dbItems = await database.getOrderItems(id);
-      final items = dbItems.map((i) => entity.OrderItem(
-        id: i.id,
-        productId: i.productId,
-        productName: i.productName,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        discount: i.discount,
-        taxAmount: i.taxAmount,
-        vatRatePct: i.vatRatePct,
-        vatAmount: i.vatAmount,
-        notes: i.notes,
-      )).toList();
+      final items = dbItems.map((i) => _item(i, order.lineDecimals)).toList();
 
       return Right(entity.Order(
         id: order.id,
@@ -154,6 +233,9 @@ class OrderRepositoryImpl implements OrderRepository {
         items: items,
         subtotal: order.subtotal,
         total: order.total,
+        lineDecimals: order.lineDecimals,
+        totalDecimals: order.totalDecimals,
+        rounding: order.rounding,
         discount: order.discount,
         taxAmount: order.taxAmount,
         status: entity.OrderStatus.fromString(order.status),
@@ -163,6 +245,8 @@ class OrderRepositoryImpl implements OrderRepository {
         notes: order.notes,
         isSynced: order.isSynced,
         serverInvoiceId: order.serverInvoiceId,
+        amountPaid: order.amountPaid,
+        soldBy: order.soldBy,
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
       ));
@@ -171,105 +255,412 @@ class OrderRepositoryImpl implements OrderRepository {
     }
   }
 
-  @override
-  Future<Either<Failure, List<entity.Order>>> getOrders({int? limit, int? offset, entity.OrderStatus? status, DateTime? startDate, DateTime? endDate}) async {
-     await database.getAllOrders(); // Just to keep the Future call without unused variable warning if needed, or remove it.
-     // Simplified implementation for now
-     return const Right([]);
+  Future<List<entity.Order>> _loadLocalOrders({
+    int? limit,
+    int? offset,
+    entity.OrderStatus? status,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    final rows = await database.findOrders(
+      limit: limit,
+      offset: offset,
+      status: status?.value,
+      from: startDate,
+      to: endDate,
+    );
+    final itemsByOrder = await database.getItemsOfOrders([for (final o in rows) o.id]);
+
+    final result = <entity.Order>[];
+    for (final order in rows) {
+      final orderStatus = entity.OrderStatus.fromString(order.status);
+      final items = (itemsByOrder[order.id] ?? const <OrderItem>[])
+          .map((i) => _item(i, order.lineDecimals))
+          .toList();
+
+      result.add(
+        entity.Order(
+          id: order.id,
+          orderNumber: order.orderNumber,
+          items: items,
+          subtotal: order.subtotal,
+          total: order.total,
+          lineDecimals: order.lineDecimals,
+          totalDecimals: order.totalDecimals,
+          rounding: order.rounding,
+          discount: order.discount,
+          taxAmount: order.taxAmount,
+          status: orderStatus,
+          paymentStatus: entity.PaymentStatus.fromString(order.paymentStatus),
+          customerName: order.customerName,
+          customerPhone: order.customerPhone,
+          notes: order.notes,
+          isSynced: order.isSynced,
+          serverInvoiceId: order.serverInvoiceId,
+          amountPaid: order.amountPaid,
+          soldBy: order.soldBy,
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+        ),
+      );
+    }
+    return result;
   }
 
   @override
-  Future<Either<Failure, entity.Order>> updateOrderStatus({required String orderId, required entity.OrderStatus status}) async {
-    return const Left(BusinessLogicFailure('Not implemented yet'));
+  Future<Either<Failure, List<entity.Order>>> getOrders({int? limit, int? offset, entity.OrderStatus? status, DateTime? startDate, DateTime? endDate}) async {
+    try {
+      return Right(
+        await _loadLocalOrders(
+          limit: limit,
+          offset: offset,
+          status: status,
+          startDate: startDate,
+          endDate: endDate,
+        ),
+      );
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to load orders: ${e.toString()}'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, entity.Order>> updateOrderStatus({
+    required String orderId,
+    required entity.OrderStatus status,
+  }) async {
+    try {
+      final existing = await database.getOrderById(orderId);
+      if (existing == null) {
+        return const Left(BusinessLogicFailure('Order not found'));
+      }
+
+      await (database.update(database.orders)
+            ..where((tbl) => tbl.id.equals(orderId)))
+          .write(OrdersCompanion(
+        status: Value(status.value),
+        updatedAt: Value(DateTime.now()),
+      ));
+
+      return getOrderById(orderId);
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to update order status: ${e.toString()}'));
+    }
   }
 
   @override
   Future<Either<Failure, entity.OrderSummary>> getOrderSummary(DateTime date) async {
-    return const Left(BusinessLogicFailure('Not implemented yet'));
+    try {
+      final dayOrders = await database.findOrders(
+        from: DateTime(date.year, date.month, date.day),
+        before: DateTime(date.year, date.month, date.day + 1),
+      );
+
+      var totalOrders = 0;
+      var pendingOrders = 0;
+      var completedOrders = 0;
+      var totalRevenue = 0.0;
+
+      for (final order in dayOrders) {
+        totalOrders++;
+        final orderStatus = entity.OrderStatus.fromString(order.status);
+        if (orderStatus == entity.OrderStatus.cancelled ||
+            orderStatus == entity.OrderStatus.refunded) {
+          continue;
+        }
+        totalRevenue += order.total;
+        if (orderStatus == entity.OrderStatus.completed) {
+          completedOrders++;
+        } else {
+          pendingOrders++;
+        }
+      }
+
+      return Right(
+        entity.OrderSummary(
+          totalOrders: totalOrders,
+          totalRevenue: totalRevenue,
+          pendingOrders: pendingOrders,
+          completedOrders: completedOrders,
+          date: date,
+        ),
+      );
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to compute order summary: ${e.toString()}'));
+    }
   }
 
+  Future<Either<Failure, SyncResult>> _syncBatch(List<Order> batch, {required bool automatic}) async {
+    final itemsByOrder = await database.getItemsOfOrders([for (final o in batch) o.id]);
+    final payloads = <Map<String, dynamic>>[];
+    for (final order in batch) {
+      final method = order.paymentMethod.trim().toLowerCase();
+      payloads.add({
+        'id': order.id,
+        'orderNumber': order.orderNumber,
+        'total': _money(order.total),
+        'subtotal': _money(order.subtotal),
+        'discount': _money(order.discount),
+        'taxAmount': _money(order.taxAmount),
+        'lineDecimals': order.lineDecimals,
+        'totalDecimals': order.totalDecimals,
+        'rounding': _money(order.rounding),
+        if (order.customerId != null) 'customerId': order.customerId,
+        if (order.newCustomer) 'newCustomer': true,
+        'customerName': order.customerName,
+        'customerPhone': order.customerPhone,
+        'notes': order.notes,
+        'payment_method': method,
+        'amount_paid': _money(_collected(method, order.amountPaid, order.total)),
+        'items': [
+          for (final item in (itemsByOrder[order.id] ?? const <OrderItem>[]).map((i) => _item(i, order.lineDecimals)))
+            {
+              'productId': item.productId,
+              'productName': item.productName,
+              'quantity': formatQty(item.quantity),
+              'unitPrice': _price(item.unitPrice),
+              if (item.pack != null) ...{
+                'packId': item.pack!.id,
+                'packQty': formatQty(item.count),
+                'packPrice': _price(item.countPrice),
+              },
+              'discount': _money(item.discount),
+              'taxAmount': _money(item.taxAmount),
+              'vatRatePct': item.vatRatePct,
+              'vatAmount': _money(item.vatAmount),
+            },
+        ],
+        'soldBy': order.soldBy,
+        if (order.shiftId != null) 'shiftId': order.shiftId,
+        'createdAt': order.createdAt.toIso8601String(),
+      });
+    }
+
+    final result = await remoteDataSource.offlinePunchOrders(payloads, keepSession: automatic);
+    return result.fold(
+      (failure) async => Left(failure),
+      (response) async {
+        final syncedIds = List<String>.from(response['synced_local_ids'] ?? []);
+        if (syncedIds.isNotEmpty) {
+          await (database.update(database.orders)..where((t) => t.id.isIn(syncedIds)))
+              .write(const OrdersCompanion(isSynced: Value(true)));
+        }
+        final numbers = {for (final o in batch) o.id: o.orderNumber};
+        return Right(SyncResult(
+          synced: syncedIds.length,
+          rejected: [
+            for (final r in (response['rejected'] as List? ?? const []).whereType<Map>())
+              SyncRejection(
+                localId: r['local_id']?.toString() ?? '',
+                orderNumber: numbers[r['local_id']] ?? '',
+                message: _rejectionMessage(r['error']),
+              ),
+          ],
+        ));
+      },
+    );
+  }
+
+  // Syncs run one after another, so a shift is never sent twice at once.
+  Future<void> _lastSync = Future.value();
+
   @override
-  Future<Either<Failure, void>> syncOrders() async {
+  Future<Either<Failure, SyncResult>> syncOrders({bool automatic = false}) {
+    final next = _lastSync.then((_) => _syncAll(automatic: automatic));
+    _lastSync = next.then<void>((_) {});
+    return next;
+  }
+
+  /// Shifts and sales go in the order they happened: the server must have a shift before its sales.
+  Future<Either<Failure, SyncResult>> _syncAll({required bool automatic}) async {
     try {
-      // 1. Get all un-synced orders
-      final unSyncedOrders = await (database.select(database.orders)
-            ..where((t) => t.isSynced.equals(false)))
-          .get();
+      var synced = 0;
+      var batches = 0;
+      final rejected = <SyncRejection>[];
+      final tried = <String>{};
 
-      if (unSyncedOrders.isEmpty) {
-        return const Right(null);
+      // In small batches, so a long time offline does not end in one request too big to finish.
+      // Each batch is saved as sent before the next one goes.
+      Future<Failure?> send([Expression<bool> Function($OrdersTable t)? which]) async {
+        final query = database.select(database.orders)
+          ..where((t) => t.isSynced.equals(false))
+          ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
+        if (which != null) query.where(which);
+        final unsent = (await query.get()).where((o) => !tried.contains(o.id)).toList();
+        for (var start = 0; start < unsent.length; start += kSyncBatchSize) {
+          final batch = unsent.sublist(start, min(start + kSyncBatchSize, unsent.length));
+          final result = await _syncBatch(batch, automatic: automatic);
+          final failure = result.fold<Failure?>((f) => f, (_) => null);
+          if (failure != null) return failure;
+          batches++;
+          tried.addAll(batch.map((o) => o.id));
+          result.forEach((r) {
+            synced += r.synced;
+            rejected.addAll(r.rejected);
+          });
+        }
+        return null;
       }
 
-      // 2. Prepare items for each order
-      final List<Map<String, dynamic>> orderPayloads = [];
-      
-      for (final order in unSyncedOrders) {
-        final items = await (database.select(database.orderItems)
-              ..where((t) => t.orderId.equals(order.id)))
-            .get();
+      Either<Failure, SyncResult> stopped(Failure failure) => batches == 0
+          ? Left(failure)
+          : Right(SyncResult(synced: synced, rejected: rejected, stoppedBy: failure));
 
-        orderPayloads.add({
-          'id': order.id,
-          'orderNumber': order.orderNumber,
-          'total': _money(order.total),
-          'subtotal': _money(order.subtotal),
-          'discount': _money(order.discount),
-          'taxAmount': _money(order.taxAmount),
-          'customerName': order.customerName,
-          'customerPhone': order.customerPhone,
-          'notes': order.notes,
-          'payment_method': order.paymentMethod,
-          'amount_paid': _money(order.amountPaid),
-          'items': items.map((item) => {
-            'productId': item.productId,
-            'productName': item.productName,
-            'quantity': item.quantity,
-            'unitPrice': _money(item.unitPrice),
-            'discount': _money(item.discount),
-            'taxAmount': _money(item.taxAmount),
-            'vatRatePct': item.vatRatePct,
-            'vatAmount': _money(item.vatAmount),
-          }).toList(),
-          'createdAt': order.createdAt.toIso8601String(),
-        });
+      final staff = await _seller();
+      final shifts = staff == null ? const <TillShift>[] : await database.pendingShifts(staff);
+      for (var shift in shifts) {
+        if (!shift.openSynced) {
+          // Sales from before the shift go first: the server puts a sale without one in the open shift.
+          var failure = await send((t) => t.shiftId.isNull() & t.createdAt.isSmallerThanValue(shift.openedAt));
+          if (failure != null) return stopped(failure);
+          final (id, openFailure) = await _sendOpen(shift, automatic: automatic);
+          if (openFailure != null) return stopped(openFailure);
+          if (id == null) continue;
+          shift = shift.copyWith(id: id);
+        }
+        var failure = await send((t) => t.shiftId.equals(shift.id));
+        if (failure != null) return stopped(failure);
+        if (shift.closedAt != null) {
+          failure = await _sendClose(shift, automatic: automatic);
+          if (failure != null) return stopped(failure);
+        }
       }
 
-      // 3. Push to server
-      final result = await remoteDataSource.offlinePunchOrders(orderPayloads);
-
-      return result.fold(
-        (failure) => Left(failure),
-        (response) async {
-          final syncedLocalIds = List<String>.from(response['synced_local_ids'] ?? []);
-          
-          if (syncedLocalIds.isNotEmpty) {
-            // 4. Mark success sync in local DB
-            await (database.update(database.orders)
-                  ..where((t) => t.id.isIn(syncedLocalIds)))
-                .write(const OrdersCompanion(isSynced: Value(true)));
-          }
-
-          return const Right(null);
-        },
-      );
+      final failure = await send();
+      if (failure != null) return stopped(failure);
+      return Right(SyncResult(synced: synced, rejected: rejected));
     } catch (e) {
       return Left(DatabaseFailure('Sync failed: ${e.toString()}'));
     }
   }
 
+  // A refusal of this one shift does not hold back the sales; anything else stops the sync.
+  bool _refusedShift(Failure f) => f is ServerFailure && (f.code?.startsWith('4') ?? false);
+
+  /// The id the server knows the shift by, or null when it was refused.
+  Future<(String?, Failure?)> _sendOpen(TillShift shift, {required bool automatic}) async {
+    final result = await remoteDataSource.openShift({
+      'id': shift.id,
+      'opening_cash': _money(shift.openingCash),
+      'opened_at': shift.openedAt.toIso8601String(),
+    }, keepSession: automatic);
+    return result.fold((failure) async {
+      if (!_refusedShift(failure)) return (null, failure);
+      // 409: the id is someone else's. It can never be sent.
+      if (failure.code == '409') {
+        await database.updateShift(
+            shift.id, const TillShiftsCompanion(openSynced: Value(true), closeSynced: Value(true)));
+      }
+      return (null, null);
+    }, (body) async {
+      // The server answers with the shift this cashier already had open, if any.
+      final id = body['id']?.toString() ?? shift.id;
+      await database.transaction(() async {
+        if (id != shift.id) {
+          await (database.update(database.orders)..where((t) => t.shiftId.equals(shift.id)))
+              .write(OrdersCompanion(shiftId: Value(id)));
+          await (database.delete(database.tillShifts)..where((t) => t.id.equals(id))).go();
+        }
+        await database.updateShift(shift.id, TillShiftsCompanion(id: Value(id), openSynced: const Value(true)));
+      });
+      return (id, null);
+    });
+  }
+
+  Future<Failure?> _sendClose(TillShift shift, {required bool automatic}) async {
+    final result = await remoteDataSource.closeShift(shift.id, {
+      'counted_cash': _money(shift.countedCash ?? 0),
+      'note': shift.note,
+      'closed_at': shift.closedAt!.toIso8601String(),
+    }, keepSession: automatic);
+    return result.fold((failure) async {
+      if (!_refusedShift(failure)) return failure;
+      if (failure.code == '404') {
+        await database.updateShift(shift.id, const TillShiftsCompanion(closeSynced: Value(true)));
+      }
+      return null;
+    }, (body) async {
+      await database.updateShift(
+        shift.id,
+        TillShiftsCompanion(
+          closeSynced: const Value(true),
+          expectedCash: Value(double.tryParse('${body['expected_cash']}')),
+          difference: Value(double.tryParse('${body['difference']}')),
+        ),
+      );
+      return null;
+    });
+  }
+
   @override
   Future<Either<Failure, List<entity.Order>>> getLocalOrders() async {
-     await database.getAllOrders();
-     return const Right([]);
+    try {
+      return Right(await _loadLocalOrders());
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to load local orders: ${e.toString()}'));
+    }
   }
 
   @override
   Future<Either<Failure, void>> cacheOrders(List<entity.Order> orders) async {
-     return const Right(null);
+    try {
+      await database.transaction(() async {
+        for (final order in orders) {
+          await database.insertOrder(
+            OrdersCompanion.insert(
+              id: order.id,
+              orderNumber: order.orderNumber,
+              subtotal: order.subtotal,
+              discount: Value(order.discount),
+              taxAmount: Value(order.taxAmount),
+              total: order.total,
+              lineDecimals: Value(order.lineDecimals),
+              totalDecimals: Value(order.totalDecimals),
+              rounding: Value(order.rounding),
+              status: order.status.value,
+              paymentStatus: order.paymentStatus.value,
+              customerName: Value(order.customerName),
+              customerPhone: Value(order.customerPhone),
+              notes: Value(order.notes),
+              isSynced: Value(order.isSynced),
+              serverInvoiceId: Value(order.serverInvoiceId),
+              createdAt: order.createdAt,
+              updatedAt: order.updatedAt,
+            ),
+          );
+          await database.deleteOrderItems(order.id);
+          if (order.items.isNotEmpty) {
+            await database.insertOrderItems(
+              order.items
+                  .map(
+                    (i) => OrderItemsCompanion.insert(
+                      id: i.id,
+                      orderId: order.id,
+                      productId: i.productId,
+                      productName: i.productName,
+                      quantity: i.quantity,
+                      unitPrice: i.unitPrice,
+                      pack: Value(packToText(i.pack)),
+                      discount: Value(i.discount),
+                      taxAmount: Value(i.taxAmount),
+                      vatRatePct: Value(i.vatRatePct),
+                      vatAmount: Value(i.vatAmount),
+                      notes: Value(i.notes),
+                    ),
+                  )
+                  .toList(),
+            );
+          }
+        }
+      });
+      return const Right(null);
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to cache orders: ${e.toString()}'));
+    }
   }
 
   @override
   Stream<List<entity.Order>> watchLocalOrders() {
-     return const Stream.empty();
+    return database.select(database.orders).watch().asyncMap((_) => _loadLocalOrders());
   }
 }

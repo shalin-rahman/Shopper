@@ -93,6 +93,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taxVat => 'Tax (VAT)';
 
   @override
+  String get rounding => 'Rounding';
+
+  @override
   String get total => 'Total';
 
   @override
@@ -130,4 +133,632 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get specialInstructions => 'Special instructions...';
+
+  @override
+  String get signIn => 'Sign in';
+
+  @override
+  String get shopCode => 'Shop code';
+
+  @override
+  String get shopCodeHint => 'e.g. demo';
+
+  @override
+  String get shopCodeRequired => 'Shop code is required';
+
+  @override
+  String get shopCodeOwnerHint => 'e.g. demo, or empty for owner';
+
+  @override
+  String get ownerPickShop => 'Choose a shop';
+
+  @override
+  String get ownerNoShops => 'There are no shops yet.';
+
+  @override
+  String get username => 'Username';
+
+  @override
+  String get usernameHint => 'Enter username';
+
+  @override
+  String get usernameRequired => 'Username is required';
+
+  @override
+  String get password => 'Password';
+
+  @override
+  String get passwordHint => 'Enter password';
+
+  @override
+  String get passwordRequired => 'Password is required';
+
+  @override
+  String get sessionExpired => 'Session expired. Please sign in again.';
+
+  @override
+  String get paymentDetails => 'Payment Details';
+
+  @override
+  String get paymentMethod => 'Payment Method';
+
+  @override
+  String get payCash => 'Cash';
+
+  @override
+  String get payBkash => 'bKash';
+
+  @override
+  String get payNagad => 'Nagad';
+
+  @override
+  String get payRocket => 'Rocket';
+
+  @override
+  String get payCard => 'Bank Card';
+
+  @override
+  String get payCredit => 'On Credit';
+
+  @override
+  String get appearance => 'Appearance';
+
+  @override
+  String get customizeLook => 'Customize your look';
+
+  @override
+  String get regional => 'Regional';
+
+  @override
+  String get languageCurrency => 'Language and currency';
+
+  @override
+  String get thermalPrinter => 'Thermal Printer';
+
+  @override
+  String get bluetoothPrinterSubtitle =>
+      'Pair a 58 mm or 80 mm Bluetooth receipt printer';
+
+  @override
+  String get scanPrinters => 'Scan Printers';
+
+  @override
+  String get scanningPrinters => 'Scanning Bluetooth printers...';
+
+  @override
+  String get disconnectPrinter => 'Disconnect';
+
+  @override
+  String get testPrint => 'Test Print';
+
+  @override
+  String get printerConnected => 'Printer Connected';
+
+  @override
+  String get noPrintersFound => 'No bonded Bluetooth printers found';
+
+  @override
+  String get versionLabel => 'Version';
+
+  @override
+  String get engineLabel => 'Engine';
+
+  @override
+  String get complianceLabel => 'Compliance';
+
+  @override
+  String get inventoryAudit => 'Inventory Audit';
+
+  @override
+  String get searchSkuOrName => 'Search SKU or Name...';
+
+  @override
+  String get noMatchingItems => 'No items matching search';
+
+  @override
+  String get stockLabel => 'Stock';
+
+  @override
+  String get adjustLabel => 'Adjust';
+
+  @override
+  String get adjustStock => 'Adjust Stock';
+
+  @override
+  String get adjustmentReason => 'Adjustment Reason';
+
+  @override
+  String get reasonDamaged => 'Damaged';
+
+  @override
+  String get reasonGiftOut => 'Gift/Promotional';
+
+  @override
+  String get reasonExpired => 'Expired';
+
+  @override
+  String get reasonReturnOut => 'Return Out';
+
+  @override
+  String get reasonAuditOut => 'Audit Deduction';
+
+  @override
+  String get quantityToDeduct => 'Quantity to Deduct';
+
+  @override
+  String get notesOptional => 'Notes (Optional)';
+
+  @override
+  String get confirmAdjustment => 'Confirm Adjustment';
+
+  @override
+  String get adjustmentRecordedSyncing => 'Adjustment recorded and syncing...';
+
+  @override
+  String get inventorySummary => 'Inventory Summary';
+
+  @override
+  String get inventorySummaryDesc => 'Detailed valuation of stock';
+
+  @override
+  String get salesRegister => 'Sales Register';
+
+  @override
+  String get salesRegisterDesc => 'Daily and monthly sales logs';
+
+  @override
+  String get vatReport => 'VAT Report';
+
+  @override
+  String get vatReportDesc => 'Mushak 6.3 compliance totals';
+
+  @override
+  String get businessAnalytics => 'Business Analytics';
+
+  @override
+  String get businessAnalyticsDesc => 'ITR & reorder metrics';
+
+  @override
+  String get noSalesTitle => 'No Sales';
+
+  @override
+  String get noSalesMessage => 'No sales recorded yet';
+
+  @override
+  String get syncedBadge => 'SYNCED';
+
+  @override
+  String get offlineBadge => 'OFFLINE';
+
+  @override
+  String get itemsCount => 'items';
+
+  @override
+  String get printReceipt => 'Print Receipt';
+
+  @override
+  String get offlineSignInToSync =>
+      'Offline. Sales are saved on this device. Sign in to sync.';
+
+  @override
+  String get logoutDiscardTitle => 'Delete unsynced sales?';
+
+  @override
+  String get logoutDiscardBody =>
+      'These sales and stock changes are only on this device. Logging out deletes them for good. Sync first if you can.';
+
+  @override
+  String get logoutDiscardConfirm => 'Delete and log out';
+
+  @override
+  String get ownerLoginFailed =>
+      'Enter your shop code. Only the platform owner can leave it empty.';
+
+  @override
+  String get noInternet => 'No internet connection';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get homeYourShop => 'Your shop';
+
+  @override
+  String get homeTodaySales => 'Today\'s sales';
+
+  @override
+  String get homeTodayCount => 'Sales today';
+
+  @override
+  String get homeUnsynced => 'Not synced';
+
+  @override
+  String get homeLowStock => 'Low stock';
+
+  @override
+  String get homeQuickActions => 'Quick actions';
+
+  @override
+  String get homeNewSale => 'New sale';
+
+  @override
+  String get homeStockAdjustment => 'Stock adjustment';
+
+  @override
+  String get scanHint => 'Point the camera at a price tag, or type the code.';
+
+  @override
+  String get scanCode => 'Barcode or SKU';
+
+  @override
+  String scanNotFound(String code) {
+    return 'No product has the code $code. Refresh products and try again.';
+  }
+
+  @override
+  String get scanAdd => 'Add to sale';
+
+  @override
+  String scanAdded(String name) {
+    return '$name added to the sale';
+  }
+
+  @override
+  String scanStock(String count) {
+    return 'In stock: $count';
+  }
+
+  @override
+  String get theme => 'Theme';
+
+  @override
+  String get themeSubtitle => 'Choose your preferred theme';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get themeSystem => 'System';
+
+  @override
+  String get outOfStock => 'Out of Stock';
+
+  @override
+  String get syncNow => 'Sync now';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get vatReportTitle => 'VAT Report (Mushak 6.3)';
+
+  @override
+  String get amountReceived => 'Money received (৳)';
+
+  @override
+  String get changeDue => 'Change';
+
+  @override
+  String dueConfirmTitle(String amount) {
+    return 'Leave $amount due?';
+  }
+
+  @override
+  String get dueConfirmBody =>
+      'The money received is less than the total. The rest is recorded as due.';
+
+  @override
+  String get buyerNumberTitle => 'Take the buyer\'s number';
+
+  @override
+  String get buyerNumberBody =>
+      'A sale of ৳200,000 or more needs the buyer\'s name and BIN, NID or TIN. Write them down now. The office adds the number on the web.';
+
+  @override
+  String syncRejected(int count) {
+    return 'Sales the server did not accept: $count';
+  }
+
+  @override
+  String get syncNoStock =>
+      'Not enough stock on the server. Receive the stock there, then retry.';
+
+  @override
+  String get amountInvalid => 'Enter the money received as a number.';
+
+  @override
+  String get syncSignIn =>
+      'Sign in to sync. Your sales are saved on this phone.';
+
+  @override
+  String get analyticsEmpty =>
+      'Make a sale or load products to see numbers here.';
+
+  @override
+  String get avgSale => 'Average sale';
+
+  @override
+  String get stockValueCost => 'Stock value at cost';
+
+  @override
+  String get stockValueRetail => 'Stock value at sale price';
+
+  @override
+  String get costOfSales => 'Cost of goods sold (estimate)';
+
+  @override
+  String get stockTurnover => 'Stock turnover';
+
+  @override
+  String get topProducts => 'Top selling products';
+
+  @override
+  String soldCount(String count) {
+    return '$count sold';
+  }
+
+  @override
+  String get reorderSoon => 'Reorder soon';
+
+  @override
+  String get reorderNone => 'No product is running low.';
+
+  @override
+  String leftCount(String count) {
+    return '$count left';
+  }
+
+  @override
+  String get unitsInStock => 'Units in stock';
+
+  @override
+  String unitsOfProducts(String units, int products) {
+    return '$units ($products products)';
+  }
+
+  @override
+  String get lowOrOut => 'Low or out of stock';
+
+  @override
+  String get badgeOut => 'OUT';
+
+  @override
+  String get badgeLow => 'LOW';
+
+  @override
+  String get badgeOk => 'OK';
+
+  @override
+  String get unitPiece => 'pcs';
+
+  @override
+  String get unitCost => 'Unit cost';
+
+  @override
+  String get unitPrice => 'Unit price';
+
+  @override
+  String get vatSummary => 'Mushak 6.3 summary';
+
+  @override
+  String get taxableValue => 'Taxable value';
+
+  @override
+  String get complianceValue => 'Mushak 6.3 ready';
+
+  @override
+  String get shopActive => 'Active';
+
+  @override
+  String get shopTrialing => 'Trial';
+
+  @override
+  String get shopPastDue => 'Payment due';
+
+  @override
+  String get errorGeneric => 'Something went wrong. Try again.';
+
+  @override
+  String get errorServer =>
+      'Could not reach the server. Check the connection and try again.';
+
+  @override
+  String get errorLogin => 'Wrong shop code, username or password.';
+
+  @override
+  String get errorShopCode =>
+      'Enter the shop code with letters, digits and hyphens only.';
+
+  @override
+  String get errorShopUnknown => 'This shop was not found or is not active.';
+
+  @override
+  String errorShopUnsynced(String shop) {
+    return 'The last shop on this phone has sales or stock changes that are not synced. Log in to $shop and sync first.';
+  }
+
+  @override
+  String get errorQuantity => 'The quantity must be more than 0.';
+
+  @override
+  String get errorCartEmpty => 'The cart is empty.';
+
+  @override
+  String get errorPhone => 'Enter a valid phone number for the customer.';
+
+  @override
+  String get errorProductMissing =>
+      'This product is not on the phone. Refresh the products.';
+
+  @override
+  String get errorSync =>
+      'The server did not accept the sales. They are saved on this phone. Try again later.';
+
+  @override
+  String get errorAdjustment => 'The server did not accept the stock change.';
+
+  @override
+  String get errorPrinterConnect => 'Could not connect to the printer.';
+
+  @override
+  String get errorPrint => 'Could not print the receipt.';
+
+  @override
+  String adjustmentsNeedManager(int count) {
+    return 'Stock changes waiting on this phone: $count. A manager must sign in to send them.';
+  }
+
+  @override
+  String quantityIn(String unit) {
+    return 'Quantity $unit';
+  }
+
+  @override
+  String get quantityByMoney => 'Taka';
+
+  @override
+  String get quantityMoneyLabel => 'Money to spend, with VAT (৳)';
+
+  @override
+  String get removeLine => 'Remove from the cart';
+
+  @override
+  String get receiptInvoice => 'Invoice';
+
+  @override
+  String get receiptDate => 'Date';
+
+  @override
+  String get receiptCashier => 'Cashier';
+
+  @override
+  String get receiptCustomer => 'Customer';
+
+  @override
+  String get receiptDiscount => 'Discount';
+
+  @override
+  String get receiptVat => 'VAT';
+
+  @override
+  String get receiptReceived => 'Received';
+
+  @override
+  String get receiptChange => 'Change';
+
+  @override
+  String get receiptPaid => 'Paid';
+
+  @override
+  String get receiptDue => 'Due';
+
+  @override
+  String get receiptCopy => 'Copy';
+
+  @override
+  String get receiptThanks => 'Thank you for shopping!';
+
+  @override
+  String get paperWidth => 'Paper width';
+
+  @override
+  String paperWidthMm(String mm) {
+    return '$mm mm';
+  }
+
+  @override
+  String get discount => 'Discount';
+
+  @override
+  String get discountInvalid => 'The discount is not valid for this bill.';
+
+  @override
+  String get creditNeedsCustomer =>
+      'Choose a customer, or give a name and phone, to sell on credit.';
+
+  @override
+  String customerOwes(String amount) {
+    return 'Owes $amount';
+  }
+
+  @override
+  String get managerApprovalTitle => 'Manager\'s approval';
+
+  @override
+  String get managerApprovalBody =>
+      'This discount is above the cashier\'s limit.';
+
+  @override
+  String get managerNeedsConnection =>
+      'A manager\'s approval needs a connection.';
+
+  @override
+  String get managerRefused => 'That login cannot approve this discount.';
+
+  @override
+  String get shift => 'Shift';
+
+  @override
+  String get shiftOpeningCash => 'Cash in the drawer at the start';
+
+  @override
+  String get shiftOpen => 'Open shift';
+
+  @override
+  String shiftOpenedAt(String time) {
+    return 'Open since $time';
+  }
+
+  @override
+  String shiftStartedWith(String amount) {
+    return 'Started with $amount';
+  }
+
+  @override
+  String get shiftCounted => 'Cash counted now';
+
+  @override
+  String get shiftNote => 'Note (optional)';
+
+  @override
+  String get shiftClose => 'Close shift';
+
+  @override
+  String get shiftCloseAnyway => 'Close anyway';
+
+  @override
+  String get shiftSyncNow => 'Sync now';
+
+  @override
+  String shiftUnsent(int count) {
+    return '$count sales are not sent yet. Send them before closing.';
+  }
+
+  @override
+  String get shiftBadAmount => 'Enter an amount';
+
+  @override
+  String get shiftLast => 'Last shift';
+
+  @override
+  String shiftCountedAmount(String amount) {
+    return 'Counted $amount';
+  }
+
+  @override
+  String shiftExpectedAmount(String amount) {
+    return 'Expected $amount';
+  }
+
+  @override
+  String shiftDifferenceAmount(String amount) {
+    return 'Difference $amount';
+  }
+
+  @override
+  String get shiftWaiting =>
+      'The expected cash shows after this is sent to the server.';
 }

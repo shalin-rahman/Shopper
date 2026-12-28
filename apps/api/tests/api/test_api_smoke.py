@@ -53,6 +53,19 @@ def test_tenant_settings_returns_mock_in_testing_mode(client: TestClient, auth_h
     assert "legal_title_en" in data
 
 
+def test_invoices_returns_mock_in_testing_mode(client: TestClient, auth_headers: dict):
+    """In TESTING mode list_invoices and get_invoice return schema-valid mock invoices."""
+    r = client.get("/v1/tenant/invoices", headers=auth_headers)
+    assert r.status_code == 200
+    data = r.json()
+    assert isinstance(data, list) and len(data) == 2
+    assert data[0]["lines"][0]["id"]
+
+    detail = client.get(f"/v1/tenant/invoices/{data[0]['id']}", headers=auth_headers)
+    assert detail.status_code == 200
+    assert detail.json()["id"] == data[0]["id"]
+
+
 def test_storefront_products_no_db_returns_503(client: TestClient):
     """Storefront has no testing mock, so db_pool=None → 503."""
     r = client.get("/v1/storefront/products")

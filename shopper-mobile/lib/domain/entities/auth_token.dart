@@ -13,7 +13,7 @@ class AuthToken extends Equatable {
     this.tokenType = 'Bearer',
   });
 
-  bool get isExpired => expiresAt?.isBefore(DateTime.now()) ?? true;
+  bool get isExpired => expiresAt?.toUtc().isBefore(DateTime.now().toUtc()) ?? true;
 
   @override
   List<Object?> get props => [accessToken, refreshToken, expiresAt];

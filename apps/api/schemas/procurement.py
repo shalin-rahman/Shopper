@@ -3,7 +3,13 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from core.tax_numbers import Bin, Nid, Tin
+from schemas.common import Attributes, OptionalText
+from schemas.party import PartyDues
+from services.packs import check_line
+from services.units import QTY_LIMIT, line_money
 
 class DebitNoteOut(BaseModel):
     id: UUID
@@ -19,22 +25,68 @@ class PurchaseReturnCreate(BaseModel):
     po_id: UUID
     reason: str
     items: list[dict] # {product_id: UUID, qty: Decimal}
+    # The same id on a retry, so it counts once.
+    request_id: UUID | None = None
+
+class SupplierDetails(BaseModel):
+    """The licence, where the supplier is paid, and the shop's own fields.
+
+    On a change, null or empty removes a detail; left out, it stays. Custom fields are replaced as a whole.
+    """
+    trade_license_no: OptionalText = None
+    bank_name: OptionalText = None
+    bank_branch: OptionalText = None
+    bank_account_name: OptionalText = None
+    bank_account_no: OptionalText = None
+    bank_routing_no: OptionalText = None
+    wallet_type: Literal["bkash", "nagad", "rocket"] | None = None
+    wallet_no: OptionalText = None
+    attributes: Attributes = Field(default_factory=dict)
 
 class SupplierBase(BaseModel):
     code: str = Field(..., min_length=1, max_length=32)
     name_en: str = Field(..., min_length=1)
-    name_bn: str = Field(..., min_length=1)
+    name_bn: str | None = None
     contact_person: str | None = None
     phone: str | None = None
     email: str | None = None
     address: str | None = None
+    bin: Bin = None
+    nid: Nid = None
+    tin: Tin = None
 
-class SupplierCreate(SupplierBase):
-    pass
+class SupplierCreate(SupplierBase, SupplierDetails):
+    payment_terms_days: int | None = Field(default=None, ge=0, le=3650)
 
-class SupplierOut(SupplierBase):
+class SupplierUpdate(SupplierDetails):
+    name_en: str | None = Field(default=None, min_length=1)
+    name_bn: str | None = Field(default=None, min_length=1)
+    contact_person: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    address: str | None = None
+    # Sent as null or empty, a number is removed; left out, it stays.
+    bin: Bin = None
+    nid: Nid = None
+    tin: Tin = None
+    # The same: null removes it.
+    payment_terms_days: int | None = Field(default=None, ge=0, le=3650)
+
+class SupplierOut(PartyDues, SupplierDetails):
     id: UUID
     tenant_id: UUID
+    code: str
+    name_en: str
+    name_bn: str
+    contact_person: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    address: str | None = None
+    bin: str | None = None
+    nid: str | None = None
+    tin: str | None = None
+    # Days to pay after goods are received, as agreed. Not used in any sum.
+    payment_terms_days: int | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -42,22 +94,43 @@ class SupplierOut(SupplierBase):
 
 class POLineBase(BaseModel):
     product_id: UUID
-    qty: Decimal
-    unit_cost: Decimal
+    qty: Decimal = Field(..., gt=0)
+    unit_cost: Decimal = Field(..., ge=0)
 
 class POLineCreate(POLineBase):
-    pass
+    """In base units (`qty`, `unit_cost`), or in packs of the product (`pack_id`, `pack_qty`, `pack_cost`)."""
+    qty: Decimal | None = Field(default=None, gt=0)
+    # As the stock keeps it. A finer cost would make the goods worth something else than the books say.
+    unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    pack_id: UUID | None = None
+    pack_qty: Decimal | None = Field(default=None, gt=0, lt=QTY_LIMIT)
+    pack_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+
+    @model_validator(mode="after")
+    def base_or_pack(self):
+        check_line(self, ("qty", "unit_cost"), ("pack_qty", "pack_cost"))
+        return self
+
+    def amount(self, decimals: int = 2) -> Decimal:
+        """Rounded like it is paid, so that the order can be paid in full."""
+        if self.pack_id:
+            return line_money(self.pack_qty, self.pack_cost, decimals)
+        return line_money(self.qty, self.unit_cost, decimals)
 
 class POLineOut(POLineBase):
     id: UUID
     line_total: Decimal
+    # Set on a line bought by pack: qty is then pack_qty * pack_factor.
+    pack_id: UUID | None = None
+    pack_qty: Decimal | None = None
+    pack_factor: Decimal | None = None
 
     model_config = {"from_attributes": True}
 
 class POCreate(BaseModel):
     supplier_id: UUID
-    po_no: str
-    lines: list[POLineCreate]
+    po_no: str = Field(..., min_length=1, max_length=64)
+    lines: list[POLineCreate] = Field(..., min_length=1)
 
 class POOut(BaseModel):
     id: UUID
@@ -68,6 +141,8 @@ class POOut(BaseModel):
     total_amount: Decimal
     amount_paid: Decimal
     balance_due: Decimal
+    # What the shop owed before it used Shopper. Not a purchase.
+    is_opening: bool = False
     created_at: datetime
     updated_at: datetime
     lines: list[POLineOut] = []
@@ -77,10 +152,15 @@ class POOut(BaseModel):
 class SupplierPaymentCreate(BaseModel):
     supplier_id: UUID
     po_id: UUID | None = None
-    payment_no: str
-    amount: Decimal
-    payment_method: Literal["cash", "bank", "check"]
+    payment_no: str = Field(..., min_length=1, max_length=64)
+    amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
+    payment_method: Literal["cash", "bank", "check", "bkash", "nagad", "rocket"]
+    bank_account_id: UUID | None = None
     ref_no: str | None = None
+    # Without an order, more than the shop owes this supplier is only taken as an advance.
+    is_advance: bool = False
+    # The same id on a retry, so it counts once.
+    request_id: UUID | None = None
 
 class SupplierPaymentOut(BaseModel):
     id: UUID
@@ -91,6 +171,7 @@ class SupplierPaymentOut(BaseModel):
     amount: Decimal
     payment_method: str
     ref_no: str | None
+    is_advance: bool = False
     created_at: datetime
 
     model_config = {"from_attributes": True}

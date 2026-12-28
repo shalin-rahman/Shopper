@@ -3,10 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shopper_mobile/core/error/failures.dart';
 import 'package:shopper_mobile/data/repositories/product_repository_impl.dart';
-import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
+import 'package:shopper_mobile/data/sources/local/database/app_database.dart' hide Product;
 import 'package:drift/drift.dart';
 
 import '../../helpers/test_database.dart';
+import 'package:shopper_mobile/domain/entities/product.dart';
 import '../../helpers/demo_data.dart';
 import '../../helpers/mocks.dart';
 
@@ -28,13 +29,8 @@ void main() {
       database: database,
     );
 
-    // Stub API to return a failure → repo will fallback to local DB
-    when(() => mockApiClient.getProducts(
-          limit: any(named: 'limit'),
-          offset: any(named: 'offset'),
-          category: any(named: 'category'),
-          searchQuery: any(named: 'searchQuery'),
-        )).thenAnswer(
+    // Stub API to return a failure -> repo will fallback to local DB
+    when(() => mockApiClient.fetchPosCatalog()).thenAnswer(
       (_) async => const Left(ServerFailure('No network')),
     );
   });
@@ -167,6 +163,178 @@ void main() {
         (failure) => fail('Should not fail: $failure'),
         (products) => expect(products.length, 1),
       );
+    });
+
+    test('syncAdjustments sends qty key expected by /inventory/adjust and marks synced', () async {
+      await database.insertAdjustment(
+        StockAdjustmentsCompanion(
+          id: const Value('adj-1'),
+          sku: const Value('SKU-1'),
+          quantity: const Value(3.0),
+          type: const Value('damage'),
+          notes: const Value('Broken seal'),
+          reasonCode: const Value('damage'),
+          isSynced: const Value(false),
+          createdAt: Value(DateTime.utc(2026, 12, 1)),
+        ),
+      );
+
+      when(() => mockApiClient.adjustStock(adjustmentData: any(named: 'adjustmentData')))
+          .thenAnswer((_) async => const Right(null));
+
+      final result = await repository.syncAdjustments();
+      expect(result.isRight(), isTrue);
+
+      final captured = verify(
+        () => mockApiClient.adjustStock(adjustmentData: captureAny(named: 'adjustmentData')),
+      ).captured.single as Map<String, dynamic>;
+
+      expect(captured['sku'], 'SKU-1');
+      expect(captured['qty'], 3.0);
+      expect(captured.containsKey('quantity'), isFalse);
+      expect(await database.getUnsyncedAdjustments(), isEmpty);
+    });
+
+    test('getProducts propagates AuthFailure without returning stale local cache', () async {
+      await database.insertProduct(
+        ProductsCompanion(
+          id: Value(DemoData.sampleProduct1.id),
+          nameEn: Value(DemoData.sampleProduct1.nameEn),
+          price: Value(DemoData.sampleProduct1.price),
+          stockQuantity: Value(DemoData.sampleProduct1.stockQuantity),
+          createdAt: Value(DemoData.sampleProduct1.createdAt),
+          updatedAt: Value(DemoData.sampleProduct1.updatedAt),
+        ),
+      );
+
+      when(() => mockApiClient.fetchPosCatalog()).thenAnswer(
+        (_) async => const Left(AuthFailure('Session expired')),
+      );
+
+      final result = await repository.getProducts();
+      expect(result.isLeft(), isTrue);
+      result.fold(
+        (failure) => expect(failure, isA<AuthFailure>()),
+        (_) => fail('Expected AuthFailure'),
+      );
+    });
+
+    test('cacheProducts replaces stale catalog products cleanly', () async {
+      await repository.cacheProducts([DemoData.sampleProduct1]);
+      expect((await database.getAllProducts()).map((p) => p.id), [DemoData.sampleProduct1.id]);
+
+      await repository.cacheProducts([DemoData.sampleProduct2]);
+      expect((await database.getAllProducts()).map((p) => p.id), [DemoData.sampleProduct2.id]);
+    });
+
+    test('the maker is cached and can be searched', () async {
+      final now = DateTime(2026);
+      await repository.cacheProducts([
+        Product(
+          id: 'p9', nameEn: 'Turmeric Powder', price: 110, brand: 'Radhuni', manufacturer: 'Square Food & Beverage',
+          stockQuantity: 5, isActive: true, isTaxable: false, createdAt: now, updatedAt: now,
+        ),
+        DemoData.sampleProduct2,
+      ]);
+      for (final query in ['radhuni', 'square food']) {
+        final found = (await repository.searchProducts(query)).getOrElse(() => []);
+        expect(found.map((p) => (p.id, p.brand, p.manufacturer)), [('p9', 'Radhuni', 'Square Food & Beverage')]);
+      }
+    });
+
+    test('syncAdjustments returns failure when API adjustment fails', () async {
+      await database.insertAdjustment(
+        StockAdjustmentsCompanion(
+          id: const Value('adj-fail'),
+          sku: const Value('SKU-2'),
+          quantity: const Value(2.0),
+          type: const Value('damage'),
+          isSynced: const Value(false),
+          createdAt: Value(DateTime.utc(2026, 12, 1)),
+        ),
+      );
+
+      when(() => mockApiClient.adjustStock(adjustmentData: any(named: 'adjustmentData')))
+          .thenAnswer((_) async => const Left(ServerFailure('Conflict', code: '409')));
+
+      final result = await repository.syncAdjustments();
+      expect(result.isLeft(), isTrue);
+      expect((await database.getUnsyncedAdjustments()).length, 1);
+    });
+
+    Future<void> queue(String id) => database.insertAdjustment(StockAdjustmentsCompanion.insert(
+          id: id,
+          sku: id,
+          quantity: 1,
+          type: 'damage',
+          createdAt: DateTime.utc(2026, 12, 1),
+        ));
+    void answer(Future<Either<Failure, void>> Function(String sku) reply) =>
+        when(() => mockApiClient.adjustStock(adjustmentData: any(named: 'adjustmentData'))).thenAnswer(
+            (inv) => reply((inv.namedArguments[#adjustmentData] as Map<String, dynamic>)['sku'] as String));
+
+    test('a stock change refused with 403 is kept and not sent again', () async {
+      final sent = <String>[];
+      answer((sku) async {
+        sent.add(sku);
+        return sku == 'ok' ? const Right(null) : const Left(ServerFailure('Adjustment failed', code: '403'));
+      });
+      await queue('00000000-0000-4000-8000-000000000001');
+      await queue('ok');
+
+      expect((await repository.syncAdjustments()).isRight(), isTrue);
+      await repository.syncAdjustments();
+      await repository.getProducts();
+      expect(sent..sort(), ['00000000-0000-4000-8000-000000000001', 'ok']);
+      expect((await database.getUnsyncedAdjustments()).map((a) => a.id), ['00000000-0000-4000-8000-000000000001']);
+      expect(database.refusedAdjustments.value, {'00000000-0000-4000-8000-000000000001'});
+    });
+
+    List<Map<String, dynamic>> recordAnswers(List<Either<Failure, void>> replies) {
+      final sent = <Map<String, dynamic>>[];
+      when(() => mockApiClient.adjustStock(adjustmentData: any(named: 'adjustmentData'))).thenAnswer((inv) async {
+        sent.add(inv.namedArguments[#adjustmentData] as Map<String, dynamic>);
+        return replies[sent.length - 1];
+      });
+      return sent;
+    }
+
+    test('a stock change sent again after a lost answer keeps its request id', () async {
+      final sent = recordAnswers(const [Left(NetworkFailure('Lost')), Right(null), Right(null)]);
+      await repository.adjustStock(sku: 'SKU-1', quantity: 1, type: 'damage');
+      expect((await repository.syncAdjustments()).isLeft(), isTrue);
+      expect((await repository.syncAdjustments()).isRight(), isTrue);
+      await repository.adjustStock(sku: 'SKU-1', quantity: 1, type: 'damage');
+      await repository.syncAdjustments();
+
+      final ids = sent.map((s) => s['request_id']).toList();
+      expect(ids[0], matches(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'));
+      expect(ids[1], ids[0]);
+      expect(ids[2], isNot(ids[0]));
+    });
+
+    test('a stock change waiting since before request ids gets one that stays the same', () async {
+      final sent = recordAnswers(const [Left(NetworkFailure('Network error: timeout')), Right(null)]);
+      await queue('1766534400000');
+      await repository.syncAdjustments();
+      await repository.syncAdjustments();
+      final ids = sent.map((s) => s['request_id']).toList();
+      expect(ids, hasLength(2));
+      expect(ids[0], matches(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'));
+      expect(ids[1], ids[0]);
+      expect(await database.getUnsyncedAdjustments(), isEmpty);
+    });
+
+    test('two syncs at once send a stock change once', () async {
+      var calls = 0;
+      answer((_) async {
+        calls++;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return const Right(null);
+      });
+      await queue('a');
+      await Future.wait([repository.syncAdjustments(), repository.getProducts()]);
+      expect(calls, 1);
     });
   });
 }

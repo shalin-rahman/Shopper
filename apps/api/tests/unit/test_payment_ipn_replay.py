@@ -207,6 +207,7 @@ class _InvoicePaymentConnection:
         assert "created_at > now() - $2::interval" in query
         # Refunds are taken off, or a fully refunded invoice could never be paid again.
         assert "FROM tenant_data.payment_refunds" in query
+        assert "FROM tenant_data.invoice_refunds" in query
         assert hold == PENDING_PAYMENT_HOLD
         return self.reserved
 

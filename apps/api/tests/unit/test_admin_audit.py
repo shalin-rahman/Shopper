@@ -5,11 +5,10 @@ from uuid import UUID
 import pytest
 from fastapi import HTTPException
 
-from core.config import Settings
+from core.config import get_settings
 from routers.admin import TenantStatusBody, set_tenant_status
 
 TENANT_ID = UUID("33333333-3333-4333-8333-333333333333")
-ADMIN_KEY = "admin-key"
 
 
 class FakeConn:
@@ -24,7 +23,7 @@ class FakeConn:
 
     async def fetchrow(self, sql, *args):
         self.calls.append((sql, args))
-        return {"id": TENANT_ID, "status": args[1]}
+        return {"id": TENANT_ID, "subdomain": "demo", "status": args[1]}
 
     async def execute(self, sql, *args):
         assert self.in_transaction, "audit row must be written in the status-change transaction"
@@ -48,8 +47,8 @@ class FakePool:
 
 def _call(conn, status="suspended"):
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(migrate_pool=FakePool(conn))))
-    settings = Settings(_env_file=None, shopper_admin_api_key=ADMIN_KEY)
-    return set_tenant_status(request, TENANT_ID, TenantStatusBody(status=status), settings, ADMIN_KEY)
+    # The admin check now runs as a dependency, before the route body.
+    return set_tenant_status(request, TENANT_ID, TenantStatusBody(status=status), None, get_settings())
 
 
 async def test_set_tenant_status_writes_audit_row():

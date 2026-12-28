@@ -1,14 +1,26 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { TranslocoModule } from '@ngneat/transloco';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { FormTotalsComponent } from '../../shared/components/form-totals.component';
+import { PackSelectComponent } from '../../shared/components/pack-select.component';
+import { Pack } from '../products/product.service';
+import { newRequestId } from '../invoices/invoice.service';
+import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { bankRef, isBankMethod } from '../../shared/bank-accounts';
+
+type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
+
+const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket'] as const;
 
 @Component({
   selector: 'app-procurement-page',
   standalone: true,
-  imports: [CommonModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -18,68 +30,226 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           </h2>
           <p class="text-shopper-muted font-medium">{{ 'procurement.subtitle' | transloco }}</p>
         </div>
-        <div class="flex gap-3">
-          <app-shopper-button variant="outline" (click)="loadAll()">
+        <div class="flex flex-wrap gap-3">
+          <app-shopper-button variant="outline" (btnClick)="loadAll()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary">
-{{ 'procurement.newPo' | transloco }}
+          <app-shopper-button variant="outline" (btnClick)="toggleForm('return')">
+            {{ 'procurement.recordReturn' | transloco }}
+          </app-shopper-button>
+          <app-shopper-button variant="secondary" (btnClick)="toggleForm('payment')">
+            {{ 'procurement.recordPayment' | transloco }}
+          </app-shopper-button>
+          <app-shopper-button variant="primary" (btnClick)="toggleForm('po')">
+            {{ 'procurement.newPo' | transloco }}
           </app-shopper-button>
         </div>
       </div>
 
-      <!-- Procurement Tabs -->
+      @if (notice(); as n) {
+        <div
+          class="rounded-2xl border px-4 py-3 text-sm font-semibold"
+          [ngClass]="n.error ? 'border-shopper-danger/40 text-shopper-danger' : 'border-shopper-success/40 text-shopper-success'"
+        >
+          {{ n.text }}
+        </div>
+      }
+
+      @if (formMode() === 'po') {
+        <form (ngSubmit)="submitPo()" class="grid grid-cols-1 md:grid-cols-5 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <div>
+            <label for="procurement-poNo" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poNo' | transloco }}</label>
+            <input id="procurement-poNo" [(ngModel)]="poNo" name="poNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="procurement-poSupplierId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
+            <select id="procurement-poSupplierId" [(ngModel)]="poSupplierId" name="poSupplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">—</option>
+              @for (s of suppliers(); track s.id) {
+                <option [value]="s.id">{{ s.name_en }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label for="procurement-poProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
+            <select id="procurement-poProductId" [(ngModel)]="poProductId" name="poProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">—</option>
+              @for (p of products(); track p.id) {
+                <option [value]="p.id">{{ p.sku }} · {{ p.name_en }}</option>
+              }
+            </select>
+          </div>
+          <app-pack-select [productId]="poProductId" [unit]="unitOf(poProductId)" (packChange)="poPack = $event" />
+          <div>
+            <label for="procurement-poQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input id="procurement-poQty" [(ngModel)]="poQty" name="poQty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="procurement-poUnitCost" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ (poPack ? 'packs.cost' : 'inventory.unitCost') | transloco }}</label>
+            <input id="procurement-poUnitCost" [(ngModel)]="poUnitCost" name="poUnitCost" type="number" min="0" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <app-form-totals class="md:col-span-5" [qty]="poQty" [price]="poUnitCost" [purchase]="true" />
+          <div class="md:col-span-5 flex flex-wrap justify-end gap-2">
+            <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
+              {{ 'products.save' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
+      }
+
+      @if (formMode() === 'return') {
+        <form (ngSubmit)="submitReturn()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <div>
+            <label for="procurement-retPoId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poRef' | transloco }}</label>
+            <select id="procurement-retPoId" [(ngModel)]="retPoId" name="retPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">—</option>
+              @for (p of orders(); track p.id) {
+                <option [value]="p.id">{{ p.po_no }} ({{ p.status }})</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label for="procurement-retProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
+            <select id="procurement-retProductId" [(ngModel)]="retProductId" name="retProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">—</option>
+              @for (p of products(); track p.id) {
+                <option [value]="p.id">{{ p.sku }} · {{ p.name_en }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label for="procurement-retQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
+            <input id="procurement-retQty" [(ngModel)]="retQty" name="retQty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="procurement-retReason" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
+            <input id="procurement-retReason" [(ngModel)]="retReason" name="retReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
+            <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
+              {{ 'products.save' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
+      }
+
+      @if (formMode() === 'payment') {
+        <form (ngSubmit)="submitPayment()" class="grid grid-cols-1 md:grid-cols-5 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+          <div>
+            <label for="procurement-payNo" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.paymentNo' | transloco }}</label>
+            <input id="procurement-payNo" [(ngModel)]="payNo" name="payNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="procurement-paySupplierId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
+            <select id="procurement-paySupplierId" [(ngModel)]="paySupplierId" name="paySupplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">—</option>
+              @for (s of suppliers(); track s.id) {
+                <option [value]="s.id">{{ s.name_en }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label for="procurement-payPoId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poRef' | transloco }}</label>
+            <select id="procurement-payPoId" [(ngModel)]="payPoId" name="payPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              <option value="">—</option>
+              @for (p of pos(); track p.id) {
+                <option [value]="p.id">{{ p.is_opening ? ('party.kinds.opening_due' | transloco) + ' · ' + p.supplier_name : p.po_no }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label for="procurement-payAmount" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.amount' | transloco }}</label>
+            <input id="procurement-payAmount" [(ngModel)]="payAmount" name="payAmount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="procurement-payMethod" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.method' | transloco }}</label>
+            <select id="procurement-payMethod" [(ngModel)]="payMethod" name="payMethod" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+              @for (m of payMethods; track m) {
+                <option [value]="m">{{ 'procurement.methods.' + m | transloco }}</option>
+              }
+            </select>
+          </div>
+          @if (isBank(payMethod)) {
+          <app-bank-account-picker [(accountId)]="bankAccount" />
+          }
+          @if (payTo(); as to) {
+            <p class="md:col-span-5 text-sm text-shopper-text break-words">
+              <span class="font-bold">{{ 'procurement.payTo' | transloco }}:</span> {{ to }}
+            </p>
+          }
+          @if (!payPoId) {
+            <label class="md:col-span-5 flex items-center gap-2 text-sm text-shopper-text">
+              <input [(ngModel)]="payAdvance" name="payAdvance" type="checkbox" />
+              {{ 'procurement.advance' | transloco }}
+            </label>
+          }
+          <div class="md:col-span-5 flex flex-wrap justify-end gap-2">
+            <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
+              {{ 'branches.cancel' | transloco }}
+            </app-shopper-button>
+            <app-shopper-button type="submit" variant="primary" [loading]="saving()">
+              {{ 'products.save' | transloco }}
+            </app-shopper-button>
+          </div>
+        </form>
+      }
+
       <div class="flex gap-1 p-1 bg-shopper-surface rounded-2xl w-fit max-w-full overflow-x-auto border border-shopper-border">
-        <button 
+        <button
           (click)="activeTab.set('pos')"
           class="px-4 sm:px-6 py-2 whitespace-nowrap rounded-xl text-xs font-black uppercase tracking-widest transition-all"
           [class.bg-shopper-primary]="activeTab() === 'pos'"
           [class.text-white]="activeTab() === 'pos'"
           [class.text-shopper-muted]="activeTab() !== 'pos'"
         >
-{{ 'procurement.tabs.pos' | transloco }}
+          {{ 'procurement.tabs.pos' | transloco }}
         </button>
-        <button 
+        <button
           (click)="activeTab.set('returns')"
           class="px-4 sm:px-6 py-2 whitespace-nowrap rounded-xl text-xs font-black uppercase tracking-widest transition-all"
           [class.bg-shopper-primary]="activeTab() === 'returns'"
           [class.text-white]="activeTab() === 'returns'"
           [class.text-shopper-muted]="activeTab() !== 'returns'"
         >
-{{ 'procurement.tabs.returns' | transloco }}
+          {{ 'procurement.tabs.returns' | transloco }}
         </button>
-        <button 
+        <button
           (click)="activeTab.set('payments')"
           class="px-4 sm:px-6 py-2 whitespace-nowrap rounded-xl text-xs font-black uppercase tracking-widest transition-all"
           [class.bg-shopper-primary]="activeTab() === 'payments'"
           [class.text-white]="activeTab() === 'payments'"
           [class.text-shopper-muted]="activeTab() !== 'payments'"
         >
-{{ 'procurement.tabs.payments' | transloco }}
+          {{ 'procurement.tabs.payments' | transloco }}
         </button>
       </div>
 
-      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-8 backdrop-blur-sm">
+      <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
         @if (loading()) {
           <div class="py-20 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
           </div>
         } @else {
           @if (activeTab() === 'pos') {
-            <app-shopper-data-grid 
-              [data]="pos()"
-              [columns]="poColumns"
-            />
+            <app-shopper-data-grid [data]="orders()" [columns]="poColumns">
+              <ng-template #actions let-row="row">
+                @if (row.status === 'draft') {
+                  <app-shopper-button variant="outline" size="sm" [loading]="receivingId() === row.id" (btnClick)="receivePo(row)">
+                    {{ 'procurement.receive' | transloco }}
+                  </app-shopper-button>
+                }
+              </ng-template>
+            </app-shopper-data-grid>
           } @else if (activeTab() === 'returns') {
-            <app-shopper-data-grid 
-              [data]="returns()"
-              [columns]="returnColumns"
-            />
+            <app-shopper-data-grid [data]="returns()" [columns]="returnColumns" />
           } @else if (activeTab() === 'payments') {
-            <app-shopper-data-grid 
-              [data]="payments()"
-              [columns]="paymentColumns"
-            />
+            <app-shopper-data-grid [data]="payments()" [columns]="paymentColumns" />
           }
         }
       </div>
@@ -87,13 +257,59 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
   `
 })
 export class ProcurementPageComponent implements OnInit {
-  private http = inject(HttpClient);
-  
+  private readonly http = inject(HttpClient);
+  private readonly i18n = inject(TranslocoService);
+  private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
+
   activeTab = signal<'pos' | 'returns' | 'payments'>('pos');
+  formMode = signal<ProcFormMode>('none');
+  /** The orders, and the opening dues, which can be paid but were never ordered. */
   pos = signal<any[]>([]);
+  readonly orders = computed(() => this.pos().filter((po) => !po.is_opening));
   returns = signal<any[]>([]);
   payments = signal<any[]>([]);
+  suppliers = signal<any[]>([]);
+  products = signal<any[]>([]);
   loading = signal(false);
+  saving = signal(false);
+  receivingId = signal<string | null>(null);
+  notice = signal<{ text: string; error: boolean } | null>(null);
+
+  poNo = '';
+  poSupplierId = '';
+  poProductId = '';
+  poQty: number | null = 1;
+  /** The cost of what is counted: one pack, or one unit. */
+  poUnitCost: number | null = null;
+  poPack: Pack | null = null;
+
+  retPoId = '';
+  retProductId = '';
+  retQty: number | null = 1;
+  retReason = '';
+
+  payNo = '';
+  paySupplierId = '';
+  payPoId = '';
+  payAmount: number | null = null;
+  readonly payMethods = SUPPLIER_PAY_METHODS;
+  bankAccount: string | null = null;
+  readonly isBank = isBankMethod;
+  payMethod: (typeof SUPPLIER_PAY_METHODS)[number] = 'cash';
+
+  /** The chosen supplier's account or wallet that fits the method; empty when there is none. */
+  payTo(): string {
+    const s = this.suppliers().find((row) => row.id === this.paySupplierId);
+    if (!s) return '';
+    if (this.payMethod === 'bank' || this.payMethod === 'check') {
+      return [s.bank_name, s.bank_branch, s.bank_account_name, s.bank_account_no, s.bank_routing_no]
+        .filter(Boolean).join(' · ');
+    }
+    return s.wallet_type === this.payMethod ? s.wallet_no ?? '' : '';
+  }
+  payAdvance = false;
+  /** Made when a return or payment form opens and kept on a retry, so the API records it once. */
+  private requestId = '';
 
   poColumns = [
     { key: 'po_no', label: 'procurement.cols.poNo', bold: true },
@@ -124,24 +340,178 @@ export class ProcurementPageComponent implements OnInit {
     this.loadAll();
   }
 
+  toggleForm(mode: ProcFormMode) {
+    // The pack list starts again with the form.
+    this.poPack = null;
+    this.notice.set(null);
+    this.payAdvance = false;
+    this.requestId = newRequestId();
+    this.formMode.set(this.formMode() === mode ? 'none' : mode);
+  }
+
   loadAll() {
     this.loading.set(true);
-    this.http.get<any[]>('/api/v1/tenant/procurement/po').subscribe({
+    this.http.get<any>(`${this.base}/suppliers`).subscribe({
+      next: (res) => {
+        const supList = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
+        this.suppliers.set(supList);
+        const supById = new Map<string, string>(supList.map((s: any) => [s.id, s.name_en || s.code]));
+        this.fetchPosAndReturns(supById);
+      },
+      error: () => this.fetchPosAndReturns(new Map())
+    });
+
+    this.http.get<any[]>(`${this.base}/products`).subscribe({
+      next: (rows) => this.products.set(Array.isArray(rows) ? rows : []),
+      error: () => {}
+    });
+
+    this.http.get<any[]>(`${this.base}/procurement/payments`).subscribe({
+      next: (data) => this.payments.set(Array.isArray(data) ? data : []),
+      error: () => {}
+    });
+  }
+
+  private fetchPosAndReturns(supById: Map<string, string>) {
+    this.http.get<any[]>(`${this.base}/procurement/po`, { params: { with_opening: true } }).subscribe({
       next: (data) => {
-        this.pos.set(data);
+        const poList = (Array.isArray(data) ? data : []).map((po) => ({
+          ...po,
+          supplier_name: po.supplier_name || supById.get(po.supplier_id) || po.supplier_id,
+        }));
+        this.pos.set(poList);
+        const poById = new Map<string, string>(poList.map((p) => [p.id, p.po_no]));
+        this.http.get<any[]>(`${this.base}/procurement/returns`).subscribe({
+          next: (rets) => {
+            const retList = (Array.isArray(rets) ? rets : []).map((r) => ({
+              ...r,
+              po_no: r.po_no || poById.get(r.reference_id) || r.reference_id || '',
+            }));
+            this.returns.set(retList);
+          },
+          error: () => {}
+        });
         this.loading.set(false);
       },
       error: () => this.loading.set(false)
     });
+  }
 
-    this.http.get<any[]>('/api/v1/tenant/procurement/returns').subscribe({
-      next: (data) => this.returns.set(data),
-      error: () => {}
-    });
+  unitOf(productId: string): string {
+    return this.products().find((p) => p.id === productId)?.unit ?? '';
+  }
 
-    this.http.get<any[]>('/api/v1/tenant/procurement/payments').subscribe({
-      next: (data) => this.payments.set(data),
-      error: () => {}
+  receivePo(po: any) {
+    this.notice.set(null);
+    this.receivingId.set(po.id);
+    this.http.post(`${this.base}/procurement/po/${po.id}/receive`, {}).subscribe({
+      next: () => {
+        this.receivingId.set(null);
+        this.notice.set({ text: this.i18n.translate('procurement.receivedOk'), error: false });
+        this.loadAll();
+      },
+      error: (err: unknown) => {
+        this.receivingId.set(null);
+        this.notice.set({ text: procDetail(err) ?? this.i18n.translate('procurement.actionFailed'), error: true });
+      }
     });
   }
+
+  submitPo() {
+    this.notice.set(null);
+    if (!this.poNo.trim() || !this.poSupplierId || !this.poProductId || !this.poQty || this.poQty <= 0 || this.poUnitCost === null || this.poUnitCost < 0) {
+      this.notice.set({ text: this.i18n.translate('procurement.validation'), error: true });
+      return;
+    }
+    this.saving.set(true);
+    this.http.post(`${this.base}/procurement/po`, {
+      supplier_id: this.poSupplierId,
+      po_no: this.poNo.trim(),
+      lines: [{
+        product_id: this.poProductId,
+        ...(this.poPack
+          ? { pack_id: this.poPack.id, pack_qty: this.poQty, pack_cost: this.poUnitCost }
+          : { qty: this.poQty, unit_cost: this.poUnitCost }),
+      }],
+    }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.formMode.set('none');
+        this.poNo = '';
+        this.poUnitCost = null;
+        this.poPack = null;
+        this.notice.set({ text: this.i18n.translate('procurement.saved'), error: false });
+        this.loadAll();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.notice.set({ text: procDetail(err) ?? this.i18n.translate('procurement.actionFailed'), error: true });
+      }
+    });
+  }
+
+  submitReturn() {
+    this.notice.set(null);
+    if (!this.retPoId || !this.retProductId || !this.retQty || this.retQty <= 0 || !this.retReason.trim()) {
+      this.notice.set({ text: this.i18n.translate('procurement.validation'), error: true });
+      return;
+    }
+    this.saving.set(true);
+    this.http.post(`${this.base}/suppliers/returns`, {
+      po_id: this.retPoId,
+      reason: this.retReason.trim(),
+      items: [{ product_id: this.retProductId, qty: this.retQty }],
+      request_id: this.requestId,
+    }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.formMode.set('none');
+        this.retReason = '';
+        this.notice.set({ text: this.i18n.translate('procurement.saved'), error: false });
+        this.loadAll();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.notice.set({ text: procDetail(err) ?? this.i18n.translate('procurement.actionFailed'), error: true });
+      }
+    });
+  }
+
+  submitPayment() {
+    this.notice.set(null);
+    if (!this.payNo.trim() || !this.paySupplierId || !this.payAmount || this.payAmount <= 0) {
+      this.notice.set({ text: this.i18n.translate('procurement.validation'), error: true });
+      return;
+    }
+    this.saving.set(true);
+    this.http.post(`${this.base}/procurement/payments`, {
+      supplier_id: this.paySupplierId,
+      po_id: this.payPoId || null,
+      payment_no: this.payNo.trim(),
+      amount: this.payAmount,
+      payment_method: this.payMethod,
+      ...bankRef(this.payMethod, this.bankAccount),
+      is_advance: !this.payPoId && this.payAdvance,
+      request_id: this.requestId,
+    }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.formMode.set('none');
+        this.payNo = '';
+        this.payAmount = null;
+        this.payAdvance = false;
+        this.notice.set({ text: this.i18n.translate('procurement.saved'), error: false });
+        this.loadAll();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.notice.set({ text: procDetail(err) ?? this.i18n.translate('procurement.actionFailed'), error: true });
+      }
+    });
+  }
+}
+
+function procDetail(err: unknown): string | null {
+  if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') return err.error.detail;
+  return null;
 }

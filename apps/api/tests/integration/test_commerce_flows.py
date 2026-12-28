@@ -304,9 +304,8 @@ async def test_refund_raises_invoice_balance_and_caps_at_payment(live_settings):
 
 
 async def test_stock_without_cost_layers_is_sold_at_backfilled_cost(live_settings):
-    migration = (
-        Path(__file__).resolve().parents[4] / "database" / "migrations" / "033_cost_layer_after_insert.sql"
-    ).read_text(encoding="utf-8")
+    migrations = Path(__file__).resolve().parents[4] / "database" / "migrations"
+    migration = (migrations / "033_cost_layer_after_insert.sql").read_text(encoding="utf-8")
     async with _tenant_client() as (client, auth, seeded, dsn):
         conn = await asyncpg.connect(dsn)
         try:
@@ -341,6 +340,8 @@ async def test_stock_without_cost_layers_is_sold_at_backfilled_cost(live_setting
                 "SELECT count(*) FROM tenant_data.cost_layers WHERE product_id = $1", product_id
             ) == 1
         finally:
+            # 033 put its own stock function back in place of the one from 040.
+            await conn.execute((migrations / "040_batch_expiry.sql").read_text(encoding="utf-8"))
             await conn.close()
 
         invoice = await _create_invoice(client, auth, str(product_id), 2)
@@ -353,3 +354,76 @@ async def test_stock_without_cost_layers_is_sold_at_backfilled_cost(live_setting
         )
         assert len(out) == 1
         assert Decimal(str(out[0]["unit_cost"])) == 60
+
+
+async def test_invoice_uses_its_creation_branch_even_when_issued_from_another(live_settings):
+    async with _tenant_client() as (client, auth, seeded, dsn):
+        branch_resp = await client.post(
+            "/v1/tenant/branches",
+            json={"name": "Banani Branch", "code": "BANANI"},
+            headers=auth,
+        )
+        assert branch_resp.status_code == 201, branch_resp.text
+        branch_b = branch_resp.json()["id"]
+
+        product_id = await _create_product(client, auth, 10)
+        transfer_resp = await client.post(
+            "/v1/tenant/inventory/transfer",
+            json={"product_id": product_id, "qty": "4", "to_branch_id": branch_b},
+            headers=auth,
+        )
+        assert transfer_resp.status_code == 201, transfer_resp.text
+
+        create_resp = await client.post(
+            "/v1/tenant/invoices",
+            json={
+                "invoice_no": f"INV-BR-{uuid4().hex[:6]}",
+                "lines": [
+                    {
+                        "product_id": product_id,
+                        "description": "Flow Product",
+                        "qty": "3",
+                        "unit_price": "100.00",
+                        "vat_rate_pct": "15.0",
+                    }
+                ],
+            },
+            headers={**auth, "X-Shopper-Branch": branch_b},
+        )
+        assert create_resp.status_code == 201, create_resp.text
+        invoice = create_resp.json()
+        assert invoice["branch_id"] == branch_b
+
+        # Issue with the main branch header: stock must come from branch_b, not main.
+        issued = await client.post(
+            f"/v1/tenant/invoices/{invoice['id']}/issue",
+            headers={**auth, "X-Shopper-Branch": str(seeded["branch_id"])},
+        )
+        assert issued.status_code == 200, issued.text
+        assert await _stock(dsn, seeded["tenant_id"], product_id) == (Decimal(7), Decimal(6))
+
+        rows = await _fetch(
+            dsn,
+            "SELECT quantity FROM tenant_data.stock_levels WHERE tenant_id = $1 AND branch_id = $2 AND product_id = $3",
+            seeded["tenant_id"],
+            UUID(branch_b),
+            UUID(product_id),
+        )
+        assert Decimal(str(rows[0]["quantity"])) == Decimal(1)
+
+        # Cancelling returns the stock to branch_b as well.
+        cancelled = await client.post(
+            f"/v1/tenant/invoices/{invoice['id']}/cancel",
+            headers={**auth, "X-Shopper-Branch": str(seeded["branch_id"])},
+        )
+        assert cancelled.status_code == 200, cancelled.text
+        rows_after_cancel = await _fetch(
+            dsn,
+            "SELECT quantity FROM tenant_data.stock_levels WHERE tenant_id = $1 AND branch_id = $2 AND product_id = $3",
+            seeded["tenant_id"],
+            UUID(branch_b),
+            UUID(product_id),
+        )
+        assert Decimal(str(rows_after_cancel[0]["quantity"])) == Decimal(4)
+        assert await _stock(dsn, seeded["tenant_id"], product_id) == (Decimal(10), Decimal(6))
+

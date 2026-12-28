@@ -4,6 +4,13 @@ import pytest
 os.environ["TESTING"] = "1"
 os.environ["ALLOW_TENANT_OVERRIDE"] = "1"
 
+import bcrypt
+
+SUPERUSER_NAME = "testowner"
+SUPERUSER_PASSWORD = "test-owner-pass"
+os.environ["SUPERUSER_USERNAME"] = SUPERUSER_NAME
+os.environ["SUPERUSER_PASSWORD_HASH"] = bcrypt.hashpw(SUPERUSER_PASSWORD.encode(), bcrypt.gensalt(4)).decode()
+
 import jwt
 from datetime import datetime, timedelta, timezone
 from starlette.testclient import TestClient

@@ -5,6 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@ngneat/transloco';
 
 import {
+  PROFILE_FIELDS,
+  ProfileField,
   TenantSettingsDto,
   TenantSettingsService,
   TenantSettingsUpdate,
@@ -14,16 +16,12 @@ import { SHOPPER_THEMES, ShopperTheme, ThemeService } from '../../core/theme/the
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { MODULE_KEYS, isModuleKey } from '../../core/nav/nav-items';
 import { HasUnsavedChanges } from '../../core/nav/unsaved-changes.guard';
+import { ReceiptPreviewComponent } from './receipt-preview.component';
 
+const ROUNDING_FIELDS = ['sale_line_decimals', 'purchase_line_decimals', 'bill_total_decimals'] as const;
+type RoundingField = (typeof ROUNDING_FIELDS)[number];
 
-/** Fixed receipt wording, copied from apps/api/routers/receipts.py so the preview matches the print. */
-export const RECEIPT_TEXT = {
-  en: { bin: 'BIN:', mushak: 'Mushak 6.3 - Tax Invoice' },
-  bn: { bin: 'বিআইএন:', mushak: 'মূসক ৬.৩ - কর চালান' },
-} as const;
-
-
-interface SettingsForm {
+interface SettingsForm extends Record<ProfileField, string>, Record<RoundingField, number> {
   theme_id: string;
   default_language: 'en' | 'bn';
   logo_url: string;
@@ -31,6 +29,10 @@ interface SettingsForm {
   legal_title_bn: string;
   bin: string;
   default_vat_rate_pct: number | null;
+  /** Null: no limit. */
+  default_credit_limit: number | null;
+  cashier_discount_limit_pct: number | null;
+  mushak_branch_line: boolean;
   module_access: Record<string, boolean>;
 }
 
@@ -50,8 +52,71 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     legal_title_bn: s.legal_title_bn ?? '',
     bin: s.bin ?? '',
     default_vat_rate_pct: Number(s.default_vat_rate_pct),
+    default_credit_limit: s.default_credit_limit == null ? null : Number(s.default_credit_limit),
+    cashier_discount_limit_pct: Number(s.cashier_discount_limit_pct ?? 5),
+    sale_line_decimals: s.sale_line_decimals ?? 2,
+    purchase_line_decimals: s.purchase_line_decimals ?? 2,
+    bill_total_decimals: s.bill_total_decimals ?? 2,
+    mushak_branch_line: s.mushak_branch_line ?? true,
     module_access: modules,
+    ...(Object.fromEntries(PROFILE_FIELDS.map((k) => [k, s[k] ?? ''])) as Record<ProfileField, string>),
   };
+}
+
+interface TextField {
+  key: ProfileField;
+  max: number;
+  type?: 'email' | 'tel';
+}
+
+const SHOP_FIELDS: TextField[] = [
+  { key: 'address_en', max: 500 },
+  { key: 'address_bn', max: 500 },
+  { key: 'phone', max: 64, type: 'tel' },
+  { key: 'email', max: 254, type: 'email' },
+  { key: 'website', max: 254 },
+  { key: 'tin', max: 64 },
+  { key: 'trade_license_no', max: 64 },
+  { key: 'invoice_footer_en', max: 500 },
+  { key: 'invoice_footer_bn', max: 500 },
+  { key: 'invoice_terms', max: 300 },
+];
+
+const PAYMENT_FIELDS: TextField[] = [
+  { key: 'bank_name', max: 120 },
+  { key: 'bank_branch', max: 120 },
+  { key: 'bank_account_name', max: 120 },
+  { key: 'bank_account_no', max: 64 },
+  { key: 'bank_routing_no', max: 32 },
+  { key: 'pay_bkash_no', max: 32, type: 'tel' },
+  { key: 'pay_nagad_no', max: 32, type: 'tel' },
+  { key: 'pay_rocket_no', max: 32, type: 'tel' },
+];
+
+/** Suggestions only; any name can be typed. */
+const BANKS = [
+  'AB Bank', 'Agrani Bank', 'Al-Arafah Islami Bank', 'Bangladesh Commerce Bank', 'Bangladesh Development Bank',
+  'Bangladesh Krishi Bank', 'Bank Asia', 'BASIC Bank', 'BRAC Bank', 'Citizens Bank', 'City Bank',
+  'Community Bank Bangladesh', 'Dhaka Bank', 'Dutch-Bangla Bank', 'Eastern Bank', 'HSBC', 'IFIC Bank',
+  'Islami Bank Bangladesh', 'Jamuna Bank', 'Janata Bank', 'Meghna Bank', 'Mercantile Bank', 'Midland Bank',
+  'Modhumoti Bank', 'Mutual Trust Bank', 'National Bank', 'NCC Bank', 'NRB Bank', 'NRBC Bank', 'One Bank',
+  'Padma Bank', 'Premier Bank', 'Prime Bank', 'Pubali Bank', 'Rajshahi Krishi Unnayan Bank', 'Rupali Bank',
+  'Sammilito Islami Bank', 'SBAC Bank', 'Shahjalal Islami Bank', 'Shimanto Bank', 'Sonali Bank',
+  'Southeast Bank', 'Standard Chartered Bank', 'Trust Bank', 'United Commercial Bank', 'Uttara Bank',
+];
+
+/** Longest side of a stored logo, enough for a sharp print. */
+const LOGO_PIXELS = 400;
+
+/** Shrinks a picked image and returns it as a PNG data URL, which the invoices print. */
+export async function logoDataUrl(file: Blob): Promise<string> {
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, LOGO_PIXELS / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
 }
 
 /** Empty text means "clear it", which the API stores as null. */
@@ -63,7 +128,7 @@ function textOrNull(value: string): string | null {
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent, ReceiptPreviewComponent],
   templateUrl: './settings-page.component.html',
   styleUrl: './settings-page.component.scss',
 })
@@ -73,7 +138,10 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
   private readonly store = inject(TenantSettingsStore);
 
   readonly themes = SHOPPER_THEMES;
-  readonly receiptText = RECEIPT_TEXT;
+  readonly shopFields = SHOP_FIELDS;
+  readonly paymentFields = PAYMENT_FIELDS;
+  readonly roundingFields = ROUNDING_FIELDS;
+  readonly banks = BANKS;
   readonly loaded = signal(false);
   /** The logo URL that last failed to load, so the preview can say so. */
   readonly brokenLogo = signal<string | null>(null);
@@ -89,6 +157,30 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
       next: (s) => this.reset(s),
       error: () => this.message.set({ key: 'settings.loadFailed', error: true }),
     });
+  }
+
+  pickLogo(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.form) return;
+    const form = this.form;
+    this.message.set(null);
+    logoDataUrl(file).then(
+      (url) => {
+        this.brokenLogo.set(null);
+        form.logo_url = url;
+      },
+      () => this.message.set({ key: 'settings.logoBroken', error: true }),
+    );
+  }
+
+  /** The receipt's address and contact lines, in the server's order. */
+  receiptLines(): string[] {
+    const f = this.form;
+    if (!f) return [];
+    const bn = f.default_language === 'bn';
+    const address = (bn && f.address_bn.trim()) || f.address_en.trim();
+    return [address, f.phone.trim(), f.email.trim(), f.website.trim()].filter(Boolean);
   }
 
   moduleKeys(): string[] {
@@ -148,11 +240,18 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     const out: TenantSettingsUpdate = {};
     if (f.theme_id !== o.theme_id) out.theme_id = f.theme_id;
     if (f.default_language !== o.default_language) out.default_language = f.default_language;
-    for (const key of ['logo_url', 'legal_title_en', 'legal_title_bn', 'bin'] as const) {
+    for (const key of ['logo_url', 'legal_title_en', 'legal_title_bn', 'bin', ...PROFILE_FIELDS] as const) {
       if (f[key].trim() !== o[key]) out[key] = textOrNull(f[key]);
     }
     if (f.default_vat_rate_pct !== o.default_vat_rate_pct && f.default_vat_rate_pct !== null) {
       out.default_vat_rate_pct = f.default_vat_rate_pct;
+    }
+    if (f.default_credit_limit !== o.default_credit_limit) out.default_credit_limit = f.default_credit_limit;
+    const limit = f.cashier_discount_limit_pct;
+    if (limit !== o.cashier_discount_limit_pct && limit !== null) out.cashier_discount_limit_pct = limit;
+    if (f.mushak_branch_line !== o.mushak_branch_line) out.mushak_branch_line = f.mushak_branch_line;
+    for (const key of ROUNDING_FIELDS) {
+      if (f[key] !== o[key]) out[key] = f[key];
     }
     if (JSON.stringify(f.module_access) !== JSON.stringify(o.module_access)) {
       out.module_access = { ...f.module_access };
@@ -169,6 +268,15 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     const vat = f.default_vat_rate_pct;
     if (vat === null || !(vat >= 0 && vat <= 100)) {
       this.message.set({ key: 'settings.vatRange', error: true });
+      return;
+    }
+    if (f.default_credit_limit !== null && !(f.default_credit_limit >= 0)) {
+      this.message.set({ key: 'settings.creditRange', error: true });
+      return;
+    }
+    const discount = f.cashier_discount_limit_pct;
+    if (discount === null || !(discount >= 0 && discount <= 100)) {
+      this.message.set({ key: 'settings.discountRange', error: true });
       return;
     }
     const body = this.changes();

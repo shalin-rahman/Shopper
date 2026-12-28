@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+import bcrypt
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_DEV_JWT_SECRET = "shopper-dev-secret-change-in-prod"
 MIN_JWT_SECRET_LENGTH = 32
+# Was the built-in super user password. It stays readable in this public repository's history.
+PUBLISHED_SUPERUSER_PASSWORD = "RedNose@2020"
+_BCRYPT_HASH = re.compile(r"\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}")
 
 
 class Settings(BaseSettings):
@@ -34,6 +39,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     cors_allow_origins: str = "*"
     shopper_admin_api_key: str | None = None
+    # The platform owner, admin in every shop. Kept in the settings, so it outlives a database wipe.
+    superuser_username: str = ""
+    superuser_password_hash: str = ""
     redis_url: str | None = "redis://redis:6379/0"
     redis_ipn_ttl_seconds: int = 86_400  # IPN replay suppression key TTL (seconds); <= 0 falls back to 86400
     sslcommerz_store_id: str | None = None
@@ -52,8 +60,20 @@ class Settings(BaseSettings):
             return None
         return v
 
+    @field_validator("superuser_username", "superuser_password_hash", mode="before")
+    @classmethod
+    def strip_superuser(cls, v: object) -> object:
+        return v.strip() if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def storefront_follows_root_domain(self) -> "Settings":
+        root = (self.platform_root_domain or "").strip()
+        if root and not (self.storefront_public_base_url or "").strip():
+            self.storefront_public_base_url = f"https://{root}"
+        return self
+
     def assert_safe_for_runtime(self) -> None:
-        """Refuse to serve real traffic with a JWT secret anyone can read in the repo."""
+        """Refuse to serve real traffic with a secret or a login anyone can read in the repo."""
         if self.testing:
             return
         secret = self.jwt_secret_key.strip()
@@ -61,6 +81,17 @@ class Settings(BaseSettings):
             raise RuntimeError("Set JWT_SECRET_KEY to a long random value before starting the API")
         if len(secret) < MIN_JWT_SECRET_LENGTH:
             raise RuntimeError(f"JWT_SECRET_KEY must be at least {MIN_JWT_SECRET_LENGTH} characters")
+        if not self.superuser_username or not self.superuser_password_hash:
+            raise RuntimeError("Set SUPERUSER_USERNAME and SUPERUSER_PASSWORD_HASH before starting the API")
+        if not _BCRYPT_HASH.fullmatch(self.superuser_password_hash):
+            raise RuntimeError(
+                "SUPERUSER_PASSWORD_HASH is not a whole bcrypt hash. In a .env file for Docker Compose, "
+                "put it in single quotes, or Compose removes the parts after each $"
+            )
+        if bcrypt.checkpw(PUBLISHED_SUPERUSER_PASSWORD.encode(), self.superuser_password_hash.encode()):
+            raise RuntimeError(
+                "SUPERUSER_PASSWORD_HASH is for the password published in this repository. Choose another one"
+            )
 
     def cors_origins_list(self) -> list[str]:
         raw = self.cors_allow_origins.strip()

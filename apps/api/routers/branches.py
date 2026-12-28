@@ -12,7 +12,21 @@ from core.dependencies import AdminDep, StaffDep
 router = APIRouter(prefix="/v1/tenant/branches", tags=["branches"])
 
 
-class BranchCreate(BaseModel):
+class _Details(BaseModel):
+    """What a branch prints on its papers, and who runs it. All optional."""
+
+    address_en: str | None = Field(default=None, max_length=500)
+    address_bn: str | None = Field(default=None, max_length=500)
+    phone: str | None = Field(default=None, max_length=64)
+    manager_id: UUID | None = None
+
+    @field_validator("address_en", "address_bn", "phone")
+    @classmethod
+    def trimmed(cls, value: str | None) -> str | None:
+        return value.strip() or None if value else None
+
+
+class BranchCreate(_Details):
     name: str = Field(..., max_length=120)
     code: str = Field(..., max_length=20)
 
@@ -25,7 +39,9 @@ class BranchCreate(BaseModel):
         return value
 
 
-class BranchUpdate(BaseModel):
+class BranchUpdate(_Details):
+    """A detail left out is kept; one sent empty is cleared."""
+
     name: str | None = Field(default=None, max_length=120)
     is_active: bool | None = None
 
@@ -44,6 +60,17 @@ class BranchOut(BaseModel):
     is_main: bool
     is_active: bool
     created_at: datetime
+    address_en: str | None = None
+    address_bn: str | None = None
+    phone: str | None = None
+    manager_id: UUID | None = None
+
+
+async def _check_manager(conn, manager_id: UUID | None) -> None:
+    if manager_id and not await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM tenant_data.staff WHERE id = $1 AND is_active)", manager_id
+    ):
+        raise HTTPException(status_code=400, detail="The manager must be an active staff member")
 
 
 @router.get("", response_model=list[BranchOut])
@@ -58,16 +85,21 @@ async def list_branches(ctx: TenantCtxDep, _auth: StaffDep):
 @router.post("", response_model=BranchOut, status_code=201)
 async def create_branch(ctx: TenantCtxDep, body: BranchCreate, _auth: AdminDep):
     async with ctx.transaction() as conn:
+        await _check_manager(conn, body.manager_id)
         try:
             row = await conn.fetchrow(
                 """
-                INSERT INTO tenant_data.branches (tenant_id, name, code)
-                VALUES ($1, $2, $3)
+                INSERT INTO tenant_data.branches (tenant_id, name, code, address_en, address_bn, phone, manager_id)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
                 RETURNING *
                 """,
                 ctx.tenant_id,
                 body.name,
                 body.code.upper(),
+                body.address_en,
+                body.address_bn,
+                body.phone,
+                body.manager_id,
             )
         except asyncpg.exceptions.UniqueViolationError:
             raise HTTPException(status_code=409, detail="A branch with this code already exists")
@@ -78,7 +110,7 @@ async def create_branch(ctx: TenantCtxDep, body: BranchCreate, _auth: AdminDep):
 async def update_branch(ctx: TenantCtxDep, branch_id: UUID, body: BranchUpdate, _auth: AdminDep):
     async with ctx.transaction() as conn:
         current = await conn.fetchrow(
-            "SELECT is_main FROM tenant_data.branches WHERE id = $1 FOR UPDATE",
+            "SELECT * FROM tenant_data.branches WHERE id = $1 FOR NO KEY UPDATE",
             branch_id,
         )
         if not current:
@@ -93,15 +125,28 @@ async def update_branch(ctx: TenantCtxDep, branch_id: UUID, body: BranchUpdate, 
         ):
             raise HTTPException(status_code=409, detail="Move this branch's stock out before deactivating it")
 
+        # A manager who was disabled since stays until someone picks another.
+        if body.manager_id != current["manager_id"]:
+            await _check_manager(conn, body.manager_id)
+
+        details = {
+            field: getattr(body, field) if field in body.model_fields_set else current[field]
+            for field in _Details.model_fields
+        }
         row = await conn.fetchrow(
             """
             UPDATE tenant_data.branches
-            SET name = COALESCE($2, name), is_active = COALESCE($3, is_active), updated_at = now()
+            SET name = COALESCE($2, name), is_active = COALESCE($3, is_active),
+                address_en = $4, address_bn = $5, phone = $6, manager_id = $7, updated_at = now()
             WHERE id = $1
             RETURNING *
             """,
             branch_id,
             body.name,
             body.is_active,
+            details["address_en"],
+            details["address_bn"],
+            details["phone"],
+            details["manager_id"],
         )
     return BranchOut(**dict(row))

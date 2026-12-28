@@ -1,11 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@ngneat/transloco';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
+import { LegalLinksComponent } from '../../shared/components/legal-links.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 /** Only same-app paths are allowed as the page to return to. */
@@ -16,7 +17,7 @@ function safeNext(next: string | null): string {
 @Component({
   selector: 'app-login-page',
   standalone: true,
-  imports: [FormsModule, TranslocoPipe, ShopperButtonComponent],
+  imports: [FormsModule, RouterLink, TranslocoPipe, LegalLinksComponent, ShopperButtonComponent],
   template: `
     <div class="flex min-h-screen items-center justify-center bg-shopper-bg px-6">
       <form
@@ -51,12 +52,21 @@ function safeNext(next: string | null): string {
             class="w-full rounded-2xl border border-shopper-border bg-shopper-bg px-5 py-3 text-sm text-shopper-text outline-none focus:border-shopper-primary focus:ring-4 focus:ring-shopper-primary/10"
           />
         </div>
+        <label class="flex items-center gap-2 text-sm text-shopper-muted">
+          <input type="checkbox" name="owner" [(ngModel)]="owner" />
+          {{ 'login.owner' | transloco }}
+        </label>
         @if (error()) {
-          <p role="alert" class="text-sm font-semibold text-red-500">{{ error()! | transloco }}</p>
+          <p role="alert" class="text-sm font-semibold text-shopper-danger">{{ error()! | transloco }}</p>
         }
         <app-shopper-button class="w-full" type="submit" [loading]="busy()" [disabled]="!username.trim() || !password">
           {{ 'login.submit' | transloco }}
         </app-shopper-button>
+        <div class="flex items-center justify-between pt-1 text-xs font-bold">
+          <a routerLink="/register" class="text-shopper-primary hover:underline">{{ 'register.link' | transloco }}</a>
+          <a routerLink="/marketplace" class="text-shopper-muted hover:text-shopper-text">{{ 'marketplace.link' | transloco }}</a>
+        </div>
+        <app-legal-links />
       </form>
     </div>
   `,
@@ -69,6 +79,7 @@ export class LoginPageComponent {
 
   username = '';
   password = '';
+  owner = false;
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -76,6 +87,16 @@ export class LoginPageComponent {
     if (this.busy() || !this.username.trim() || !this.password) return;
     this.busy.set(true);
     this.error.set(null);
+    if (this.owner) {
+      this.auth.platformLogin(this.username, this.password).subscribe({
+        next: () => {
+          this.busy.set(false);
+          void this.router.navigateByUrl('/admin/tenants');
+        },
+        error: (err: unknown) => this.fail(err),
+      });
+      return;
+    }
     this.auth.login(this.username, this.password).subscribe({
       next: () => {
         // Apply the shop's theme and language before the first page shows.
@@ -84,12 +105,14 @@ export class LoginPageComponent {
           void this.router.navigateByUrl(safeNext(this.route.snapshot.queryParamMap.get('next')));
         });
       },
-      error: (err: unknown) => {
-        this.busy.set(false);
-        this.password = '';
-        const bad = err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403);
-        this.error.set(bad ? 'login.badCredentials' : 'login.failed');
-      },
+      error: (err: unknown) => this.fail(err),
     });
+  }
+
+  private fail(err: unknown): void {
+    this.busy.set(false);
+    this.password = '';
+    const bad = err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403);
+    this.error.set(bad ? 'login.badCredentials' : 'login.failed');
   }
 }

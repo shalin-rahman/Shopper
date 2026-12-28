@@ -208,8 +208,10 @@ body {
   --shopper-tint: color-mix(in srgb, var(--shopper-primary) 12%, transparent);
   --shopper-muted: color-mix(in srgb, var(--shopper-text) 68%, var(--shopper-bg));
   --shopper-focus-ring: 0 0 0 3px color-mix(in srgb, var(--shopper-primary) 35%, transparent);
-  /* No theme has an error color. Mixing with the text color keeps it readable on dark themes. */
+  /* No theme has semantic status colors; mix with text color for contrast on light & dark themes. */
   --shopper-danger: color-mix(in srgb, #dc2626 78%, var(--shopper-text));
+  --shopper-success: color-mix(in srgb, #059669 78%, var(--shopper-text));
+  --shopper-warning: color-mix(in srgb, #d97706 78%, var(--shopper-text));
 }
 
 /* Shared form parts. They use the tokens directly. */
@@ -378,6 +380,52 @@ body {
 
 /* Page entrance used by 12 pages ("animate-in fade-in slide-in-from-bottom-4").
    No Tailwind plugin provides these, so they are defined here. */
+// The save bar stays at the bottom of the screen while the form is longer than it.
+
+.savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--shopper-border);
+  background: var(--shopper-bg);
+
+  &__status {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  &__discard {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--shopper-muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    border-radius: 0.25rem;
+
+    &:hover {
+      color: var(--shopper-text);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--shopper-focus-ring);
+    }
+  }
+
+  // On a phone Save takes its own full-width row, so long Bangla labels still fit.
+  @media (max-width: 639px) {
+    &__save {
+      flex: 1 1 100%;
+    }
+  }
+}
+
 .animate-in {
   animation: page-enter 500ms ease-out both;
 }
@@ -399,4 +447,12 @@ body {
   .switch::after {
     transition: none;
   }
+}
+
+/* Printing a page that marks one block for paper (day-end report) leaves the rest out. */
+@media print {
+  body:has(.shopper-print) * { visibility: hidden; }
+  .shopper-print, .shopper-print * { visibility: visible; color: #000; }
+  .shopper-print { position: absolute; top: 0; left: 0; width: 100%; font-size: 10px; }
+  @page { size: landscape; }
 }

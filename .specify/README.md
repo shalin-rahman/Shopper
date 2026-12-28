@@ -3,7 +3,7 @@
 This repository now follows a lightweight, repo-adapted Spec Kit workflow for specification, planning, task tracking, and implementation traceability.
 
 Important notes:
-- The authoritative business requirements remain in [docs/ShopperRequirements.txt](../docs/ShopperRequirements.txt).
+- The authoritative business requirements remain in [docs/ShopperRequirements.md](../docs/ShopperRequirements.md).
 - The .specify folder is the workflow layer that organizes those requirements into a clear Specify → Plan → Tasks → Implement sequence.
 - This workflow is intentionally adapted to the existing repo structure; it does not replace the repository’s current docs or code organization.
 

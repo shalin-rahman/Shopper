@@ -3,6 +3,8 @@ import contextvars
 import logging
 import json
 
+import asyncio
+
 import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,10 +12,13 @@ from fastapi.responses import JSONResponse
 
 from routers.admin import router as admin_router
 from core.config import get_settings
+from core.db import QUERY_TIMEOUT
 from redis_client import close_redis, connect_redis
 from routers.customers import router as customers_router
 from core.host_tenant import subdomain_from_host as host_subdomain
 from routers.invoices import router as invoices_router
+from routers.invoice_payments import router as invoice_payments_router
+from routers.invoice_returns import router as invoice_returns_router
 
 tenant_id_ctx = contextvars.ContextVar("tenant_id", default="unknown")
 trace_id_ctx = contextvars.ContextVar("trace_id", default="unknown")
@@ -38,10 +43,15 @@ from routers.registration import router as registration_router
 from routers.staff import router as staff_router
 from routers.expenses import router as expenses_router
 from routers.accounts import router as accounts_router
+from routers.books import router as books_router
+from routers.shifts import router as shifts_router
 from routers.maintenance import router as maintenance_router
 from routers.marketplace import router as marketplace_router
 from routers.procurement import router as procurement_router
 from routers.branches import router as branches_router
+from routers.catalog import router as catalog_router
+from routers.imports import router as imports_router
+from routers.audit import router as audit_router
 
 
 REDIS = None
@@ -76,12 +86,18 @@ async def lifespan(app: FastAPI):
 
     settings.assert_safe_for_runtime()
     dsn = settings.normalize_dsn(settings.database_url)
-    pool = await asyncpg.create_pool(dsn, min_size=1, max_size=10)
+    pool = await asyncpg.create_pool(dsn, min_size=1, max_size=10, command_timeout=QUERY_TIMEOUT)
     app.state.db_pool = pool
 
     mig = settings.migrate_database_url
     if mig:
-        migrate_pool = await asyncpg.create_pool(settings.normalize_dsn(mig), min_size=1, max_size=5)
+        # Copying a shop to its own database may take minutes, so only waiting for locks is limited.
+        migrate_pool = await asyncpg.create_pool(
+            settings.normalize_dsn(mig),
+            min_size=1,
+            max_size=5,
+            server_settings={"lock_timeout": f"{QUERY_TIMEOUT}s"},
+        )
         app.state.migrate_pool = migrate_pool
     else:
         app.state.migrate_pool = None
@@ -117,6 +133,13 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(TimeoutError)
+@app.exception_handler(asyncpg.exceptions.LockNotAvailableError)
+async def timed_out(request: Request, exc: Exception):
+    logging.getLogger(__name__).error("Timed out: %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=503, content={"detail": "The server is busy. Please try again."})
+
+
 @app.middleware("http")
 async def tenant_context(request: Request, call_next):
     import uuid
@@ -146,8 +169,55 @@ async def tenant_context(request: Request, call_next):
 
 
 @app.get("/health")
-async def health():
-    return {"status": "ok"}
+async def health(request: Request):
+    settings = getattr(request.app.state, "settings", None) or get_settings()
+    if settings.testing:
+        return {
+            "status": "ok",
+            "mode": "testing",
+            "services": {
+                "api": "up",
+                "database": "testing",
+                "redis": "testing",
+            },
+        }
+
+    services: dict[str, str] = {"api": "up"}
+    degraded = False
+
+    pool = getattr(request.app.state, "db_pool", None)
+    if pool is None:
+        services["database"] = "down"
+        degraded = True
+    else:
+        try:
+            async with asyncio.timeout(5), pool.acquire() as conn:
+                await conn.fetchval("SELECT 1")
+            services["database"] = "up"
+        except Exception:
+            services["database"] = "down"
+            degraded = True
+
+    redis_cli = getattr(request.app.state, "redis", None)
+    if settings.redis_url:
+        if redis_cli is None:
+            services["redis"] = "down"
+        else:
+            try:
+                await redis_cli.ping()
+                services["redis"] = "up"
+            except Exception:
+                services["redis"] = "down"
+    else:
+        services["redis"] = "not_configured"
+
+    payload = {
+        "status": "degraded" if degraded else "ok",
+        "services": services,
+    }
+    if degraded:
+        return JSONResponse(status_code=503, content=payload)
+    return payload
 
 
 app.include_router(products_router)
@@ -162,13 +232,20 @@ app.include_router(customers_router)
 app.include_router(storefront_router)
 # Payment session endpoint added below in payments_router
 app.include_router(invoices_router)
+app.include_router(invoice_returns_router)
+app.include_router(invoice_payments_router)
 app.include_router(inventory_router)
 app.include_router(suppliers_router)
 app.include_router(registration_router)
 app.include_router(staff_router)
 app.include_router(expenses_router)
 app.include_router(accounts_router)
+app.include_router(books_router)
+app.include_router(shifts_router)
 app.include_router(maintenance_router)
 app.include_router(marketplace_router)
 app.include_router(procurement_router)
 app.include_router(branches_router)
+app.include_router(catalog_router)
+app.include_router(imports_router)
+app.include_router(audit_router)

@@ -40,6 +40,6 @@ Strings live in `src/assets/i18n/en.json` and `bn.json`. Add every key to both f
 - Payment results: the gateway returns to the API, which sends the browser to `/checkout/result?status=success|fail|cancel`.
 
 ## Tests
-- Unit: `npx ng test --watch=false --browsers=ChromeHeadless`. `core/i18n/i18n-keys.spec.ts` fails if `en.json` and `bn.json` have different keys.
+- Unit: `npx ng test --watch=false --browsers=ChromeHeadless`. `core/i18n/i18n-keys.spec.ts` fails if `en.json` and `bn.json` have different keys (`288` keys). `features/branches/*.spec.ts` and `core/nav/nav-items.spec.ts` cover `/branches` role access and CRUD.
 - Browser: `npm run e2e` (Playwright). It starts `ng serve` on port 4300 and stubs every API call, so it needs no database. Each page is checked for sideways scroll at 360, 390 and 1440 px, and Bangla text must have no letter-spacing. Set `E2E_SHOTS=1` to save screenshots to `test-results/shots/`.
-- Last run 2026-11-22: unit 97 passed, e2e 37 passed, `ng build` passed.
+- Status (2026-12-09): `ng build`, `ngc --noEmit`, `en.json`/`bn.json` key parity, and live `/branches` route checks passed; Karma unit suite (`97+` specs) and Playwright e2e (`37+` specs) need re-running in an environment with ChromeHeadless/Playwright.

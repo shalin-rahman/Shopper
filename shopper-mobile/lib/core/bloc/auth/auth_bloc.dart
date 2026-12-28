@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
+import '../../../domain/entities/owner_shop.dart';
+import '../../../domain/repositories/auth_repository.dart';
 import '../../../domain/usecases/auth/login_usecase.dart';
 import '../../../domain/usecases/auth/logout_usecase.dart';
 import '../../../core/error/failures.dart';
-import '../../../core/usecase/usecase.dart';
 
 // Events
 abstract class AuthEvent extends Equatable {
@@ -14,21 +16,32 @@ abstract class AuthEvent extends Equatable {
 }
 
 class LoginRequested extends AuthEvent {
-  final String email;
+  final String tenant;
+  final String username;
   final String password;
 
   const LoginRequested({
-    required this.email,
+    required this.tenant,
+    required this.username,
     required this.password,
   });
 
   @override
-  List<Object?> get props => [email, password];
+  List<Object?> get props => [tenant, username, password];
 }
 
-class LogoutRequested extends AuthEvent {}
+class LogoutRequested extends AuthEvent {
+  final bool discardUnsynced;
+
+  const LogoutRequested({this.discardUnsynced = false});
+
+  @override
+  List<Object?> get props => [discardUnsynced];
+}
 
 class AuthStatusChecked extends AuthEvent {}
+
+class _AuthSessionExpired extends AuthEvent {}
 
 // States
 abstract class AuthState extends Equatable {
@@ -44,30 +57,77 @@ class AuthLoading extends AuthState {}
 
 class AuthAuthenticated extends AuthState {}
 
-class AuthUnauthenticated extends AuthState {}
+// Token expired with no network at start-up: sales queue locally; the first
+// online call ends the session and asks the user to sign in to sync.
+class AuthOfflineOnly extends AuthAuthenticated {}
 
-class AuthError extends AuthState {
+// Still signed in: logout was refused, for example because sales are not synced.
+class AuthLogoutBlocked extends AuthAuthenticated {
   final String message;
 
-  const AuthError(this.message);
+  AuthLogoutBlocked(this.message);
 
   @override
   List<Object?> get props => [message];
+}
+
+class AuthUnauthenticated extends AuthState {
+  final bool sessionExpired;
+
+  const AuthUnauthenticated({this.sessionExpired = false});
+
+  @override
+  List<Object?> get props => [sessionExpired];
+}
+
+// Platform owner signed in with no shop code: pick a shop to open the POS in.
+class AuthShopChoice extends AuthState {
+  final List<OwnerShop> shops;
+
+  const AuthShopChoice(this.shops);
+
+  @override
+  List<Object?> get props => [shops];
+}
+
+enum AuthErrorReason { ownerLoginFailed, noInternet }
+
+class AuthError extends AuthState {
+  final String message;
+  final AuthErrorReason? reason;
+
+  const AuthError(this.message, {this.reason});
+
+  @override
+  List<Object?> get props => [message, reason];
 }
 
 // BLoC
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final LoginUseCase loginUseCase;
   final LogoutUseCase logoutUseCase;
+  final AuthRepository authRepository;
+  late final StreamSubscription<bool> _authSubscription;
 
   AuthBloc({
     required this.loginUseCase,
     required this.logoutUseCase,
+    required this.authRepository,
   }) : super(AuthInitial()) {
     on<LoginRequested>(_onLoginRequested);
     on<LogoutRequested>(_onLogoutRequested);
     on<AuthStatusChecked>(_onAuthStatusChecked);
+    on<_AuthSessionExpired>(_onAuthSessionExpired);
+
+    _authSubscription = authRepository.authStateChanges.listen((loggedIn) {
+      if (!loggedIn && state is AuthAuthenticated) {
+        add(_AuthSessionExpired());
+      }
+    });
   }
+
+  // Same as the API's TRANSACTING_TENANT_STATUSES: only these shops accept a staff login.
+  static const _openStatuses = {'active', 'trialing', 'past_due'};
 
   Future<void> _onLoginRequested(
     LoginRequested event,
@@ -75,9 +135,25 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
 
+    if (event.tenant.trim().isEmpty) {
+      final shops = await authRepository.ownerShops(
+        username: event.username,
+        password: event.password,
+      );
+      shops.fold(
+        (failure) => emit(AuthError(failure.message,
+            reason: _offline(failure) ??
+                (failure is AuthFailure ? AuthErrorReason.ownerLoginFailed : null))),
+        (list) => emit(AuthShopChoice(
+            list.where((s) => s.code.isNotEmpty && _openStatuses.contains(s.status)).toList())),
+      );
+      return;
+    }
+
     final result = await loginUseCase(
       LoginParams(
-        email: event.email,
+        tenant: event.tenant,
+        username: event.username,
         password: event.password,
       ),
     );
@@ -85,27 +161,36 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     result.fold(
       (failure) {
         if (failure is ValidationFailure) {
-          // For validation failures, show the first error message
-          emit(AuthError(failure.errors?.isNotEmpty == true ? failure.errors!.first : failure.message));
+          emit(AuthError(failure.errors?.isNotEmpty == true
+              ? failure.errors!.first
+              : failure.message));
         } else {
-          emit(AuthError(failure.message));
+          emit(AuthError(failure.message, reason: _offline(failure)));
         }
       },
       (_) => emit(AuthAuthenticated()),
     );
   }
 
+  static AuthErrorReason? _offline(Failure failure) =>
+      failure is NetworkFailure && failure.message == kNoConnectionMessage
+          ? AuthErrorReason.noInternet
+          : null;
+
   Future<void> _onLogoutRequested(
     LogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
+    // Leaving AuthAuthenticated stops the session listener reading this logout as an expiry.
     emit(AuthLoading());
 
-    final result = await logoutUseCase(NoParams());
+    final result = await logoutUseCase(
+      LogoutParams(discardUnsynced: event.discardUnsynced),
+    );
 
     result.fold(
-      (failure) => emit(AuthError(failure.message)),
-      (_) => emit(AuthUnauthenticated()),
+      (failure) => emit(AuthLogoutBlocked(failure.message)),
+      (_) => emit(const AuthUnauthenticated()),
     );
   }
 
@@ -113,8 +198,27 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthStatusChecked event,
     Emitter<AuthState> emit,
   ) async {
-    // This would typically check the current auth status
-    // For now, we'll assume unauthenticated by default
-    emit(AuthUnauthenticated());
+    final result = await authRepository.sessionStatus();
+    result.fold(
+      (_) => emit(const AuthUnauthenticated()),
+      (status) => emit(switch (status) {
+        SessionStatus.active => AuthAuthenticated(),
+        SessionStatus.offlineOnly => AuthOfflineOnly(),
+        SessionStatus.none => const AuthUnauthenticated(),
+      }),
+    );
+  }
+
+  void _onAuthSessionExpired(
+    _AuthSessionExpired event,
+    Emitter<AuthState> emit,
+  ) {
+    emit(const AuthUnauthenticated(sessionExpired: true));
+  }
+
+  @override
+  Future<void> close() async {
+    await _authSubscription.cancel();
+    return super.close();
   }
 }

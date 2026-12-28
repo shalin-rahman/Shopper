@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -8,6 +9,10 @@ import asyncpg
 from passlib.context import CryptContext
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def code_for(prefix: str, *parts: str) -> str:
+    """Same code on every run, so a rerun finds the row again."""
+    return f"{prefix}-" + hashlib.sha1("|".join(parts).encode()).hexdigest()[:8].upper()
 
 async def seed_from_json(json_path: str, db_url: str):
     if not os.path.exists(json_path):
@@ -69,7 +74,7 @@ async def seed_from_json(json_path: str, db_url: str):
                     VALUES ($1, $2, $3, $4, $5)
                     ON CONFLICT (tenant_id, username) DO UPDATE SET password_hash = EXCLUDED.password_hash
                     """,
-                    tenant_id, staff["username"], h, staff["full_name"], staff["role"]
+                    tenant_id, staff["username"], h, staff.get("full_name", staff["username"]), staff["role"]
                 )
 
             # 5. Suppliers
@@ -77,11 +82,12 @@ async def seed_from_json(json_path: str, db_url: str):
             for sup in tenant_data.get("suppliers", []):
                 await conn.execute(
                     """
-                    INSERT INTO tenant_data.suppliers (tenant_id, name, contact_name, phone, email)
-                    VALUES ($1, $2, $3, $4, $5)
-                    ON CONFLICT (tenant_id, name) DO NOTHING
+                    INSERT INTO tenant_data.suppliers (tenant_id, code, name_en, name_bn, contact_person, phone, email)
+                    VALUES ($1, $2, $3, $3, $4, $5, $6)
+                    ON CONFLICT (tenant_id, code) DO NOTHING
                     """,
-                    tenant_id, sup["name"], sup.get("contact_name"), sup.get("phone"), sup.get("email")
+                    tenant_id, code_for("SUP", sup["name"]),
+                    sup["name"], sup.get("contact_name"), sup.get("phone"), sup.get("email")
                 )
 
             # 6. Customers
@@ -89,11 +95,12 @@ async def seed_from_json(json_path: str, db_url: str):
             for cust in tenant_data.get("customers", []):
                 await conn.execute(
                     """
-                    INSERT INTO tenant_data.customers (tenant_id, name, phone, email, is_credit_allowed)
-                    VALUES ($1, $2, $3, $4, $5)
-                    ON CONFLICT (tenant_id, phone) DO NOTHING
+                    INSERT INTO tenant_data.customers (tenant_id, code, name_en, name_bn, phone, email)
+                    VALUES ($1, $2, $3, $3, $4, $5)
+                    ON CONFLICT (tenant_id, code) DO NOTHING
                     """,
-                    tenant_id, cust["name"], cust["phone"], cust.get("email"), cust.get("is_credit_allowed", False)
+                    tenant_id, code_for("CUS", cust["name"], cust["phone"]),
+                    cust["name"], cust["phone"], cust.get("email")
                 )
 
             # 7. Categories
@@ -148,12 +155,26 @@ async def seed_from_json(json_path: str, db_url: str):
             # 9. Expenses
             print("  Seeding Expenses...")
             for exp in tenant_data.get("expenses", []):
+                category_id = await conn.fetchval(
+                    """
+                    INSERT INTO tenant_data.expense_categories (tenant_id, name_en, name_bn)
+                    VALUES ($1, $2, $2)
+                    ON CONFLICT (tenant_id, name_en) DO UPDATE SET name_en = EXCLUDED.name_en
+                    RETURNING id
+                    """,
+                    tenant_id, exp["category"]
+                )
                 await conn.execute(
                     """
-                    INSERT INTO tenant_data.expenses (tenant_id, category, amount, notes, ledger_mapped)
-                    VALUES ($1, $2, $3, $4, true)
+                    INSERT INTO tenant_data.expenses (tenant_id, category_id, amount, description)
+                    SELECT $1::uuid, $2::uuid, $3::numeric, $4::text
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM tenant_data.expenses
+                        WHERE tenant_id = $1 AND category_id = $2 AND amount = $3
+                          AND description IS NOT DISTINCT FROM $4
+                    )
                     """,
-                    tenant_id, exp["category"], Decimal(str(exp["amount"])), exp.get("notes")
+                    tenant_id, category_id, Decimal(str(exp["amount"])), exp.get("notes")
                 )
 
         print("\n✅ Total Entity Seeding completed successfully.")

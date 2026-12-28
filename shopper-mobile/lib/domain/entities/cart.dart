@@ -1,12 +1,17 @@
 import 'package:equatable/equatable.dart';
 import 'product.dart';
+import '../../core/money.dart';
 import '../../core/validation/validation.dart';
 
-class CartItem extends Equatable {
+class CartItem extends Equatable with SaleLine {
   final String id;
   final Product product;
-  final int quantity;
+  @override
+  final double quantity;
+  @override
   final double unitPrice;
+  @override
+  final ProductPack? pack;
   final double? discount;
   final String? notes;
   final DateTime addedAt;
@@ -14,21 +19,28 @@ class CartItem extends Equatable {
   final double? taxAmount;
   final double? vatRatePct;
   final double? vatAmount;
+  @override
+  final int lineDecimals;
 
   const CartItem({
     required this.id,
     required this.product,
     required this.quantity,
     required this.unitPrice,
+    this.pack,
     this.discount,
     this.notes,
     required this.addedAt,
     this.taxAmount,
     this.vatRatePct,
     this.vatAmount,
+    this.lineDecimals = 2,
   });
 
-  double get subtotal => (unitPrice * quantity) - (discount ?? 0);
+  double get subtotal => amount - totalDiscount;
+
+  /// How many things this is: weighed goods are one, however much they weigh.
+  int get pieces => pack == null && (product.allowDecimal || count != count.roundToDouble()) ? 1 : count.round();
 
   double get totalDiscount => (discount ?? 0) * quantity;
 
@@ -42,8 +54,9 @@ class CartItem extends Equatable {
   CartItem copyWith({
     String? id,
     Product? product,
-    int? quantity,
+    double? quantity,
     double? unitPrice,
+    ProductPack? pack,
     double? discount,
     String? notes,
     DateTime? addedAt,
@@ -56,12 +69,14 @@ class CartItem extends Equatable {
       product: product ?? this.product,
       quantity: quantity ?? this.quantity,
       unitPrice: unitPrice ?? this.unitPrice,
+      pack: pack ?? this.pack,
       discount: discount ?? this.discount,
       notes: notes ?? this.notes,
       addedAt: addedAt ?? this.addedAt,
       taxAmount: taxAmount ?? this.taxAmount,
       vatRatePct: vatRatePct ?? this.vatRatePct,
       vatAmount: vatAmount ?? this.vatAmount,
+      lineDecimals: lineDecimals,
     );
   }
 
@@ -80,8 +95,10 @@ class CartItem extends Equatable {
     if (quantity <= 0) {
       validations.add(ValidationResult.invalid(['Quantity must be greater than 0']));
     }
-    if (quantity > 9999) {
-      validations.add(ValidationResult.invalid(['Quantity cannot exceed 9999']));
+    // Weighed goods may be counted in grams.
+    final limit = pack == null && product.allowDecimal ? 999999 : 9999;
+    if (count > limit) {
+      validations.add(ValidationResult.invalid(['Quantity cannot exceed $limit']));
     }
 
     // Price validation
@@ -125,7 +142,7 @@ class CartItem extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, product, quantity, unitPrice, discount, notes, addedAt, taxAmount, vatRatePct, vatAmount];
+  List<Object?> get props => [id, product, quantity, unitPrice, pack, discount, notes, addedAt, taxAmount, vatRatePct, vatAmount, lineDecimals];
   // Convenience getters
   String get productName => product.displayName;
   double get lineTotal => subtotal;
@@ -134,12 +151,22 @@ class CartItem extends Equatable {
 class Cart extends Equatable {
   final String id;
   final List<CartItem> items;
+
+  /// The shop's settings when the cart was read.
+  final int lineDecimals;
+  final int totalDecimals;
+
+  /// The discount on the whole bill, in taka. Set at checkout.
+  final double billDiscount;
   final DateTime createdAt;
   final DateTime updatedAt;
 
   const Cart({
     required this.id,
     required this.items,
+    this.lineDecimals = 2,
+    this.totalDecimals = 2,
+    this.billDiscount = 0,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -154,29 +181,39 @@ class Cart extends Equatable {
     );
   }
 
-  double get subtotal => items.fold(0, (sum, item) => sum + item.subtotal);
+  /// Before any discount: the server takes the discount off itself.
+  double get subtotal => roundMoney(items.fold(0, (sum, item) => sum + item.amount));
 
   double get totalDiscount => items.fold(0, (sum, item) => sum + item.totalDiscount);
   
-  double get discount => totalDiscount;
+  double get discount => roundMoney(totalDiscount + billDiscount);
   
-  double get taxAmount => items.fold(0, (sum, item) => sum + item.taxAmountValue);
+  double get taxAmount => roundMoney(items.fold(0, (sum, item) => sum + item.taxAmountValue));
 
-  double get total => subtotal + taxAmount - discount;
+  ({double total, double rounding}) get _bill => roundBill(subtotal + taxAmount - discount, totalDecimals);
 
-  int get totalItems => items.fold(0, (sum, item) => sum + item.quantity);
+  double get total => _bill.total;
+
+  /// What the rounding of the bill added to it; less than 0 when it took off.
+  double get rounding => _bill.rounding;
+
+  int get totalItems => items.fold(0, (sum, item) => sum + item.pieces);
 
   bool get isEmpty => items.isEmpty;
 
   Cart copyWith({
     String? id,
     List<CartItem>? items,
+    double? billDiscount,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
     return Cart(
       id: id ?? this.id,
       items: items ?? this.items,
+      lineDecimals: lineDecimals,
+      totalDecimals: totalDecimals,
+      billDiscount: billDiscount ?? this.billDiscount,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -220,9 +257,9 @@ class Cart extends Equatable {
       validations.add(ValidationResult.invalid(['Cart cannot contain more than 999 total items']));
     }
 
-    // Check for duplicate products
-    final productIds = items.map((item) => item.product.id).toSet();
-    if (productIds.length != items.length) {
+    // Check for duplicate products. A box and loose pieces of one product are two lines.
+    final lines = items.map((item) => (item.product.id, item.pack?.id)).toSet();
+    if (lines.length != items.length) {
       validations.add(ValidationResult.invalid(['Cart cannot contain duplicate products']));
     }
 
@@ -236,5 +273,5 @@ class Cart extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, items, createdAt, updatedAt];
+  List<Object?> get props => [id, items, lineDecimals, totalDecimals, createdAt, updatedAt, billDiscount];
 }

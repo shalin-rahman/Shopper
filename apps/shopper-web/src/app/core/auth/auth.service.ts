@@ -22,12 +22,26 @@ function readClaims(token: string | null): TokenClaims | null {
   }
 }
 
-function loadToken(): string | null {
+function loadToken(key = SHOPPER_TOKEN_STORAGE): string | null {
   try {
-    return sessionStorage.getItem(SHOPPER_TOKEN_STORAGE);
+    return sessionStorage.getItem(key);
   } catch {
     return null;
   }
+}
+
+function liveToken(token: string | null): string | null {
+  const claims = readClaims(token);
+  if (!claims) return null;
+  if (claims.exp !== undefined && claims.exp * 1000 <= Date.now()) return null;
+  return token;
+}
+
+/** The platform owner's token: it belongs to no shop and only opens /v1/admin. */
+export const SHOPPER_PLATFORM_TOKEN_STORAGE = 'shopper.platformToken';
+
+export function platformToken(): string | null {
+  return liveToken(loadToken(SHOPPER_PLATFORM_TOKEN_STORAGE));
 }
 
 @Injectable({ providedIn: 'root' })
@@ -36,13 +50,7 @@ export class AuthService {
   private readonly raw = signal<string | null>(loadToken());
 
   /** The token, or null when there is none or it has expired. */
-  readonly token = computed(() => {
-    const token = this.raw();
-    const claims = readClaims(token);
-    if (!claims) return null;
-    if (claims.exp !== undefined && claims.exp * 1000 <= Date.now()) return null;
-    return token;
-  });
+  readonly token = computed(() => liveToken(this.raw()));
   readonly role = computed(() => readClaims(this.token())?.role ?? null);
 
   isLoggedIn(): boolean {
@@ -59,13 +67,32 @@ export class AuthService {
       })
       .pipe(
         map((res) => {
+          this.platformLogout();
           sessionStorage.setItem(SHOPPER_TOKEN_STORAGE, res.access_token);
           this.raw.set(res.access_token);
         }),
       );
   }
 
+  platformLogin(username: string, password: string): Observable<void> {
+    return this.http
+      .post<{ access_token: string }>(`${environment.apiBaseUrl}/v1/admin/login`, {
+        username: username.trim(),
+        password,
+      })
+      .pipe(map((res) => sessionStorage.setItem(SHOPPER_PLATFORM_TOKEN_STORAGE, res.access_token)));
+  }
+
+  platformLogout(): void {
+    try {
+      sessionStorage.removeItem(SHOPPER_PLATFORM_TOKEN_STORAGE);
+    } catch {
+      // Storage blocked; nothing was saved.
+    }
+  }
+
   logout(): void {
+    this.platformLogout();
     try {
       sessionStorage.removeItem(SHOPPER_TOKEN_STORAGE);
     } catch {

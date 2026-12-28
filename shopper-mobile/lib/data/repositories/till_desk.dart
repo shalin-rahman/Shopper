@@ -1,0 +1,85 @@
+import 'dart:math';
+
+import 'package:equatable/equatable.dart';
+
+import '../../core/di/injection.dart';
+import '../../core/error/failures.dart';
+import '../sources/local/preferences/app_preferences.dart';
+import '../sources/remote/api_client.dart';
+import 'auth_repository.dart';
+
+/// A customer as the last sync sent them.
+class TillCustomer extends Equatable {
+  const TillCustomer({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.nameBn = '',
+    this.phone = '',
+    this.due = 0,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String nameBn;
+  final String phone;
+  final double due;
+
+  factory TillCustomer.fromJson(Map<String, dynamic> json) => TillCustomer(
+        id: json['id'].toString(),
+        code: json['code']?.toString() ?? '',
+        name: json['name_en']?.toString() ?? '',
+        nameBn: json['name_bn']?.toString() ?? '',
+        phone: json['phone']?.toString() ?? '',
+        due: double.tryParse(json['due']?.toString() ?? '') ?? 0,
+      );
+
+  String nameIn(String language) => (language == 'bn' && nameBn.isNotEmpty) || name.isEmpty ? nameBn : name;
+
+  @override
+  List<Object?> get props => [id, code, name, nameBn, phone, due];
+}
+
+enum Approval { approved, refused, offline }
+
+/// The server takes a till's new customer under an id of this form.
+String newCustomerId() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+/// What the checkout needs beside the cart.
+class TillDesk {
+  const TillDesk();
+
+  AppPreferences? get _preferences => getIt.isRegistered<AppPreferences>() ? getIt<AppPreferences>() : null;
+
+  Future<List<TillCustomer>> customers() async =>
+      (await _preferences?.getTillCustomers())?.map(TillCustomer.fromJson).toList() ?? const [];
+
+  /// The discount, in percent, a cashier may give without a manager.
+  Future<double> discountLimit() async => await _preferences?.getDiscountLimit() ?? 5;
+
+  Future<bool> isManager() async {
+    final preferences = _preferences;
+    return preferences != null && mayAdjustStock(await signedInRole(preferences));
+  }
+
+  /// A manager's login, checked by the server. It does not replace the cashier's session.
+  Future<Approval> approve(String username, String password) async {
+    final tenant = await _preferences?.getTenantCode();
+    if (tenant == null) return Approval.offline;
+    final result = await getIt<ApiClient>().login(tenant: tenant, username: username, password: password);
+    return result.fold(
+      (failure) => failure is NetworkFailure ? Approval.offline : Approval.refused,
+      (token) => mayAdjustStock(ApiClient.decodeJwtPayload(token.accessToken)['role']?.toString())
+          ? Approval.approved
+          : Approval.refused,
+    );
+  }
+}

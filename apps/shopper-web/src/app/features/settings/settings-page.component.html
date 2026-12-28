@@ -40,6 +40,108 @@
                 [(ngModel)]="f.default_vat_rate_pct" class="field__control field__control--figures" />
             </label>
           </div>
+          <label class="switch-row mt-5">
+            <span>
+              {{ 'settings.mushakBranchLine' | transloco }}
+              <span class="muted block text-sm">{{ 'settings.mushakBranchLineHint' | transloco }}</span>
+            </span>
+            <input type="checkbox" role="switch" class="switch" name="mushak_branch_line"
+              [(ngModel)]="f.mushak_branch_line" />
+          </label>
+        </section>
+
+        <section aria-labelledby="settings-credit">
+          <h3 id="settings-credit" class="section-title">{{ 'settings.sections.credit' | transloco }}</h3>
+          <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.creditHint' | transloco }}</p>
+          <div class="mt-5 grid gap-5 sm:grid-cols-2">
+            <label class="field">
+              <span class="field__label">{{ 'settings.creditLimit' | transloco }}</span>
+              <input name="default_credit_limit" type="number" min="0" step="0.01" [placeholder]="'customers.credit.unlimited' | transloco"
+                [(ngModel)]="f.default_credit_limit" class="field__control field__control--figures" />
+            </label>
+            <label class="field">
+              <span class="field__label">{{ 'settings.discountLimit' | transloco }}</span>
+              <input name="cashier_discount_limit_pct" type="number" min="0" max="100" step="0.01"
+                [(ngModel)]="f.cashier_discount_limit_pct" class="field__control field__control--figures" />
+            </label>
+          </div>
+        </section>
+
+        <section aria-labelledby="settings-rounding">
+          <h3 id="settings-rounding" class="section-title">{{ 'settings.sections.rounding' | transloco }}</h3>
+          <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.roundingHint' | transloco }}</p>
+          <div class="mt-5 grid gap-5 sm:grid-cols-2">
+            @for (key of roundingFields; track key) {
+              <label class="field">
+                <span class="field__label">{{ 'settings.rounding.' + key | transloco }}</span>
+                <select [name]="key" [(ngModel)]="f[key]" class="field__control">
+                  @for (n of [2, 1, 0]; track n) {
+                    <option [ngValue]="n">{{ 'settings.rounding.to' + n | transloco }}</option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+        </section>
+
+        <section aria-labelledby="settings-shop">
+          <h3 id="settings-shop" class="section-title">{{ 'settings.sections.shop' | transloco }}</h3>
+          <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.shopHint' | transloco }}</p>
+
+          <div class="mt-5 flex flex-wrap items-center gap-4">
+            <span class="logo-well" aria-hidden="true">
+              @if (f.logo_url.trim() && brokenLogo() !== f.logo_url.trim()) {
+                <img [src]="f.logo_url.trim()" alt="" (error)="brokenLogo.set(f.logo_url.trim())" />
+              }
+            </span>
+            <label class="field min-w-0 flex-1">
+              <span class="field__label">{{ 'settings.logo' | transloco }}</span>
+              <input #logoFile type="file" accept="image/png,image/jpeg,image/webp" class="max-w-full text-sm"
+                (change)="pickLogo(logoFile)" />
+              @if (f.logo_url.trim() && brokenLogo() === f.logo_url.trim()) {
+                <span class="field__error">{{ 'settings.logoBroken' | transloco }}</span>
+              }
+            </label>
+            @if (f.logo_url) {
+              <button type="button" class="savebar__discard" (click)="f.logo_url = ''">
+                {{ 'settings.logoRemove' | transloco }}
+              </button>
+            }
+          </div>
+
+          <div class="mt-5 grid gap-5 sm:grid-cols-2">
+            @for (field of shopFields; track field.key) {
+              <label class="field">
+                <span class="field__label">{{ 'settings.profile.' + field.key | transloco }}</span>
+                <input [name]="field.key" [type]="field.type ?? 'text'" [maxlength]="field.max"
+                  [attr.lang]="field.key.endsWith('_bn') ? 'bn' : null"
+                  [attr.list]="field.key === 'bank_name' ? 'bank-names' : null"
+                  [(ngModel)]="f[field.key]" class="field__control" />
+              </label>
+            }
+          </div>
+        </section>
+
+        <section aria-labelledby="settings-payment">
+          <h3 id="settings-payment" class="section-title">{{ 'settings.sections.payment' | transloco }}</h3>
+          <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.paymentHint' | transloco }}</p>
+
+          <div class="mt-5 grid gap-5 sm:grid-cols-2">
+            @for (field of paymentFields; track field.key) {
+              <label class="field">
+                <span class="field__label">{{ 'settings.profile.' + field.key | transloco }}</span>
+                <input [name]="field.key" [type]="field.type ?? 'text'" [maxlength]="field.max"
+                  [attr.lang]="field.key.endsWith('_bn') ? 'bn' : null"
+                  [attr.list]="field.key === 'bank_name' ? 'bank-names' : null"
+                  [(ngModel)]="f[field.key]" class="field__control" />
+              </label>
+            }
+          </div>
+          <datalist id="bank-names">
+            @for (bank of banks; track bank) {
+              <option [value]="bank"></option>
+            }
+          </datalist>
         </section>
 
         <section aria-labelledby="settings-look">
@@ -78,21 +180,6 @@
             </div>
           </fieldset>
 
-          <div class="mt-8 flex items-start gap-4">
-            <label class="field min-w-0 flex-1">
-              <span class="field__label">{{ 'settings.logoUrl' | transloco }}</span>
-              <input name="logo_url" type="url" maxlength="2048" spellcheck="false" placeholder="https://"
-                [(ngModel)]="f.logo_url" class="field__control" />
-              @if (f.logo_url.trim() && brokenLogo() === f.logo_url.trim()) {
-                <span class="field__error">{{ 'settings.logoBroken' | transloco }}</span>
-              }
-            </label>
-            <span class="logo-well" aria-hidden="true">
-              @if (f.logo_url.trim() && brokenLogo() !== f.logo_url.trim()) {
-                <img [src]="f.logo_url.trim()" alt="" (error)="brokenLogo.set(f.logo_url.trim())" />
-              }
-            </span>
-          </div>
         </section>
 
         @if (moduleKeys().length) {
@@ -122,16 +209,13 @@
         <h3 id="settings-preview" class="section-title">{{ 'settings.preview.title' | transloco }}</h3>
         <p class="muted mt-1 text-sm">{{ 'settings.preview.hint' | transloco }}</p>
 
-        <div class="receipt mt-4" [attr.lang]="f.default_language">
-          <p class="receipt__title">{{ receiptTitle() || '········' }}</p>
-          @if (f.bin.trim()) {
-            <p>{{ receiptText[f.default_language].bin }} {{ f.bin.trim() }}</p>
-          }
-          <p>{{ receiptText[f.default_language].mushak }}</p>
-          <p class="receipt__rule" aria-hidden="true"></p>
-          <span class="receipt__ghost" aria-hidden="true"></span>
-          <span class="receipt__ghost receipt__ghost--short" aria-hidden="true"></span>
-        </div>
+        <app-receipt-preview
+          class="mt-4"
+          [title]="receiptTitle()"
+          [bin]="f.bin"
+          [lines]="receiptLines()"
+          [lang]="f.default_language"
+        />
 
         @if (!receiptTitle()) {
           <p class="muted mt-3 text-sm">{{ 'settings.preview.noName' | transloco }}</p>

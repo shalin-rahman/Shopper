@@ -1,3 +1,4 @@
+import 'package:shopper_mobile/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -172,9 +173,9 @@ class ShopperThemeSwitcher extends StatelessWidget {
           child: ShopperColumn(
             spacing: kSpacing16,
             children: [
-              const ShopperSectionHeader(
-                title: 'Theme',
-                subtitle: 'Choose your preferred theme',
+              ShopperSectionHeader(
+                title: AppLocalizations.of(context)!.theme,
+                subtitle: AppLocalizations.of(context)!.themeSubtitle,
               ),
               ShopperColumn(
                 spacing: kSpacing8,
@@ -183,21 +184,21 @@ class ShopperThemeSwitcher extends StatelessWidget {
                     context,
                     themeProvider,
                     AppTheme.indigo,
-                    'Light',
+                    AppLocalizations.of(context)!.themeLight,
                     Icons.light_mode,
                   ),
                   _buildThemeOption(
                     context,
                     themeProvider,
                     AppTheme.midnight,
-                    'Dark',
+                    AppLocalizations.of(context)!.themeDark,
                     Icons.dark_mode,
                   ),
                   _buildThemeOption(
                     context,
                     themeProvider,
                     AppTheme.minimalist,
-                    'System',
+                    AppLocalizations.of(context)!.themeSystem,
                     Icons.settings_suggest,
                   ),
                 ],
@@ -323,8 +324,10 @@ class ShopperProductCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: kSpacing8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Wraps on a narrow card, where the price and "out of stock" do not fit side by side.
+          Wrap(
+            spacing: kSpacing8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 price,
@@ -335,7 +338,7 @@ class ShopperProductCard extends StatelessWidget {
               ),
               if (isOutOfStock)
                 Text(
-                  'Out of Stock',
+                  AppLocalizations.of(context)!.outOfStock,
                   style: kCaption.copyWith(color: kErrorColor),
                 ),
             ],
@@ -352,6 +355,8 @@ class ShopperQuantitySelector extends StatelessWidget {
   final int minQuantity;
   final int maxQuantity;
   final ValueChanged<int> onChanged;
+  /// A tap on the count, to type it.
+  final VoidCallback? onTapCount;
 
   const ShopperQuantitySelector({
     super.key,
@@ -359,6 +364,7 @@ class ShopperQuantitySelector extends StatelessWidget {
     this.minQuantity = 1,
     this.maxQuantity = 99,
     required this.onChanged,
+    this.onTapCount,
   });
 
   @override
@@ -376,17 +382,20 @@ class ShopperQuantitySelector extends StatelessWidget {
             foregroundColor: quantity > minQuantity ? kPrimaryColor : Colors.grey,
           ),
         ),
-        Container(
-          width: 48,
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: kSurfaceColor,
-            borderRadius: BorderRadius.circular(kBorderRadiusSmall),
-          ),
-          child: Text(
-            quantity.toString(),
-            style: kBodyLarge.copyWith(fontWeight: FontWeight.w600),
+        InkWell(
+          onTap: onTapCount,
+          child: Container(
+            width: 48,
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: kSurfaceColor,
+              borderRadius: BorderRadius.circular(kBorderRadiusSmall),
+            ),
+            child: Text(
+              quantity.toString(),
+              style: kBodyLarge.copyWith(fontWeight: FontWeight.w600),
+            ),
           ),
         ),
         IconButton(

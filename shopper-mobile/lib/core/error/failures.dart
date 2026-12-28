@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+const kNoConnectionMessage = 'No internet connection';
+
 abstract class Failure extends Equatable {
   final String message;
   final List<String>? errors;

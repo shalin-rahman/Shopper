@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, dev, dev2, dev_gStudio]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, dev, dev2, dev_gStudio]
+
+permissions:
+  contents: read
 
 jobs:
   api-tests:
@@ -22,6 +25,54 @@ jobs:
       - run: pip install -r requirements.txt
       - run: pytest -q
 
+  api-integration:
+    runs-on: ubuntu-latest
+    env:
+      INTEGRATION_TEST: "1"
+      MIGRATE_DATABASE_URL: postgresql://postgres:scratch@localhost:5432/shopper_verify
+      DATABASE_URL: postgresql://shopper_verify_app:scratch@localhost:5432/shopper_verify
+      JWT_SECRET_KEY: ci-only-key-for-the-scratch-database-0123456789
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/api/requirements.txt
+      - run: pip install -r apps/api/requirements.txt
+      # Not a `services` container: those start before checkout and cannot mount the SQL files.
+      - name: Start PostgreSQL and apply every migration
+        run: |
+          docker run -d --name scratch-db -p 5432:5432 \
+            -e POSTGRES_PASSWORD=scratch -e POSTGRES_DB=shopper_verify \
+            -e SHOPPER_APP_PASSWORD=scratch -e SHOPPER_MIGRATE_PASSWORD=scratch \
+            -v "$PWD/database/init:/docker-entrypoint-initdb.d:ro" \
+            -v "$PWD/database/migrations:/migrations:ro" postgres:16-alpine
+          for _ in $(seq 60); do
+            docker exec scratch-db pg_isready -q -h localhost -U postgres && ready=1 && break
+            sleep 1
+          done
+          [ -n "${ready:-}" ] || { docker logs scratch-db; exit 1; }
+          docker exec scratch-db psql -v ON_ERROR_STOP=1 -U postgres -d shopper_verify \
+            -c "CREATE ROLE shopper_verify_app LOGIN PASSWORD 'scratch' NOBYPASSRLS IN ROLE shopper_app"
+      # Files up to 023 were written before migrations had to be safe to rerun.
+      - name: Apply migrations 024 and later a second time
+        run: |
+          for file in database/migrations/[0-9]*.sql; do
+            name=$(basename "$file")
+            [ "${name%%_*}" -ge 24 ] || continue
+            echo "$name"
+            docker exec scratch-db psql -q -v ON_ERROR_STOP=1 -U postgres -d shopper_verify -f "/migrations/$name"
+          done
+      - name: Integration tests, none skipped
+        working-directory: apps/api
+        run: |
+          pytest tests/integration -q -rs | tee result.txt
+          ! grep -qE '[0-9]+ skipped' result.txt
+
   web-build:
     runs-on: ubuntu-latest
     defaults:
@@ -35,7 +86,26 @@ jobs:
           cache: npm
           cache-dependency-path: apps/shopper-web/package-lock.json
       - run: npm ci
+      - run: npx ng test --watch=false --browsers=ChromeHeadlessCI
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shopper-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # Match shopper-mobile/pubspec.lock; newer SDKs need a dependency upgrade first.
+          flutter-version: '3.41.5'
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
 
   compose-config:
     runs-on: ubuntu-latest
@@ -43,32 +113,51 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose -f docker-compose.yml config --quiet
 
+  # The image Render builds from render.yaml, run against a database with Neon's kind of owner.
+  render-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f infra/render/Dockerfile -t shopper-render .
+      - run: bash infra/render/smoke.sh shopper-render
+
+  # Backs up, drops and restores scratch databases on servers the script starts itself.
+  backup-restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t shopper-backup infra/backup
+      - run: bash infra/backup/test.sh shopper-backup
+
+  # Publishes to GitHub Packages with the workflow's own token, so no secrets are needed.
   docker-build-push:
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    needs: [api-tests, api-integration, web-build, mobile, compose-config, render-image, backup-restore]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { image: shopper-api, context: apps/api, file: apps/api/Dockerfile }
+          - { image: shopper-web, context: apps/shopper-web, file: apps/shopper-web/Dockerfile }
+          - { image: shopper-openresty, context: infra/openresty, file: infra/openresty/Dockerfile }
+          - { image: shopper-render, context: ., file: infra/render/Dockerfile }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
-          registry: ${{ secrets.DOCKER_REGISTRY }}
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v5
         with:
-          context: apps/api
-          file: apps/api/Dockerfile
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
           push: true
-          tags: ${{ secrets.DOCKER_REGISTRY }}/shopper-api:${{ github.sha }},${{ secrets.DOCKER_REGISTRY }}/shopper-api:latest
-      - uses: docker/build-push-action@v5
-        with:
-          context: apps/shopper-web
-          file: apps/shopper-web/Dockerfile
-          push: true
-          tags: ${{ secrets.DOCKER_REGISTRY }}/shopper-web:${{ github.sha }},${{ secrets.DOCKER_REGISTRY }}/shopper-web:latest
-      - uses: docker/build-push-action@v5
-        with:
-          context: infra/openresty
-          file: infra/openresty/Dockerfile
-          push: true
-          tags: ${{ secrets.DOCKER_REGISTRY }}/shopper-openresty:${{ github.sha }},${{ secrets.DOCKER_REGISTRY }}/shopper-openresty:latest
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest

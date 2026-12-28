@@ -40,6 +40,7 @@ class ShopperResponsiveGrid extends StatelessWidget {
   final int desktopCrossAxisCount;
   final double childAspectRatio;
   final double spacing;
+  final bool scrolls;
 
   const ShopperResponsiveGrid({
     super.key,
@@ -49,6 +50,7 @@ class ShopperResponsiveGrid extends StatelessWidget {
     this.desktopCrossAxisCount = 4,
     this.childAspectRatio = 1.0,
     this.spacing = kSpacing16,
+    this.scrolls = false,
   });
 
   @override
@@ -59,6 +61,7 @@ class ShopperResponsiveGrid extends StatelessWidget {
         childAspectRatio: childAspectRatio,
         crossAxisSpacing: spacing,
         mainAxisSpacing: spacing,
+        scrolls: scrolls,
         children: children,
       ),
       tablet: ShopperGrid(
@@ -66,6 +69,7 @@ class ShopperResponsiveGrid extends StatelessWidget {
         childAspectRatio: childAspectRatio,
         crossAxisSpacing: spacing,
         mainAxisSpacing: spacing,
+        scrolls: scrolls,
         children: children,
       ),
       desktop: ShopperGrid(
@@ -73,6 +77,7 @@ class ShopperResponsiveGrid extends StatelessWidget {
         childAspectRatio: childAspectRatio,
         crossAxisSpacing: spacing,
         mainAxisSpacing: spacing,
+        scrolls: scrolls,
         children: children,
       ),
     );

@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 part 'app_database.g.dart';
 
@@ -16,16 +17,20 @@ class Products extends Table {
   RealColumn get sellPrice => real().nullable()();
   TextColumn get category => text().nullable()();
   TextColumn get brand => text().nullable()();
+  TextColumn get manufacturer => text().nullable()();
   TextColumn get imageUrl => text().nullable()();
   TextColumn get images => text().nullable()(); // JSON string of image URLs
-  IntColumn get stockQuantity => integer()();
+  RealColumn get stockQuantity => real()();
   IntColumn get minStockLevel => integer().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   BoolColumn get isTaxable => boolean().withDefault(const Constant(false))();
   RealColumn get taxRate => real().nullable()();
   TextColumn get unit => text().nullable()();
+  BoolColumn get allowDecimal => boolean().withDefault(const Constant(false))();
+  TextColumn get packs => text().nullable()(); // JSON list of the packs it is sold in
   TextColumn get color => text().nullable()();
   TextColumn get size => text().nullable()();
+  TextColumn get variantGroup => text().nullable()();
   TextColumn get attributes => text().nullable()(); // JSON string of attributes
   TextColumn get specifications => text().nullable()(); // JSON string of specifications
   TextColumn get variants => text().nullable()(); // JSON string of variants
@@ -44,8 +49,9 @@ class CartItems extends Table {
   TextColumn get productId => text()();
   TextColumn get productName => text()();
   TextColumn get productImageUrl => text().nullable()();
-  IntColumn get quantity => integer()();
+  RealColumn get quantity => real()(); // In the product's own unit, also when sold by pack
   RealColumn get unitPrice => real()();
+  TextColumn get pack => text().nullable()(); // JSON of the pack, with the price it is sold at
   RealColumn get discount => real().nullable()();
   TextColumn get notes => text().nullable()();
   DateTimeColumn get addedAt => dateTime()();
@@ -63,6 +69,9 @@ class Orders extends Table {
   RealColumn get total => real()();
   TextColumn get status => text()();
   TextColumn get paymentStatus => text()();
+  TextColumn get customerId => text().nullable()();
+  // The till made this customer up: the server adds them when the sale arrives.
+  BoolColumn get newCustomer => boolean().withDefault(const Constant(false))();
   TextColumn get customerName => text().nullable()();
   TextColumn get customerPhone => text().nullable()();
   TextColumn get notes => text().nullable()();
@@ -70,8 +79,14 @@ class Orders extends Table {
   TextColumn get serverInvoiceId => text().nullable()();
   TextColumn get paymentMethod => text().withDefault(const Constant('cash'))();
   RealColumn get amountPaid => real().withDefault(const Constant(0.0))();
+  TextColumn get soldBy => text().nullable()(); // Staff id: another cashier may do the sync
+  // The shop's rounding when it was sold
+  IntColumn get lineDecimals => integer().withDefault(const Constant(2))();
+  IntColumn get totalDecimals => integer().withDefault(const Constant(2))();
+  RealColumn get rounding => real().withDefault(const Constant(0.0))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get shiftId => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -82,8 +97,9 @@ class OrderItems extends Table {
   TextColumn get orderId => text().references(Orders, #id, onDelete: KeyAction.cascade)();
   TextColumn get productId => text()();
   TextColumn get productName => text()();
-  IntColumn get quantity => integer()();
+  RealColumn get quantity => real()(); // In the product's own unit, also when sold by pack
   RealColumn get unitPrice => real()();
+  TextColumn get pack => text().nullable()(); // JSON of the pack, with the price it is sold at
   RealColumn get discount => real().nullable()();
   RealColumn get taxAmount => real().nullable()();
   RealColumn get vatRatePct => real().withDefault(const Constant(0.0))();
@@ -108,13 +124,33 @@ class StockAdjustments extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Products, CartItems, Orders, OrderItems, StockAdjustments])
+/// A cashier's shift. It can be opened and closed offline, and is sent with the sales.
+@DataClassName('TillShift')
+class TillShifts extends Table {
+  TextColumn get id => text()(); // A UUID made here: the server keeps it
+  TextColumn get staffId => text()();
+  DateTimeColumn get openedAt => dateTime()();
+  RealColumn get openingCash => real()();
+  DateTimeColumn get closedAt => dateTime().nullable()();
+  RealColumn get countedCash => real().nullable()();
+  TextColumn get note => text().nullable()();
+  // Worked out by the server when the close arrives
+  RealColumn get expectedCash => real().nullable()();
+  RealColumn get difference => real().nullable()();
+  BoolColumn get openSynced => boolean().withDefault(const Constant(false))();
+  BoolColumn get closeSynced => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [Products, CartItems, Orders, OrderItems, StockAdjustments, TillShifts])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -150,6 +186,37 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(orders, orders.paymentMethod);
         await m.addColumn(orders, orders.amountPaid);
       }
+      if (from < 6) {
+        // Version 6: Who makes the product
+        await m.addColumn(products, products.manufacturer);
+      }
+      if (from < 7) {
+        // Version 7: Decimal quantities, packs, and who made the sale. The tables are copied, since
+        // SQLite cannot change the type of a column.
+        // ignore_for_file: experimental_member_use
+        await m.alterTable(TableMigration(products, newColumns: [products.allowDecimal, products.packs, products.variantGroup]));
+        await m.alterTable(TableMigration(cartItems, newColumns: [cartItems.pack]));
+        await m.alterTable(TableMigration(orderItems, newColumns: [orderItems.pack]));
+        await m.addColumn(orders, orders.soldBy);
+      }
+      if (from < 8) {
+        // Version 8: The rounding a sale was made with. Older sales had 2 decimals and none.
+        await m.addColumn(orders, orders.lineDecimals);
+        await m.addColumn(orders, orders.totalDecimals);
+        await m.addColumn(orders, orders.rounding);
+      }
+      if (from < 9) {
+        await m.addColumn(orders, orders.customerId);
+        await m.addColumn(orders, orders.newCustomer);
+      }
+      if (from < 10) {
+        await m.createTable(tillShifts);
+        await m.addColumn(orders, orders.shiftId);
+      }
+      // Version 11: Sizes and colours of one style. Version 7 copied the table with it already.
+      if (from >= 7 && from < 11) {
+        await m.addColumn(products, products.variantGroup);
+      }
     },
   );
 
@@ -163,6 +230,10 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+
+  /// Ids of queued stock changes the server refused because this role may not change stock.
+  /// They stay on the phone but are not sent again until the next sign-in.
+  final ValueNotifier<Set<String>> refusedAdjustments = ValueNotifier(const {});
 
   // Product operations
   Future<List<Product>> getAllProducts() => select(products).get();
@@ -188,13 +259,22 @@ class AppDatabase extends _$AppDatabase {
   Future<void> clearProducts() => delete(products).go();
 
   // FTS Search
+  Future<List<Product>> getVariants(String group) =>
+      (select(products)
+            ..where((t) => t.variantGroup.equals(group))
+            ..orderBy([(t) => OrderingTerm(expression: t.sku)]))
+          .get();
+
   Future<List<Product>> searchProducts(String query) async {
     final likeQuery = '%$query%';
     return (select(products)
       ..where((tbl) => 
         tbl.nameEn.like(likeQuery) | 
         tbl.nameBn.like(likeQuery) | 
+        tbl.brand.like(likeQuery) |
+        tbl.manufacturer.like(likeQuery) |
         tbl.barcode.equals(query) | 
+        tbl.packs.like('%"barcode":"$query"%') |
         tbl.sku.equals(query)
       )
     ).get();
@@ -220,6 +300,25 @@ class AppDatabase extends _$AppDatabase {
   // Order operations
   Future<List<Order>> getAllOrders() => select(orders).get();
 
+  /// Newest first. [to] is included, [before] is not.
+  Future<List<Order>> findOrders({
+    int? limit,
+    int? offset,
+    String? status,
+    DateTime? from,
+    DateTime? to,
+    DateTime? before,
+  }) {
+    final query = select(orders)..orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
+    if (status != null) query.where((t) => t.status.equals(status));
+    if (from != null) query.where((t) => t.createdAt.isBiggerOrEqualValue(from));
+    if (to != null) query.where((t) => t.createdAt.isSmallerOrEqualValue(to));
+    if (before != null) query.where((t) => t.createdAt.isSmallerThanValue(before));
+    // SQLite reads a limit of -1 as "no limit".
+    if (limit != null || offset != null) query.limit(limit ?? -1, offset: offset);
+    return query.get();
+  }
+
   Future<Order?> getOrderById(String id) =>
       (select(orders)..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
 
@@ -237,6 +336,18 @@ class AppDatabase extends _$AppDatabase {
   // Order items operations
   Future<List<OrderItem>> getOrderItems(String orderId) =>
       (select(orderItems)..where((tbl) => tbl.orderId.equals(orderId))).get();
+
+  /// The items of many orders, by order id. In parts, since SQLite limits the values in one query.
+  Future<Map<String, List<OrderItem>>> getItemsOfOrders(List<String> orderIds) async {
+    final result = <String, List<OrderItem>>{};
+    for (var i = 0; i < orderIds.length; i += 500) {
+      final part = orderIds.skip(i).take(500);
+      for (final item in await (select(orderItems)..where((t) => t.orderId.isIn(part))).get()) {
+        (result[item.orderId] ??= []).add(item);
+      }
+    }
+    return result;
+  }
 
   Future<void> insertOrderItem(OrderItemsCompanion orderItem) =>
       into(orderItems).insert(orderItem);
@@ -262,4 +373,86 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> clearSyncedAdjustments() =>
       (delete(stockAdjustments)..where((tbl) => tbl.isSynced.equals(true))).go();
+
+  Future<void> clearAllAdjustments() => delete(stockAdjustments).go();
+
+  /// With [ignoreRefused], stock changes that wait for a manager do not count.
+  Future<bool> hasUnsyncedTenantData({bool ignoreRefused = false}) async {
+    final order = await (select(orders)
+          ..where((t) => t.isSynced.equals(false))
+          ..limit(1))
+        .getSingleOrNull();
+    if (order != null) return true;
+    if ((await _pendingShifts().get()).isNotEmpty) return true;
+    return (await getUnsyncedAdjustments())
+        .any((a) => !ignoreRefused || !refusedAdjustments.value.contains(a.id));
+  }
+
+  /// With [keepUnsyncedAdjustments], stock changes not yet sent stay for the shop's next user.
+  Future<void> clearTenantData({bool keepUnsyncedAdjustments = false}) async {
+    await transaction(() async {
+      await clearCart();
+      await delete(orderItems).go();
+      await clearOrders();
+      await clearProducts();
+      await delete(tillShifts).go();
+      await (keepUnsyncedAdjustments ? clearSyncedAdjustments() : clearAllAdjustments());
+    });
+  }
+
+  // Shifts
+  SimpleSelectStatement<$TillShiftsTable, TillShift> _pendingShifts() => select(tillShifts)
+    ..where((t) => t.openSynced.equals(false) | (t.closedAt.isNotNull() & t.closeSynced.equals(false)))
+    ..orderBy([(t) => OrderingTerm.asc(t.openedAt)]);
+
+  /// What this staff member still has to send, oldest first.
+  Future<List<TillShift>> pendingShifts(String staffId) =>
+      (_pendingShifts()..where((t) => t.staffId.equals(staffId))).get();
+
+  Future<TillShift?> openShiftOf(String staffId) => (select(tillShifts)
+        ..where((t) => t.staffId.equals(staffId) & t.closedAt.isNull())
+        ..limit(1))
+      .getSingleOrNull();
+
+  Future<TillShift?> lastClosedShift(String staffId) => (select(tillShifts)
+        ..where((t) => t.staffId.equals(staffId) & t.closedAt.isNotNull())
+        ..orderBy([(t) => OrderingTerm.desc(t.closedAt)])
+        ..limit(1))
+      .getSingleOrNull();
+
+  Future<void> updateShift(String id, TillShiftsCompanion changes) =>
+      (update(tillShifts)..where((t) => t.id.equals(id))).write(changes);
+
+  Future<int> unsentSales() async =>
+      (await (select(orders)..where((t) => t.isSynced.equals(false))).get()).length;
+
+  Future<HomeStats> homeStats(DateTime now) async {
+    final dayStart = DateTime(now.year, now.month, now.day);
+    final today = await (select(orders)..where((t) => t.createdAt.isBiggerOrEqualValue(dayStart))).get();
+    final sales = today.where((o) => o.status == 'completed').toList();
+    final unsynced = await (select(orders)..where((t) => t.isSynced.equals(false))).get();
+    final active = await (select(products)..where((t) => t.isActive.equals(true))).get();
+    return HomeStats(
+      salesTotal: sales.fold(0.0, (sum, o) => sum + o.total),
+      salesCount: sales.length,
+      unsyncedSales: unsynced.length,
+      lowStock: active
+          .where((p) => p.minStockLevel != null && p.stockQuantity <= p.minStockLevel!)
+          .length,
+    );
+  }
+}
+
+class HomeStats {
+  const HomeStats({
+    required this.salesTotal,
+    required this.salesCount,
+    required this.unsyncedSales,
+    required this.lowStock,
+  });
+
+  final double salesTotal;
+  final int salesCount;
+  final int unsyncedSales;
+  final int lowStock;
 }

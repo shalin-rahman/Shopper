@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { TranslocoPipe } from '@ngneat/transloco';
 
+import { LegalLinksComponent } from '../../shared/components/legal-links.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { CheckoutGateway, CheckoutInvoice, CheckoutLinkParams, CheckoutService } from './checkout.service';
 
@@ -22,7 +23,7 @@ function isHttps(url: string): boolean {
 @Component({
   selector: 'app-checkout-page',
   standalone: true,
-  imports: [CommonModule, TranslocoPipe, ShopperButtonComponent],
+  imports: [CommonModule, TranslocoPipe, LegalLinksComponent, ShopperButtonComponent],
   template: `
     <div class="flex min-h-screen items-center justify-center bg-shopper-bg px-4 py-10">
       <div class="w-full max-w-md space-y-6 rounded-3xl border border-shopper-border bg-shopper-surface p-8 shadow-2xl">
@@ -31,9 +32,9 @@ function isHttps(url: string): boolean {
             <div class="h-8 w-8 animate-spin rounded-full border-b-2 border-shopper-primary"></div>
           </div>
         } @else if (state() === 'badLink') {
-          <p role="alert" class="text-center font-semibold text-red-500">{{ 'checkout.badLink' | transloco }}</p>
+          <p role="alert" class="text-center font-semibold text-shopper-danger">{{ 'checkout.badLink' | transloco }}</p>
         } @else if (state() === 'error') {
-          <p role="alert" class="text-center font-semibold text-red-500">{{ 'checkout.loadFailed' | transloco }}</p>
+          <p role="alert" class="text-center font-semibold text-shopper-danger">{{ 'checkout.loadFailed' | transloco }}</p>
         } @else {
           @if (invoice(); as inv) {
           <div>
@@ -67,7 +68,7 @@ function isHttps(url: string): boolean {
               }
             </fieldset>
             @if (payError(); as e) {
-              <p role="alert" class="text-sm font-semibold text-red-500">{{ e.key ? (e.key | transloco) : e.text }}</p>
+              <p role="alert" class="text-sm font-semibold text-shopper-danger">{{ e.key ? (e.key | transloco) : e.text }}</p>
             }
             <app-shopper-button class="w-full" [disabled]="!gateway()" [loading]="paying()" (btnClick)="pay()">
               {{ 'checkout.pay' | transloco }}
@@ -77,6 +78,7 @@ function isHttps(url: string): boolean {
           }
           }
         }
+        <app-legal-links />
       </div>
     </div>
   `,

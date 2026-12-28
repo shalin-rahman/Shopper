@@ -12,11 +12,12 @@ def tenant_storefront_url(base: str | None, subdomain: str) -> str:
 
     `base` is the root domain, for example https://publicportal.example, and the
     tenant becomes a subdomain of it. If `base` has a {subdomain} placeholder, that
-    is replaced instead. An empty `base` gives https://{subdomain}.shopper.com.
+    is replaced instead. An empty `base` means no root domain is set, which only works in
+    development, so the link is http://{subdomain}.localhost.
     """
     base = (base or "").strip()
     if not base:
-        return f"https://{subdomain}.shopper.com"
+        return f"http://{subdomain}.localhost"
     if PLACEHOLDER in base:
         return base.replace(PLACEHOLDER, subdomain).rstrip("/")
     if "://" not in base:

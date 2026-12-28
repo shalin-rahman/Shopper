@@ -1,32 +1,7 @@
 # Shopper Platform — Architecture Map
 
-> **Last Updated:** 2026-04-20 (sections 1 to 9); change list below updated 2026-11-27
+> **Last Updated:** 2026-12-19
 > **Rule:** Always update this map as the last step of any structural change.
-
-## Changes since 2026-04-20 (not yet merged into the sections below)
-
-The sections below describe the April 2026 structure. Master plan session G3 merges this list into them. Until then, this list is the current truth where they differ.
-
-- **API (`apps/api`)**
-  - `core/storefront_url.py`: tenant storefront base URL (subdomain in front of `STOREFRONT_PUBLIC_BASE_URL`, or `{subdomain}` placeholder). Used by invoice QR, product QR and gateway return URLs.
-  - `core/dependencies.py`: role deps `StaffDep`, `AccountantDep`, `ManagerDep`, `AdminDep`; `BranchDep` (`X-Shopper-Branch`, cashiers and accountants limited to `staff.branch_id`).
-  - `services/stock.py` (per-branch stock: `lock_products` then `lock_levels`), `services/payment_settlement.py` (reservations, 30-minute pending hold), `services/checkout_link.py` (signed pay links).
-  - Routers added: `branches.py`, `settings.py` (GET for any staff role, manager-only PATCH), `procurement.py`, `marketplace.py`, `registration.py`. Payments has review, resolve-review and refunds. Invoices has issue, cancel, checkout-link and QR.
-  - `routers/storefront.py`: `/v1/storefront/checkout/return/{success|fail|cancel}` takes the gateway's POST and sends the browser to the web page `/checkout/result`. Gateway IPN and return URLs are built from `STOREFRONT_PUBLIC_BASE_URL` (2026-11-22).
-  - Accounts transfer, supplier payments, expenses and staff create take typed bodies. Transfers and supplier payments need `AccountantDep` (2026-11-22).
-  - `core/db.py` sets its pools to None on shutdown, so a later start opens new ones.
-  - `tests/integration/`: `seed.py` (`seed_demo` makes a random tenant, `drop_tenant` removes it), POS end-to-end, commerce flows, cross-tenant foreign keys, marketplace and tenant status tests. They run against the scratch DB only.
-- **Database:** migrations 027 (hardening, forced RLS, unique payment order ids), 028 (credit-note VAT, Mushak 6.7), 029 (payment review), 030 (`branches`, `stock_levels`, products.stock_quantity as the sum), 031 (debit-note links, `staff.branch_id`, `payment_refunds`, quieter product audit), 032 (every tenant foreign key includes `tenant_id`; `po_lines.tenant_id`; precheck in `database/checks/032_precheck.sql`), 033 (cost layer and average cost added after the stock-in row is saved; layers added for stock that had none), 035 (marketplace search lists active, trialing and past_due shops). 034 is kept for master plan F2. `database/init/02_apply_migrations.sh` applies them on a fresh volume.
-- **Web (`apps/shopper-web`)**
-  - `core/auth` (AuthService with the token in sessionStorage, Bearer interceptor, `authGuard`), `/login` and the public `/checkout/:id` page.
-  - Pages added: `/payments` (review and refunds), `/settings` (tenant settings, manager only), invoice issue, cancel and pay-link actions.
-  - Header: separate scrolling nav row; Tailwind `shopper-*` colours map to the `--shopper-*` tokens; 12 themes in `src/styles.scss`. Bangla text has no letter-spacing (`[lang|=bn]`).
-  - `core/tenant/tenant-settings.store.ts`: the one store for shop settings, loaded after login. `SHOPPER_THEMES` in the theme service lists the themes.
-  - `core/nav/nav-items.ts` (`NAV_ITEMS`, `visibleNav` by role and module), `core/nav/module.guard.ts` (`moduleGuard`, `roleGuard`), `core/nav/unsaved-changes.guard.ts`.
-  - `/checkout/result` page for gateway returns. All page strings are in `en.json` and `bn.json`; `core/i18n/i18n-keys.spec.ts` checks the two files have the same keys.
-  - `e2e/` Playwright tests (`npm run e2e`) with every API call stubbed.
-- **Mobile (`shopper-mobile`):** sends money as 2-decimal strings in POS sync. Its `ApiClient` does not yet match the API (base URL, login body, several paths): master plan E1 to E4.
-- **Shared docs:** `AGENTS.md` (brief for every agent) and the [master plan](superpowers/plans/2026-11-13-master-plan.md).
 
 ---
 
@@ -38,16 +13,20 @@ The sections below describe the April 2026 structure. Master plan session G3 mer
     - [3.1 App Layout & Routing](#31-app-layout--routing)
     - [3.2 Core Services & Interceptors](#32-core-services--interceptors)
     - [3.3 Feature Components (UI Layer)](#33-feature-components-ui-layer)
+    - [3.4 Mobile POS UI (Flutter)](#34-mobile-pos-ui-flutter)
+    - [3.5 HTTP Interceptors](#35-http-interceptors)
+    - [3.6 Feature Components](#36-feature-components)
 4. [Mobile App (Flutter / Dart)](#4-mobile-app)
     - [4.1 Domain Entities](#41-domain-entities)
-    - [4.2 Domain Repositories](#42-domain-repositories)
+    - [4.2 Domain Repositories](#42-domain-repositories-contracts)
     - [4.3 Domain Use Cases](#43-domain-use-cases)
-    - [4.4 BLoC Layer (State Management)](#44-bloc-layer-state-management)
-    - [4.5 Data Layer (Sources & Repositories)](#45-data-layer-sources--repositories)
-    - [4.6 Presentation Layer (Screens & Demo)](#46-presentation-layer-screens--demo)
-    - [4.7 Global UI Widgets](#47-global-ui-widgets)
-    - [4.8 Data Display & List Widgets](#48-data-display--list-widgets)
-    - [4.9 Layout & Spacer Widgets](#49-layout--spacer-widgets)
+    - [4.4 Core Layer](#44-core-layer)
+    - [4.5 BLoC Layer (State Management)](#45-bloc-layer-state-management)
+    - [4.6 Data Layer (Sources & Repositories)](#46-data-layer-sources--repositories)
+    - [4.7 Presentation Layer (Screens & Demo)](#47-presentation-layer-screens--demo)
+    - [4.8 Global UI Widgets](#48-global-ui-widgets-theming--base)
+    - [4.9 Data Display & List Widgets](#49-data-display--list-widgets)
+    - [4.10 Layout & Spacer Widgets](#410-layout--spacer-widgets)
 5. [Database Schema (PostgreSQL)](#5-database-schema)
 6. [Test Suites](#6-test-suites)
 7. [Dependency Injection Maps](#7-dependency-injection-maps)
@@ -89,7 +68,7 @@ graph TB
 | Mobile | Flutter/Dart, BLoC, Drift (SQLite), GetIt DI | `shopper-mobile/` |
 | Database | PostgreSQL 15+, RLS, uuid-ossp, citext | `database/` |
 | Cache | Redis (async, optional) | via `redis_client.py` |
-| Infra | Docker Compose, OpenResty | `infra/`, `docker-compose.yml` |
+| Infra | Docker Compose, OpenResty, nightly backups (`infra/backup`); or Render and Neon in one container | `infra/`, `docker-compose.yml`, `render.yaml` |
 
 ---
 
@@ -107,7 +86,8 @@ graph TB
 | `database_url` | `str` | `postgresql://...` | App DB connection |
 | `migrate_database_url` | `str \| None` | `None` | Migrate-role DB connection |
 | `platform_root_domain` | `str \| None` | `None` | Multi-tenant domain root |
-| `storefront_public_base_url` | `str \| None` | `None` | QR code base URL |
+| `storefront_public_base_url` | `str \| None` | `None` | Root of the shops' links; follows `platform_root_domain` when empty |
+| `superuser_username`, `superuser_password_hash` | `str` | `""` | Platform owner's login; required outside tests |
 | `cors_allow_origins` | `str` | `"*"` | CORS origins CSV |
 | `shopper_admin_api_key` | `str \| None` | `None` | Platform admin API key |
 | `redis_url` | `str \| None` | `"redis://redis:6379/0"` | Redis connection |
@@ -134,15 +114,16 @@ graph TB
 | `ProductCreate` | `ProductBase` | *(inherits all)* | `POST /products` |
 | `ProductUpdate` | `BaseModel` | all optional: `name_en/bn`, `unit`, prices, `is_active` | `PATCH /products/{id}` |
 | `ProductOut` | `BaseModel` | `id`, `tenant_id` + all product fields + `barcode`, `qr_payload`, timestamps | Response |
-| `CustomerBase` | `BaseModel` | `code`, `name_en/bn`, `phone`, `email`, `billing_address_en/bn` | Create |
+| `CustomerBase` | `BaseModel` | `code`, `name_en/bn`, `phone`, `email`, `billing_address_en/bn`, `bin`, `nid`, `tin` | Create |
 | `CustomerCreate` | `CustomerBase` | *(inherits all)* | `POST /customers` |
 | `CustomerUpdate` | `BaseModel` | all optional customer fields | Update |
 | `CustomerOut` | `BaseModel` | `id`, `tenant_id` + customer fields + `created_at` | Response |
 | `TenantSettingsOut` | `BaseModel` | `tenant_id`, `theme_id`, `default_language`, `logo_url`, `legal_title_en/bn`, `bin`, `default_vat_rate_pct`, `module_access`, timestamps | Response |
 | `PaymentCreate` | `BaseModel` | `gateway` (enum), `amount`, `currency`, `description`, `order_id` | `POST /payments` |
 | `PaymentOut` | `BaseModel` | `id`, `gateway`, `amount`, `currency`, `status`, `gateway_transaction_id`, timestamps | Response |
-| `InvoiceOut` | `BaseModel` | `id`, `invoice_no`, `buyer_tin`, `grand_total`, `balance_due`, `status` | Response |
+| `InvoiceOut` | `BaseModel` | `id`, `tenant_id`, `branch_id`, `invoice_no`, `buyer_name_en`, `phone`, `buyer_address_en`, `buyer_bin`, `buyer_nid`, `buyer_tin`, `buyer_number_missing`, `grand_total`, `balance_due`, `refund_due`, `status` | Response; the public checkout route leaves out `phone` and every `buyer_` field |
 | `InvoiceLineOut` | `BaseModel` | `id`, `description`, `qty`, `unit_price`, `vat_rate_pct`, `line_vat` | Response |
+| `BranchCreate` / `BranchUpdate` / `BranchOut` | `BaseModel` | `id`, `name`, `code`, `is_main`, `is_active`, `created_at`, `address_en`, `address_bn`, `phone`, `manager_id` | `/v1/tenant/branches` |
 | `StockValuationOut` | `BaseModel` | `sku`, `name_en`, `qty`, `wac_cost`, `total_valuation` | Report |
 | `VATRegisterOut` | `BaseModel` | `mushak_form`, `invoice_no`, `taxable_value`, `vat_amount` | Report |
 | `BusinessAnalyticsOut` | `BaseModel` | `itr`, `eoq_recommendations[]` | Report |
@@ -167,22 +148,53 @@ graph TB
 | `POST` | `` | `create_product` | `tenant`, `schemas`, `codes`, `deps` |
 | `PATCH` | `/{product_id}` | `update_product` | `tenant`, `schemas` |
 | `DELETE` | `/{product_id}` | `delete_product` | `tenant` |
+| `POST` | `/labels` | price tag PDF (`services/price_tags.py`) | roll or A4 |
+| `POST` | `/{product_id}/variants` | create linked size and colour variants | |
+| `GET`, `POST` | `/{product_id}/packs` | list and add packs (box, carton) | managers add |
+| `PATCH` | `/{product_id}/packs/{pack_id}` | change or switch off a pack | managers |
+| `GET`, `POST` | `/categories` | list and add product categories | |
+| `GET` | `/brands` | shared brands (`services/brand_data.py`) and the shop's own, with manufacturer | `StaffDep` |
+
+#### `catalog.py` — prefix `/v1/tenant/catalog`
+| Method | Path | Purpose | Auth |
+|--------|------|---------|------|
+| `GET` | `` | shared catalog (`services/catalog_data.py`; branded items in `services/brand_data.py`) | `ManagerDep` |
+| `POST` | `/import` | import all, categories or SKUs, and expense categories | `ManagerDep` |
 
 **Helper:** `_row_to_out(row) -> ProductOut`
+
+#### `audit.py` — prefix `/v1/tenant/audit`
+| Method | Path | Who | What |
+|---|---|---|---|
+| GET | `` | admin | Change log, 25 a page; filters staff, kind, text, dates, sales |
+
+#### `imports.py` — prefix `/v1/tenant/import`
+| Method | Path | Purpose | Auth |
+|--------|------|---------|------|
+| `GET` | `/template` | the Excel template (`services/excel_import.py`) | `ManagerDep` |
+| `POST` | `` | check an `.xlsx` of at most 1 MB (`dry_run`, the default), or save it all or nothing | `ManagerDep` |
 
 #### `customers_router.py` — prefix `/v1/tenant/customers`
 | Method | Path | Function |
 |--------|------|----------|
-| `GET` | `` | `list_customers` |
+| `GET` | `` | `list_customers`; `?customer_type=retail` or `wholesale` |
 | `POST` | `` | `create_customer` |
+| `PATCH` | `/{customer_id}` | `update_customer` (credit terms: `ManagerDep` rule inside, 403) |
+| `POST` | `/{customer_id}/opening-due` | set or correct what was owed before Shopper (`ManagerDep`, `request_id`) |
+| `GET` | `/{customer_id}/statement` | `customer_statement` (`date_from`, `date_to`, at most 366 days; `format=pdf`, `lang=en` or `bn`; `StaffDep`) |
+| `GET` | `/collections` | `list_collections` (with `unapplied_amount`) |
+| `POST` | `/collections` | `create_collection` on one chosen invoice (`invoice_id`, `request_id` required); lowers its due and links a till sale without a customer. Posts the money account against AR `1100` |
+| `POST` | `/collections/{collection_id}/apply` | `apply_collection`: tie an old collection to an invoice (`AccountantDep`) |
 
 #### `payments_router.py` — prefix `/v1/tenant/payments`
 | Method | Path | Function | Notes |
 |--------|------|----------|-------|
 | `POST` | `` | `create_payment` | initiate gateway + insert pending |
 | `POST` | `/ipn/{gateway}` | `handle_ipn` | IPN webhook (form + JSON) |
-| `POST` | `/{payment_id}/refunds` | `create_payment_refund` | record a refund (manager); total refunded never exceeds the payment |
-| `GET` | `/{payment_id}/refunds` | `list_payment_refunds` | list refunds; 404 for an unknown payment |
+| `GET` | `/review` | `list_payment_reviews` | `ManagerDep` review queue |
+| `POST` | `/{payment_id}/resolve-review` | `resolve_payment_review` | `ManagerDep` resolve mismatch |
+| `POST` | `/{payment_id}/refunds` | `create_refund` | `ManagerDep` record refund |
+| `GET` | `/{payment_id}/refunds` | `list_refunds` | `StaffDep` list payment refunds |
 
 **Classes:**
 - `PaymentGatewayInterface(ABC)` — methods: `initiate_payment()`, `verify_ipn()`, `ipn_payment_status()`
@@ -191,17 +203,33 @@ graph TB
 **Helpers:** `_get_gateway()`, `_decimal_or_none()`, `_ipn_payload_dict()`, `_ipn_refs()`
 
 #### `settings_router.py` — prefix `/v1/tenant/settings`
-| Method | Path | Function |
-|--------|------|----------|
-| `GET` | `` | `get_tenant_settings` |
-| `PATCH` | `` | `update_tenant_settings` |
+| Method | Path | Function | Auth |
+|--------|------|----------|------|
+| `GET` | `` | `get_tenant_settings` | `StaffDep` |
+| `PATCH` | `` | `update_tenant_settings` | `ManagerDep` |
 
-Lives in `routers/settings.py`. Both routes need a manager. PATCH takes `TenantSettingsUpdate` and changes only the fields sent; the NOT NULL fields (theme_id, default_language, default_vat_rate_pct, module_access) cannot be set to null.
+#### `auth.py`, `pos.py`, `marketplace.py`
+| Router | Endpoint | Function | Notes |
+|--------|----------|----------|-------|
+| `/v1/tenant/auth` | `POST /login` | `login` | `{username, password}` → JWT |
+| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, `cashier_discount_limit_pct`, `customers`, categories, products (with brand, manufacturer, unit, `allow_decimal` and `packs`) |
+| `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice; takes `customerId` or `newCustomer`; records `review_flags` |
+| `/v1/marketplace` | `GET /search` | `search_marketplace` | Lists active, trialing, past_due |
 
 #### `storefront_router.py` — prefix `/v1/storefront`
 | Method | Path | Function | Query Params |
 |--------|------|----------|------|
 | `GET` | `/products` | `storefront_products` | `q`, `limit`, `offset` |
+| `GET` | `/checkout/{invoice_id}` | `get_checkout_invoice` | `t`, `e` |
+| `POST` | `/checkout/{invoice_id}/pay` | `initiate_checkout_payment` | — |
+| `POST` | `/checkout/return/{status}` | `checkout_gateway_return` | redirects to `/checkout/result` |
+
+#### `branches.py` — prefix `/v1/tenant/branches`
+| Method | Path | Function | Auth |
+|--------|------|----------|------|
+| `GET` | `` | `list_branches` | `StaffDep` |
+| `POST` | `` | `create_branch` | `AdminDep` |
+| `PATCH` | `/{branch_id}` | `update_branch` | `AdminDep` |
 
 #### `reports_router.py` — prefix `/v1/tenant/reports`
 | Method | Path | Function |
@@ -211,15 +239,36 @@ Lives in `routers/settings.py`. Both routes need a manager. PATCH takes `TenantS
 | `GET` | `/vat-register` | `vat_register_report` |
 | `GET` | `/vat-register/export/excel` | `vat_register_excel_export` |
 | `GET` | `/business-analytics` | `business_analytics_report` |
+| `GET` | `/summary` | `sales_summary` (`date_from`, `date_to`: sales, returns, due, money by method, stock value, `review_count`: till sales to check) |
+| `GET` | `/sales-by-day` | `sales_by_day` (`date_from`, `date_to`, at most 366 days; `format=xlsx` for Excel; same totals as `/summary`; `branch_id`, net sales, cost and profit) |
+| `GET` | `/sales` | `sales_report` (`by` = product, category, brand, cashier, branch or method; `date_from`, `date_to`, `branch_id`, `format=xlsx`; `services/sales_report.py`) |
+| `GET` | `/due-ages` | `due_ages_report` (`branch_id`, `format=xlsx`) |
 | `GET` | `/mushak-6-10` | `mushak_6_10_report` |
 | `GET` | `/mushak-6-1` | `mushak_6_1_report` |
+
+#### `books_router.py` — prefix `/v1/tenant/books`
+All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `date_to`, optional `branch_id`, `format=xlsx` for Excel.
+| Method | Path | Function |
+|--------|------|----------|
+| `GET` | `/trial-balance` | `trial_balance` (per account: before, debits, credits, closing debit or credit) |
+| `GET` | `/profit-loss` | `profit_loss` (`4000` less `5000`, expenses by category, `5002`) |
+| `GET` | `/balance-sheet` | `balance_sheet` (at the end of `date_to`; profit before and in the dates under equity) |
+| `GET` | `/ledger` | `ledger_view` (`account`, default `1000`: the cash book; `limit`, `offset`; at most 366 days) |
 
 #### `inventory_router.py` — prefix `/v1/tenant/inventory`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `POST` | `/receive` | `stock_receive` | Increase stock (gift/purchase) |
 | `POST` | `/adjust` | `stock_adjust` | Decrease stock (damage/return) |
-| `POST` | `/transfer` | `create_stock_transfer` | recorded in `stock_transactions` |
+| `POST` | `/transfer` | `create_stock_transfer` | recorded in `stock_transactions`. All three stock routes take an optional `request_id`: a repeat returns the first answer, another use of the id is 409 |
+| `GET` | `/batches` | batches of one SKU | `?sku` |
+| `GET` | `/low-stock` | goods at or below the reorder level | per branch, with a suggested quantity |
+| `POST` `GET` | `/counts` | start and list stock counts | |
+| `GET` | `/counts/{id}` | one count with differences | |
+| `PUT` | `/counts/{id}/lines` | enter counted quantities | |
+| `POST` | `/counts/{id}/approve`, `/cancel` | approve or cancel | manager |
+| `GET` | `/expiring` | stock expiring soon | `?days`, counted from the Bangladesh day |
+| `PATCH` | `/batches/{id}` | edit batch number or expiry date | |
 | `GET` | `/history` | `get_inventory_history` | Audit trail of all movements |
 | `GET` | `/transfer/{tx_id}/mushak-6-5` | `get_mushak_6_5_pdf` | Mushak 6.5 Stock Transfer PDF |
 
@@ -228,8 +277,8 @@ Lives in `routers/settings.py`. Both routes need a manager. PATCH takes `TenantS
 |--------|------|----------|-------------|
 | `POST` | `/po` | `create_purchase_order` | Draft PO |
 | `POST` | `/po/{id}/receive` | `receive_po` | Finalize + Inventory Update |
-| `POST` | `/payments` | `record_supplier_payment` | AP Tracking |
-| `POST` | `/returns` | `create_purchase_return` | Mushak 6.8 (Debit Note) |
+| `POST` | `/payments` | `record_supplier_payment` | AP Tracking; optional `request_id`, compared with every field including `payment_no` and `ref_no` |
+| `POST` | `/returns` | `create_purchase_return` | Mushak 6.8 (Debit Note); optional `request_id`, compared with order, items and branch |
 
 #### `admin_router.py` — prefix `/v1/admin`
 | Method | Path | Function | Auth |
@@ -249,25 +298,37 @@ Lives in `routers/settings.py`. Both routes need a manager. PATCH takes `TenantS
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `` | `list_suppliers` |
-| `POST` | `` | `create_supplier` |
+| `POST` | `` | `create_supplier` (typed `SupplierCreate`; blank `name_bn` takes `name_en`) |
+| `PATCH` | `/{supplier_id}` | `update_supplier` |
+| `POST` | `/{supplier_id}/opening-due` | set or correct what was owed before Shopper (`ManagerDep`, `request_id`) |
+| `GET` | `/{supplier_id}/statement` | `supplier_statement` (as the customer's; `AccountantDep`) |
 
 #### `staff_router.py` — prefix `/v1/tenant/staff`
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `` | `list_staff` |
 | `POST` | `` | `create_staff` |
+| `PATCH` | `/{staff_id}` | `update_staff` (admin only: name, role, active, branch) |
+| `GET` | `/pay` | `staff_pay` (admin only: salary, paid and left for a `month`) |
+| `POST` | `/{staff_id}/payments` | `pay_staff` (admin only: salary or advance, posted as an expense; `request_id`) |
 
 #### `expenses_router.py` — prefix `/v1/tenant/expenses`
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `/categories` | `list_categories` |
-| `POST` | `` | `create_expense` |
+| `GET` | `` | `list_expenses` (`date_from`, `date_to`, `limit`, `offset`; `total` and `by_category` are of the whole range) |
+| `POST` | `` | `create_expense` (debit Operating Expenses `5001`, credit the account it was paid from; optional `request_id`) |
+| `PUT`, `GET` | `/{expense_id}/receipt` | one photo per expense (JPEG, PNG or WebP by content, up to 300 kB; all staff add, managers replace) |
+| `GET` | `/templates`, `/templates/due` | monthly expenses, and those not yet recorded this month |
+| `POST`, `PUT` | `/templates`, `/templates/{template_id}` | create or change one (`ManagerDep`) |
+| `POST` | `/templates/{template_id}/record` | record this month's, amount open to change; once a month |
 
 #### `accounts_router.py` — prefix `/v1/tenant/accounts`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `GET`  | `` | `list_accounts` | COA View |
-| `POST` | `/transfer` | `transfer_funds` | Double-entry journal |
+| `POST` | `/transfer` | `transfer_funds` | Double-entry journal; optional `request_id`, so a repeat returns the first transfer |
+| `POST` | `/opening` | `set_opening_money` | Admin only: cash, bank and wallet at the end of a day; posts the difference to `3000` |
 
 #### `maintenance_router.py` — prefix `/v1/tenant/maintenance`
 | Method | Path | Function | Description |
@@ -277,7 +338,7 @@ Lives in `routers/settings.py`. Both routes need a manager. PATCH takes `TenantS
 
 ### 🕒 Mobile Synchronization Architecture
 The mobile app operates on an **Offline-First** principle with an **ACK-First** sync pattern.
-- **Local DB**: Drift (SQLite) with schema version 4.
+- **Local DB**: Drift (SQLite) with schema version 9 (6 adds the product's manufacturer; 7 decimal quantities, packs and the seller of a sale; 8 the order's rounding; 9 its customer).
 - **Sync Model**:
   - **Orders**: Atomic local stock deduction followed by `offline-punch` API call.
   - **Stock Adjustments**: Unsynced changes in `stock_adjustments` table are batch-processed via `SyncAdjustmentsUseCase`.
@@ -285,18 +346,37 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 
 ### 📦 Component Mapping
 
-#### `invoices_router.py` — prefix `/v1/tenant/invoices`
-| Method | Path | Function |
-|--------|------|----------|
-| `GET` | `` | `list_invoices` |
-| `GET` | `/{id}` | `get_invoice` |
-| `POST` | `` | `create_invoice` |
+#### `invoices.py` — prefix `/v1/tenant/invoices`
+| Method | Path | Function | Notes |
+|--------|------|----------|-------|
+| `GET` | `` | `list_invoices` | Includes `branch_id` |
+| `GET` | `/{id}` | `get_invoice` | Includes `branch_id` and lines |
+| `POST` | `` | `create_invoice` | `BranchDep` stored in `branch_id` |
+| `POST` | `/{id}/issue` | `issue_invoice` | Deducts stock from `invoice.branch_id`; stores the buyer; from 200,000 the customer needs a BIN, NID or TIN |
+| `POST` | `/{id}/buyer` | `set_missing_buyer` | Fills in the buyer of a sale without a number (accountant or above); a manager may also correct a stored number. Follows into the 6.3 and 6.7 register lines |
+| `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id`; an issued invoice needs a manager |
+
+#### `invoice_returns.py` — prefix `/v1/tenant/invoices`
+| Method | Path | Function | Notes |
+|--------|------|----------|-------|
+| `POST` | `/returns` | `create_sales_return` | Mushak 6.7 + restock to `invoice.branch_id`; optional `request_id`, so a repeat returns the first credit note |
+
+#### `invoice_payments.py` — prefix `/v1/tenant/invoices`
+| Method | Path | Function | Notes |
+|--------|------|----------|-------|
+| `POST` | `/{id}/checkout-link` | `create_checkout_link` | Signed pay link |
+| `GET` | `/{id}/qr` | `get_invoice_qr` | Signed storefront QR PNG |
+| `GET` | `/{id}/mushak` | `get_invoice_mushak_pdf` | Mushak 6.3 PDF |
+| `POST` | `/{id}/payments` | `take_payment` | counter payment, never above the balance |
+| `POST` | `/{id}/refunds` | `refund_invoice` | at most `refund_due` |
+
+`list_invoices` filters: `customer_id`, `no_customer`, `unpaid`, `q` (number, buyer or customer name, phone), `status`, `review` (till sales marked for checking), `date_from`, `date_to` (Bangladesh days); newest first, then by id. `POST /returns` takes an optional `refund` that gives back the whole `refund_due` in the same transaction. Money requests carry a `request_id`; a repeat returns the first result.
 
 #### `receipt_router.py` — prefix `/v1/tenant/receipts`
 | Method | Path | Function | Notes |
 |--------|------|----------|-------|
-| `GET` | `/{id}/pdf` | `generate_mushak_6_3` | Bilingual Mushak 6.3 PDF |
-| `GET` | `/{id}/thermal`| `generate_thermal` | ESC/POS Thermal Receipt |
+| `GET` | `/{id}` | `get_thermal_receipt` | Text receipt: shop header, cashier, lines, discount, VAT, total, received, due |
+| `GET` | `/{id}/pdf` | `get_pdf_receipt` | The same as a PDF, in English or Bangla (`?lang=bn`) |
 
 **Request Bodies:**
 - `TenantStatusBody` — `status: Literal["pending","active","suspended","deleted","trialing","past_due","canceled"]`
@@ -338,13 +418,48 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `ipn_already_processed` | Check replay suppression key |
 | `ipn_record_processed` | Set replay suppression key with TTL |
 
+#### `core/dependencies.py`, `core/db.py`, & `services/*`
+| Module | Symbols | Description |
+|--------|---------|-------------|
+| `core/dependencies.py` | `StaffDep`, `AccountantDep`, `ManagerDep`, `AdminDep`, `BranchDep` | Role & branch enforcement (`X-Shopper-Branch`) |
+| `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
+| `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
+| `services/invoice_lines.py` | `_calculate_invoice_totals`, `_split_discount`, `_write_sales_vat_lines`, `_restock_at_sale_cost`, `_insert_refund`, `_read_invoice`, `_row_to_out` | Invoice line sums, VAT lines, restock, refunds and answers shared by the three invoice routers |
+| `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
+| `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
+| `services/sales_report.py` | `shares`, `sales_by`, `daily_income`, `due_ages` | Sales in groups from the ledger's amounts, and customer dues by age |
+| `services/units.py` | `allows_decimal`, `check_qty`, `require_qty`, `line_money`, `format_qty` | Quantities by unit (3 decimals for weighed goods, named in English or Bangla, else whole), the price of a sale line in whole paisa, quantities on papers |
+| `services/packs.py` | `check_line`, `find_pack`, `require_active`, `piece_price`, `paper_qty`, `paper_price` | Lines given in packs (box, carton), turned into the product's own unit |
+| `services/statement_pdf.py` | `StatementDep`, `answer_statement`, `statement_pdf` | Statement as JSON or PDF; one font per word, Bangla letters joined with `uharfbuzz` |
+| `services/ledger.py` | `post`, `post_sale`, `post_money`, `post_pair`, `post_stock`, `post_purchase_return`, `money_account`, `LedgerError` | One balanced journal per event, posted last in the transaction. When money is taken at another branch than the invoice's, `1900` balances each branch |
+| `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `drawer_branch`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
+| `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
+
+#### `core/storefront_url.py` & `scripts/`
+| Symbol | Description |
+|--------|-------------|
+| `tenant_storefront_url` | Builds host-style tenant storefront/gateway return URLs |
+| `export_openapi.py` | Exports FastAPI OpenAPI schema to `docs/openapi.json` |
+| `check_books.py` | `check_shop` compares a shop's ledger with its records; run as a script it checks every shop, read only (exit 0, 1 or 2); `--line-rounding` sets the rounding allowed on `1200` |
+
+#### `core/superuser.py`
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `is_superuser_login` | `(username, password, settings) -> bool` | Checks the super user's name and password hash from the settings; the hash check always runs |
+| `is_reserved_username` | `(username, settings) -> bool` | The super user's name in any letter case; shop sign-in never checks its stored staff row |
+| `reject_reserved_username` | `(username, settings) -> None` | 400 when a normal user would take the super user's name |
+| `ensure_superuser_staff` | `async (conn, tenant_id, settings) -> UUID` | Creates or repairs the super user's admin staff row in a shop |
+
+#### `services/shop_print.py`, `core/clock.py`
+Shop header, footer, payment lines and logo for printed papers (receipts and Mushak 6.3); Bangladesh dates and sale time.
+
 #### `main.py`
 | Symbol | Description |
 |--------|-------------|
 | `RequestContextFilter` | Logging filter: `tenant_id`, `trace_id` context vars |
 | `lifespan()` | App startup/shutdown: pools + Redis |
 | `tenant_context()` | HTTP middleware: resolve subdomain, set context vars |
-| `app` | FastAPI instance with all routers |
+| `app` | FastAPI instance with all routers (including `branches`) |
 
 ---
 
@@ -360,21 +475,32 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `app.component.html` | Template | Main layout, `<router-outlet>`, navigation links |
 | `app.component.scss` | Styles | Global root styles |
 | `app.config.ts` | Config | Providers: `provideRouter`, `provideHttpClient`, `provideTransloco` |
-| `app.routes.ts` | `routes` | Path mapping: `/`, `/products`, `/admin/tenants` |
+| `app.routes.ts` | `routes` | `/login` and `/` load eagerly; every other page is a lazy `loadComponent` chunk. Public: `/register`, `/marketplace`, `/checkout/*`, `/admin/tenants`. Staff: products, invoices, inventory, payments, procurement, suppliers, expenses, accounting, reports, customers, staff, branches, settings |
 
 ### 3.2 Core Services & Interceptors
 
 #### Internationalization (`core/i18n/`)
 | File | Class | Purpose |
 |------|-------|---------|
+| `core/shop-date.ts` | `shopToday` | Today in Bangladesh, for date filters and expiry |
 | `locale.service.ts` | `LocaleService` | BDT formatting, language hydration, text direction |
 
 #### Multi-Tenancy (`core/tenant/`)
 | File | Class / Fn | Purpose |
 |------|-------|---------|
-| `tenant-settings.service.ts` | `TenantSettingsService` | Fetch tenant-specific theme, logo, and VAT config |
-| `theme.service.ts` | `ThemeService` | Manage 10+ dynamic themes via CSS variables |
+| `tenant-settings.service.ts` | `TenantSettingsService` | Fetch/update tenant theme, logo, VAT, and `module_access` |
+| `tenant-settings.store.ts` | `TenantSettingsStore` | Signal store for logged-in tenant settings |
+| `theme.service.ts` | `ThemeService` | Manage 12 dynamic themes via CSS variables |
 | `tenant-bootstrap.ts` | `tenantBootstrap` | App init: set `data-theme` and default language |
+
+#### Auth, Navigation & Guards (`core/auth/`, `core/nav/`)
+| File | Symbol | Purpose |
+|------|--------|---------|
+| `auth/auth.service.ts` | `AuthService` | Session JWT storage (`shopper.token`) & `role()` signal |
+| `auth/auth.guard.ts` | `authGuard` | Redirects unauthenticated staff routes to `/login` |
+| `nav/nav-items.ts` | `NAV_ITEMS`, `visibleNav`, `MANAGER_ROLES`, `OFFICE_ROLES`, `isManager` | Role- and module-filtered nav links; `app.routes.ts` guards the same pages with the same role lists |
+| `nav/module.guard.ts` | `moduleGuard`, `roleGuard` | Route guards for modules and roles |
+| `nav/unsaved-changes.guard.ts` | `unsavedChangesGuard` | Confirms leaving `/settings` with unsaved changes |
 
 #### Networking (`core/http/`)
 | File | Function | Header Injection |
@@ -387,6 +513,11 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 |------|-----------|---------|
 | `shopper-button.component.ts` | `ShopperButtonComponent` | Reusable button with variants |
 | `shopper-data-grid.component.ts`| `ShopperDataGridComponent` | Reusable data table with sorting/pagination |
+| `date-range.component.ts` | `DateRangeComponent` | Two dates and quick ranges (week from Saturday), in Bangladesh days |
+| `party-statement.component.ts` | `PartyStatementComponent` | Statement of a customer or supplier, with PDF in both languages |
+| `custom-fields.component.ts` | `CustomFieldsComponent` | Up to 20 own name and value fields, on the customer and supplier forms |
+| `opening-due.component.ts` | `OpeningDueComponent` | Enter or correct an opening due (managers) |
+| `api-health-status.component.ts` | `ApiHealthStatusComponent` | Header badge from `GET /health` (ok, degraded, down) |
 
 ### 3.3 Feature Components (UI Layer)
 
@@ -396,6 +527,9 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `products-page.component.ts` | `ProductsPageComponent` | Manage product list state and creation form |
 | `products-page.component.html` | Template | Grid form (SKU, Name, Price, VAT) + Product Table |
 | `product.service.ts` | `ProductService` | CRUD API wrapper for products |
+| `product-edit.component.ts` | `ProductEditComponent` | Full product edit: details, category, supplier, custom fields |
+| `catalog-page.component.ts`, `catalog.service.ts` | `CatalogPageComponent` | `/products/catalog`: import from the shared catalog |
+| `settings/import-page.component.ts` | `ImportPageComponent` | `/import`: Excel import of products, customers and suppliers |
 
 #### Admin Feature (`features/admin/`)
 | File | Component / Service | Purpose |
@@ -407,13 +541,29 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 #### Home Feature (`features/home/`)
 | File | Component | Purpose |
 |------|---|---|
-| `home.component.ts` | `HomeComponent` | Static landing page shell |
+| `home.component.ts` | `HomeComponent` | Welcome panel, this month's totals and a notice of till sales to check, for the office roles |
 | `home.component.html` | Template | Public landing content |
 
 #### Invoices Feature (`features/invoices/`)
 | File | Component | Purpose |
 |------|-----------|---------|
-| `invoices-page.component.ts` | `InvoicesPageComponent` | Sales ledger and Mushak 6.3 preview |
+| `invoices-page.component.ts` | `InvoicesPageComponent` | Sales ledger, returns with refund and Mushak 6.3 preview |
+| `invoice-form.component.ts` | `InvoiceFormComponent` | Counter sale: many lines by search or scanner, packs, one discount, save as draft or sell and take payment |
+| `invoice-money.component.ts` | `InvoiceMoneyComponent` | Issue a draft with an optional payment, take a payment or give a refund on one invoice |
+
+#### Reports Feature (`features/reports/`)
+| File | Component | Purpose |
+|------|-----------|---------|
+| `reports-page.component.ts` | `ReportsPageComponent` | Tabs: sales, sales by group, dues, accounts, stock value, aging, VAT registers, analytics |
+| `sales-by-day.component.ts` | `SalesByDayComponent` | Sales, returns, VAT, money and dues per day; a day opens its invoices |
+| `sales-breakdown.component.ts`, `due-ages.component.ts` | `SalesBreakdownComponent`, `DueAgesComponent` | Sales by product, category, brand, cashier, branch or method; dues by age |
+| `report-branch.component.ts` | `ReportBranchComponent` | Branch choice of the sales reports |
+| `books.component.ts` | `BooksComponent` | Profit and loss, balance sheet, cash book, trial balance; branch choice and Excel |
+
+#### Accounting Feature (`features/accounting/`)
+| File | Component | Purpose |
+|------|-----------|---------|
+| `accounting-page.component.ts` | `AccountingPageComponent` | Chart of accounts, transfers, opening balances (admin) |
 
 #### Procurement Feature (`features/procurement/`)
 | File | Component | Purpose |
@@ -424,20 +574,28 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | File | Component | Purpose |
 |------|-----------|---------|
 | `inventory-page.component.ts` | `InventoryPageComponent` | Non-monetary stock audit log |
+| `expiry-panel.component.ts` | `ExpiryPanelComponent` | Stock expiring soon |
 
 ### 3.4 Mobile POS UI (Flutter)
 | Path | Component / Screen | Purpose |
 |------|-----------|---------|
-| `screens/home_screen.dart` | `HomeScreen` | Activity dashboard & quick actions |
-| `screens/products_screen.dart`| `ProductsScreen`| Searchable product catalog |
+| `screens/home_screen.dart` | `HomeScreen` | Activity dashboard & quick actions; stock adjustment only for a manager or admin; `RefusedAdjustmentsNotice` |
+| `screens/products_screen.dart`| `ProductsScreen`| Product catalog with the manufacturer on each tile, searchable by name, code, brand or manufacturer |
+| `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details with brand and manufacturer, choice of pack, add to cart |
+| `widgets/quantity_pad.dart` | `askQuantity` | Quantity of weighed goods, or the money to spend |
+| `core/money.dart` | `lineMoney`, `vatOf`, `roundBill`, `qtyForMoney`, `SaleLine` | Exact line money and bill rounding, by the value table shared with the API |
+| `core/receipt.dart` | `buildReceipt`, `receiptText`, `receiptImages` | The till's receipt for 58 and 80 mm paper, used by checkout and the sales register ("Copy") |
 | `screens/cart_screen.dart` | `CartScreen` | Subtotal & adjustment view |
-| `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion |
-| `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift) |
+| `screens/checkout_screen.dart`| `CheckoutScreen`| Multi-payment and Credit completion; bill discount (manager sign-in above the cashier limit) and customer by phone |
+| `screens/inventory_screen.dart`| `InventoryScreen`| Manual stock adjustments (Damaged, Gift), manager or admin only |
 | `screens/daily_sales_register_screen.dart`| `DailySalesRegisterScreen`| Offline-to-Online transaction audit |
-| `screens/reports_screen.dart` | `ReportsScreen` | Analytics dashboard shell |
-| `screens/settings_screen.dart`| `SettingsScreen`| Configuration & Language toggle |
+| `screens/reports_screen.dart` | `ReportsScreen` | Reports hub: links to the four report screens below |
+| `screens/inventory_summary_screen.dart` | `InventorySummaryScreen` | Stock value from the local catalog |
+| `screens/vat_report_screen.dart` | `VatReportScreen` | Mushak 6.3 totals from local orders |
+| `screens/business_analytics_screen.dart` | `BusinessAnalyticsScreen` | Sales and reorder figures from local orders and products |
+| `screens/settings_screen.dart`| `SettingsScreen`| Theme, language, Bluetooth printer, logout (asks before dropping unsynced sales) |
 
-### 3.3 HTTP Interceptors
+### 3.5 HTTP Interceptors
 
 | File | Name | Trigger | Header |
 |------|------|---------|--------|
@@ -446,7 +604,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 
 **Constant:** `SHOPPER_ADMIN_KEY_STORAGE = 'shopper.adminKey'`
 
-### 3.4 Feature Components
+### 3.6 Feature Components
 
 #### `features/products/product.service.ts` — `ProductService`
 | Method | Return | Endpoint |
@@ -530,6 +688,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `sellPrice` | `double?` | Promotional price |
 | `category` | `String?` | |
 | `brand` | `String?` | |
+| `manufacturer` | `String?` | |
 | `imageUrl` | `String?` | Main image |
 | `stockQuantity` | `int` | |
 | `minStockLevel` | `int?` | |
@@ -608,11 +767,11 @@ Allowed roles: `admin`, `manager`, `cashier`, `staff`
 **class `AuthToken` extends `Equatable`**
 | Property | Type |
 |----------|------|
-| `accessToken`, `refreshToken`, `tokenType` | `String` |
-| `expiresAt` | `DateTime` |
+| `accessToken`, `tokenType` | `String` |
+| `refreshToken` | `String?` |
+| `expiresAt` | `DateTime?` |
 
-Getters: `isExpired`  
-Methods: `validate()`
+Getters: `isExpired`
 
 ---
 
@@ -623,7 +782,7 @@ Methods: `validate()`
 |----------|------|
 | `id` | `String` |
 | `product` | `Product` |
-| `quantity` | `int` |
+| `quantity` | `double` |
 | `unitPrice` | `double` |
 | `discount` | `double?` |
 | `notes` | `String?` |
@@ -653,13 +812,12 @@ Methods: `copyWith(...)`, `validate()`
 | Property | Type |
 |----------|------|
 | `id`, `productId`, `productName` | `String` |
-| `quantity` | `int` |
+| `quantity` | `double` |
 | `unitPrice` | `double` |
 | `discount`, `taxAmount` | `double?` |
 | `notes` | `String?` |
 
-Getters: `subtotal`, `totalDiscount`, `total`  
-Methods: `validate()`
+Getters: `subtotal`, `totalDiscount`, `total`
 
 **class `Order` extends `Equatable`**
 | Property | Type |
@@ -673,8 +831,7 @@ Methods: `validate()`
 | `customerName`, `customerPhone`, `notes` | `String?` |
 | `createdAt`, `updatedAt` | `DateTime` |
 
-Getters: `totalItems`, `isCompleted`, `isPaid`  
-Methods: `validate()`
+Getters: `totalItems`, `isCompleted`, `isPaid`
 
 **class `OrderSummary` extends `Equatable`**
 | Property | Type |
@@ -705,6 +862,7 @@ Methods: `validate()`
 | `syncIntervalMinutes` | `int` | `15` |
 | `printerAddress` | `String?` | `null` |
 | `receiptPrinterType` | `String?` | `null` |
+| `paperWidthMm` | `int` | `58` |
 | `enableAutoBackup` | `bool` | `true` |
 | `backupIntervalDays` | `int` | `7` |
 | `currencySymbol` | `String` | `'৳'` |
@@ -717,7 +875,7 @@ Methods: `validate()`
 **class `PrinterService`**
 - `connect(address)` — Bluetooth/IP connection
 - `disconnect()`
-- `printReceipt(invoice)` — Render ESC/POS commands
+- `printReceipt(rows, paperMm)` — prints the rows of `core/receipt.dart` as text, or as images when they hold Bangla letters
 - `isConnected` (getter)
 
 Methods: `copyWith(...)`, `validate()`
@@ -728,10 +886,10 @@ Methods: `copyWith(...)`, `validate()`
 
 | Repository | Methods |
 |------------|---------|
-| `AuthRepository` | `login(email, password)`, `logout()`, `getCurrentUser()`, `refreshToken(token)`, `isLoggedIn()`, `authStateChanges` (Stream) |
+| `AuthRepository` | `login({tenant, username, password})`, `logout()`, `getCurrentUser()`, `refreshToken(token)`, `isLoggedIn()`, `authStateChanges` (Stream) |
 | `ProductRepository` | `getProducts(...)`, `getProductById(id)`, `searchProducts(query)`, `getCategories()`, `syncProducts()`, `getLocalProducts()`, `cacheProducts(list)`, `watchLocalProducts()` (Stream) |
 | `CartRepository` | `getCart()`, `addToCart(...)`, `updateCartItem(...)`, `removeFromCart(id)`, `clearCart()`, `watchCart()` (Stream), `getCartItemCount()` |
-| `OrderRepository` | `createOrder(cart, ...)`, `getOrders(...)`, `getOrderById(id)`, `updateOrderStatus(id, status)`, `getOrderSummary(date)`, `syncOrders()`, `getLocalOrders()`, `cacheOrders(list)`, `watchLocalOrders()` (Stream) |
+| `OrderRepository` | `createOrder(cart, ...)`, `getOrders(...)`, `getOrderById(id)`, `updateOrderStatus(id, status)`, `getOrderSummary(date)`, `syncOrders()` (returns `SyncResult`: synced and rejected sales), `getLocalOrders()`, `cacheOrders(list)`, `watchLocalOrders()` (Stream) |
 | `SettingsRepository` | `getSettings()`, `updateSettings(settings)`, `resetSettings()`, `watchSettings()` (Stream) |
 
 ---
@@ -740,16 +898,17 @@ Methods: `copyWith(...)`, `validate()`
 
 | Use Case | Params Class | Input Fields | Repository | Output |
 |----------|-------------|-------------|------------|--------|
-| `LoginUseCase` | `LoginParams` | `email`, `password` | `AuthRepository` | `AuthToken` |
+| `LoginUseCase` | `LoginParams` | `tenant`, `username`, `password` | `AuthRepository` | `AuthToken` |
 | `LogoutUseCase` | `NoParams` | — | `AuthRepository` | `void` |
 | `GetProductsUseCase` | `GetProductsParams` | `limit?`, `offset?`, `category?`, `searchQuery?` | `ProductRepository` | `List<Product>` |
 | `SearchProductsUseCase` | `SearchProductsParams` | `query` | `ProductRepository` | `List<Product>` |
 | `AddToCartUseCase` | `AddToCartParams` | `productId`, `quantity`, `discount?`, `notes?` | `CartRepository` | `Cart` |
 | `GetCartUseCase` | `NoParams` | — | `CartRepository` | `Cart` |
+| `ChangePackUseCase` | `ChangePackParams` | `cartItemId`, `packId?` | `CartRepository` | `Cart` |
 | `UpdateCartItemUseCase` | `UpdateCartItemParams` | `cartItemId`, `quantity?`, `discount?`, `notes?` | `CartRepository` | `Cart` |
 | `RemoveFromCartUseCase` | `RemoveFromCartParams` | `cartItemId` | `CartRepository` | `Cart` |
 | `ClearCartUseCase` | `NoParams` | — | `CartRepository` | `Cart` |
-| `CreateOrderUseCase` | `CreateOrderParams` | `cart`, `customerName?`, `customerPhone?`, `notes?` | `OrderRepository` | `Order` |
+| `CreateOrderUseCase` | `CreateOrderParams` | `cart`, `customerName?`, `customerPhone?`, `customerId?`, `newCustomer`, `notes?` | `OrderRepository` | `Order` |
 | `GetOrdersUseCase` | `GetOrdersParams` | `limit?`, `offset?`, `status?`, `startDate?`, `endDate?` | `OrderRepository` | `List<Order>` |
 | `GetSettingsUseCase` | `NoParams` | — | `SettingsRepository` | `AppSettings` |
 | `UpdateSettingsUseCase` | `UpdateSettingsParams` | `settings` | `SettingsRepository` | `void` |
@@ -773,6 +932,10 @@ Methods: `copyWith(...)`, `validate()`
 | `BusinessLogicFailure` | `message`, `code?` |
 | `UnknownFailure` | `message`, `code?` |
 
+#### `core/localized_text.dart`
+- `productName(l10n, product)`: the Bangla name in Bangla, else the English one
+- `errorText(l10n, message)`: what a screen shows for a failure message
+
 #### `core/usecase/usecase.dart`
 - `UseCase<Type, Params>` (abstract) — `call(Params) -> Future<Either<Failure, Type>>`
 - `NoParams` extends `Equatable`
@@ -791,14 +954,14 @@ Methods: `copyWith(...)`, `validate()`
 
 ---
 
-### 4.4 BLoC Layer (State Management)
+### 4.5 BLoC Layer (State Management)
 
 **Root:** `shopper-mobile/lib/core/bloc/`
 
 #### `AuthBloc` (Events, States)
 | Events | States | Dependencies |
 |--------|--------|--------------|
-| `LoginRequested(email, password)` | `AuthInitial` | `LoginUseCase` |
+| `LoginRequested({tenant, username, password})` | `AuthInitial` | `LoginUseCase` |
 | `LogoutRequested` | `AuthLoading` | `LogoutUseCase` |
 | `AuthStatusChecked` | `AuthAuthenticated` / `AuthUnauthenticated` / `AuthError(message)` | |
 
@@ -813,7 +976,7 @@ Methods: `copyWith(...)`, `validate()`
 | Events | States | Dependencies |
 |--------|--------|--------------|
 | `CartLoaded` | `CartInitial` | `AddToCartUseCase` |
-| `ItemAddedToCart(productId, quantity, discount?, notes?)` | `CartLoading` | `GetCartUseCase` |
+| `ItemAddedToCart(productId, quantity, packId?, discount?, notes?)` | `CartLoading` | `GetCartUseCase` |
 | `CartItemUpdated(cartItemId, quantity?, discount?, notes?)` | `CartLoaded(cart)` | `UpdateCartItemUseCase` |
 | `ItemRemovedFromCart(cartItemId)` | `CartError(message)` | `RemoveFromCartUseCase` |
 | `CartCleared` | | `ClearCartUseCase` |
@@ -832,37 +995,30 @@ Methods: `copyWith(...)`, `validate()`
 | `SettingsUpdated(settings)` | `SettingsLoaded(settings)` | `UpdateSettingsUseCase` |
 | `SettingsReset` | `SettingsUpdatedSuccess(settings)` / `SettingsError(message)` | |
 
-### 4.5 Data Layer (Sources & Repositories)
+### 4.6 Data Layer (Sources & Repositories)
 
-#### `data/sources/remote/api_client.dart` — `ApiClient`
-| Property | Type |
-|----------|------|
-| `client` | `http.Client` |
-| `preferences` | `AppPreferences` |
-| `connectivity` | `Connectivity` |
-| `baseUrl` | `static const String` |
+#### `core/config/api_config.dart` & `data/sources/remote/api_client.dart` — `ApiClient`
+| Symbol | Type / Signature | Purpose |
+|--------|------------------|---------|
+| `ApiConfig.baseFor` | `String Function(String tenant)` | Resolves `SHOPPER_API_URL` (for example `https://{tenant}.shop.example/api`; no default) |
+| `login` | `({tenant, username, password}) -> Either<Failure, AuthToken>` | Saves `tenant_code`, POST `/v1/tenant/auth/login`, decodes JWT claims |
+| `fetchPosCatalog` | `() -> Either<Failure, List<Product>>` | GET `/v1/tenant/pos/sync`, saves `branch_id` and `shop` (header, payment lines and footer for receipts), maps categories, brand, manufacturer & Decimal prices |
+| `offlinePunchOrders` | `(orders) -> Either<Failure, Map>` | POST `/v1/tenant/pos/offline-punch` |
+| `adjustStock` | `({adjustmentData}) -> Either<Failure, void>` | POST `/v1/tenant/inventory/adjust` |
 
-| Method | Return |
-|--------|--------|
-| `login(email, password)` | `Either<Failure, AuthToken>` |
-| `refreshToken(token)` | `Either<Failure, AuthToken>` |
-| `getCurrentUser()` | `Either<Failure, User>` |
-| `getProducts(limit?, offset?, category?, searchQuery?)` | `Either<Failure, List<Product>>` |
-| `createOrder(orderData)` | `Either<Failure, Order>` |
-
-Private: `_isConnected()`, `_getHeaders()`, `_handleResponse()`, `_validateApiResponse()`, `_refreshTokenIfNeeded()`
+Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X-Shopper-Tenant`, `X-Shopper-Branch`), `_handleResponse()` (clears token on 401), `_validateApiResponse()`.
 
 #### `data/sources/local/database/app_database.dart` — `AppDatabase`
 
 **Drift Tables:**
 | Table | Columns |
 |-------|---------|
-| `Products` | `id`(PK), `name`, `description?`, `barcode?`, `sku?`, `price`, `costPrice?`, `sellPrice?`, `category?`, `brand?`, `imageUrl?`, `images?`(JSON), `stockQuantity`, `minStockLevel?`, `isActive`, `isTaxable`, `taxRate?`, `unit?`, `color?`, `size?`, `attributes?`(JSON), `specifications?`(JSON), `variants?`(JSON), `createdAt`, `updatedAt` |
-| `CartItems` | `id`(PK), `productId`, `productName`, `productImageUrl?`, `quantity`, `unitPrice`, `discount?`, `notes?`, `addedAt` |
-| `Orders` | `id`(PK), `orderNumber`, `subtotal`, `discount?`, `taxAmount?`, `total`, `status`, `paymentStatus`, `customerName?`, `customerPhone?`, `notes?`, `createdAt`, `updatedAt` |
-| `OrderItems` | `id`(PK), `orderId`(FK->Orders), `productId`, `productName`, `quantity`, `unitPrice`, `discount?`, `taxAmount?`, `notes?` |
+| `Products` | `id`(PK), `name`, `description?`, `barcode?`, `sku?`, `price`, `costPrice?`, `sellPrice?`, `category?`, `brand?`, `manufacturer?`, `imageUrl?`, `images?`(JSON), `stockQuantity`, `minStockLevel?`, `isActive`, `isTaxable`, `taxRate?`, `unit?`, `color?`, `size?`, `attributes?`(JSON), `specifications?`(JSON), `variants?`(JSON), `createdAt`, `updatedAt` |
+| `CartItems` | `id`(PK), `productId`, `productName`, `productImageUrl?`, `quantity`, `unitPrice`, `pack?`, `discount?`, `notes?`, `addedAt` |
+| `Orders` | `id`(PK), `orderNumber`, `subtotal`, `discount?`, `taxAmount?`, `total`, `status`, `paymentStatus`, `customerId?`, `newCustomer`, `customerName?`, `customerPhone?`, `notes?`, `createdAt`, `updatedAt`, `lineDecimals`, `totalDecimals`, `rounding` |
+| `OrderItems` | `id`(PK), `orderId`(FK->Orders), `productId`, `productName`, `quantity`, `unitPrice`, `pack?`, `discount?`, `taxAmount?`, `notes?` |
 
-**Schema version:** 2  
+**Schema version:** 8  
 **Methods:** CRUD for products, cart items, orders, order items (get, insert, update, delete, clear, batch)
 
 #### `data/sources/local/preferences/app_preferences.dart` — `AppPreferences`
@@ -872,6 +1028,10 @@ Private: `_isConnected()`, `_getHeaders()`, `_handleResponse()`, `_validateApiRe
 | `getAuthToken()` | Read + parse |
 | `clearAuthToken()` | Delete |
 | `isLoggedIn()` | Check token validity |
+| `getTenantCode()` / `setTenantCode(code)` | Stored tenant shop code (`tenant_code`) |
+| `getBranchId()` / `setBranchId(id)` | Stored POS catalog branch ID (`branch_id`) |
+| `getSaleLineDecimals()`, `getBillTotalDecimals()` and their setters | The shop's rounding, 2 when unknown |
+| `getTillCustomers()`, `getDiscountLimit()` and their setters | Customers and the cashier discount limit from the last sync, for offline sales |
 | `saveSettings(settings)` | SharedPreferences |
 | `getSettings()` | Read all settings keys |
 | `clearAll()` | Wipe everything |
@@ -879,7 +1039,7 @@ Private: `_isConnected()`, `_getHeaders()`, `_handleResponse()`, `_validateApiRe
 #### `data/repositories/auth_repository.dart` — `AuthRepository` (impl)
 Dependencies: `ApiClient`, `AppPreferences`
 
-### 4.6 Presentation Layer (Screens & Demo)
+### 4.7 Presentation Layer (Screens & Demo)
 
 **Root:** `shopper-mobile/lib/screens/`
 
@@ -888,7 +1048,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `components_demo.dart` | `ComponentsDemoScreen` | Visual catalog of all custom Shopper widgets |
 | `validation_demo.dart` | `ValidationDemoScreen` | Live demonstration of form validation logic |
 
-### 4.5 Global UI Widgets (Theming & Base)
+### 4.8 Global UI Widgets (Theming & Base)
 
 **Root:** `shopper-mobile/lib/widgets/`
 
@@ -900,8 +1060,9 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `ShopperFieldLabel` | Standard label with required asterisk (*) support |
 | `ShopperErrorText` | Captioned error message for form validation |
 | `ShopperThemeSwitcher` | Visual theme picker (Light/Dark/System) |
-| `ShopperProductCard` | Grid item showing image, name, price, stock status |
-| `ShopperQuantitySelector` | +/- control for cart/order items |
+| `ShopperProductCard` | Grid item showing image, name, a short line (the manufacturer), price, stock status |
+| `ShopperQuantitySelector` | +/- control for cart/order items; tapping the number can ask for it (`onTapCount`) |
+| `data/repositories/till_desk.dart` | `TillDesk`: till customers, cashier discount limit and manager approval |
 | `ShopperEmptyState` | Full-screen placeholder with icon and CTA |
 
 #### Interaction Controls (`buttons.dart`)
@@ -922,7 +1083,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `ValidationErrorText` | Bottom-field error message widget |
 | `ValidatedTextFormField` | `TextFormField` with direct `errorText` binding |
 
-### 4.6 Data Display & List Widgets
+### 4.9 Data Display & List Widgets
 
 **File:** `widgets/data_display.dart`
 
@@ -939,7 +1100,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `ShopperSortDropdown` | Specifically for sorting options | `options`, `value`, `onChanged` |
 | `ShopperFilterBar` | Horizontal scroll of filters | `filters`, `onClearAll` |
 
-### 4.7 Layout & Spacer Widgets
+### 4.10 Layout & Spacer Widgets
 
 **File:** `widgets/layouts.dart`
 
@@ -992,6 +1153,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `name_en`, `name_bn` | `TEXT` | NOT NULL |
 | `phone`, `email` | `TEXT` | nullable |
 | `billing_address_en`, `billing_address_bn` | `TEXT` | nullable |
+| `credit_allowed`, `credit_unlimited` | `BOOLEAN` | NOT NULL, default true and false |
+| `credit_limit` | `NUMERIC(18,4)` | nullable: the shop's default counts |
 | `created_at`, `updated_at` | `TIMESTAMPTZ` | auto |
 
 #### `tenant_data.product_categories`
@@ -1037,10 +1200,11 @@ Dependencies: `ApiClient`, `AppPreferences`
 |--------|------|-------------|
 | `id` | `UUID` | PK |
 | `tenant_id` | `UUID` | FK->tenants |
+| `branch_id` | `UUID` | nullable composite FK->`branches (tenant_id, id)` (`034`) |
 | `invoice_no` | `TEXT` | UNIQUE(tenant_id, invoice_no) |
-| `buyer_tin` | `TEXT` | nullable |
+| `buyer_name_en/bn`, `phone`, `buyer_address_en/bn`, `buyer_bin`, `buyer_nid`, `buyer_tin` | `TEXT` | nullable; copied from the customer at issue (`047`) |
 | `grand_total`, `balance_due` | `NUMERIC(18,4)` | NOT NULL |
-| `status` | `TEXT` | `draft/paid/partial/void` |
+| `status` | `TEXT` | `draft/issued/partially_paid/paid/cancelled` |
 
 #### `tenant_data.invoice_lines`
 | Column | Type | Constraints |
@@ -1054,19 +1218,44 @@ Dependencies: `ApiClient`, `AppPreferences`
 
 | File | Purpose |
 |------|---------|
-| `002_tenant_settings.sql` | Tenant settings table |
-| `003_payments.sql` | Payments table |
-| `004_audit_log.sql` | Audit logging |
-| `005_stock.sql` | Stock transactions |
-| `006_ledger.sql` | Financial ledger |
-| `007_billing.sql` | Billing module |
-| `008_audit_triggers.sql` | Audit trigger functions |
-| `009_vat_sales_register_lines.sql` | VAT register lines |
-| `011_invoices.sql` | Invoices and line items |
-| `012_invoice_balances.sql`| Automatic balance triggers |
-| `013_inventory_valuation.sql`| Materialized WAC/FIFO logic |
-| `014_stock_triggers.sql` | Inventory audit triggers |
-| `015_audit_chaining.sql` | SHA-256 tamper-evident logs |
+| `002_tenant_settings.sql` – `015_audit_chaining.sql` | Core settings, payments, audit log, stock, ledger, billing, VAT register, invoices, valuation, RBAC, hash chaining |
+| `016_customer_tin_nid.sql` – `029_payment_review.sql` | TIN/NID, subscription states, suppliers/PO, expenses, COA, Mushak 6.5–6.10, payment reconciliation & review queue |
+| `030_branch_stock.sql` | Branches, per-branch `stock_levels`, product stock sync trigger |
+| `031_leftovers.sql` | Debit note links, `staff.branch_id`, `payment_refunds`, refund balance recalculation |
+| `032_tenant_fks.sql` | Tenant-qualified `(tenant_id, fk)` constraints across 35 links + `po_lines.tenant_id` |
+| `033_cost_layer_after_insert.sql` | Move FIFO cost-layer insert AFTER INSERT; backfill cost layers for legacy stock |
+| `034_invoice_branch.sql` | `invoices.branch_id`, sale `stock_transactions` backfill then main-branch fallback, composite FK, created index |
+| `035_marketplace_status.sql` | Marketplace public search includes `active`, `trialing`, and `past_due` tenants |
+| `036_tenant_deletions.sql` | `platform.tenant_deletions`: record of shops deleted by the platform owner |
+| `037_ledger_and_account_fixes.sql` | Operating Expenses account `5001` for every shop; old `EXPENSE` and `AR-CUSTOMER-*` ledger rows moved to `5001` and `1100`; collection trigger credits `1100` |
+| `038_shop_profile.sql` | Shop address, contacts, tax numbers, footer, bank and wallet fields; longer `logo_url` |
+| `039_product_variants.sql` | 12 product columns (brand, size, colour, ..., `attributes`), variant group index, supplier FK |
+| `040_batch_expiry.sql` | `cost_layers.batch_no` and `expiry_date`; valuation takes earliest expiry first |
+| `041_invoice_rounding.sql` | `invoices.created_by` (seller); `refresh_invoice_balance` compares and stores the due with 2 decimals |
+| `042_staff_sessions.sql` | `staff.sessions_valid_from`: older staff tokens are refused after a password reset or disable |
+| `043_invoice_money.sql` | Settlement sources `counter` and `collection`; `customer_collections.request_id`; new `invoice_refunds`, taken off the paid amount |
+| `044_migrate_role_grants.sql` | All tenant tables, present and later, granted to `shopper_migrate` |
+| `045_product_manufacturer.sql` | `products.manufacturer` |
+| `046_stock_request_id.sql` | `stock_transactions.request_id` and `credit_notes.request_id`, unique per shop |
+| `047_party_tax.sql` | `suppliers.bin`, `nid`, `tin`; the buyer's details on `invoices`, filled for invoices already issued |
+| `048_money_request_id.sql` | `request_id` on `expenses`, `supplier_payments`, `debit_notes` and `account_transfers`, unique per shop |
+| `049_ledger_posting.sql` | `ledger_entries.journal_id`, `entry_date`, `branch_id`, `created_by`; accounts `1002`, `1003`, `1200`, `1300`, `1900`, `2200`, `2300`, `5002`; collection trigger dropped |
+| `050_money_methods.sql` | `expenses.payment_method`, `supplier_payments.is_advance`, `stock_transactions.paid_by` |
+| `051_opening_balances.sql` | One opening entry per existing shop; `accounts.opening_as_of` |
+| `052_party_credit.sql` | Credit terms on `customers`, `suppliers.payment_terms_days`, `tenant_settings.default_credit_limit`, `is_opening` on `invoices` and `purchase_orders`, `invoices.over_credit_limit` |
+| `053_product_packs.sql` | `product_packs`; `pack_id`, `pack_qty`, `pack_factor` on purchase and invoice lines; `invoice_counters` (running number of a blank invoice number) |
+| `054_rounding.sql` | `sale_line_decimals`, `purchase_line_decimals`, `bill_total_decimals` on `tenant_settings`; `invoices.rounding`; system account `5003` "Rounding" (removed by 055) |
+| `055_rounding_in_sales.sql` | Moves the ledger lines of `5003` to sales income (`4000`) and removes that account |
+| `056_party_details.sql` | `customer_type`, `delivery_address`, `attributes` on `customers`; `trade_license_no`, bank and wallet fields, `attributes` on `suppliers` |
+| `057_till_limits.sql` | `cashier_discount_limit_pct` on `tenants`; `review_flags` on `invoices` |
+| `058_shifts.sql` | `shifts`; `shift_id` on money records, filled by a trigger from the caller's open shift; `paid_amount` on `stock_transactions` |
+| `059_stock_counts.sql` | `stock_counts`, `stock_count_lines` |
+| `060_change_log.sql` | change-log index and triggers on 11 more tables, cancelled invoices and `platform.tenant_settings`; secrets removed |
+| `061_branch_details.sql` | branch address, phone and manager; setting `mushak_branch_line` |
+| `062_staff_pay.sql` | staff contact details and salary; `paid_staff_id`, `pay_month`, `pay_kind` on `expenses` |
+| `063_expense_details.sql` | `payee`, `reference_no` on `expenses`; `expense_templates`, `expense_receipts` |
+| `064_bank_accounts.sql` | `bank_accounts` |
+| `065_invoice_delivery.sql` | delivery address, delivered by, salesperson and terms on `invoices`; `invoice_terms` in `tenant_settings` |
 
 ### 5.4 RLS Policies
 
@@ -1092,15 +1281,47 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_host_tenant.py` | Host-based subdomain resolution | Unit |
 | `test_redis_client.py` | IPN idempotency key building | Unit |
 | `test_billing.py` | VAT and Invoice math validation | Unit |
-| `test_pos_e2e.py` | Full transaction sync lifecycle | E2E |
+| `test_pos_e2e.py` | Full transaction sync lifecycle; weighed goods sold, printed and returned; the unit rule on every route with a quantity | E2E |
 | `test_isolation.py` | Cross-tenant data leakage prevention | Integration |
 | `test_integration_rls.py` | `test_tenant_a_cannot_see_tenant_b_products`, `test_tenant_product_fetch_isolation` | Integration (needs real DB) |
+| `test_openapi_current.py` | OpenAPI JSON freshness vs FastAPI app | Unit |
+| `test_migration_031`..`037` | Static SQL migration safety & RLS assertions | Unit |
+| `test_role_matrix.py` | Every role on every row of the role table; fails when a new write route has no rule | Integration |
+| `test_invoice_issue.py` | Invoice issue/cancel stock deduction on `invoice.branch_id` | Unit |
+| `test_commerce_flows.py` | Product, invoice branch, return, refund, cost layer flows | Integration (needs PostgreSQL) |
+| `test_repeated_requests.py` | A stock change or return sent again, one after the other or at once; an id used for something else | Integration (needs PostgreSQL) |
+| `test_invoice_money.py` | Counter payments, collections, refunds, retries, simultaneous payments, branch and shop limits | Integration (needs PostgreSQL) |
+| `test_ledger_sales.py` | One journal per sales event, retries, rejected till orders, two branches, gateway payments; `1100` equals what customers owe | Integration (needs PostgreSQL) |
+| `test_ledger_purchases.py` | One journal per purchase, supplier payment, return, stock change, expense and transfer; `2100` equals what the shop owes, `1200` the stock at cost | Integration (needs PostgreSQL) |
+| `test_opening_balances.py` | Migration 051 on a shop with history, run twice; the money the owner enters | Integration (needs PostgreSQL) |
+| `test_books.py` | The books balance after a mixed run, per branch too; profit and loss, balance sheet and cash book against amounts worked out by hand; the Excel files | Integration (needs PostgreSQL) |
+| `test_check_books.py` | `check_books.py` finds each kind of fault, its exit codes and output, and no difference after 200 random events | Integration (needs PostgreSQL) |
+| `test_party_credit.py` | Statements, credit limit (part paid, override, two issues at once, shop default), opening dues left out of sales and VAT, each role | Integration (needs PostgreSQL) |
+| `test_till_limits.py` | Till discount and price flags, till customers (known and new), over-credit flag on linking | Integration (needs PostgreSQL) |
+| `test_units.py` | Quantities by unit, and the table `line_money.json` on invoices and at the till | Unit |
+| `test_packs.py`, `test_product_packs.py` | Lines given in packs; buy a box, sell and return pieces, the fixed size of a used pack | Unit, integration |
+| `test_statement_pdf.py` | Money format, both languages, one font per word | Unit |
+| `test_ledger.py` | The posting service refuses unbalanced journals and missing accounts | Unit |
+| `test_tenant_fks.py` | Cross-tenant composite FK checks (`032`) | Integration (needs PostgreSQL) |
+| `test_public_and_lifecycle.py` | Marketplace search & tenant lifecycle statuses | Integration (needs PostgreSQL) |
+| `test_api_fixes.py` | Health breakdown, customer/supplier/staff updates, collection and expense double entry, Bangla PDF receipt, export tables | Unit |
+| `test_receipts.py` | Text and PDF receipts: discount, received, cashier, decimals, Bangla letters | Unit |
+| `test_own_database.py` | A shop with sales moves to its own database (provision-db, migrate, export) | Integration |
+| `test_sales_reports.py` | Sales in groups and dues by age against account `4000` | Integration (needs PostgreSQL) |
+| `test_reports_and_admin.py` | Reports, sales by day, dunning on a real DB | Integration (needs PostgreSQL) |
 | `conftest.py` | Shared fixtures | Config |
 
 ### 6.2 Mobile Tests (`shopper-mobile/test/`)
 
 | File | Test Groups | Description |
 |------|-------------|-------------|
+| `api_paths_test.dart` | OpenAPI contract | Asserts every `_base()` path in `ApiClient` exists in `docs/openapi.json` |
+| `release_build_test.dart` | Release signing | Application id, debug key only on request, key files ignored by git, what `tool/build_release.sh` refuses |
+| `core/localized_text_test.dart` | Product names and failure messages | No English in Bangla for common failures |
+| `core/config/api_config_test.dart` | URL template & headers | Verifies `ApiConfig.baseFor` and tenant/branch headers |
+| `data/sources/remote/api_client_auth_test.dart` | Login payload & endpoint | Verifies `MockClient` POST `/v1/tenant/auth/login` with `{username, password}` |
+| `data/repositories/product_repository_test.dart` | Catalog sync mapping | Verifies `/pos/sync` numeric/string prices & `branch_id` storage |
+| `core/receipt_test.dart` | Till receipt | Lines without VAT, totals, widths, Bangla as image, "Copy" |
 | `validation_test.dart` | **Entity Validation:** User, AuthToken, Cart, Order, Settings | All entity `validate()` methods |
 | | **UseCase Validation:** LoginParams, AddToCartParams, GetProductsParams | Params validation |
 | | **ValidationFailure:** multiple/single errors | Error aggregation |
@@ -1110,6 +1331,11 @@ Dependencies: `ApiClient`, `AppPreferences`
 | File | Tests |
 |------|-------|
 | `app.component.spec.ts` | App component unit test |
+| `karma.conf.js` | Karma config; `ChromeHeadlessCI` launcher (`--no-sandbox`) for CI and local headless runs |
+| `core/nav/nav-items.spec.ts` | Role/module nav filtering & route guards (`/branches` admin-only) |
+| `core/i18n/i18n-keys.spec.ts` | Verifies identical key sets in `en.json` and `bn.json` |
+| `features/branches/*.spec.ts` | `BranchService` HTTP & `BranchesPageComponent` tests |
+| `e2e/*.spec.ts` | Playwright layout/overflow/Bangla letter-spacing checks |
 
 ---
 
@@ -1234,14 +1460,23 @@ Routers access via:
 | `POST /v1/tenant/payments` | *(not wired yet)* | *(not wired yet)* |
 | `POST /v1/tenant/payments/ipn/{gw}` | *(server-to-server webhook)* | *(N/A)* |
 | `GET /v1/storefront/products` | *(not wired yet)* | *(not wired yet)* |
-| `GET /v1/tenant/reports/inventory-aging` | *(not wired yet)* | *(not wired yet)* |
-| `GET /v1/tenant/suppliers` | *(not wired yet)* | *(not wired yet)* |
-| `POST /v1/tenant/expenses` | *(not wired yet)* | *(not wired yet)* |
-| `POST /v1/register` | `RegistrationPageComponent` | *(not wired yet)* |
-| `GET /v1/tenant/staff` | `StaffPageComponent` | *(not wired yet)* |
-| `GET /v1/tenant/accounts` | `AccountingDashboardComponent` | *(not wired yet)* |
-| `POST /v1/tenant/accounts/transfer` | `AccountingDashboardComponent` | *(not wired yet)* |
+| `GET /v1/tenant/reports/summary` | `HomeComponent` | *(home uses the phone's own data)* |
+| `GET /v1/tenant/reports/sales`, `/due-ages` | `SalesBreakdownComponent`, `DueAgesComponent` | *(web only)* |
+| `GET /v1/tenant/reports/sales-by-day` | `SalesByDayComponent` (Reports page, first tab) | *(web only)* |
+| `GET /v1/tenant/books/*` | `BooksComponent` (Reports page, second tab) | *(web only)* |
+| `GET /v1/tenant/reports/inventory-aging` | `ReportsPageComponent` (also stock-valuation, business-analytics, vat-register, mushak-6-1, mushak-6-10) | *(mobile reports read local data)* |
+| `GET /v1/tenant/customers/{id}/statement`, `GET /v1/tenant/suppliers/{id}/statement`, `POST .../opening-due` | `PartyStatementComponent`, `OpeningDueComponent` (customers and suppliers pages) | *(web only)* |
+| `GET /v1/tenant/suppliers` | `SuppliersPageComponent`, `ProcurementPageComponent` | *(not wired yet)* |
+| `GET`, `POST /v1/tenant/expenses` | `ExpensesPageComponent` | *(not wired yet)* |
+| `POST /v1/register` | `RegisterPageComponent` (`/register`) | *(not wired yet)* |
+| `GET /v1/tenant/staff`, `PATCH /v1/tenant/staff/{id}` | `StaffPageComponent` | *(not wired yet)* |
+| `GET /v1/tenant/accounts` | `AccountingPageComponent` | *(web only)* |
+| `POST /v1/tenant/accounts/transfer` | `AccountingPageComponent` | *(web only)* |
+| `POST /v1/tenant/accounts/opening` | `AccountingPageComponent` | *(web only)* |
 | `GET /v1/tenant/receipts/{id}/pdf` | *(not wired yet)* | *(not wired yet)* |
+| `GET /v1/marketplace/search` | `MarketplacePageComponent` (`/marketplace`) | *(N/A)* |
+| `GET /health` | `ApiHealthStatusComponent` | *(N/A)* |
+| `POST /v1/admin/tenants/provision-db`, `POST /v1/admin/cron/dunning` | `AdminTenantsComponent` | *(no mobile admin)* |
 | `GET /v1/tenant/inventory/transfer` | *(not wired yet)* | *(not wired yet)* |
 | `GET /v1/admin/tenants/{id}/export` | *(platform admin only)* | *(N/A)* |
 
@@ -1274,10 +1509,10 @@ Routers access via:
 
 | Feature | BLoC Event | Input Fields | Validation |
 |---|---|---|---|
-| Login | `LoginRequested` | `email`, `password` | `LoginParams.validate()` |
+| Login | `LoginRequested` | `tenant`, `username`, `password` | `LoginParams.validate()` |
 | Add to Cart | `ItemAddedToCart` | `productId`, `quantity`, `discount?`, `notes?` | `AddToCartParams.validate()` |
 | Update Cart Item | `CartItemUpdated` | `cartItemId`, `quantity?`, `discount?`, `notes?` | *(none explicit)* |
-| Create Order | `OrderCreated` | `cart`, `customerName?`, `customerPhone?`, `notes?`, `paymentMethod`, `amountPaid` | `CreateOrderParams.validate()` |
+| Create Order | `OrderCreated` | `cart`, `customerName?`, `customerPhone?`, `customerId?`, `newCustomer`, `notes?`, `paymentMethod`, `amountPaid` | `CreateOrderParams.validate()` |
 | Product Search | `ProductsSearched` | `query` | `SearchProductsParams.validate()` |
 | Adjust Stock | `AdjustStockRequested` | `sku`, `quantity`, `type`, `notes?`, `reasonCode` | `AdjustStockParams.validate()` |
 | Update Settings | `SettingsUpdated` | `AppSettings` object | `UpdateSettingsParams.validate()` |
@@ -1300,17 +1535,33 @@ Routers access via:
 | ├── `http/shopper-admin.interceptor.ts` | TS | Admin Key Injection |
 | ├── `http/shopper-tenant.interceptor.ts` | TS | Tenant Header Injection |
 | ├── `i18n/locale.service.ts` | TS | Multi-language Logic |
+| ├── `shop-date.ts` | TS | Bangladesh Date Helper |
 | ├── `tenant/tenant-settings.service.ts` | TS | Dynamic Tenant Loader |
 | ├── `tenant/tenant-bootstrap.ts` | TS | Boot-time Theme Applicator |
+| `core/nav/nav-items.ts` | TS | Role/module nav filtering |
+| `core/nav/module.guard.ts` | TS | Route module & role guards |
+| `core/nav/unsaved-changes.guard.ts` | TS | Unsaved settings prompt guard |
 | `apps/shopper-web/src/app/features/` | | |
 | ├── `admin/admin-tenants.component.ts` | TS | Tenant Admin Logic |
 | ├── `admin/admin-tenants.component.html`| HTML | Tenant Admin UI |
 | ├── `admin/admin-platform.service.ts` | TS | Admin API Service |
+| ├── `branches/branches-page.component.ts` | TS | Branch management UI (`admin`) |
+| ├── `branches/branches-page.component.html` | HTML | Branch list/create/edit template |
+| ├── `branches/branch.service.ts` | TS | Branch HTTP service |
+| ├── `checkout/checkout-page.component.ts` | TS | Public pay-link checkout UI |
+| ├── `checkout/checkout-result.component.ts` | TS | Gateway return result page |
+| ├── `payments/payments-page.component.ts` | TS | Payment review & refunds UI |
+| ├── `settings/settings-page.component.ts` | TS | Shop theme, VAT & modules settings |
+| ├── `login/login-page.component.ts` | TS | Staff sign-in page |
 | ├── `home/home.component.ts` | TS | Landing Component |
 | ├── `home/home.component.html` | HTML | Landing UI |
 | ├── `products/products-page.component.ts`| TS | Product Management Logic |
 | ├── `products/products-page.component.html`| HTML | Product Management UI |
 | ├── `products/product.service.ts` | TS | Product API Service |
+| ├── `products/product-edit.component.ts` | TS | Product edit form |
+| ├── `products/catalog-page.component.ts` | TS | Catalog import page |
+| ├── `products/catalog.service.ts` | TS | Catalog API Service |
+| ├── `inventory/expiry-panel.component.ts` | TS | Expiring stock panel |
 | `apps/shopper-web/src/assets/i18n/` | | |
 | ├── `en.json` | JSON | English Translations |
 | ├── `bn.json` | JSON | Bengali Translations |
@@ -1325,6 +1576,7 @@ Routers access via:
 | ├── `app_router.dart` | Dart | GoRouter Definitions |
 | `shopper-mobile/lib/screens/` | | |
 | ├── `components_demo.dart` | Dart | UI Style Guide / Demo |
+| ├── `scan_screen.dart` | Dart | Scan product and add to cart |
 | ├── `validation_demo.dart` | Dart | Form Validation Demo |
 | `shopper-mobile/lib/widgets/` | | |
 | ├── `buttons.dart` | Dart | Brand-standard Buttons |
@@ -1334,11 +1586,16 @@ Routers access via:
 | ├── `validation_errors.dart` | Dart | Error Banners & Popups |
 | ├── `index.dart` | Dart | Barrel Export |
 | `shopper-mobile/lib/core/` | | |
+| ├── `config/api_config.dart` | Dart | Multi-tenant API URL template (`SHOPPER_API_URL`) |
 | ├── `design_system.dart` | Dart | Color & Typography Tokens |
+| ├── `localized_text.dart` | Dart | Product names and error messages in the app language |
 | ├── `theme_provider.dart` | Dart | Theme Management Logic |
+| `shopper-mobile/lib/screens/login_screen.dart` | Dart | Shop code + username + password login |
 | `shopper-mobile/lib/l10n/` | | |
 | ├── `app_en.arb` | ARB | Internationalized Strings (EN) |
 | ├── `app_bn.arb` | ARB | Internationalized Strings (BN) |
+| `shopper-mobile/tool/build_release.sh` | Bash | Builds the signed APK and checks its signature |
+| `shopper-mobile/android/key.properties.example` | Properties | Template for the signing key settings (`key.properties` is never committed) |
 
 ---
 

@@ -197,8 +197,8 @@ class ShopperInputField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (label != null) ShopperFieldLabel(text: label!, required: false),
-        SizedBox(
-          height: kMinTouchTarget,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
           child: TextFormField(
             controller: controller,
             obscureText: obscureText,

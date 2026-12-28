@@ -9,7 +9,7 @@ This project spans:
 - Angular app in [apps/shopper-web](../../../apps/shopper-web)
 - Flutter app in [shopper-mobile](../../../shopper-mobile)
 - PostgreSQL schema and migrations in [database](../../../database)
-- Business requirements in [docs/ShopperRequirements.txt](../../../docs/ShopperRequirements.txt)
+- Business requirements in [docs/ShopperRequirements.md](../../../docs/ShopperRequirements.md)
 
 ## Phase plan
 ### Phase 1: Requirements alignment
@@ -29,7 +29,7 @@ This project spans:
 
 ## Current review remediation plan (2026-10-20)
 ### Phase A: Requirements and decisions
-- Keep `docs/ShopperRequirements.txt` authoritative and record the approved offline payment, mobile tender, marketplace visibility, stock, COGS, and fail-closed provider decisions.
+- Keep `docs/ShopperRequirements.md` authoritative and record the approved offline payment, mobile tender, marketplace visibility, stock, COGS, and fail-closed provider decisions.
 - Keep provider API integration explicitly blocked until approved bKash/Nagad verification contracts are supplied; do not accept unverified callbacks as a workaround.
 
 ### Phase B: Schema and contract corrections

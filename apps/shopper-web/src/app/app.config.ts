@@ -6,6 +6,7 @@ import { provideTransloco } from '@ngneat/transloco';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
 import { shopperAdminInterceptor } from './core/http/shopper-admin.interceptor';
+import { timeoutInterceptor } from './core/http/timeout.interceptor';
 import { shopperTenantInterceptor } from './core/http/shopper-tenant.interceptor';
 import { ShopperTranslocoHttpLoader } from './core/i18n/transloco-loader';
 import { LocaleService } from './core/i18n/locale.service';
@@ -21,7 +22,7 @@ function initLocaleFactory(locale: LocaleService) {
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideHttpClient(withInterceptors([shopperTenantInterceptor, shopperAdminInterceptor, authInterceptor])),
+    provideHttpClient(withInterceptors([timeoutInterceptor, shopperTenantInterceptor, shopperAdminInterceptor, authInterceptor])),
     provideRouter(routes),
     provideTransloco({
       config: {

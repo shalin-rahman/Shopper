@@ -1,41 +1,282 @@
 import 'package:dartz/dartz.dart' hide Order;
+import 'package:drift/drift.dart';
 import '../../core/error/failures.dart';
+import '../../core/money.dart';
 import '../../domain/entities/cart.dart';
+import '../../domain/entities/product.dart';
 import '../../domain/repositories/cart_repository.dart';
-import '../../data/sources/local/database/app_database.dart';
+import '../../data/sources/local/database/app_database.dart' as db;
+
+import '../sources/local/pack_json.dart';
+import '../sources/local/preferences/app_preferences.dart';
 
 class CartRepositoryImpl implements CartRepository {
-  final AppDatabase database;
-  CartRepositoryImpl(this.database);
+  final db.AppDatabase database;
+  final AppPreferences? preferences;
+  CartRepositoryImpl(this.database, [this.preferences]);
+
+  Product _mapProduct(db.Product row) {
+    return Product(
+      id: row.id,
+      nameEn: row.nameEn,
+      nameBn: row.nameBn,
+      barcode: row.barcode,
+      sku: row.sku,
+      price: row.price,
+      costPrice: row.costPrice,
+      sellPrice: row.sellPrice,
+      category: row.category,
+      brand: row.brand,
+      manufacturer: row.manufacturer,
+      imageUrl: row.imageUrl,
+      stockQuantity: row.stockQuantity,
+      minStockLevel: row.minStockLevel,
+      isActive: row.isActive,
+      isTaxable: row.isTaxable,
+      taxRate: row.taxRate,
+      unit: row.unit,
+      allowDecimal: row.allowDecimal,
+      packs: packsFromText(row.packs),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    );
+  }
+
+  Future<Cart> _buildCartFromRows(List<db.CartItem> rows) async {
+    if (rows.isEmpty) {
+      return Cart.empty();
+    }
+
+    final products = await database.getAllProducts();
+    final productById = {for (final p in products) p.id: p};
+    final tenantDefaultVat = preferences != null ? await preferences!.getDefaultVatRate() : 0.0;
+    final lineDecimals = await preferences?.getSaleLineDecimals() ?? 2;
+    final totalDecimals = await preferences?.getBillTotalDecimals() ?? 2;
+
+    // Changing the pack of a line saves it anew; it keeps its place.
+    rows = [...rows]..sort((a, b) => a.addedAt.compareTo(b.addedAt));
+    final items = <CartItem>[];
+    var createdAt = rows.first.addedAt;
+    var updatedAt = rows.first.addedAt;
+
+    for (final row in rows) {
+      if (row.addedAt.isBefore(createdAt)) createdAt = row.addedAt;
+      if (row.addedAt.isAfter(updatedAt)) updatedAt = row.addedAt;
+
+      final productRow = productById[row.productId];
+      final product = productRow != null
+          ? _mapProduct(productRow)
+          : Product(
+              id: row.productId,
+              nameEn: row.productName,
+              price: row.unitPrice,
+              imageUrl: row.productImageUrl,
+              stockQuantity: 0,
+              isActive: true,
+              isTaxable: tenantDefaultVat > 0,
+              createdAt: row.addedAt,
+              updatedAt: row.addedAt,
+            );
+
+      final vatRatePct = product.taxRate ?? tenantDefaultVat;
+      final item = CartItem(
+        id: row.id,
+        product: product,
+        quantity: row.quantity,
+        unitPrice: row.unitPrice,
+        pack: packFromText(row.pack),
+        discount: row.discount,
+        notes: row.notes,
+        addedAt: row.addedAt,
+        lineDecimals: lineDecimals,
+      );
+      final vatAmount = vatOf(item.amount, vatRatePct);
+      items.add(item.copyWith(taxAmount: vatAmount, vatRatePct: vatRatePct, vatAmount: vatAmount));
+    }
+
+    return Cart(
+      id: 'local_cart',
+      items: items,
+      lineDecimals: lineDecimals,
+      totalDecimals: totalDecimals,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+    );
+  }
 
   @override
-  Future<Either<Failure, Cart>> getCart() async => Right(Cart.empty());
+  Future<Either<Failure, Cart>> getCart() async {
+    try {
+      final rows = await database.getAllCartItems();
+      return Right(await _buildCartFromRows(rows));
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to load cart: ${e.toString()}'));
+    }
+  }
+
+  String _lineId(String productId, String? packId) =>
+      packId == null ? 'cart_$productId' : 'cart_${productId}_$packId';
 
   @override
   Future<Either<Failure, Cart>> addToCart({
     required String productId,
-    required int quantity,
+    required double quantity,
+    String? packId,
     double? discount,
     String? notes,
-  }) async => Right(Cart.empty());
+  }) async {
+    try {
+      if (quantity <= 0) {
+        return Left(ValidationFailure(const ['Quantity must be greater than 0']));
+      }
+      final added = await _add(
+        productId: productId,
+        packId: packId,
+        count: quantity,
+        discount: discount,
+        notes: notes,
+        addedAt: DateTime.now(),
+      );
+      if (!added) return const Left(CacheFailure('Product not found in local catalog'));
+      return getCart();
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to add item to cart: ${e.toString()}'));
+    }
+  }
+
+  /// Adds to the line of this product and pack, at the price of today. False when the catalog has
+  /// no such product or pack.
+  Future<bool> _add({
+    required String productId,
+    String? packId,
+    required double count,
+    double? discount,
+    String? notes,
+    required DateTime addedAt,
+  }) async {
+    final row = await database.getProductById(productId);
+    if (row == null) return false;
+    final product = _mapProduct(row);
+    ProductPack? pack;
+    if (packId != null) {
+      final found = product.packs.where((p) => p.id == packId);
+      if (found.isEmpty) return false;
+      pack = found.first.pricedFor(product);
+    }
+
+    final id = _lineId(productId, packId);
+    final existing = await database.getCartItemById(id);
+    await database.insertCartItem(
+      db.CartItemsCompanion.insert(
+        id: id,
+        productId: productId,
+        productName: product.nameEn,
+        productImageUrl: Value(product.imageUrl),
+        quantity: roundQty((existing?.quantity ?? 0) + count * (pack?.factor ?? 1)),
+        unitPrice: pack == null
+            ? product.effectivePrice
+            : (pack.sellPrice! / pack.factor * 10000).round() / 10000,
+        pack: Value(packToText(pack)),
+        discount: Value(discount ?? existing?.discount),
+        notes: Value(notes ?? existing?.notes),
+        addedAt: existing?.addedAt ?? addedAt,
+      ),
+    );
+    return true;
+  }
 
   @override
   Future<Either<Failure, Cart>> updateCartItem({
     required String cartItemId,
-    int? quantity,
+    double? quantity,
     double? discount,
     String? notes,
-  }) async => Right(Cart.empty());
+  }) async {
+    try {
+      final existing = await database.getCartItemById(cartItemId);
+      if (existing == null) {
+        return const Left(CacheFailure('Cart item not found'));
+      }
+
+      if (quantity != null && quantity <= 0) {
+        await database.deleteCartItem(cartItemId);
+        return getCart();
+      }
+
+      final factor = packFromText(existing.pack)?.factor ?? 1;
+      await database.updateCartItem(
+        existing.toCompanion(false).copyWith(
+          quantity: Value(quantity != null ? roundQty(quantity * factor) : existing.quantity),
+          discount: discount != null ? Value(discount) : Value(existing.discount),
+          notes: notes != null ? Value(notes) : Value(existing.notes),
+        ),
+      );
+
+      return getCart();
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to update cart item: ${e.toString()}'));
+    }
+  }
 
   @override
-  Future<Either<Failure, Cart>> removeFromCart(String cartItemId) async => Right(Cart.empty());
+  Future<Either<Failure, Cart>> changePack({required String cartItemId, String? packId}) async {
+    try {
+      final done = await database.transaction(() async {
+        final existing = await database.getCartItemById(cartItemId);
+        if (existing == null) return false;
+        final old = packFromText(existing.pack);
+        if (old?.id == packId) return true;
+        // The number stays: 3 pieces become 3 boxes. A part, such as 1.5 kg, becomes 1.
+        final count = existing.quantity / (old?.factor ?? 1);
+        final added = await _add(
+          productId: existing.productId,
+          packId: packId,
+          count: count == count.roundToDouble() ? count : 1,
+          discount: existing.discount,
+          notes: existing.notes,
+          addedAt: existing.addedAt,
+        );
+        if (added) await database.deleteCartItem(cartItemId);
+        return added;
+      });
+      if (!done) return const Left(CacheFailure('Product not found in local catalog'));
+      return getCart();
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to update cart item: ${e.toString()}'));
+    }
+  }
 
   @override
-  Future<Either<Failure, Cart>> clearCart() async => Right(Cart.empty());
+  Future<Either<Failure, Cart>> removeFromCart(String cartItemId) async {
+    try {
+      await database.deleteCartItem(cartItemId);
+      return getCart();
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to remove cart item: ${e.toString()}'));
+    }
+  }
 
   @override
-  Stream<Cart> watchCart() => const Stream.empty();
+  Future<Either<Failure, Cart>> clearCart() async {
+    try {
+      await database.clearCart();
+      return Right(Cart.empty());
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to clear cart: ${e.toString()}'));
+    }
+  }
 
   @override
-  Future<Either<Failure, int>> getCartItemCount() async => const Right(0);
+  Stream<Cart> watchCart() {
+    return database.select(database.cartItems).watch().asyncMap(_buildCartFromRows);
+  }
+
+  @override
+  Future<Either<Failure, int>> getCartItemCount() async {
+    try {
+      return Right((await _buildCartFromRows(await database.getAllCartItems())).totalItems);
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to count cart items: ${e.toString()}'));
+    }
+  }
 }

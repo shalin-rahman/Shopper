@@ -9,34 +9,127 @@
 2. Configure critical variables:
    - `DATABASE_URL`: Main connection pool.
    - `MIGRATE_DATABASE_URL`: Migrator role connection.
-   - `REDIS_URL`: For IPN idempotency and caching.
+   - `REDIS_URL`: Optional. Only the health check uses Redis today. An empty value turns Redis off.
+   - `REDIS_IPN_TTL_SECONDS`: Not used yet. Keep the default, 86400.
    - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard.
+   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Required. The platform owner's name and bcrypt hash; there is no built-in login. It works in every shop and at `POST /v1/admin/login`, so use a long random password. In `.env` keep single quotes around the hash, or Docker Compose damages it (not in the Render dashboard: no quotes there). `.env.example` shows how to make one. The API refuses to start when either is missing, when the hash is not whole, or when it is for the password that this public repository once contained. To change the password, change the hash and restart: the old one stops working in every shop. Keep the name: under a new name the old owner account stays an admin in each shop where it signed in, until the shop's admin switches it off (V15).
    - `JWT_SECRET_KEY`: Required. The API refuses to start with an empty or weak value.
+   - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`: Platform SSLCommerz keys, used when a shop has not saved its own keys in its settings. Leave empty to have no platform fallback.
    - `PRINTED_CHECKOUT_LINK_DAYS`: How many days the pay link in a printed invoice QR code works. Default 30, allowed 1 to 365.
    - `ALLOW_TENANT_OVERRIDE`: Keep `false` in production. When `true`, any caller can pick a tenant with the `X-Shopper-Tenant` header, and localhost or a bare IP falls back to `demo`. docker-compose defaults to `false`; `.env.example` sets `true` for local dev.
    - `PLATFORM_ROOT_DOMAIN`: the bare root domain, for example `shop.example`. The API reads the tenant from the Host: `acme.shop.example` is tenant `acme`. Do not put a scheme or path in it.
-   - `STOREFRONT_PUBLIC_BASE_URL`: root URL of the tenant sites, for example `https://shop.example`. Links get the tenant in front of the host (`https://acme.shop.example`), or fill a `{subdomain}` placeholder. Use host style with no path: gateway callbacks go to `/api/...` on that host, and OpenResty serves `/api/` only at the root. Use the same root as `PLATFORM_ROOT_DOMAIN`, and make sure wildcard DNS and TLS cover it. Empty means `https://<tenant>.shopper.com`.
+   - `STOREFRONT_PUBLIC_BASE_URL`: root URL of the tenant sites, for example `https://shop.example`. Links get the tenant in front of the host (`https://acme.shop.example`), or fill a `{subdomain}` placeholder. Use host style with no path: gateway callbacks go to `/api/...` on that host, and OpenResty serves `/api/` only at the root. Use the same root as `PLATFORM_ROOT_DOMAIN`, and make sure wildcard DNS and TLS cover it. Empty means `https://<PLATFORM_ROOT_DOMAIN>`, or `http://<tenant>.localhost` when that is empty too.
+   - `SHOPPER_API_URL` (Flutter build-time `--dart-define`): the server's address for the mobile POS, for example `https://{tenant}.shop.example/api`. There is no default: an app built without it stops at the start. For local emulator dev against `ALLOW_TENANT_OVERRIDE=true`, run `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (requests send `X-Shopper-Tenant` and `X-Shopper-Branch`). The signed APK for shops: `shopper-mobile/README.md`, "Release build".
    - `LETSENCRYPT_EMAIL`: for automated TLS.
+   - `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_PASSPHRASE`: Optional. They send an encrypted copy of each backup to S3-compatible storage. See "Backup and restore".
 
 ## Deployment Steps
 1. **Build and Start**:
    ```bash
    docker compose up -d --build
    ```
-2. **Apply Migrations** (01 to 033 and 035 today; 034 is kept for master plan session F2 and will be added later):
+2. **Apply Migrations** (01 to 058). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
+   - **Deploy the web app together with the API that needs 043.** Collections now name an invoice. A web build from before session S4 does not send one, so its collection form is refused (422).
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
    - 033 fixes stock-in. Since 013, every stock-in failed on a real database. 033 also gives each product that has stock but no cost layer one layer at its average or buy price, so its sales are no longer costed at 0.
    - 035 lets trialing and past_due shops appear in marketplace search, not only active ones.
+   - 036 adds `platform.tenant_deletions`, the record kept when the platform owner deletes a shop.
+   - 037 adds the Operating Expenses account (`5001`) to every shop and fixes old ledger rows: expense debits move from `EXPENSE` to `5001`, and customer collection credits move from `AR-CUSTOMER-<id>` to Accounts Receivable (`1100`). It rewrites existing `ledger_entries`, so take a backup first.
+   - 038 adds the shop details, bank and wallet fields printed on invoices.
+   - 039 adds product fields (brand, size, colour, barcode and others) and variant groups.
+   - 040 adds batch number and expiry date to stock, and uses dated stock first-expiry-first.
+   - 041 compares and stores what is due on an invoice with 2 decimals, closes invoices left open by less than 0.01, and adds `invoices.created_by` (who made the sale). Totals already issued do not change.
+   - 042 adds `staff.sessions_valid_from`: a password reset or a disabled account ends the sessions opened before it.
+   - 043 adds `invoice_refunds`, lets counter payments and customer collections settle an invoice, and stops a repeated request from being recorded twice. Older collections stay unapplied until someone ties them to an invoice.
+   - 044 grants every tenant table to `shopper_migrate`. Without it, registering a shop fails when `MIGRATE_DATABASE_URL` uses that role.
+   - 045 adds `products.manufacturer`. Apply it before the new API: without it, listing, adding and importing products fails, and so does the till's product sync. Phones with the older app keep working; the manufacturer shows after the app is updated and has synced.
+   - 046 adds `request_id` to stock changes and credit notes, so one sent again counts once. Apply it before the new API: without it, every stock movement fails, sales included.
+   - 047 adds tax numbers to suppliers and the buyer's details to invoices, and copies the customer's present details to invoices already issued. Apply it before the new API: without it, saving a supplier, issuing an invoice to a customer, and returns fail.
+   - 048 adds `request_id` to expenses, supplier payments, returns to suppliers and account transfers, so one sent again counts once. Apply it before the new API: without it, saving any of these four fails.
+   - 049 prepares the ledger for whole journals (`journal_id`, `entry_date`, `branch_id`, `created_by`), adds eight accounts to every shop and drops the trigger that posted collections. Release 049, 050 and 051 together with the new API: back up, stop the old API, apply the three, start the new API, then enter cash and bank (see 051). The old API with 049 would post only one side of a collection; the new API without 049 cannot sell. A push to `dev` deploys to Render by itself once the checks pass (`autoDeployTrigger: checksPass`), and the old version keeps answering while the new one starts: push when no shop is selling, or turn automatic deploys off in the Render dashboard first.
+   - 050 records how an expense and received stock were paid, and marks supplier advances. Apply it before the new API: without it, saving an expense or a supplier payment and every stock movement fail, sales included.
+   - 051 posts one opening entry for each existing shop, so the accounts for stock, customer dues, supplier dues and customer advances match the shop's records. **Back up first, and keep the API stopped while it runs.** It runs once per shop. Cash, bank and mobile wallet are not known to the system: after the start, the owner of each shop opens Accounting and enters them, best before the first sale of the day.
+   - 052 adds credit terms to customers, payment terms to suppliers, a shop's default credit limit, and the marks for opening dues and for sales above the limit. Apply it before the new API: without it, the customer and supplier lists, the shop settings, every sale and most reports fail. Nothing changes for a shop until it sets a limit. The API image must be built again, because the Bangla statement PDF needs the new package `uharfbuzz`. Release the web app together with it.
+   - 053 adds packs (box, carton, sack) and the columns for them on purchase and invoice lines. Apply it before the new API: without it, every purchase, sale and till sync fails. It changes no saved row. Release the web app together with it.
+   - 054 adds the shop's rounding (three settings, a rounding amount on invoices, and the account `5003` "Rounding"). Apply it before the new API: without it, the shop settings, every purchase, sale and till sync fail. No saved amount changes, and a shop rounds as before (2 decimals) until it changes a setting. Release the web app together with it. An older till app keeps rounding to 2 decimals and its sales are still accepted: update the app before a shop changes the setting.
+   - 055 puts the rounding of bills inside sales income and removes account `5003`. Release it together with its API, with the old API stopped: the API built for 054 cannot sell on a rounded bill without that account. A release from before 054 applies both.
+   - 056 adds the type, delivery address and custom fields of customers and the trade licence, bank, wallet and custom fields of suppliers. Apply it before the new API: without it, saving a customer or a supplier fails.
+   - 057 adds the cashier discount limit (default 5%) and the review flags of till sales. Apply it before the new API, and release the API before the new app.
+   - 058 adds shifts. Apply it before the new API: without it, sales and money entries fail. Release the API before the new app. An older app keeps selling; its sales have a shift only if the cashier opened one on the web.
+   - 059 adds stock counts. Apply it before the new API.
+   - 060 adds the change log's index and triggers. Apply it before the new API.
+   - 061 adds branch address, phone and manager. Apply it before the new API.
+   - 062 adds staff contact details, salary and salary payments. Apply it before the new API: without it, the staff and expense pages fail.
+   - 063 adds expense payee, reference, receipt photos and monthly expenses. Apply it before the new API: without it, the expense page fails.
+   - 064 adds bank accounts. Apply it before the new API: without it, payments by bank, check or card and the accounts page fail. Release the API before the new app.
+   - 065 adds delivery details to invoices and the shop's invoice terms. Apply it before the new API: without it, invoices and shop settings fail. Release the API before the new web.
+   - Online payments are taken in BDT only since this version. Before the release, look for unfinished ones in another currency: `SELECT id, amount, currency FROM tenant_data.payments WHERE status = 'pending' AND upper(currency) <> 'BDT';`. One that completes later is recorded but not posted to the ledger; the API log names it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
-   docker compose exec api python database/run_migrations.py
+   docker compose exec -e MIGRATE_DATABASE_URL=postgresql://<SHOPPER_POSTGRES_USER>:<SHOPPER_POSTGRES_PASSWORD>@postgres:5432/<SHOPPER_POSTGRES_DB> \
+     api python database/run_migrations.py
    ```
+   Use the database owner, as shown. The container's own setting is `shopper_migrate`, which owns no tables: 042 and 043 then stop with "must be owner", and 044 is recorded without doing anything. A new, empty volume gets every migration by itself.
+   Compose mounts `./database` read-only into the API container at `/app/database`. The API image includes `postgresql-client`; without `psql` the script applies the files with asyncpg instead.
+
+   **A shop with its own database** (admin, `POST /v1/admin/tenants/provision-db`) needs a role that may create databases. `shopper_migrate` may not, and the API then answers 503. In Compose, set `SHOPPER_MIGRATE_DATABASE_URL` to the database owner's URL while doing this. Suspend the shop first; the API refuses a shop that can still sell (409). One call creates the database, applies the migrations, copies every row, compares the counts and only then switches the shop. If it fails, the shop stays on the shared database. Set the shop active again afterwards. The old rows stay in the shared database, unused. `run_migrations.py`, run as above with the database owner, updates the shared database first and then every shop's own database.
+
+## Render and Neon
+An alternative to the VPS stack. `render.yaml` describes one web service (the web app and the API in one container, `infra/render/Dockerfile`) and a small Redis. The database is on Neon. Render provides TLS, so OpenResty is not used.
+
+1. In Neon, create a **new, empty** project in Singapore (`aws-ap-southeast-1`), next to the Render region. Use its default database, or add one owned by `neondb_owner` (for example `shopper_preprod`); the start does not create it. Copy the connection string of the owner (`neondb_owner`) for that database. Do not add `shopper_app` or `shopper_migrate` in the Neon console: roles made there get extra rights, and the start refuses them.
+2. In Render, choose New > Blueprint and pick this repository. Render asks for:
+   - `OWNER_DATABASE_URL`: the Neon connection string. It is used only to create the schema and apply migrations at start; the API itself gets the limited roles. A pooled URL is changed to the direct one.
+   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: the platform owner's name and password hash, without quotes. See the list above. The start stops without them.
+
+   Render generates `JWT_SECRET_KEY`, `SHOPPER_ADMIN_API_KEY` and the two role passwords.
+3. Every start applies new migrations before the API takes requests. If one fails, the deploy fails and the old version keeps running. Take a Neon branch or backup before a release that rewrites data.
+4. **Own domain** (needed for more than one shop): in the Render service add the root domain and `*.<root>` as custom domains, then set `PLATFORM_ROOT_DOMAIN=<root>`. `STOREFRONT_PUBLIC_BASE_URL` follows from it. Render requires the root domain to point to it as well.
+   **Without a domain** exactly one shop works: register it with the first part of the Render address as its subdomain (`my-shop` for `my-shop.onrender.com`), at `/register`. A shop with another code, such as the built-in `demo`, is listed on the platform admin page but cannot be opened there.
+5. Optional settings from the list above (`SSLCOMMERZ_*`, `PRINTED_CHECKOUT_LINK_DAYS`) are added in the Render dashboard. Keep a filled-in copy of the settings in `.env.preprod` in the project root if you want one; git ignores every `.env.*` file except `.env.example`.
+
+- If a deploy fails with `failed to read dockerfile: open Dockerfile`, the service is probably not using `render.yaml` (made with New > Web Service instead of Blueprint): there is no Dockerfile in the project root. Create it as a Blueprint, or set Root Directory empty, Dockerfile Path `./infra/render/Dockerfile` and Docker Build Context `.` in the service settings, and add the settings from `render.yaml` and a Redis yourself.
+- If a deploy stops with `Set <NAME> in the Render dashboard`, that setting is missing in the service: add it under Environment and deploy again. Render does not read `.env.preprod`.
+- **Redis** (optional) is a free Render Key Value instance. The Blueprint creates it as `shopper-redis` and fills in `REDIS_URL`. For a service made by hand:
+  1. Choose New > Key Value, name `shopper-redis`, the same region as the web service (Singapore), plan Free.
+  2. Copy its **internal** URL (`redis://red-xxxx:6379`) and add it to the web service as `REDIS_URL`. The internal URL works only inside Render, in the same region. Do not open external access.
+  3. Deploy, then open `/api/health` on a shop's address: `redis` must be `up`.
+
+  Only the health check uses Redis today. Repeated payment notifications (IPN) are handled in the database, not in Redis. To run without Redis, set `REDIS_URL` to an empty value: `/api/health` then shows `redis: not_configured`. If the setting is missing, the API tries `redis://redis:6379/0` (the Docker Compose address), logs `Redis unavailable` and continues.
+- Render deploys the `dev` branch after its GitHub checks pass (`autoDeployTrigger: checksPass`).
+- The free plan sleeps after 15 minutes without visitors and takes about a minute to wake, which includes payment callbacks. Use a paid plan for a real shop. It also has little memory (512 MB; not yet tried with this image) and allows one free Redis (Key Value) per workspace.
+- Render checks `/healthz`, which runs no query so that Neon can sleep. For the database status open `/api/health` on a shop's address.
+- Giving a shop its own database (admin) does not work here: `shopper_migrate` may not create databases.
+- `infra/render/smoke.sh <image>` tests the image against a throwaway PostgreSQL whose owner is not a superuser, like Neon's. CI runs it on every push. It has not yet been run on Render and Neon themselves.
+
+## Time limits and caching
+- Nothing waits without an end. A query of the API stops after 30 seconds (`QUERY_TIMEOUT` in `apps/api/core/db.py`), as does waiting for a lock in registration and platform admin; the answer is then 503. The gateway waits 100 seconds for the API on Render (nginx's default of 60 on the VPS stack), the web app 60 seconds for a page's data and 120 for a save, the phone 75 for sign-in, products and sending sales and 20 for the rest.
+- The phone sends waiting sales 50 at a time and marks each batch as sent, so a lost connection continues where it stopped.
+- Browsers keep built files (hash in the name) for a year and check the page and the texts in `/assets/` on every visit, so a new version shows at once.
+
+## Published images
+After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `shopper-web`, `shopper-openresty` and `shopper-render` to `ghcr.io/shalin-rahman/`, tagged `latest` and with the commit. No secrets are needed. New packages are private until made public in the GitHub package settings.
 
 ## Post-Deployment Verification
-- **Health Check**: `GET /health`
-- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-11-27 on a local scratch DB: 28 passed, 0 skipped.
-- **E2E and flow tests**: the same command also runs the POS end-to-end test, product, invoice, return and refund flows, cross-tenant foreign key checks, marketplace search, and tenant status checks. Each test seeds its own random tenant and deletes it afterwards.
+- **Health Check**: `GET /health` returns `status` and a `services` map (`api`, `database`, `redis`). It answers 503 with `status: degraded` when the database is down; Redis being down or not configured does not fail it. The web header shows the same status as a badge.
+- **Isolation Suite**: From apps/api, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (migrate role, seeds and cleans up test tenants), `DATABASE_URL` (shopper_app, no BYPASSRLS) and `JWT_SECRET_KEY`, then run `python -m pytest tests/integration -q`. Run it on a staging or scratch database, not production: it creates and deletes two test tenants. Without these settings the RLS tests skip. Last run 2026-12-24 on a scratch DB with migrations 01 to 052: 316 passed, 0 skipped. CI runs the same suite on every push (job `api-integration`) and fails if a test is skipped.
+- **E2E and flow tests**: the same command also runs the POS end-to-end test, product, invoice, return and refund flows, counter payments and collections, two tills syncing at once, cross-tenant foreign key checks, marketplace search, and tenant status checks. Each test seeds its own random tenant and deletes it afterwards.
+
+- **Check the books**: `check_books.py` compares every shop's ledger with its sales, dues, stock, supplier dues, advances and VAT. It only reads, so it can run while shops sell. It prints shop codes, accounts, ids and amounts, and no names or phone numbers.
+  - Compose: `docker compose exec api python scripts/check_books.py`
+  - Render, in the service's Shell:
+    ```bash
+    cd /srv/apps/api
+    MIGRATE_DATABASE_URL=$(python -c "import os, sys; sys.path.insert(0, '/srv/render'); import start; print(start.api_env(dict(os.environ))['MIGRATE_DATABASE_URL'])") python scripts/check_books.py
+    ```
+  - Add `--shop <subdomain>` for one shop. A shop with its own database is checked there.
+  - The books keep 4 decimals, so each line on `1200` may be 0.00005 away from the stock (1.255 kg at 99.99). Change that with `--line-rounding <taka>`: `0` shows every rounding, and a larger amount can hide a fault.
+  - Run it after 049 to 052 are applied and each owner has entered the opening money, after restoring a backup, after moving a shop to its own database, and then once a week.
+  - Exit 0: all equal. Exit 1: a difference was found. Exit 2: something could not be checked (a missing setting, a database that does not open, a role that row-level security filters, an unknown shop); the other shops are still checked.
+  - On exit 1, change nothing by hand. Keep the output, look for the first journal of the day the difference began (Accounting, or `ledger_entries` by `created_at`), and report both. A shop that took an online payment in another currency before 049 shows a difference on `1100` or `2300`, because such money is not in the books.
+
+- **Bangla receipts**: the Mushak 6.3 and receipt PDFs (`?lang=bn`) use Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels. Customer and supplier statements use the same font, and `uharfbuzz` to join the letters.
 
 ## Payment & Webhook Configuration
 - The IPN route is `POST /v1/tenant/payments/ipn/{gateway}?tenant=<subdomain>`. Behind OpenResty it is reached at `https://<tenant>.<root>/api/v1/tenant/payments/ipn/sslcommerz?tenant=<tenant>` (OpenResty strips `/api`).
@@ -47,13 +140,34 @@
 - bKash and Nagad fail closed and Rocket returns 501 until provider contracts arrive.
 - Ensure `HMAC` secrets and `Store ID` credentials match your gateway dashboards.
 
-## Backup Strategy
-- Use `pg_dump` on the `shopper` database regularly.
-- Ensure `database/migrations/` are version-controlled alongside your code.
+## Backup and restore
+The `backup` service in Compose backs up the main database and every shop's own database each night after 02:00 (Bangladesh time) with `pg_dump -Fc`. If the server was off or a backup failed, it tries again within the hour. It keeps the copies of the last 7 days and the first copy of each of the last 4 weeks, in the volume `backup_data`: `/backups/<database>/daily` and `/backups/<database>/weekly`. It does not run on Render; there, use Neon's own backups.
+
+- **Back up now**, for example before a migration: `docker compose exec backup backup.sh`
+- **Is the newest backup fresh?** `docker compose exec backup backup.sh check` exits 1 and logs an error when a database has no backup from the last 26 hours. The service runs it every hour, so errors are in `docker compose logs backup`, and `docker compose ps` shows the service as unhealthy. `GET /health` does not report backups.
+- **Does it restore?** `docker compose exec backup restore-check.sh` restores the newest copy of each database to a throwaway database, compares the rows of every table with the counts taken during the backup, and drops it again. Run it once a month. It needs free space for one more copy of the largest database.
+- **Copy off this server.** The volume is on the same disk as the database, and `docker compose down -v` deletes both. Either set the `BACKUP_S3_*` variables and `BACKUP_PASSPHRASE` in `.env` (off by default; copies are encrypted with GnuPG, AES-256, before they leave, and kept 7 daily and 4 weekly there too), or copy the folder yourself: `docker compose cp backup:/backups ./shopper-backups`. Those files are not encrypted. Keep the passphrase somewhere other than this server.
+- Backups do not contain `.env`, the certificates or the database roles. Keep a copy of `.env`; the roles are made by `database/init` on a new server.
+- The folder of a database that no longer exists is not deleted by itself.
+
+**Restore.** This replaces the whole database with the copy; everything entered after it is lost. Take a backup first if the database still opens.
+1. On a new server, set up `.env`, run `docker compose up -d --build postgres backup`, and put the saved files back: `docker compose cp ./shopper-backups/. backup:/backups`, then `docker compose exec -u root backup chown -R backup:backup /backups`. The service has by then backed up the new, empty database too, so the newest file is not the one you want.
+2. Stop the API: `docker compose stop api`
+3. Choose a file: `docker compose exec backup ls /backups/shopper/daily`
+4. Restore it:
+   ```bash
+   docker compose exec backup pg_restore --exit-on-error --clean --if-exists --create -d postgres /backups/shopper/daily/<file>.dump
+   ```
+   Do the same for each shop with its own database, with a file from the same night.
+5. Apply newer migrations if the copy is older than the code (see "Apply Migrations"), then `docker compose start api`.
+
+A copy from S3 is opened with `gpg -d -o <file>.dump <file>.dump.gpg`, which asks for the passphrase.
+
+`infra/backup/test.sh <image>` tests all of this on a throwaway PostgreSQL and S3 server: it backs up, drops and restores scratch databases and compares every table. CI runs it on every push (job `backup-restore`). It has not yet been run against a real S3 provider.
 
 ---
-## Before production (updated 2026-11-27)
-Done: A2 (gateway URLs), A3 (money endpoint roles), C1 and C2 (tenant-qualified foreign keys), D1 to D3 (DB-backed tests, marketplace status). Still needed from the [master plan](superpowers/plans/2026-11-13-master-plan.md): the live checks in X4 (wildcard DNS and TLS, one SSLCommerz sandbox payment end to end, printed QR opens the right tenant). The mobile POS cannot work against this API until E1 to E4 are done.
+## Before production (updated 2026-12-24)
+Done: A2 (gateway URLs), A3 (money endpoint roles), C1 and C2 (tenant-qualified foreign keys), D1 to D3 (DB-backed tests, marketplace status), E1 to E4 (mobile POS talks to this API), I1 (shop deletion, 036). M2 (037 applied and tested on a scratch database) H2 (first CI run) and V5 (backups) are done too. V7 (signed Android app) waits for the owner's key. Still needed from the [master plan](superpowers/plans/2026-11-13-master-plan.md): stages S to V, and the live checks in X4 (wildcard DNS and TLS, one SSLCommerz sandbox payment end to end, printed QR opens the right tenant).
 
 ---
-**Status:** not yet production ready. Open work: [master plan](superpowers/plans/2026-11-13-master-plan.md). History and evidence: [tasks.md](../.specify/specs/shopper-platform/tasks.md).
+**Status:** not yet production ready. Open work: [master plan](superpowers/plans/2026-11-13-master-plan.md). Requirement status: [tasks.md](../.specify/specs/shopper-platform/tasks.md); evidence: [task history](archive/2026-12-24-tasks-history.md).

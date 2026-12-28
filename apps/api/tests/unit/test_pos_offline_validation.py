@@ -7,9 +7,11 @@ import pytest
 
 from core.dependencies import BranchChoice
 from routers.pos import parse_offline_punch_orders, pos_offline_punch
+from tests.unit.ledger_fake import LedgerFake
 from tests.unit.stock_fake import StockLevels
 
 PRODUCT = UUID("11111111-1111-4111-8111-111111111111")
+SELLER = {"uid": "22222222-2222-4222-8222-222222222222"}
 
 
 def test_parse_offline_punch_orders_accepts_valid_payload():
@@ -37,7 +39,7 @@ def test_parse_offline_punch_orders_accepts_valid_payload():
     assert rejected == []
     assert orders[0].order_number == "POS-100"
     assert orders[0].payment_method == "cash"
-    assert orders[0].items[0].line_total == Decimal("172.50")
+    assert orders[0].items[0].line_total() == Decimal("172.50")
 
 
 def test_parse_offline_punch_orders_accepts_explicit_payment_method():
@@ -213,6 +215,7 @@ class _FakeConnection:
             "active": True,
             "stock": StockLevels({PRODUCT: 10}),
             "fail_on_vat_insert": False,
+            "ledger": LedgerFake(cost="100"),
         }
 
     @property
@@ -236,26 +239,40 @@ class _FakeConnection:
         raise AssertionError(f"Unexpected fetchrow query: {query}")
 
     async def fetch(self, query, *args):
+        if self.state["ledger"].handles(query):
+            return await self.state["ledger"].fetch(query, *args)
         if self.stock.handles(query):
             return await self.stock.fetch(query, *args)
         if "FROM tenant_data.products" in query:
-            return [{"id": product_id, "is_active": self.state["active"]} for product_id in args[0]]
+            return [{"id": product_id, "is_active": self.state["active"], "unit": "pcs", "sell_price": Decimal("0")} for product_id in args[0]]
+        if "FROM tenant_data.staff" in query:
+            assert args[1] == [], "no order in these tests names a seller"
+            return []
         raise AssertionError(f"Unexpected fetch query: {query}")
 
     async def fetchval(self, query, *args):
+        if "cashier_discount_limit_pct" in query:
+            return Decimal("5")
+        if self.state["ledger"].handles(query):
+            return await self.state["ledger"].fetchval(query, *args)
+        if "INSERT INTO tenant_data.invoice_settlements" in query:
+            self.state["effects"].append(("settlement", args))
+            return UUID(int=8)
         if self.stock.handles(query):
             return await self.stock.fetchval(query, *args)
         if "INSERT INTO tenant_data.invoices" in query:
             invoice_id = UUID("00000000-0000-0000-0000-000000000099")
-            self.state["invoices"][args[2]] = {
+            self.state["invoices"][args[3]] = {
                 "id": invoice_id,
-                "invoice_no": args[1],
+                "branch_id": args[1],
+                "invoice_no": args[2],
                 "status": "issued",
                 "amount_paid": Decimal("0"),
-                "balance_due": args[3],
-                "pos_tender": args[10],
+                "balance_due": args[4],
+                "pos_tender": args[11],
+                "created_by": args[13],
             }
-            self.state["effects"].append(("invoice", args[1]))
+            self.state["effects"].append(("invoice", args[2]))
             return invoice_id
         raise AssertionError(f"Unexpected fetchval query: {query}")
 
@@ -264,8 +281,9 @@ class _FakeConnection:
             raise RuntimeError("simulated register failure")
         if self.stock.handles(query):
             return await self.stock.execute(query, *args)
-        effect = "settlement" if "invoice_settlements" in query else query.strip().split()[0]
-        self.state["effects"].append((effect, args))
+        if self.state["ledger"].handles(query):
+            return await self.state["ledger"].execute(query, *args)
+        self.state["effects"].append((query.strip().split()[0], args))
 
 
 class _FakeTenantContext:
@@ -301,8 +319,8 @@ async def test_offline_sync_is_replay_safe_and_reduces_stock_once():
         }],
     }]
 
-    first_result = await pos_offline_punch(context, payload, None, BranchChoice(None))
-    second_result = await pos_offline_punch(context, payload, None, BranchChoice(None))
+    first_result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
+    second_result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
 
     assert first_result["status"] == "success"
     assert second_result["status"] == "success"
@@ -311,6 +329,7 @@ async def test_offline_sync_is_replay_safe_and_reduces_stock_once():
     assert len([effect for effect in connection.state["effects"] if effect[0] == "settlement"]) == 1
     settlement = next(effect for effect in connection.state["effects"] if effect[0] == "settlement")
     assert settlement[1][2] == Decimal("100.00")
+    assert [j["ref_type"] for j in connection.state["ledger"].journals] == ["sale", "payment"]
     assert connection.stock.at(PRODUCT) == Decimal("9")
 
 
@@ -332,7 +351,7 @@ async def test_offline_sync_keeps_omitted_collection_unpaid_without_settlement()
         }],
     }]
 
-    result = await pos_offline_punch(context, payload, None, BranchChoice(None))
+    result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
 
     assert result["status"] == "success"
     invoice = connection.state["invoices"]["POS-LOCAL-UNPAID"]
@@ -340,6 +359,7 @@ async def test_offline_sync_keeps_omitted_collection_unpaid_without_settlement()
     assert invoice["amount_paid"] == Decimal("0")
     assert invoice["balance_due"] == Decimal("10.00")
     assert invoice["pos_tender"] == "credit"
+    assert invoice["created_by"] == SELLER["uid"]
     assert not any(effect[0] == "settlement" for effect in connection.state["effects"])
 
 
@@ -370,7 +390,7 @@ async def test_offline_sync_rejects_insufficient_aggregate_stock():
         ],
     }]
 
-    result = await pos_offline_punch(context, payload, None, BranchChoice(None))
+    result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
 
     assert result["status"] == "failed"
     assert result["synced_count"] == 0
@@ -400,7 +420,7 @@ async def test_offline_sync_rolls_back_a_failed_order():
         }],
     }]
 
-    result = await pos_offline_punch(context, payload, None, BranchChoice(None))
+    result = await pos_offline_punch(context, payload, SELLER, BranchChoice(None))
 
     assert result["status"] == "failed"
     assert result["synced_count"] == 0

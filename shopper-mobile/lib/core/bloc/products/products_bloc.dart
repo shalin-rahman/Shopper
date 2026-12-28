@@ -1,3 +1,4 @@
+import 'package:dartz/dartz.dart';
 import '../../../core/usecase/usecase.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
@@ -42,7 +43,18 @@ class ProductsSearched extends ProductsEvent {
   List<Object?> get props => [query];
 }
 
-class ProductsRefreshed extends ProductsEvent {}
+class ProductsRefreshed extends ProductsEvent {
+  /// The text in the search box, so a refresh keeps showing what was searched for.
+  final String query;
+
+  const ProductsRefreshed({this.query = ''});
+
+  @override
+  List<Object?> get props => [query];
+}
+
+// Repeats the search on newly saved products, without a loading state.
+class _SearchRepeated extends ProductsEvent {}
 
 class AdjustStockRequested extends ProductsEvent {
   final String sku;
@@ -106,91 +118,95 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
   final AdjustStockUseCase adjustStockUseCase;
   final SyncAdjustmentsUseCase syncAdjustmentsUseCase;
 
+  /// The products on this phone, shown while the server is asked for newer ones.
+  final Future<List<Product>> Function()? savedProducts;
+
+  // A slow answer must not replace what a later search or refresh shows.
+  int _latest = 0;
+  String _query = '';
+
   ProductsBloc({
     required this.getProductsUseCase,
     required this.searchProductsUseCase,
     required this.adjustStockUseCase,
     required this.syncAdjustmentsUseCase,
+    this.savedProducts,
   }) : super(ProductsInitial()) {
     on<ProductsLoaded>(_onProductsLoaded);
     on<ProductsSearched>(_onProductsSearched);
     on<ProductsRefreshed>(_onProductsRefreshed);
+    on<_SearchRepeated>((_, emit) => _search(emit));
     on<AdjustStockRequested>(_onAdjustStockRequested);
     on<SyncAdjustmentsRequested>(_onSyncAdjustmentsRequested);
   }
 
-  Future<void> _onProductsLoaded(
-    ProductsLoaded event,
-    Emitter<ProductsState> emit,
-  ) async {
-    emit(ProductsLoading());
-
-    final result = await getProductsUseCase(
+  Future<void> _onProductsLoaded(ProductsLoaded event, Emitter<ProductsState> emit) {
+    _query = '';
+    return _load(
+      emit,
       GetProductsParams(
         limit: event.limit,
         offset: event.offset,
         category: event.category,
         searchQuery: event.searchQuery,
       ),
-    );
-
-    result.fold(
-      (failure) {
-        if (failure is ValidationFailure) {
-          emit(ProductsError(failure.errors?.isNotEmpty == true ? failure.errors!.first : failure.message));
-        } else {
-          emit(ProductsError(failure.message));
-        }
-      },
-      (products) => emit(ProductsLoadSuccess(products: products)),
+      savedFirst: event == const ProductsLoaded(),
     );
   }
 
-  Future<void> _onProductsSearched(
-    ProductsSearched event,
-    Emitter<ProductsState> emit,
-  ) async {
-    if (event.query.isEmpty) {
-      emit(ProductsInitial());
+  Future<void> _onProductsRefreshed(ProductsRefreshed event, Emitter<ProductsState> emit) {
+    _query = event.query.trim();
+    return _load(emit, const GetProductsParams(), savedFirst: _query.isEmpty);
+  }
+
+  Future<void> _onProductsSearched(ProductsSearched event, Emitter<ProductsState> emit) async {
+    _query = event.query.trim();
+    if (_query.isEmpty) {
+      add(const ProductsLoaded());
       return;
     }
-
     emit(ProductsLoading());
-
-    final result = await searchProductsUseCase(
-      SearchProductsParams(event.query),
-    );
-
-    result.fold(
-      (failure) {
-        if (failure is ValidationFailure) {
-          emit(ProductsError(failure.errors?.isNotEmpty == true ? failure.errors!.first : failure.message));
-        } else {
-          emit(ProductsError(failure.message));
-        }
-      },
-      (products) => emit(ProductsLoadSuccess(products: products)),
-    );
+    await _search(emit);
   }
 
-  Future<void> _onProductsRefreshed(
-    ProductsRefreshed event,
-    Emitter<ProductsState> emit,
-  ) async {
+  Future<void> _load(Emitter<ProductsState> emit, GetProductsParams params, {required bool savedFirst}) async {
+    final request = ++_latest;
     emit(ProductsLoading());
 
-    final result = await getProductsUseCase(
-      const GetProductsParams(),
-    );
+    if (savedFirst) {
+      final saved = await _saved();
+      if (request == _latest && saved.isNotEmpty) emit(ProductsLoadSuccess(products: saved));
+    }
 
+    final result = await getProductsUseCase(params);
+    if (_query.isNotEmpty && result.isRight()) {
+      add(_SearchRepeated());
+    } else if (request == _latest) {
+      _show(result, emit);
+    }
+  }
+
+  // An unreadable database is no reason to stop: the server may still answer.
+  Future<List<Product>> _saved() async {
+    try {
+      return await savedProducts?.call() ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _search(Emitter<ProductsState> emit) async {
+    if (_query.isEmpty) return;
+    final request = ++_latest;
+    final result = await searchProductsUseCase(SearchProductsParams(_query));
+    if (request == _latest) _show(result, emit);
+  }
+
+  void _show(Either<Failure, List<Product>> result, Emitter<ProductsState> emit) {
     result.fold(
-      (failure) {
-        if (failure is ValidationFailure) {
-          emit(ProductsError(failure.errors?.isNotEmpty == true ? failure.errors!.first : failure.message));
-        } else {
-          emit(ProductsError(failure.message));
-        }
-      },
+      (failure) => emit(ProductsError(
+        failure is ValidationFailure && failure.errors?.isNotEmpty == true ? failure.errors!.first : failure.message,
+      )),
       (products) => emit(ProductsLoadSuccess(products: products)),
     );
   }
@@ -223,7 +239,7 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
     
     result.fold(
       (failure) => emit(ProductsError(failure.message)),
-      (_) => add(ProductsRefreshed()),
+      (_) => add(const ProductsRefreshed()),
     );
   }
 }

@@ -27,6 +27,31 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 auth_scheme = HTTPBearer(auto_error=False)
 
 
+async def _current_staff(request: Request, ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """The token's staff row, read once per request. 401 when the account or session has ended."""
+    cached = getattr(request.state, "staff", None)
+    if cached is not None:
+        return cached
+    try:
+        uid = UUID(str(payload.get("uid")))
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    async with ctx.transaction() as conn:
+        row = await conn.fetchrow(
+            "SELECT id, role, is_active, sessions_valid_from FROM tenant_data.staff WHERE id = $1",
+            uid,
+        )
+    if row is None or not row["is_active"]:
+        raise HTTPException(status_code=401, detail="This account is not active")
+    valid_from = row["sessions_valid_from"]
+    if valid_from is not None and float(payload.get("iat") or 0) < valid_from.timestamp():
+        raise HTTPException(status_code=401, detail="Session ended. Sign in again")
+    request.state.staff = dict(row)
+    # tenant_transaction writes this name in the change log.
+    request.state.staff_id = str(row["id"])
+    return request.state.staff
+
+
 def has_role(allowed_roles: list[str]):
     async def dependency(
         request: Request,
@@ -58,23 +83,29 @@ def has_role(allowed_roles: list[str]):
                 settings.jwt_secret_key,
                 algorithms=[settings.jwt_algorithm],
             )
-            role = payload.get("role")
-            if role not in allowed_roles:
-                raise HTTPException(status_code=403, detail="Insufficient permissions")
             ctx = await resolve_tenant_ctx(request, settings)
             if str(payload.get("tid") or "") != str(ctx.tenant_id):
                 raise HTTPException(
                     status_code=403,
                     detail="Token tenant does not match the requested tenant",
                 )
+            # The role comes from the database, so a change applies to the next request.
+            # Unit tests run without a database and use the token's role.
+            if not (settings.testing and getattr(request.app.state, "db_pool", None) is None):
+                staff = await _current_staff(request, ctx, payload)
+                payload["role"] = staff["role"]
+            if payload.get("role") not in allowed_roles:
+                raise HTTPException(status_code=403, detail="Insufficient permissions")
             return payload
         except jwt.PyJWTError:
             raise HTTPException(status_code=401, detail="Invalid token")
     return dependency
 
+MANAGER_ROLES = ["admin", "manager"]
+
 StaffDep = Annotated[dict[str, Any], Depends(has_role(["admin", "manager", "accountant", "cashier"]))]
 AccountantDep = Annotated[dict[str, Any], Depends(has_role(["admin", "manager", "accountant"]))]
-ManagerDep = Annotated[dict[str, Any], Depends(has_role(["admin", "manager"]))]
+ManagerDep = Annotated[dict[str, Any], Depends(has_role(MANAGER_ROLES))]
 AdminDep = Annotated[dict[str, Any], Depends(has_role(["admin"]))]
 
 
@@ -86,16 +117,28 @@ class BranchChoice:
         # Set for roles that may only work at their own branch.
         self.staff_uid = staff_uid
 
+    async def _home_branch(self, conn) -> UUID:
+        staff = await conn.fetchrow(
+            "SELECT branch_id FROM tenant_data.staff WHERE id = $1", self.staff_uid
+        )
+        if staff is None:
+            raise HTTPException(status_code=403, detail="Unknown staff member")
+        # A staff member with no branch set works at the main branch.
+        return staff["branch_id"] or await main_branch_id(conn)
+
+    async def check_access(self, conn, branch_id: UUID) -> None:
+        """Refuse a branch-limited caller acting on a record that belongs to another branch."""
+        if self.staff_uid is not None and branch_id != await self._home_branch(conn):
+            raise HTTPException(status_code=403, detail="You can only work at your own branch")
+
+    async def resolve_for(self, conn, branch_id: UUID) -> UUID:
+        """Resolve a record's own branch, ignoring the request header, with the same checks as resolve()."""
+        return await BranchChoice(branch_id, self.staff_uid).resolve(conn)
+
     async def resolve(self, conn) -> UUID:
         branch_id = self.branch_id
         if self.staff_uid is not None:
-            staff = await conn.fetchrow(
-                "SELECT branch_id FROM tenant_data.staff WHERE id = $1", self.staff_uid
-            )
-            if staff is None:
-                raise HTTPException(status_code=403, detail="Unknown staff member")
-            # A staff member with no branch set works at the main branch.
-            home = staff["branch_id"] or await main_branch_id(conn)
+            home = await self._home_branch(conn)
             if branch_id is not None and branch_id != home:
                 raise HTTPException(status_code=403, detail="You can only work at your own branch")
             branch_id = home

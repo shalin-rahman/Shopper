@@ -2,8 +2,8 @@ from core.storefront_url import tenant_storefront_url
 
 
 def test_unset_base_uses_shopper_domain():
-    assert tenant_storefront_url(None, "acme") == "https://acme.shopper.com"
-    assert tenant_storefront_url("", "acme") == "https://acme.shopper.com"
+    assert tenant_storefront_url(None, "acme") == "http://acme.localhost"
+    assert tenant_storefront_url("", "acme") == "http://acme.localhost"
 
 
 def test_plain_base_gets_subdomain():

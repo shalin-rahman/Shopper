@@ -74,7 +74,7 @@ describe('SettingsPageComponent', () => {
     const page = fixture.componentInstance;
     expect(page.moduleKeys().length).toBe(6);
     expect(Object.values(page.form!.module_access).every((on) => on)).toBeTrue();
-    expect(fixture.nativeElement.querySelectorAll('input[role="switch"]').length).toBe(6);
+    expect(fixture.nativeElement.querySelectorAll('[aria-labelledby="settings-modules"] input[role="switch"]').length).toBe(6);
     page.save();
     expect(api.update).not.toHaveBeenCalled();
   });
@@ -169,6 +169,37 @@ describe('SettingsPageComponent', () => {
     expect(page.dirtyCount()).toBe(1);
     page.save();
     expect(page.message()?.key).toBe('settings.vatRange');
+  });
+
+  it('keeps "no limit" and a limit of 0 apart', () => {
+    const page = create();
+    expect(page.form!.default_credit_limit).toBeNull();
+    page.form!.default_credit_limit = 0;
+    expect(page.changes()).toEqual({ default_credit_limit: 0 });
+    page.form!.default_credit_limit = -1;
+    page.save();
+    expect(page.message()?.key).toBe('settings.creditRange');
+    page.form!.default_credit_limit = null;
+    expect(page.changes()).toEqual({});
+  });
+
+  it("lets a cashier discount 5% until told otherwise, and checks the range", () => {
+    const page = create();
+    expect(page.form!.cashier_discount_limit_pct).toBe(5);
+    page.form!.cashier_discount_limit_pct = 10;
+    expect(page.changes()).toEqual({ cashier_discount_limit_pct: 10 });
+    page.form!.cashier_discount_limit_pct = 101;
+    page.save();
+    expect(page.message()?.key).toBe('settings.discountRange');
+  });
+
+  it('rounds to 2 decimals until told otherwise, and sends only the changed rounding', () => {
+    const page = create();
+    expect([page.form!.sale_line_decimals, page.form!.purchase_line_decimals, page.form!.bill_total_decimals]).toEqual([2, 2, 2]);
+    page.form!.bill_total_decimals = 0;
+    expect(page.changes()).toEqual({ bill_total_decimals: 0 });
+    page.form!.bill_total_decimals = 2;
+    expect(page.changes()).toEqual({});
   });
 
   it('picks the receipt name by the same rule as the server', () => {

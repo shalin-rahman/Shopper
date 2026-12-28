@@ -1,141 +1,113 @@
 # Shopper Platform Tasks
 
-> **Pick work from the [master plan](../../../docs/superpowers/plans/2026-11-13-master-plan.md)** (2026-11-13). Every open item below is mapped to a session ID there. This file keeps history and evidence; it is refreshed in session G3, not after each session.
+> **Pick work from the [master plan](../../../docs/superpowers/plans/2026-11-13-master-plan.md).** This file holds only the status of each requirement and what is open. Finished items, evidence and older handoff notes: [history](../../../docs/archive/2026-12-24-tasks-history.md) (search it, do not read it whole). When a session is done, remove its open item here and replace the latest run below; its evidence goes to the [finished sessions](../../../docs/superpowers/plans/2026-11-13-master-plan-done.md).
 
-## Priority A: requirement alignment
-- [x] Confirm requirement source of truth in [docs/ShopperRequirements.txt](../../../docs/ShopperRequirements.txt)
-- [x] Record repository evidence and unresolved issues in the spec
-- [x] Keep implementation status separate from intended behavior
-
-## Priority B: tenant and security
+## Requirements
 - [ ] REQ-BR-001 — Tenant model and routing (evidence: unit tests; live wildcard DNS check X4)
-- [ ] REQ-BR-002 — Tenant isolation and access control
-- [ ] REQ-NFR-001 — Security by default
-- [ ] REQ-NFR-002 — Auditability
+- [x] REQ-BR-002 — Tenant isolation and access control (RLS and tenant-key integration tests)
+- [x] REQ-BR-003 — Product catalog management
+- [x] REQ-BR-004 — Sales and invoice lifecycle
+- [x] REQ-BR-005 — Inventory control and stock movement
+- [x] REQ-BR-006 — Offline POS sync and offline punch (device check of the app: X7)
+- [ ] REQ-BR-007 — Payments and gateways (X1 provider contracts, X4 live gateway payment)
+- [x] REQ-BR-008 — Reporting and compliance (`test_reports_and_admin.py`)
+- [x] REQ-BR-009 — Public storefront and marketplace (`test_public_and_lifecycle.py`)
+- [x] REQ-BR-010 — Admin and platform controls (`test_reports_and_admin.py`)
+- [ ] REQ-NFR-001 — Security by default (stays open until the live deploy checks, X4)
+- [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
-## Priority C: commerce operations
-- [ ] REQ-BR-003 — Product catalog management
-- [ ] REQ-BR-004 — Sales and invoice lifecycle
-- [ ] REQ-BR-005 — Inventory control and stock movement
-- [ ] REQ-BR-006 — Offline POS sync and offline punch
-- [ ] REQ-BR-007 — Payments and gateways
+## Open (in the order of the master plan Tracker)
+- [ ] U5: check the till's discount and customer screens on a phone.
+- [ ] U6: try shifts on a phone and the day-end report on a printer.
+- [ ] R8: check the size and colour choice on a phone.
+- [ ] U13: the shop's admin edits any saved entry, with old and new values in the change log; managers cancel a wrong expense, collection, payment or purchase order; add and rename expense categories; rename product categories; change own password.
+- [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock.
+- [ ] V8: error reports from the API, the web and the phone on the platform admin page, and an outside check with e-mail alerts.
+- [ ] U15 (one session with V17): trial end date, subscription payments, a dry run before shops are suspended.
+- [ ] V17 (one session with U15): the platform admin page reminds the owner to delete a closed shop's data after 90 days, as the terms promise.
+- [ ] U16: platform admin reports: shops, billing, activity, changes.
+- [ ] U10: Gate: a grocery and a cloth shop.
+- [ ] V2: purchase VAT.
+- [ ] V9: HSTS and CSP headers; a sign-in limit per account.
+- [ ] V10: the till says when its prices are old.
+- [ ] V11: CI fails on known security faults in dependencies and on lint errors.
+- [ ] V12: the rest: consent at registration; the monthly sales total in the platform report for shops that agreed. The user gave the legal details and rules (2026-12-24, in the draft); the user approved both texts the same day (D28). Left for the user: support hours, and approval of the sentences V12 adds.
+- [ ] V13: The API, web and Render containers run as root; CI does not check the OpenResty configuration.
+- [ ] V14: Sales sent to the server are never removed from the phone; a setting per shop, 30 days at first (D26).
+- [ ] V15: server limits as settings, old owner accounts.
+- [ ] V16: operator's details and the buyer-number limit from the server.
+- [ ] V18: checks at the start and at sign-in (TESTING on a server, token expiry, request size, link signing).
+  - [ ] `TESTING=true` gives a guest admin access on demo or localhost and skips start checks: refuse it with a real root domain.
+  - [ ] Short admin key, open CORS and tenant override are accepted at start: refuse them.
+  - [ ] A token without expiry is accepted: require expiry, user and shop.
+  - [ ] An unknown user name answers faster, and passwords have no length limit: same check for both, limit 128.
+  - [ ] Log lines do not escape the message: write real JSON.
+  - [ ] The API has no request size limit: refuse over 2 MB.
+  - [ ] Checkout links are signed with the JWT secret itself: use a separate derived key.
+- [ ] V19: limits on public sign-up, certificates and storefront; gateway call outside the transaction (D35).
+  - [ ] Anyone can create unlimited shops, including `www` or `admin`: limit per address, reserve names.
+  - [ ] A new shop signs in at once: optional owner approval.
+  - [ ] A certificate is requested for any subdomain, so the Let's Encrypt limit can be used up: only existing shops.
+  - [ ] The payment gateway is called inside a transaction, so a slow gateway can stall the API: call it outside.
+  - [ ] Storefront and marketplace search have loose limits: escape, cap length, offset and shops searched.
+  - [ ] The public checkout returns the whole invoice record: list the fields.
+- [ ] V20: HTTPS redirect, gateway settings, Compose ports and passwords.
+  - [ ] OpenResty serves sign-in over plain HTTP, shows its version and sets no TLS versions: redirect, hide, TLS 1.2 and 1.3.
+  - [ ] Access logs keep checkout link signatures: log the path only.
+  - [ ] Render takes the visitor address from a header that may be forged: trust only a safe one.
+  - [ ] Compose opens database, Redis (no password) and API ports to all, with default passwords: bind to localhost, require passwords.
+- [ ] V21: gateway passwords encrypted, fixed dependencies, clean image (D36).
+  - [ ] Gateway passwords and private keys are plain text, also in backups: encrypt them, existing rows too, and never return them.
+  - [ ] Dependencies are not locked, test packages are in the image, a local `.env` can be copied into it: lock, split, add `.dockerignore`.
+- [ ] V22: phone backup of app data, customers in plain storage, HTTPS only.
+  - [ ] Android can back up the app's data off the phone: switch it off.
+  - [ ] Nothing forces HTTPS in a release build: refuse `http`.
+  - [ ] Till customers (names, phones, dues) are in plain storage: move them to the local database.
+  - [ ] Release builds are not obfuscated: obfuscate.
+- [ ] V23, V24: lists in pages, a query per order, indexes, delta sync; web paging.
+  - [ ] Most lists return every row: page and search them (measure first on large data).
+  - [ ] Purchase orders run one query per order: one query.
+  - [ ] Name search has no trigram index, and some date indexes seem missing: add what `EXPLAIN` shows.
+  - [ ] The till downloads everything at each sync: send only changes.
+  - [ ] V24: web pages and pickers load whole lists: page and search on the server.
+- [ ] V25: phone with many products (1,000 limit).
+  - [ ] One phone method reads at most 1,000 products: remove the limit.
+  - [ ] Products are filtered in memory with no local index: query and index.
+  - [ ] Sync downloads everything: ask only for changes.
+- [ ] V26: load check, workers and connection pools.
+  - [ ] One API worker, 10 connections, own-database pools never closed: make them limits and settings.
+  - [ ] No load check exists: run one at 1, 10 and 50 users.
+- [ ] V27: smaller audit findings.
+  - [ ] Staff passwords need only 8 characters; common ones are accepted.
+  - [ ] The admin API key has no attempt limit.
+  - [ ] The web keeps the admin key and sign-in token in `sessionStorage`, readable by injected script (V9's CSP lowers the risk).
+  - [ ] Backups kept on the server's volume are not encrypted (the off-site copy is).
+  - [ ] Tokens name no issuer or audience.
+- [ ] V6: Gate: pilot shop.
 
-### Current commerce implementation evidence
-- [x] Validate non-negative product prices and stock, and lock products during stock adjustments.
-- [x] Keep stock receipts, adjustments, and transfers tenant-scoped and aligned with on-hand quantities.
-- [x] Persist invoice discounts and invoice lines with tenant IDs; keep draft invoices inventory-neutral.
-- [x] Include allocated POS discounts in VAT register rows, reports, and exports.
-- [x] Record sale returns against original invoice lines and reject quantities beyond the unreturned balance.
-- [x] Make offline POS sync replay-safe and roll back failures per order.
-- [ ] Run database-backed integration tests for product, invoice, return, and POS flows. → master plan A4, D1.
-- [x] Add location-level stock balances so branch transfers preserve destination inventory. Done 2026-10-23 with migration 030 (branches, stock_levels) and services/stock.py.
+### Waits for something outside
+- [ ] V7: The user must make the real signing key and keep two copies.
+- [ ] V3: VAT consultant review.
+- [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
+- [ ] X7: Scan with a real phone camera, and the other device checks.
 
-### Payment and settlement implementation evidence
-- [x] Require positive, precision-bounded payment amounts and associate gateway payments with invoices.
-- [x] Lock invoices and reserve against pending plus completed payments before starting another installment.
-- [x] Derive invoice paid/balance/status values from completed gateway and POS settlement records.
-- [x] Record only collected amounts for finalized offline POS sales; omitted `amount_paid` means unpaid, while a missing tender retains the API's cash default.
-- [x] Match successful IPNs to amounts, avoid downgrading completed payments, and allow failed callbacks to be followed by a later success.
-- [x] Apply migrations 025 and 026 against PostgreSQL. Done 2026-10-24: migrations 01 to 031 applied on local Postgres 18.2 (scratch DB). Payment initiation and callbacks were not run against live gateways.
-- [x] Fail closed for bKash/Nagad initiation and callbacks until approved provider-authenticated verification contracts are available.
-- [ ] Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. → master plan X1 (blocked on provider contracts).
+## Waiting on outside input or deferred
+- CI (with the database and browser jobs) and CodeQL are green on 390bf25 (2026-12-24), including the backup test and the image publish. The link check has not run on GitHub.
+- X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. X8 is closed: CI published the images on 050515f. Details in the master plan, "Blocked and deferred".
+- Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
-## User-prioritized execution queue
-- [x] REQ-BR-007 — Implement callback verification boundaries and reconcile completed payments against invoice balances; live PostgreSQL verification remains pending.
-- [ ] REQ-BR-008/009/010 — Verify reports, storefront, marketplace, and admin business flows.
-  - [x] Fix marketplace search failing on undefined database-pool access, observed in smoke tests.
-  - [x] Return the expected unavailable-database response when tenant pool state is absent.
-  - [ ] Verify non-empty global marketplace results through an explicitly public, RLS-safe data path; current smoke tests run without PostgreSQL. → master plan D2.
-- [ ] REQ-BR-002 / REQ-NFR-001/002 — Complete tenant-isolation, security, and audit validation.
-  - [x] Bind staff JWT tenant claims to the resolved request tenant and limit the no-token development bypass to testing mode.
-  - [x] Explicitly prevent the shopper_app database role from being superuser or bypassing RLS.
-  - [x] Add tenant-qualified foreign keys and PostgreSQL assertions for settlement visibility and cross-tenant invoice references.
-  - [x] Run RLS integration checks against a configured PostgreSQL app-role connection. Done 2026-11-06 on the scratch DB as a login role that is a member of shopper_app: all 6 tests in test_rls_isolation.py pass (see the handoff notes for the command).
-
-## Review remediation queue (2026-10-20)
-- [x] Record approved behavior: omitted POS `amount_paid` means unpaid; specific MFS choices; product-level marketplace opt-in; provider callbacks fail closed without provider contracts.
-- [x] REQ-BR-003 — Add product stock to schema/migrations and enforce tenant-qualified category references.
-- [x] REQ-BR-004/006/007 — Record offline partial payments accurately; omitted amount means zero; add issued invoice status; zero settlement for credit/unpaid sales; reject overpayment.
-- [x] REQ-BR-005/006 — Validate aggregate stock availability under row locks and enforce non-negative DB quantity.
-- [x] REQ-BR-006/007 — Align mobile and API tender values for bKash/Nagad/Rocket, card, cash, and credit.
-- [x] REQ-BR-007 — Fail closed for unsupported bKash/Nagad verification and compare SSLCommerz provider-verified order, transaction, amount, currency, and status with the local payment. Full bKash/Nagad support is blocked on approved provider API details.
-- [x] REQ-BR-008 — Calculate ITR COGS from stock movement/FIFO cost evidence.
-- [x] REQ-BR-009 — Add default-private product marketplace opt-in and constrained RLS-safe public search function.
-- [x] REQ-BR-001 — Return explicit 403 response from tenant middleware when tenant resolution fails.
-- [x] Add focused unit/API coverage for the corrected behavior.
-- [x] Run PostgreSQL migration/RLS verification. Done 2026-10-24 on a local scratch DB, as the shopper_app role: all migrations applied, 027/030/031 reran cleanly, and a refund and RLS smoke test passed.
-- [x] Fix local product barcode mapping and declare `mocktail` as a direct test dependency; full Flutter tests pass and `flutter analyze` is clean.
-- [x] Update release/task evidence after implementation and validation; retain external integration and database deployment gates as pending.
-
-## Review remediation and leftovers (2026-10-23 to 2026-10-24)
-Plans, with per-task notes: [review remediation](../../../docs/superpowers/plans/2026-10-23-review-remediation.md), [per-branch stock](../../../docs/superpowers/plans/2026-10-23-per-branch-stock.md), [leftovers](../../../docs/superpowers/plans/2026-10-23-leftovers.md).
-
-- [x] Phase 1 of the review: tenant onboarding, startup refuses weak secrets (JWT_SECRET_KEY is required), storefront respects marketplace opt-in, payment integrity, report fixes, DB hardening (027), mobile sends 2-decimal money.
-- [x] Phase 2: per-branch stock (030), web marketplace switch and search on products, /payments review page.
-- [x] Leftovers (031): debit note fix, one purchase-return route, legacy transfer table dropped when empty, transfer by product_id, POS sync per branch, staff.branch_id limits cashier and accountant to their branch, fewer audit rows.
-- [x] Leftover features: web login (/login, auth guard, Bearer interceptor), invoice issue and cancel on the web, public /checkout/:id pay-link page, payment refunds (payment_refunds table, POST and GET /v1/tenant/payments/{id}/refunds, "Record refund" on /payments).
-- [x] Migration 019: the po_lines policy used a tenant_id column that po_lines does not have, so every fresh DB failed at 019. Fixed.
-- [x] Printed invoice QR links last PRINTED_CHECKOUT_LINK_DAYS days (default 30, range 1 to 365). Links shown on screen still last 24 hours.
-- [x] GET /v1/tenant/payments/{id}/refunds returns 404 for an unknown payment.
-- [x] PATCH /v1/tenant/products/{id} with stock_quantity returns 409 when another branch holds stock. Use /v1/tenant/inventory/adjust for per-branch changes.
-- [x] GET /v1/tenant/settings fixed (it returned 500). PATCH /v1/tenant/settings added, manager only, body TenantSettingsUpdate. Both checked on the scratch DB.
-- [x] Review fixes (2026-11-06):
-  - A refund on a completed payment frees that amount, so the invoice can be paid again (reserve_invoice_payment now matches refresh_invoice_balance).
-  - The web interceptor sends a 401 to /login only when a token was sent. Checkout customers have no token and stay on the page.
-  - docker-compose defaults ALLOW_TENANT_OVERRIDE to false.
-  - Purchase returns need a received PO. Each product must be on the PO, and the total returned cannot pass the PO line qty. Cost comes from the PO line, not today's buy_price. The PO total drops by cost without VAT; the debit note keeps the VAT.
-  - Checkout error messages are translated (checkout.noPaymentPage, checkout.payFailed).
-
-### Still open
-- [x] Printed QR links and gateway return URLs now put the tenant subdomain in front of STOREFRONT_PUBLIC_BASE_URL (core/storefront_url.py), or fill a `{subdomain}` placeholder in it (2026-11-06). Wildcard DNS and TLS must cover the host. Still check on the real deploy.
-- [x] Product QR payloads now use the subdomain rule (`https://{sub}.{base}/p/{sku}`) through core/storefront_url.py, like invoice QR links (2026-11-06). No backfill: products created before this keep the old path-prefix payload until they are edited or recreated.
-- [ ] Rocket gateway returns 501. bKash and Nagad fail closed until provider contracts arrive. → X1 (blocked).
-- [x] Foreign key checks bypassed RLS. Migration 032 makes every tenant foreign key include `tenant_id` (35 links, plus `po_lines.tenant_id`). Applied on the scratch DB, and integration tests show one shop cannot point at another's rows (C1, C2, 2026-11-27).
-- [x] Web /settings page for tenant settings (manager only), 2026-11-06: route, nav link, PATCH in the service, page, spec and en/bn strings. Shared form parts (field, notice, segmented, switch) and the --shopper-muted/-tint/-focus-ring/-danger tokens moved to src/styles.scss so the page style fits the budget (2.73 kB; warns over 2 kB, fails over 4 kB). Checked in a browser at 1440, 390 and 360 px (no sideways scroll, save sends only changed fields).
-- [x] Web layout and theme fixes, 2026-11-06 (commit a086c86 plus later uncommitted work):
-  - Header nav has its own row that scrolls sideways at every width. Phones now get a nav. The current page is marked and kept in view.
-  - tailwind.config.js maps the shopper-* colors to the --shopper-* tokens with color-mix. Classes like bg-shopper-primary/10 and hover:bg-shopper-* now emit CSS. Before this they did nothing on every page.
-  - Header theme dots use each theme's own primary. Theme names are translated (settings.themeNames).
-  - Tokens added for the six themes that had none. Cyberpunk primary darkened to #d000d0 so white text passes 4.5:1.
-  - Footer translated (footer.rights), dead "Security / Privacy / Infrastructure" items removed. Logo is a real link. EN/BN buttons have aria-pressed.
-  - .animate-in (used on 12 pages) is defined in styles.scss. No Tailwind plugin provides it. Off under reduced motion.
-- [x] Web: looked over all pages (B6, 2026-11-22). Fixed sideways scroll at 360 px on home, procurement tabs and suppliers. Bangla letter-spacing and pale grey text fixed in B7.
-- [x] Web: nav links hide by role and by module. The Admin link left the staff nav (B1, B2, 2026-11-22; decisions D1, D3).
-- [x] Web: /settings asks before you leave with unsaved changes (B3, 2026-11-22).
-- [x] Web: no theme switch on screens under 1024 px except the /settings page. Verified 2026-11-13: the header theme dots are `hidden lg:flex`; /settings has its own picker.
-- [x] Web: Playwright tests check every page for sideways scroll, /settings at 360 px in Bangla included (B6, 2026-11-22; e2e 37 passed).
-- [x] Repo: .gitattributes stores text as LF (2026-11-13, commit 1fff976).
-- [x] The QR link expiry stays an app setting (decision D5, 2026-11-13). Reopen only if a tenant asks (X6).
-- [x] DB-backed RLS integration tests run against the scratch DB (2026-11-06): 11 passed, 1 skipped. The test cleanup deleted tenants directly, which failed: the cascade hits audited tables, and their audit trigger writes a row for a tenant that is already gone (audit_log_tenant_id_fkey). Cleanup now deletes the audited rows and audit_log rows first. The app itself never deletes tenants.
-- [x] test_pos_e2e.py runs against the scratch DB (A4, 2026-11-27). It found that every stock-in failed on a real DB since 013. Migration 033 fixes this, and adds cost layers for stock that had none. Product, invoice, return and refund flows (D1), marketplace search and tenant status (D2) have DB-backed tests too.
-- [x] Marketplace search lists trialing and past_due shops as well as active ones. Migration 035 (D3, 2026-11-27).
-- [ ] Out of scope from the per-branch stock plan: per-branch FIFO costing (X2, deferred), branch on invoices and POS sales (F2), a branches screen on the web (F1), per-branch stock in mobile (E1, E3), storefront orders taking stock (X5: no storefront ordering exists).
-
-### Found in the 2026-11-13 review (all planned in the master plan)
-- [x] Gateway IPN and return URLs are now built from STOREFRONT_PUBLIC_BASE_URL. Returns go to an API route that takes the POST and sends the browser on to /checkout/result (A2, 2026-11-22).
-- [x] Any staff role can read GET /v1/tenant/settings. The web loads settings after login through one store (A1, B1, 2026-11-22).
-- [x] The settings page shows module switches when module_access is `{}`. A missing key counts as on (B2, 2026-11-22).
-- [x] Accounts transfer, expenses and staff create take typed bodies. Transfers and supplier payments need accountant or above (A3, 2026-11-22; decision D2).
-- [ ] Mobile cannot talk to the API: fixed base URL with no tenant, login posts `{email}` to `/v1/auth/login`, calls `/auth/refresh`, `/auth/me`, `/v1/products`, `/v1/orders` that do not exist. → E1 to E4.
-- [x] All web page strings are in en.json and bn.json, and a unit test checks both files have the same keys (B4, B5, 2026-11-22).
-- [ ] CI runs only on main/master (work happens on dev2), and has no web unit tests or Flutter job. → G1.
-- [ ] One-off scripts tracked in apps/api (fix_*.py, refactor.py) and scratch/. → G2.
-
-### Handoff notes
-- 2026-11-27 (sessions A1 to D3, not yet committed): API unit 369 passed, 35 skipped; integration 28 passed, 0 skipped on shopper_verify; migrations 032, 033 and 035 applied there. Web on 2026-11-22: 97 unit tests passed, e2e 37 passed, ng build passes. Mobile not rerun.
-- 2026-11-13: API 318 passed, 19 skipped (rerun); ng build passes. The 2026-11-06 work is committed (1fff976).
-- API tests: `python -m pytest -q` in apps/api.
-- Integration tests, from apps/api, on a scratch DB only: set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (a superuser or migrate role, used to seed and clean up), `DATABASE_URL` (a login role with shopper_app's rights and no BYPASSRLS) and a `JWT_SECRET_KEY` of 32+ chars, then `python -m pytest tests/integration -q`. Locally the shopper_app password is unknown, so a test role was made: `CREATE ROLE shopper_verify_app LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS IN ROLE shopper_app` (drop it with `DROP ROLE shopper_verify_app`).
-- Web tests: `npx ng test --watch=false --browsers=ChromeHeadless` and `npx ng build` in apps/shopper-web.
-- Migrations are numbered SQL files in database/migrations, applied in order by database/init/02_apply_migrations.sh or database/run_migrations.py. Each must be safe to rerun. 034 is kept for master plan F2. After that, the next free number is 036.
-- Check migrations on a throwaway scratch database, never on a shared or production one.
-- The asyncpg pool has no JSONB codec. JSONB columns come back as text, so parse them, and write them as json.dumps(...) with a ::jsonb cast.
-- Lock order for stock: lock product rows (services.stock.lock_products) before lock_levels. A tenant-row lock taken before an audit insert must use FOR NO KEY UPDATE, or it deadlocks with the audit trigger's advisory lock.
-
-## Priority D: reporting and platform
-- [ ] REQ-BR-008 — Reporting and compliance
-- [ ] REQ-BR-009 — Public storefront and marketplace
-- [ ] REQ-BR-010 — Admin and platform controls
+## Latest run
+- 2026-12-27 (R7, R8, R5, migrations 063 to 065, drift schema 11): API unit 786 passed, 12 skipped; integration 429 passed; web 327 unit, 82 e2e, build ok; mobile 181 passed, analyze clean. Next session: U13.
+- 2026-12-27 (U12, R4, R3, migrations 060 to 062): API unit 773 passed, 12 skipped; integration 405 passed, 0 skipped; web 319 unit, 82 e2e, build ok; mobile not rerun (no change there). The next free migration number is 063.
+- 2026-12-26 (U6, migration 058): API unit 757 passed, 12 skipped; integration 365 passed, 0 skipped; web 306 unit, 72 e2e, build ok; mobile 180 passed, analyze clean. The next free migration number is 059.
+- 2026-12-26 (U7, no migration): API unit 750 passed, 12 skipped; integration 342 passed, 0 skipped; mobile 162 passed (19 new), analyze clean; web not rerun (no change there). Not tried on a real printer (X7). Next session: U4.
+- 2026-12-25 (U19, drift schema 8, no migration): mobile 143 passed (6 new), analyze clean; API and web not rerun (no change there). Not tried on a phone (X7). Next session: U7.
+- 2026-12-25 (U18 follow-up, migration 055: bill rounding inside sales income): API unit 738 passed, 12 skipped; integration 342 passed, 0 skipped (1 new); web 289 unit, 68 e2e, build ok. The next free migration number is 056.
+- 2026-12-25 (U18, migration 054): API unit 735 passed, 12 skipped; integration 341 passed, 0 skipped (12 new; full run repeated after fixing `test_rls_isolation.py`, whose fixture made later files fail in some orders); web 289 unit, 68 e2e, build ok; mobile 137 passed, analyze clean.
+- 2026-12-25 (U17, a pure move, no migration): API unit 706 passed, 12 skipped; integration 329 passed, 0 skipped; the same before and after the split. Next session: U18.
+- 2026-12-25 (U3, drift schema 7, no migration): mobile 137 passed, analyze clean; API unit 706 passed, 12 skipped; integration 329 passed, 0 skipped; web not rerun (no change there). Not tried on a phone (X7).
+- 2026-12-25 (U2, migration 053): API unit 706 passed, 12 skipped without `tests/integration`; integration 328 passed, 0 skipped (9 new); web 268 unit, 68 e2e, build ok. The next free migration number is 054.
+- 2026-12-24 (U1, no migration): API unit 691 passed, 12 skipped without `tests/integration`; integration 319 passed, 0 skipped (3 new); web and mobile not rerun (no change there).
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.
