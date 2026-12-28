@@ -1,5 +1,5 @@
 from __future__ import annotations
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query
@@ -7,13 +7,15 @@ from core.dependencies import AccountantDep, AdminDep, BranchDep, ManagerDep
 from schemas import (
     POCreate, POOut, POLineOut, 
     SupplierPaymentCreate, SupplierPaymentOut,
-    DebitNoteOut, POEdit, SupplierPaymentEdit
+    DebitNoteOut, POEdit, POReceive, SupplierPaymentEdit
 )
+from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from services import voids
 from services.ledger import PAYABLE, money_account_for, post_pair, post_receipt
 from services.packs import find_pack, piece_price, require_active
 from services.payment_settlement import once_per_request, request_id_used
+from services.purchase_receipts import ReceivedLine, goods_value, is_vat_registered, save_receipt, set_costs
 from services.stock import lock_products, record_movement
 from services.units import require_qty, shop_rounding
 
@@ -176,41 +178,156 @@ async def cancel_purchase_order(ctx: TenantCtxDep, po_id: UUID, _auth: Accountan
     return _po_row_to_out(row, lines)
 
 
-@router.post("/po/{po_id}/receive", status_code=200)
-async def receive_po(ctx: TenantCtxDep, po_id: UUID, auth: AccountantDep, branch: BranchDep):
+@router.post("/po/{po_id}/receive")
+async def receive_po(
+    ctx: TenantCtxDep, po_id: UUID, auth: AccountantDep, branch: BranchDep, body: POReceive | None = None,
+):
     """
-    Finalizes a PO and increases stock for all items.
+    Goods of an order arrive, all or in part, with the supplier's invoice. Without a body: all that is left.
     """
+    body = body or POReceive()
+    await once_per_request(body.request_id, lambda: _receive(ctx, po_id, body, auth, branch))
+    return {"status": "success", "message": "Inventory updated"}
+
+
+async def _receive(ctx, po_id: UUID, body: POReceive, auth, branch) -> None:
     async with ctx.transaction() as conn:
-        po = await conn.fetchrow("SELECT status, po_no, total_amount FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", po_id)
+        po = await conn.fetchrow(
+            "SELECT status, po_no, total_amount FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", po_id
+        )
+        # Before the checks below: a repeat finds nothing left to receive.
+        if body.request_id:
+            earlier = await conn.fetchval(
+                "SELECT po_id FROM tenant_data.purchase_receipts WHERE request_id = $1", body.request_id
+            )
+            if earlier == po_id:
+                return
+            if earlier:
+                raise request_id_used()
         if not po: raise HTTPException(status_code=404, detail="PO not found")
         if po["status"] == "received": raise HTTPException(status_code=400, detail="PO already received")
         if po["status"] == "canceled": raise HTTPException(status_code=409, detail="This order was cancelled")
+        invoice_date = body.supplier_invoice_date or shop_today()
+        if invoice_date > shop_today():
+            raise HTTPException(status_code=422, detail="The supplier's invoice date is in the future")
 
-        lines = await conn.fetch("SELECT * FROM tenant_data.po_lines WHERE po_id = $1 ORDER BY product_id", po_id)
-        
+        lines, given, complete = await _arrived(conn, ctx, po_id, body)
+        vat_claimed = await is_vat_registered(conn, ctx.tenant_id)
+        set_costs(lines, body.other_cost, vat_claimed)
+        vat = sum(line.vat_amount for line in lines)
+        owed = sum(line.goods_value for line in lines) + vat + body.other_cost
+
         branch_id = await branch.resolve(conn)
         # All at once, before the first audited write (see pos_offline_punch).
-        await lock_products(conn, [line["product_id"] for line in lines])
+        await lock_products(conn, [line.product_id for line in lines])
+        await save_receipt(
+            conn, ctx, po_id=po_id, branch_id=branch_id, lines=lines, invoice_date=invoice_date,
+            invoice_no=(body.supplier_invoice_no or "").strip() or None, other_cost=body.other_cost,
+            vat_entered=bool(given) and all(g.vat_rate is not None or g.vat_amount is not None for g in given.values()),
+            vat_claimed=vat_claimed, request_id=body.request_id, created_by=auth["uid"],
+        )
         for line in lines:
             await conn.execute(
                 "UPDATE tenant_data.products SET buy_price = $1, updated_at = now() WHERE id = $2",
-                line["unit_cost"], line["product_id"]
+                line.unit_cost, line.product_id
             )
-            await record_movement(
-                conn, ctx, branch_id, line["product_id"], "in", line["qty"], "po", po_id,
-                f"Received PO: {po_id}", unit_cost=line["unit_cost"],
+            tx = await record_movement(
+                conn, ctx, branch_id, line.product_id, "in", line.qty, "po", po_id,
+                f"Received PO: {po_id}", unit_cost=line.unit_cost,
             )
+            goods = given.get(line.po_line_id)
+            if goods and (goods.batch_no or goods.expiry_date):
+                await conn.execute(
+                    "UPDATE tenant_data.cost_layers SET batch_no = $2, expiry_date = $3 WHERE transaction_id = $1",
+                    tx["id"], (goods.batch_no or "").strip() or None, goods.expiry_date,
+                )
 
-        await conn.execute("UPDATE tenant_data.purchase_orders SET status = 'received', updated_at = now() WHERE id = $1", po_id)
-        # What the shop owes is the order's own total.
+        # The order's total grows by what its lines did not have. While goods are still to come,
+        # received_total is what the shop owes.
+        await conn.execute(
+            """
+            UPDATE tenant_data.purchase_orders
+            SET total_amount = total_amount + $2,
+                balance_due = GREATEST(total_amount + $2 - amount_paid, 0),
+                received_total = CASE WHEN $4 THEN NULL ELSE COALESCE(received_total, 0) + $3 END,
+                status = CASE WHEN $4 THEN 'received' ELSE 'partially_received' END,
+                updated_at = now()
+            WHERE id = $1
+            """,
+            po_id, vat + body.other_cost, owed, complete,
+        )
         await post_receipt(
-            conn, ctx, ref_type="purchase", ref_id=po_id, against=PAYABLE, paid=po["total_amount"],
-            value=sum(line["qty"] * line["unit_cost"] for line in lines), text=f"Goods received, order {po['po_no']}",
-            branch_id=branch_id, created_by=auth["uid"],
+            conn, ctx, ref_type="purchase", ref_id=po_id, against=PAYABLE, paid=owed,
+            value=sum(line.qty * line.unit_cost for line in lines), vat=vat if vat_claimed else 0,
+            text=f"Goods received, order {po['po_no']}", branch_id=branch_id, created_by=auth["uid"],
         )
 
-    return {"status": "success", "message": "Inventory updated"}
+
+async def _arrived(conn, ctx, po_id: UUID, body: POReceive):
+    """The lines that arrive now, what the shop gave for each, and whether the order is complete with them."""
+    rows = await conn.fetch(
+        """
+        SELECT l.*, p.unit, COALESCE((
+                   SELECT SUM(r.goods_value) FROM tenant_data.purchase_receipt_lines r WHERE r.po_line_id = l.id
+               ), 0) AS received_value
+        FROM tenant_data.po_lines l JOIN tenant_data.products p ON p.id = l.product_id
+        WHERE l.po_id = $1 ORDER BY l.product_id, l.id
+        """,
+        po_id,
+    )
+    given = {line.line_id: line for line in body.lines or []}
+    if given.keys() - {row["id"] for row in rows}:
+        raise HTTPException(status_code=400, detail="A line is not on this purchase order")
+    decimals = (await shop_rounding(conn, ctx.tenant_id)).purchase_line
+    lines, complete = [], True
+    for row in rows:
+        left = row["qty"] - row["received_qty"]
+        goods = given.get(row["id"])
+        qty = goods.qty if goods else (left if not given else Decimal("0"))
+        if qty > left:
+            raise HTTPException(status_code=400, detail="More goods than the order still has to come")
+        complete = complete and qty == left
+        if not qty:
+            continue
+        if goods:
+            require_qty(row["unit"], qty, left)
+        line = ReceivedLine(
+            row["id"], row["product_id"], qty, price=row["unit_cost"],
+            goods_value=goods_value(
+                row["line_total"], row["qty"], row["received_qty"], row["received_value"], qty, decimals
+            ),
+        )
+        if goods and goods.vat_amount is not None:
+            line.vat_rate, line.vat_amount = goods.vat_rate, goods.vat_amount
+        elif goods and goods.vat_rate is not None:
+            line.vat_rate = goods.vat_rate
+            line.vat_amount = (line.goods_value * goods.vat_rate / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        lines.append(line)
+    return lines, given, complete
+
+
+@router.post("/po/{po_id}/close", response_model=POOut)
+async def close_purchase_order(ctx: TenantCtxDep, po_id: UUID, _auth: AccountantDep):
+    """The rest of a partly received order will not come. What arrived stays, and is all that is owed."""
+    async with ctx.transaction() as conn:
+        status = await conn.fetchval(
+            "SELECT status FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE", po_id
+        )
+        if not status:
+            raise HTTPException(status_code=404, detail="PO not found")
+        if status != "partially_received":
+            raise HTTPException(status_code=409, detail="Only a partly received order can be closed")
+        row = await conn.fetchrow(
+            """
+            UPDATE tenant_data.purchase_orders
+            SET status = 'received', total_amount = received_total, received_total = NULL,
+                balance_due = GREATEST(received_total - amount_paid, 0), updated_at = now()
+            WHERE id = $1 RETURNING *
+            """,
+            po_id,
+        )
+        return _po_row_to_out(row, await conn.fetch("SELECT * FROM tenant_data.po_lines WHERE po_id = $1", po_id))
+
 
 @router.post("/payments", response_model=SupplierPaymentOut, status_code=201)
 async def record_supplier_payment(ctx: TenantCtxDep, body: SupplierPaymentCreate, auth: AccountantDep, branch: BranchDep):
@@ -246,8 +363,8 @@ async def _owed_to_supplier(conn, supplier_id: UUID) -> Decimal:
     """Received orders less every payment. Below zero, the supplier owes the shop."""
     return await conn.fetchval(
         """
-        SELECT (SELECT COALESCE(SUM(total_amount), 0) FROM tenant_data.purchase_orders
-                WHERE supplier_id = $1 AND status = 'received')
+        SELECT (SELECT COALESCE(SUM(COALESCE(received_total, total_amount)), 0) FROM tenant_data.purchase_orders
+                WHERE supplier_id = $1 AND status IN ('received', 'partially_received'))
              - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments
                 WHERE supplier_id = $1 AND voided_at IS NULL)
         """,

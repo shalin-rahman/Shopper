@@ -1,9 +1,9 @@
 from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 class TenantSettingsOut(BaseModel):
     tenant_id: UUID
@@ -42,10 +42,26 @@ class TenantSettingsOut(BaseModel):
     cashier_discount_limit_pct: Decimal = Decimal("5")
     mushak_branch_line: bool = True
     sales_after_returns: bool = False
+    # Input VAT is claimed back only when this is on. Off: it is part of what the goods cost.
+    vat_registered: bool = False
+    # What the purchase pages add to the cost when they suggest a sale price.
+    default_profit_type: Literal["none", "percent", "amount"] = "none"
+    default_profit_value: Decimal = Decimal("0")
+    # The terms the shop agreed to. Null: a shop from before 072 that has not agreed yet.
+    terms_version: str | None = None
+    terms_accepted_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+# The date the shown privacy page and terms were last changed.
+TermsVersion = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+
+
+class TermsAccept(BaseModel):
+    terms_version: TermsVersion
+
 
 class TenantSettingsUpdate(BaseModel):
     theme_id: str | None = Field(default=None, min_length=1, max_length=64)
@@ -81,6 +97,9 @@ class TenantSettingsUpdate(BaseModel):
     mushak_branch_line: bool | None = None
     # Only the admin may change it.
     sales_after_returns: bool | None = None
+    vat_registered: bool | None = None
+    default_profit_type: Literal["none", "percent", "amount"] | None = None
+    default_profit_value: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     purchase_line_decimals: int | None = Field(default=None, ge=0, le=2)
     bill_total_decimals: int | None = Field(default=None, ge=0, le=2)
 

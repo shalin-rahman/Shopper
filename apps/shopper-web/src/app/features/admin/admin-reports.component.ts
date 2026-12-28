@@ -17,10 +17,12 @@ interface Billing {
   past_due: { code: string; name: string; days_overdue: number | null; suspends_on: string | null }[];
 }
 interface Activity {
+  sales_months: string[];
   shops: {
     code: string; name: string; status: string; database: 'own' | 'shared'; available: boolean;
     last_sale: string | null; invoices_30d: number | null; active_staff: number | null;
     branches: number | null; products: number | null;
+    agreed: boolean; sales: { month: string; amount: string }[] | null;
   }[];
 }
 interface Changes { changes: { at: string; code: string | null; from_status: string | null; to_status: string; by: string | null }[] }
@@ -104,6 +106,7 @@ type ReportName = 'shops' | 'billing' | 'activity' | 'changes';
             <table class="w-full text-sm text-left whitespace-nowrap">
               <tr>
                 @for (column of columns; track column) { <th class="pr-3">{{ 'admin.reports.' + column | transloco }}</th> }
+                @for (month of r.sales_months; track month) { <th class="pr-3">{{ 'admin.reports.sales' | transloco }} {{ month }}</th> }
               </tr>
               @for (s of r.shops; track s.code) {
                 <tr>
@@ -113,9 +116,14 @@ type ReportName = 'shops' | 'billing' | 'activity' | 'changes';
                   @if (s.available) {
                     <td class="pr-3">{{ s.last_sale ? (s.last_sale | date: 'dd/MM/yyyy') : '—' }}</td>
                     <td class="pr-3">{{ s.invoices_30d }}</td><td class="pr-3">{{ s.active_staff }}</td>
-                    <td class="pr-3">{{ s.branches }}</td><td>{{ s.products }}</td>
+                    <td class="pr-3">{{ s.branches }}</td><td class="pr-3">{{ s.products }}</td>
+                    @if (s.sales) {
+                      @for (m of s.sales; track m.month) { <td class="pr-3">৳{{ m.amount }}</td> }
+                    } @else {
+                      <td [attr.colspan]="r.sales_months.length">{{ 'admin.reports.notAgreed' | transloco }}</td>
+                    }
                   } @else {
-                    <td colspan="5">{{ 'admin.reports.notAvailable' | transloco }}</td>
+                    <td [attr.colspan]="5 + r.sales_months.length">{{ 'admin.reports.notAvailable' | transloco }}</td>
                   }
                 </tr>
               }

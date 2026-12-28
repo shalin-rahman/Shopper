@@ -371,23 +371,58 @@ def _dates(
 Dates = Annotated[tuple[date, date], Depends(_dates)]
 
 
-async def _vat_file(ctx, auth, fmt, lang, report: VatRegisterReportOut, *, title, name, buyer=False):
-    """The file of a VAT report; `buyer` adds the address and number that 6.10 has."""
-    headers = ["Invoice No", "Date", "Buyer Name", "Qty", "Taxable Value", "VAT", "Discount", "Total"]
-    lines = [
-        [l.invoice_no, l.invoice_date, l.buyer_name_en, l.qty, l.taxable_value, l.vat_amount, l.discount_amount,
-         l.total_amount] for l in report.lines
-    ]
-    total = ["Total", None, None, None, report.total_taxable_value, report.total_vat_amount,
-             report.total_discount_amount, sum((l.total_amount for l in report.lines), Decimal("0"))]
-    if buyer:
+async def _purchase_lines(conn, start: date, end: date, at_least: Decimal = Decimal("0")) -> list[VatRegisterLineOut]:
+    """Goods that arrived, one line for each supplier's invoice, by its date and with the VAT entered from it."""
+    rows = await conn.fetch(
+        """
+        SELECT COALESCE(r.supplier_invoice_no, o.po_no) AS invoice_no, r.supplier_invoice_date AS invoice_date,
+               s.name_en AS buyer_name_en, s.address AS buyer_address, s.bin AS buyer_number, r.vat_entered,
+               SUM(l.qty) AS qty, SUM(l.goods_value) AS taxable_value, SUM(l.vat_amount) AS vat_amount,
+               SUM(l.goods_value + l.vat_amount) AS total_amount
+        FROM tenant_data.purchase_receipts r
+        JOIN tenant_data.purchase_receipt_lines l ON l.receipt_id = r.id
+        JOIN tenant_data.purchase_orders o ON o.id = r.po_id
+        JOIN tenant_data.suppliers s ON s.id = o.supplier_id
+        WHERE r.supplier_invoice_date BETWEEN $1 AND $2 AND NOT o.is_opening
+        GROUP BY r.id, o.id, s.id
+        HAVING SUM(l.goods_value + l.vat_amount) >= $3
+        ORDER BY r.supplier_invoice_date DESC, r.created_at DESC
+        """,
+        start, end, at_least,
+    )
+    return [VatRegisterLineOut(**dict(row)) for row in rows]
+
+
+async def _vat_file(ctx, auth, fmt, lang, report: VatRegisterReportOut, *, title, name, party="Buyer Name", numbers=False):
+    """The file of a VAT report. `numbers` adds the address and number that 6.10 has, and its part A."""
+    headers = ["Invoice No", "Date", party, "Qty", "Taxable Value", "VAT", "Discount", "Total"]
+
+    def cells(line):
+        vat = line.vat_amount if line.vat_entered else "VAT not entered"
+        row = [line.invoice_no, line.invoice_date, line.buyer_name_en, line.qty, line.taxable_value, vat,
+               line.discount_amount, line.total_amount]
+        if numbers:
+            row[3:3] = [line.buyer_address, line.buyer_number]
+        return row
+
+    def total(lines):
+        row = ["Total", None, None, None] + [
+            sum((getattr(line, key) for line in lines), Decimal("0"))
+            for key in ("taxable_value", "vat_amount", "discount_amount", "total_amount")
+        ]
+        if numbers:
+            row[3:3] = [None, None]
+        return row
+
+    rows = [*map(cells, report.lines), total(report.lines)]
+    if numbers:
+        headers[2] = "Party"
         headers[3:3] = ["Address", "BIN / NID / TIN"]
-        for line, l in zip(lines, report.lines):
-            line[3:3] = [l.buyer_address, l.buyer_number]
-        total[3:3] = [None, None]
+        blank = [None] * (len(headers) - 1)
+        rows = [["Purchases", *blank], *map(cells, report.purchases), total(report.purchases), ["Sales", *blank], *rows]
     return await report_file(
-        ctx, auth, fmt, lang, title=title, name=name, headers=headers, rows=[*lines, total],
-        period=(report.start_date, report.end_date), qty=(5 if buyer else 3,),
+        ctx, auth, fmt, lang, title=title, name=name, headers=headers, rows=rows,
+        period=(report.start_date, report.end_date), qty=(5 if numbers else 3,),
     )
 
 
@@ -603,7 +638,7 @@ async def mushak_6_10_report(
     format: FileFormat = "json", lang: Lang = "en",
 ):
     """
-    NBR Mushak 6.10: Monthly report for transactions >= BDT 200,000.
+    NBR Mushak 6.10: Monthly report for purchases (part A) and sales >= BDT 200,000.
     """
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
@@ -630,6 +665,8 @@ async def mushak_6_10_report(
             """,
             month, year, HIGH_VALUE
         )
+        start, end = date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+        bought = await _purchase_lines(conn, start, end, HIGH_VALUE)
 
     lines = [
         VatRegisterLineOut(
@@ -647,16 +684,17 @@ async def mushak_6_10_report(
     ]
 
     report = VatRegisterReportOut(
-        start_date=date(year, month, 1),
-        end_date=date(year, month, calendar.monthrange(year, month)[1]),
+        start_date=start,
+        end_date=end,
         total_taxable_value=sum(l.taxable_value for l in lines) if lines else Decimal("0"),
         total_vat_amount=sum(l.vat_amount for l in lines) if lines else Decimal("0"),
         total_discount_amount=sum(l.discount_amount for l in lines) if lines else Decimal("0"),
-        lines=lines
+        lines=lines,
+        purchases=bought,
     )
     if format != "json":
         return await _vat_file(ctx, auth, format, lang, report, title="Mushak 6.10",
-                               name=f"mushak_6_10_{year}_{month:02}", buyer=True)
+                               name=f"mushak_6_10_{year}_{month:02}", numbers=True)
     return report
 
 
@@ -666,40 +704,11 @@ async def mushak_6_1_report(
     format: FileFormat = "json", lang: Lang = "en",
 ):
     """
-    NBR Mushak 6.1: Monthly Purchase Register.
+    NBR Mushak 6.1: Monthly Purchase Register: goods received, by the date of the supplier's invoice.
     """
     start_date, end_date = dates
     async with ctx.transaction() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT po.po_no as invoice_no, po.created_at::date as invoice_date,
-                    s.name_en as buyer_name_en,
-                    SUM(l.qty) as total_qty,
-                    SUM(l.line_total) as total_taxable,
-                    ROUND(COALESCE(SUM(l.line_total * COALESCE(p.vat_rate_pct, 0) / 100.0), 0), 2) as total_vat,
-                    SUM(l.line_total) + ROUND(COALESCE(SUM(l.line_total * COALESCE(p.vat_rate_pct, 0) / 100.0), 0), 2) as total_gross
-            FROM tenant_data.purchase_orders po
-            JOIN tenant_data.suppliers s ON po.supplier_id = s.id
-            JOIN tenant_data.po_lines l ON l.po_id = po.id
-            LEFT JOIN tenant_data.products p ON p.id = l.product_id
-            WHERE po.created_at::date BETWEEN $1 AND $2 AND NOT po.is_opening
-            GROUP BY po.id, po.po_no, po.created_at, s.name_en
-            ORDER BY po.created_at DESC
-            """,
-            start_date, end_date
-        )
-
-    lines = [
-        VatRegisterLineOut(
-            invoice_no=r['invoice_no'],
-            invoice_date=r['invoice_date'],
-            buyer_name_en=r['buyer_name_en'],
-            qty=Decimal(str(r['total_qty'])),
-            taxable_value=Decimal(str(r['total_taxable'])),
-            vat_amount=Decimal(str(r['total_vat'])),
-            total_amount=Decimal(str(r['total_gross']))
-        ) for r in rows
-    ]
+        lines = await _purchase_lines(conn, start_date, end_date)
 
     report = VatRegisterReportOut(
         start_date=start_date,
@@ -710,5 +719,5 @@ async def mushak_6_1_report(
     )
     if format != "json":
         return await _vat_file(ctx, auth, format, lang, report, title="Mushak 6.1",
-                               name=f"mushak_6_1_{start_date}_to_{end_date}")
+                               name=f"mushak_6_1_{start_date}_to_{end_date}", party="Supplier")
     return report

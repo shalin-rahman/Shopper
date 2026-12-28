@@ -1,5 +1,5 @@
 import cases from '../../../../api/tests/unit/line_money.json';
-import { lineTotals } from './line-money';
+import { lineTotals, suggestedPrice } from './line-money';
 
 interface Case { qty: string; unit_price: string; vat_rate_pct: string; decimals?: number; amount: string; vat: string }
 
@@ -18,5 +18,19 @@ describe('lineTotals', () => {
     expect(lineTotals(1, 34.27, 7.5, 0, 0)).toEqual({ line: 34, vat: 2.55, rounding: 0.45, total: 37 });
     expect(lineTotals(1, 34.27, 0, 2, 1)).toEqual({ line: 34.27, vat: 0, rounding: 0.03, total: 34.3 });
     expect(lineTotals(1, 34.27).rounding).toBe(0);
+  });
+});
+
+describe('suggestedPrice', () => {
+  it('adds a percentage or an amount to the cost', () => {
+    expect(suggestedPrice(80, 'percent', '12.5')).toBe(90);
+    expect(suggestedPrice(33.33, 'percent', 10)).toBe(36.66);
+    expect(suggestedPrice(80, 'amount', '5')).toBe(85);
+  });
+
+  it('suggests nothing without a default profit or a cost', () => {
+    expect(suggestedPrice(80, 'none', 5)).toBeNull();
+    expect(suggestedPrice(80, undefined, undefined)).toBeNull();
+    expect(suggestedPrice(null, 'percent', 10)).toBeNull();
   });
 });

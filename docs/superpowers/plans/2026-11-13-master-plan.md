@@ -32,11 +32,11 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | V17 | DB+API+web: reminder to delete a closed shop's data | V8, with U15 | done | 2026-12-28, with U15 (D34) |
 | U16 | API+web: platform admin reports | U14, U15 | done | 2026-12-28: `/admin/reports` |
 | [U10](sessions/U10.md) | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, U13, U14, U17, U18, U19, R1, R2, R3, R4, R5, R7, R8 | todo |  |
-| [V2](sessions/V2.md) | Purchases with supplier invoice and input VAT | V1, T6, U13, U14 | todo |  |
-| [V9](sessions/V9.md) | API+infra: security headers and a limit per account | U13 | todo |  |
+| V2 | Purchases with supplier invoice and input VAT | V1, T6, U13, U14 | done | 2026-12-28, migration 070 |
+| V9 | API+infra: security headers and a limit per account | U13 | done | 2026-12-28, migration 071; phone check not run |
 | [V10](sessions/V10.md) | DB+API+web+mobile: say when prices are old; change a price at the till | U5, U6 | todo |  |
 | [V11](sessions/V11.md) | CI: known security faults and code checks | none | todo |  |
-| [V12](sessions/V12.md) | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16 | todo |  |
+| V12 | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16 | done | 2026-12-28, migration 072; legal text needs approval |
 | [V13](sessions/V13.md) | Infra: containers do not run as root | V9, V11 | todo |  |
 | [V14](sessions/V14.md) | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | todo |  |
 | [V15](sessions/V15.md) | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |

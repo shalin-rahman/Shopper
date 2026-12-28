@@ -21,12 +21,12 @@ from schemas.report import (
     TrialBalanceOut, ProfitLossOut, BalanceSheetOut, LedgerViewOut,
 )
 from schemas.storefront import StorefrontProductOut, StorefrontProductListResponse
-from schemas.tenant import TenantSettingsOut, TenantSettingsInternalOut, TenantSettingsUpdate
+from schemas.tenant import TenantSettingsOut, TenantSettingsInternalOut, TenantSettingsUpdate, TermsAccept, TermsVersion
 from schemas.procurement import (
     DebitNoteOut, PurchaseReturnCreate,
     SupplierBase, SupplierCreate, SupplierUpdate, SupplierOut,
     POLineBase, POLineCreate, POLineOut, POCreate, POOut,
-    SupplierPaymentCreate, SupplierPaymentOut, POEdit, SupplierPaymentEdit,
+    SupplierPaymentCreate, SupplierPaymentOut, POEdit, SupplierPaymentEdit, ReceiveLine, POReceive,
 )
 from schemas.admin_ops import AccountOpeningSet, AccountTransferCreate, AccountTransferEdit, BankAccountCreate, BankAccountUpdate, ExpenseCreate, StaffCreate, StaffUpdate
 
@@ -47,10 +47,10 @@ __all__ = [
     "MethodMoneyOut", "SalesSummaryOut", "SalesByDayOut", "SalesTotalsOut", "SalesBreakdownOut", "DueAgesOut",
     "TrialBalanceOut", "ProfitLossOut", "BalanceSheetOut", "LedgerViewOut",
     "StorefrontProductOut", "StorefrontProductListResponse",
-    "TenantSettingsOut", "TenantSettingsInternalOut", "TenantSettingsUpdate",
+    "TenantSettingsOut", "TenantSettingsInternalOut", "TenantSettingsUpdate", "TermsAccept", "TermsVersion",
     "DebitNoteOut", "PurchaseReturnCreate",
     "SupplierBase", "SupplierCreate", "SupplierUpdate", "SupplierOut",
-    "POLineBase", "POLineCreate", "POLineOut", "POCreate", "POOut",
+    "POLineBase", "POLineCreate", "POLineOut", "POCreate", "POOut", "ReceiveLine", "POReceive",
     "SupplierPaymentCreate", "SupplierPaymentOut",
     "AccountOpeningSet", "AccountTransferCreate", "ExpenseCreate", "StaffCreate", "StaffUpdate",
 ]

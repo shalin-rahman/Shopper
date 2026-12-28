@@ -44,6 +44,10 @@ class _LoginScreenState extends State<LoginScreen> {
   String _errorText(AppLocalizations l10n, AuthError error) => switch (error.reason) {
         AuthErrorReason.ownerLoginFailed => l10n.ownerLoginFailed,
         AuthErrorReason.noInternet => l10n.noInternet,
+        AuthErrorReason.tooManyTries => switch (error.waitMinutes) {
+            final minutes? => l10n.loginWaitMinutes('$minutes'),
+            null => l10n.loginWait,
+          },
         null when error.message == 'Authentication failed' => l10n.errorLogin,
         null => errorText(l10n, error.message),
       };

@@ -5,9 +5,9 @@ from decimal import Decimal
 from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException
-from schemas import TenantSettingsOut, TenantSettingsUpdate
+from schemas import TenantSettingsOut, TenantSettingsUpdate, TermsAccept
 from core.tenant_context import TenantCtxDep
-from core.dependencies import ManagerDep, SettingsDep, StaffDep
+from core.dependencies import AdminDep, ManagerDep, SettingsDep, StaffDep
 
 router = APIRouter(prefix="/v1/tenant/settings", tags=["settings"])
 
@@ -35,14 +35,16 @@ _COLUMNS = (
     "tenant_id, theme_id, default_language, logo_url, legal_title_en, legal_title_bn, "
     "bin, default_vat_rate_pct, module_access, default_credit_limit, "
     "sale_line_decimals, purchase_line_decimals, bill_total_decimals, "
-    "cashier_discount_limit_pct, mushak_branch_line, sales_after_returns, created_at, updated_at, "
+    "cashier_discount_limit_pct, mushak_branch_line, sales_after_returns, "
+    "vat_registered, default_profit_type, default_profit_value, "
+    "terms_version, terms_accepted_at, created_at, updated_at, "
     + ", ".join(PROFILE_FIELDS)
 )
 # These columns are NOT NULL in platform.tenant_settings.
 _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access",
              "sale_line_decimals", "purchase_line_decimals", "bill_total_decimals",
              "cashier_discount_limit_pct", "mushak_branch_line",
-             "sales_after_returns")
+             "sales_after_returns", "vat_registered", "default_profit_type", "default_profit_value")
 
 def _row_to_out(row: asyncpg.Record) -> TenantSettingsOut:
     d = dict(row)
@@ -78,6 +80,8 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
         raise HTTPException(status_code=422, detail=f"These settings cannot be empty: {', '.join(cleared)}")
     if "sales_after_returns" in fields and _auth.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only the admin chooses how sales are shown")
+    if "vat_registered" in fields and _auth.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Only the admin says whether the shop is registered for VAT")
     if "module_access" in fields:
         fields["module_access"] = json.dumps(fields["module_access"])
 
@@ -92,6 +96,20 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
             f"UPDATE platform.tenant_settings SET {', '.join(set_parts)} "
             f"WHERE tenant_id = ${len(args)} RETURNING {_COLUMNS}",
             *args,
+        )
+    if not row:
+        raise HTTPException(status_code=404, detail="Tenant settings not provisioned")
+    return _row_to_out(row)
+
+
+@router.post("/terms", response_model=TenantSettingsOut)
+async def accept_terms(ctx: TenantCtxDep, body: TermsAccept, _auth: AdminDep):
+    """The admin agrees for the shop. Only then does the platform owner see its monthly sales total."""
+    async with ctx.transaction() as conn:
+        row = await conn.fetchrow(
+            "UPDATE platform.tenant_settings SET terms_version = $1, terms_accepted_at = now() "
+            f"WHERE tenant_id = $2 RETURNING {_COLUMNS}",
+            body.terms_version, ctx.tenant_id,
         )
     if not row:
         raise HTTPException(status_code=404, detail="Tenant settings not provisioned")

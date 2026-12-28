@@ -8,6 +8,7 @@ import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { LegalLinksComponent } from '../../shared/components/legal-links.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { LEGAL_INFO } from '../legal/legal-info';
 
 @Component({
   selector: 'app-register-page',
@@ -79,6 +80,12 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           />
         </div>
 
+        <label class="flex items-start gap-3 text-sm text-shopper-text">
+          <input type="checkbox" name="agreed" class="mt-1 h-4 w-4 shrink-0" [(ngModel)]="agreed" />
+          <span>{{ 'register.agree' | transloco }}</span>
+        </label>
+        <app-legal-links />
+
         @if (error()) {
           <p role="alert" class="text-sm font-semibold text-shopper-danger">{{ error() }}</p>
         }
@@ -96,7 +103,6 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
           <a routerLink="/login" class="text-shopper-primary hover:underline">{{ 'register.backToLogin' | transloco }}</a>
           <a routerLink="/marketplace" class="text-shopper-muted hover:text-shopper-text">{{ 'marketplace.link' | transloco }}</a>
         </div>
-        <app-legal-links />
       </form>
     </div>
   `,
@@ -111,6 +117,7 @@ export class RegisterPageComponent {
   companyNameBn = '';
   adminUsername = 'admin';
   adminPassword = '';
+  agreed = false;
 
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
@@ -127,6 +134,11 @@ export class RegisterPageComponent {
       return;
     }
 
+    if (!this.agreed) {
+      this.error.set(this.i18n.translate('register.mustAgree'));
+      return;
+    }
+
     this.busy.set(true);
     this.error.set(null);
     this.http
@@ -136,6 +148,7 @@ export class RegisterPageComponent {
         company_name_bn: this.companyNameBn.trim(),
         admin_username: this.adminUsername.trim(),
         admin_password: this.adminPassword,
+        terms_version: LEGAL_INFO.version,
       })
       .subscribe({
         next: (res) => {

@@ -207,25 +207,29 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
         if not po:
             raise HTTPException(status_code=404, detail="Purchase Order not found")
         # Stock from a PO only arrives on receive, so there is nothing to send back before that.
-        if po["status"] != "received":
+        if po["status"] not in ("received", "partially_received"):
             raise HTTPException(status_code=400, detail="Only a received purchase order can have a return")
 
         # 2. Calculate adjustment. Each item is priced at what the PO paid for it, and no
         # product can go back in larger numbers than the PO brought in, less earlier returns.
         items = return_items(body.items)
-        on_po: dict[UUID, tuple[Decimal, Decimal]] = {}
+        # Per product: how much arrived, what the supplier charged for it less the VAT the shop claimed, and that VAT.
+        on_po: dict[UUID, tuple[Decimal, Decimal, Decimal]] = {}
         units = {}
         for line in await conn.fetch(
-            "SELECT l.product_id, l.qty, l.line_total, p.unit FROM tenant_data.po_lines l"
-            " JOIN tenant_data.products p ON p.id = l.product_id WHERE l.po_id = $1", body.po_id
+            """
+            SELECT l.product_id, p.unit, SUM(l.qty) AS qty,
+                   SUM(l.goods_value + CASE WHEN r.vat_claimed THEN 0 ELSE l.vat_amount END) AS cost,
+                   SUM(CASE WHEN r.vat_claimed THEN l.vat_amount ELSE 0 END) AS vat
+            FROM tenant_data.purchase_receipt_lines l
+            JOIN tenant_data.purchase_receipts r ON r.id = l.receipt_id
+            JOIN tenant_data.products p ON p.id = l.product_id
+            WHERE r.po_id = $1 GROUP BY l.product_id, p.unit
+            """,
+            body.po_id,
         ):
             units[line["product_id"]] = line["unit"]
-            qty_so_far, cost_so_far = on_po.get(line["product_id"], (Decimal("0"), Decimal("0")))
-            line_qty = Decimal(str(line["qty"]))
-            on_po[line["product_id"]] = (
-                qty_so_far + line_qty,
-                cost_so_far + Decimal(str(line["line_total"])),
-            )
+            on_po[line["product_id"]] = (line["qty"], line["cost"], line["vat"])
         returned = {
             row["product_id"]: Decimal(str(row["qty"]))
             for row in await conn.fetch(
@@ -251,28 +255,32 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
                 )
 
         await lock_products(conn, [product_id for product_id, _ in items])
-        total_taxable = Decimal("0")
-        total_vat = Decimal("0")
-        for product_id, qty in items:
-            line_qty, line_cost = on_po[product_id]
-            cost = qty * line_cost / line_qty
-            prod = await conn.fetchrow("SELECT vat_rate_pct FROM tenant_data.products WHERE id = $1", product_id)
-            # The debit note carries VAT (Mushak 6.8); the PO total does not.
-            vat = cost * Decimal(str(prod["vat_rate_pct"])) / Decimal("100") if prod else Decimal("0")
-            total_taxable += cost
-            total_vat += vat
-
+        # Other cost (transport, labour) is not the supplier's to give back.
+        total_taxable = sum((qty * on_po[p][1] / on_po[p][0] for p, qty in items), Decimal("0"))
+        total_vat = sum((qty * on_po[p][2] / on_po[p][0] for p, qty in items), Decimal("0"))
         # In whole paisa, like the order, so that what is left of it can be paid in full.
         total_taxable = total_taxable.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total_vat = total_vat.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         back = dict(items)
         if all(
-            returned.get(product_id, Decimal("0")) + back.get(product_id, Decimal("0")) == line_qty
-            for product_id, (line_qty, _) in on_po.items()
+            returned.get(product_id, Decimal("0")) + back.get(product_id, Decimal("0")) == received
+            for product_id, (received, _, _) in on_po.items()
         ):
-            # Everything is back, so the order must end at exactly 0.
-            slack = Decimal(str(po["total_amount"])) - total_taxable
+            # Everything is back, so the supplier must have credited exactly what was charged.
+            earlier = await conn.fetchrow(
+                """
+                SELECT COALESCE(SUM(adjustment_amount_taxable), 0) AS taxable,
+                       COALESCE(SUM(adjustment_amount_vat) FILTER (WHERE credited IS NOT NULL), 0) AS vat
+                FROM tenant_data.debit_notes WHERE po_id = $1
+                """,
+                body.po_id,
+            )
+            slack = sum(cost for _, cost, _ in on_po.values()) - earlier["taxable"] - total_taxable
             if abs(slack) <= _TOTAL_SLACK:
                 total_taxable += slack
+            slack = sum(vat for _, _, vat in on_po.values()) - earlier["vat"] - total_vat
+            if abs(slack) <= _TOTAL_SLACK:
+                total_vat += slack
         total_adjustment = total_taxable + total_vat
         # note_no is unique per tenant, so it comes from the note's own id, not the PO's.
         note_id = uuid4()
@@ -283,8 +291,8 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
             """
             INSERT INTO tenant_data.debit_notes (
                 id, tenant_id, note_no, reason, reference_id, po_id, supplier_id,
-                adjustment_amount_taxable, adjustment_amount_vat, total_adjustment, request_id
-            ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10)
+                adjustment_amount_taxable, adjustment_amount_vat, total_adjustment, credited, request_id
+            ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $9, $10)
             RETURNING *
             """,
             note_id, ctx.tenant_id, note_no, body.reason, body.po_id, po["supplier_id"],
@@ -295,11 +303,12 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
             """
             UPDATE tenant_data.purchase_orders
             SET total_amount = GREATEST(total_amount - $1, 0),
+                received_total = CASE WHEN received_total IS NOT NULL THEN GREATEST(received_total - $1, 0) END,
                 balance_due = GREATEST(balance_due - $1, 0),
                 updated_at = now()
             WHERE id = $2
             """,
-            total_taxable, body.po_id
+            total_adjustment, body.po_id
         )
 
         # 4. Update Stock (Record stock leaving the warehouse)
@@ -310,8 +319,8 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
                 f"Purchase Return: {note_no}",
             )
         await post_purchase_return(
-            conn, ctx, note_id=dn_row["id"], credited=total_taxable, text=f"Return to supplier {note_no}",
-            branch_id=branch_id, created_by=auth["uid"],
+            conn, ctx, note_id=dn_row["id"], credited=total_adjustment, vat=total_vat,
+            text=f"Return to supplier {note_no}", branch_id=branch_id, created_by=auth["uid"],
         )
 
     return DebitNoteOut(**dict(dn_row))

@@ -534,8 +534,9 @@ class OrderRepositoryImpl implements OrderRepository {
     }
   }
 
-  // A refusal of this one shift does not hold back the sales; anything else stops the sync.
-  bool _refusedShift(Failure f) => f is ServerFailure && (f.code?.startsWith('4') ?? false);
+  // A refusal of this one shift does not hold back the sales; anything else, "too many tries" too, stops the sync.
+  bool _refusedShift(Failure f) =>
+      f is ServerFailure && f is! RateLimitFailure && (f.code?.startsWith('4') ?? false);
 
   /// The id the server knows the shift by, or null when it was refused.
   Future<(String?, Failure?)> _sendOpen(TillShift shift, {required bool automatic}) async {

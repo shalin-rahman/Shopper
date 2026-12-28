@@ -137,3 +137,31 @@ describe('ProcurementPageComponent sending again', () => {
     expect(page.orders().map((p) => p.id)).toEqual(['o1']);
   });
 });
+
+describe('ProcurementPageComponent receiving', () => {
+  it('opens the form for an order, and closes the rest of a partly received one only when confirmed', () => {
+    TestBed.configureTestingModule({
+      imports: [ProcurementPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {} }, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+      })],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const page = TestBed.createComponent(ProcurementPageComponent).componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    const po = { id: 'o1', po_no: 'PO-1', status: 'partially_received' };
+    const url = '/api/v1/tenant/procurement/po/o1';
+    page.receivePo(po);
+    http.match((r) => r.method === 'GET' && r.url === url).forEach((r) => r.flush({ ...po, lines: [] }));
+    expect(page.receiving().length).toBe(1);
+    http.expectNone((r) => r.method === 'POST');
+    page.toggleForm('po');
+    expect(page.receiving().length).toBe(0);
+
+    const ask = spyOn(window, 'confirm').and.returnValue(false);
+    page.closePo(po);
+    http.expectNone(`${url}/close`);
+    ask.and.returnValue(true);
+    page.closePo(po);
+    expect(http.expectOne(`${url}/close`).request.method).toBe('POST');
+  });
+});

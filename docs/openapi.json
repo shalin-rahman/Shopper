@@ -196,6 +196,13 @@
       },
       "ActivityReport": {
         "properties": {
+          "sales_months": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sales Months",
+            "type": "array"
+          },
           "shops": {
             "items": {
               "$ref": "#/components/schemas/ActivityRow"
@@ -205,6 +212,7 @@
           }
         },
         "required": [
+          "sales_months",
           "shops"
         ],
         "title": "ActivityReport",
@@ -222,6 +230,11 @@
               }
             ],
             "title": "Active Staff"
+          },
+          "agreed": {
+            "default": false,
+            "title": "Agreed",
+            "type": "boolean"
           },
           "available": {
             "default": true,
@@ -284,6 +297,20 @@
               }
             ],
             "title": "Products"
+          },
+          "sales": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SalesMonth"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales"
           },
           "status": {
             "title": "Status",
@@ -5212,6 +5239,11 @@
             "title": "Qty",
             "type": "string"
           },
+          "received_qty": {
+            "default": "0",
+            "title": "Received Qty",
+            "type": "string"
+          },
           "unit_cost": {
             "title": "Unit Cost",
             "type": "string"
@@ -5264,6 +5296,17 @@
             "title": "Po No",
             "type": "string"
           },
+          "received_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Total"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -5301,6 +5344,77 @@
           "updated_at"
         ],
         "title": "POOut",
+        "type": "object"
+      },
+      "POReceive": {
+        "description": "The supplier's invoice. Without lines, everything that has not arrived yet arrives now.",
+        "properties": {
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReceiveLine"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "other_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Other Cost"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "supplier_invoice_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Invoice Date"
+          },
+          "supplier_invoice_no": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Invoice No"
+          }
+        },
+        "title": "POReceive",
         "type": "object"
       },
       "PackCreate": {
@@ -7106,6 +7220,90 @@
         "title": "PurchaseReturnCreate",
         "type": "object"
       },
+      "ReceiveLine": {
+        "description": "What arrived of one line of the order, in base units.",
+        "properties": {
+          "batch_no": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch No"
+          },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100000000000000.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Qty"
+          },
+          "vat_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Amount"
+          },
+          "vat_rate": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Rate"
+          }
+        },
+        "required": [
+          "line_id",
+          "qty"
+        ],
+        "title": "ReceiveLine",
+        "type": "object"
+      },
       "RegisterTenantBody": {
         "properties": {
           "admin_password": {
@@ -7136,6 +7334,11 @@
             "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
             "title": "Subdomain",
             "type": "string"
+          },
+          "terms_version": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Terms Version",
+            "type": "string"
           }
         },
         "required": [
@@ -7143,7 +7346,8 @@
           "company_name_en",
           "company_name_bn",
           "admin_username",
-          "admin_password"
+          "admin_password",
+          "terms_version"
         ],
         "title": "RegisterTenantBody",
         "type": "object"
@@ -7504,6 +7708,24 @@
           "name_bn"
         ],
         "title": "SalesGroupOut",
+        "type": "object"
+      },
+      "SalesMonth": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "amount"
+        ],
+        "title": "SalesMonth",
         "type": "object"
       },
       "SalesReturnCreate": {
@@ -10462,6 +10684,21 @@
             "title": "Default Language",
             "type": "string"
           },
+          "default_profit_type": {
+            "default": "none",
+            "enum": [
+              "none",
+              "percent",
+              "amount"
+            ],
+            "title": "Default Profit Type",
+            "type": "string"
+          },
+          "default_profit_value": {
+            "default": "0",
+            "title": "Default Profit Value",
+            "type": "string"
+          },
           "default_vat_rate_pct": {
             "title": "Default Vat Rate Pct",
             "type": "string"
@@ -10617,6 +10854,29 @@
             "title": "Tenant Id",
             "type": "string"
           },
+          "terms_accepted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Accepted At"
+          },
+          "terms_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Version"
+          },
           "theme_id": {
             "title": "Theme Id",
             "type": "string"
@@ -10647,6 +10907,11 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "vat_registered": {
+            "default": false,
+            "title": "Vat Registered",
+            "type": "boolean"
           },
           "website": {
             "anyOf": [
@@ -10832,6 +11097,37 @@
               }
             ],
             "title": "Default Language"
+          },
+          "default_profit_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "percent",
+                  "amount"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Profit Type"
+          },
+          "default_profit_value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Profit Value"
           },
           "default_vat_rate_pct": {
             "anyOf": [
@@ -11078,6 +11374,17 @@
             ],
             "title": "Trade License No"
           },
+          "vat_registered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Registered"
+          },
           "website": {
             "anyOf": [
               {
@@ -11114,6 +11421,20 @@
           "status"
         ],
         "title": "TenantStatusBody",
+        "type": "object"
+      },
+      "TermsAccept": {
+        "properties": {
+          "terms_version": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Terms Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "terms_version"
+        ],
+        "title": "TermsAccept",
         "type": "object"
       },
       "TokenResponse": {
@@ -11413,6 +11734,11 @@
           "vat_amount": {
             "title": "Vat Amount",
             "type": "string"
+          },
+          "vat_entered": {
+            "default": true,
+            "title": "Vat Entered",
+            "type": "boolean"
           }
         },
         "required": [
@@ -11438,6 +11764,14 @@
               "$ref": "#/components/schemas/VatRegisterLineOut"
             },
             "title": "Lines",
+            "type": "array"
+          },
+          "purchases": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/VatRegisterLineOut"
+            },
+            "title": "Purchases",
             "type": "array"
           },
           "start_date": {
@@ -18848,9 +19182,58 @@
         ]
       }
     },
+    "/v1/tenant/procurement/po/{po_id}/close": {
+      "post": {
+        "description": "The rest of a partly received order will not come. What arrived stays, and is all that is owed.",
+        "operationId": "close_purchase_order_v1_tenant_procurement_po__po_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "po_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Po Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/POOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/v1/tenant/procurement/po/{po_id}/receive": {
       "post": {
-        "description": "Finalizes a PO and increases stock for all items.",
+        "description": "Goods of an order arrive, all or in part, with the supplier's invoice. Without a body: all that is left.",
         "operationId": "receive_po_v1_tenant_procurement_po__po_id__receive_post",
         "parameters": [
           {
@@ -18880,6 +19263,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/POReceive"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -20383,7 +20783,7 @@
     },
     "/v1/tenant/reports/mushak-6-1": {
       "get": {
-        "description": "NBR Mushak 6.1: Monthly Purchase Register.",
+        "description": "NBR Mushak 6.1: Monthly Purchase Register: goods received, by the date of the supplier's invoice.",
         "operationId": "mushak_6_1_report_v1_tenant_reports_mushak_6_1_get",
         "parameters": [
           {
@@ -20519,7 +20919,7 @@
     },
     "/v1/tenant/reports/mushak-6-10": {
       "get": {
-        "description": "NBR Mushak 6.10: Monthly report for transactions >= BDT 200,000.",
+        "description": "NBR Mushak 6.10: Monthly report for purchases (part A) and sales >= BDT 200,000.",
         "operationId": "mushak_6_10_report_v1_tenant_reports_mushak_6_10_get",
         "parameters": [
           {
@@ -20608,7 +21008,7 @@
     },
     "/v1/tenant/reports/purchases": {
       "get": {
-        "description": "Goods received, what was sent back, and what is ordered but has not arrived.",
+        "description": "Goods received by the date of the supplier's invoice, what was sent back, and what has not arrived.\n\nThe value is what the goods cost in stock: other cost is in it, and so is VAT the shop could not claim.",
         "operationId": "purchases_v1_tenant_reports_purchases_get",
         "parameters": [
           {
@@ -21640,6 +22040,53 @@
           }
         ],
         "summary": "Update Tenant Settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/v1/tenant/settings/terms": {
+      "post": {
+        "description": "The admin agrees for the shop. Only then does the platform owner see its monthly sales total.",
+        "operationId": "accept_terms_v1_tenant_settings_terms_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermsAccept"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Accept Terms",
         "tags": [
           "settings"
         ]

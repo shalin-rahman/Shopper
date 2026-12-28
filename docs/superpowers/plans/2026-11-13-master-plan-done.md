@@ -3399,3 +3399,104 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 - apps/api/services/migration_service.py: `admin_connection`
 
 **Done.** 2026-12-28: `routers/platform_reports.py` and `/admin/reports`. Outside Files: a link to the page on `admin-tenants.component.{ts,html}` (the user approved). The web spec was written with the component and not seen failing. Checked at 360 px in Bangla with a mocked API.
+
+# V2. Purchases with supplier invoice and input VAT
+
+**Needs:** V1, T6, U13, U14. **Files:** new `database/migrations/<MIG>_purchase_vat.sql`; procurement, suppliers, reports routers (including U13's purchase-order cancel and U14's purchase report); schemas; web procurement page; tests. Covers R6.
+
+**Read first:** `routers/procurement.py` (`create_purchase_order`, `receive_po`, `_po_row_to_out`); `routers/suppliers.py` (`_save_purchase_return`); `routers/reports.py` (`mushak_6_1_report`); `core/tax_numbers.py` (`tax_number`). Tests to copy: `test_ledger_purchases.py`, `test_party_tax.py` (one test each).
+
+**Rules:** on receive, enter the supplier's invoice number and date, input VAT per line (rate and amount), other cost (transport, labour), batch and expiry. Other cost is shared over lines by value into `unit_cost`. Post: 1200 goods and other cost, 1300 VAT, credit 2100. Partial receiving: `received_qty` per line; status `partially_received`. 6.1 and 6.10 part A read only received purchases, by supplier invoice date, with the entered VAT. Old orders without VAT show 0 and "VAT not entered", never a guess. A `partially_received` order cannot be cancelled (U13), but the rest of it can be closed. U14's purchase report then counts `received_qty`, uses the supplier's invoice date, and gains input VAT and other cost.
+
+**Added (D38, D40):**
+- Shop setting "VAT registered" (admin): the migration turns it on for shops with a BIN, off otherwise. Off: no input VAT fields are needed, and any VAT paid is part of `unit_cost`, posted to 1200, nothing to 1300. On: as above.
+- Shop setting "default profit": none (default), percent of cost, or an amount per unit. On purchase and stock receiving the web suggests the sale price (cost plus profit) beside the line; it is saved only if the user keeps or edits it and confirms. Unit cost stays required (D40).
+Also in Files: the settings router, schema and web page; `routers/inventory.py` and the web receive form. Tests: both VAT settings post as said and the books check passes; suggestion from percent and amount; no price changes without confirming.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/procurement.py: `routers/procurement.py`, `create_purchase_order`, `receive_po`, `_po_row_to_out`
+- apps/api/routers/suppliers.py: `routers/suppliers.py`, `_save_purchase_return`
+- apps/api/routers/reports.py: `routers/reports.py`, `mushak_6_1_report`
+- apps/api/core/tax_numbers.py: `core/tax_numbers.py`
+- apps/api/core/tax_numbers.py, apps/api/tests/unit/test_tax_numbers.py: `tax_number`
+- apps/api/tests/integration/test_ledger_purchases.py: `test_ledger_purchases.py`
+- apps/api/tests/integration/test_party_tax.py: `test_party_tax.py`
+
+**Done.** 2026-12-28: migration 070, `services/purchase_receipts.py`, part deliveries, the receive form and the suggested sale price. Outside Files: `services/purchase_receipts.py`. The field labels of the activity page in `en.json` and `bn.json` were sorted by name as a side effect. Not covered by a test: changing the SKU on the inventory page clears the price. Checked at 360 px in Bangla for a shop registered for VAT only.
+
+# V9. API+infra: security headers and a limit per account (D23, D24)
+
+**Needs:** U13 (it changes `auth.py` and the sign-in limits). **Files:** new `database/migrations/<MIG>_login_attempts.sql` and its static test; new `apps/api/services/login_limit.py`; `apps/api/routers/auth.py`, `admin.py`, `staff.py`; `services/tenant_delete.py`; `infra/openresty/nginx.conf`, `infra/render/nginx.conf`, `infra/render/smoke.sh`; `apps/shopper-web/angular.json`; web and mobile sign-in pages and texts; new `apps/shopper-web/e2e/csp.spec.ts`; new `apps/api/tests/integration/test_login_limit.py`; `docs/DEPLOY.md`; `docs/openapi.json`.
+
+**Read first:** `routers/auth.py` (`login`); `routers/admin.py` (`platform_login`); `core/superuser.py` (`is_superuser_login`); `infra/render/smoke.sh`. Test to copy: `test_config_security.py`.
+
+**Facts (2026-12-24):** both gateways limit sign-in to 10 a minute per address and send `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy`, but no HSTS and no CSP. An `add_header` inside a `location` drops the ones above it. The production `index.html` loads its styles with an inline `onload` (Angular's critical CSS), which a strict CSP blocks. Logos, QR codes and PDFs are shown from `blob:` or `data:` addresses. The API does not get the visitor's address.
+
+**Rules**
+1. HSTS `max-age=31536000`, without `preload`: in the 443 server of openresty only, and on Render.
+2. CSP: `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`. Set `inlineCritical` to `false` in `angular.json`, so scripts need no exception. Both gateways answer 404 for `/api/docs`, `/api/redoc` and `/api/openapi.json`, which are open today; `/healthz` on Render asks the API directly and keeps working.
+3. Both gateways send the visitor's address as `X-Real-IP` and overwrite one sent by the visitor.
+4. After 5 wrong passwords for one account from one address within 15 minutes, that address waits 15 minutes for that account. After 50 from all addresses within an hour, the account waits 15 minutes everywhere. One address alone can therefore not lock the owner out. The answer is 429 with `Retry-After`, the same for a user name that does not exist.
+5. A right sign-in clears the count of its address. An admin's password reset (`update_staff`) clears the account's. The platform login follows the same rules. Attempts are stored outside the request's transaction, because a 401 rolls it back.
+6. The web and the phone say how many minutes to wait, in English and Bangla.
+
+**Tests:** the 6th try is 429 also with the right password; another address still signs in; an unknown name behaves the same; the wait ends (time injected); reset clears it; two tries at once both count. Both nginx files pass `-t`, and `curl -I` shows each header on `/`, `/assets/`, a hashed file, `/api/` and an error. The e2e opens every page, a PDF, a QR code and a logo under the CSP with no violation in the console.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/auth.py: `auth.py`, `routers/auth.py`
+- apps/api/routers/admin.py: `admin.py`, `routers/admin.py`, `platform_login`
+- apps/api/routers/staff.py: `staff.py`, `update_staff`
+- apps/api/services/tenant_delete.py: `services/tenant_delete.py`
+- apps/api/core/superuser.py: `core/superuser.py`, `is_superuser_login`
+- apps/api/tests/unit/test_config_security.py: `test_config_security.py`
+- apps/shopper-web/src/index.html, shopper-mobile/web/index.html: `index.html`
+- apps/shopper-web/angular.json: `angular.json`
+
+**Done.** 2026-12-28: migration 071, `services/login_limit.py`, the headers in both gateways, and the waiting time on the web and the phone. Attempts older than about 2 hours are deleted when the next wrong sign-in is recorded. Outside Files: `test_superuser.py` and the phone's API client and order repository. `check_logo` (`schemas/tenant.py`) still accepts an `http(s)://` logo, which the CSP blocks; the web only saves uploaded images. Compose publishes the API on port 8000, where `X-Real-IP` can be forged (`docs/DEPLOY.md`). The phone check has not run.
+
+# V12. API+web: privacy and terms pages, consent, sales total for the platform (D20, D23, D25)
+
+**Needs:** V8 (the page names what is stored), U16 (rule 6 adds to its report), and the user's answers to rule 3 (given). **Files:** `apps/api/routers/platform_reports.py`, `settings.py`; schemas; `features/admin/admin-reports.component.ts` and its spec; `features/settings/*`; `tests/integration/test_platform_reports.py`; web new `features/legal/legal-page.component.ts` and `.spec.ts`; `app.routes.ts`; `register-page.component.ts`, `login-page.component.ts`, `checkout-page.component.ts`; `en.json`, `bn.json`; new `database/migrations/<MIG>_terms_accepted.sql` and its static test; `apps/api/routers/registration.py`; `infra/render/smoke.sh`; `tests/unit/test_no_hang.py`, `test_tenant_onboarding.py`; `apps/shopper-web/e2e/layout.spec.ts`; `docs/openapi.json`.
+
+**Read first:** `routers/registration.py` (`register_tenant`); `routers/settings.py` (`update_tenant_settings`); web `legal-page.component.ts`, `register-page.component.ts`. Tests to copy: `test_tenant_onboarding.py`, `apps/shopper-web/e2e/legal.spec.ts`.
+
+**Facts (2026-12-24):** shops store names, phones, addresses and BIN, NID or TIN of customers and suppliers. Registration asks for no consent. A shop's data can be exported and deleted by the platform admin, and the platform account can sign in to every shop as its admin (`core/superuser.py`), which the privacy page says. **Built early on 2026-12-24 at the user's wish:** both pages (rules 1 to 4) as a draft in `features/legal/`, with the owner's details in `legal-info.ts`, the links (`shared/components/legal-links.component.ts`), their unit tests and `e2e/legal.spec.ts`. Left for this session: error reports and the sales total in the privacy text, and rules 5 and 6. The owner approved both texts on 2026-12-24 (D28), so `LEGAL_DRAFT` is `false`; the sentences this session adds need a new approval before release. The owner's answers are in the texts: requests answered within 30 days; a closed shop's data deleted after 90 days (by hand; V17 adds a reminder); 30 days' notice before a fee change or the end of a service; unused full months refunded; no court named, Bangladeshi law applies. Support hours are a setting (`supportHours`, hidden while empty) and are not chosen yet.
+
+**Rules**
+1. `/privacy` and `/terms`, open without signing in, in English and Bangla, linked from sign-in, registration and online checkout.
+2. The privacy page says only what the code does: what is stored and why, who sees it, where it is hosted, how long backups are kept, SSLCommerz for online payments, error reports (V8), that the platform owner sees the shop's activity and monthly sales total (D20), and how to ask for a copy or deletion. Hosting is Render and Neon in Singapore (D25), so the page says that data is kept outside Bangladesh.
+3. The user gives: legal name, address, contact e-mail and phone, and who answers requests. Without them the row is `blocked`. No invented details.
+4. The agent writes a draft. It is marked as a draft on the page until the user says that a lawyer or they themselves approved it, and V6 does not start before that.
+5. Registration has a tick box that starts empty. The API needs `terms_version`, and stores it with the time on the shop. Shops that exist are not blocked: their admin sees a notice and can agree on the settings page (AdminDep).
+6. `/v1/admin/reports/activity` gets the sales total: the net sales figure of U9, by Bangladesh month, one number per shop and month. Opening dues (`invoices.is_opening`, T5) are not sales. A shop that has not agreed shows "not agreed"; its total is not read from the database and is not part of any sum.
+
+**Tests:** both pages in both languages at 360 px without sideways scroll; registration without consent 422, with it the version and time are stored; an old shop still signs in; the total equals U9's for the same month, also for a shop with its own database; a shop that has not agreed gives no amount in JSON or Excel; a cashier or manager cannot agree for the shop.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/settings.py: `settings.py`, `routers/settings.py`, `update_tenant_settings`
+- apps/shopper-web/src/app/app.routes.ts: `app.routes.ts`
+- apps/shopper-web/src/app/features/onboarding/register-page.component.ts: `register-page.component.ts`
+- apps/shopper-web/src/app/features/login/login-page.component.ts: `login-page.component.ts`
+- apps/shopper-web/src/app/features/checkout/checkout-page.component.ts: `checkout-page.component.ts`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/tests/unit/test_no_hang.py: `tests/unit/test_no_hang.py`
+- apps/api/tests/unit/test_tenant_onboarding.py: `test_tenant_onboarding.py`
+- apps/api/routers/registration.py: `routers/registration.py`, `register_tenant`
+- apps/shopper-web/src/app/features/legal/legal-page.component.ts: `legal-page.component.ts`, `supportHours`
+- apps/api/core/superuser.py: `core/superuser.py`
+- features/legal/: 
+- apps/shopper-web/src/app/features/legal/legal-info.ts: `legal-info.ts`
+- apps/shopper-web/src/app/shared/components/legal-links.component.ts: `shared/components/legal-links.component.ts`
+- apps/shopper-web/e2e/legal.spec.ts: `e2e/legal.spec.ts`
+
+**Done.** 2026-12-28: migration 072, the tick box at registration, `POST /v1/tenant/settings/terms`, the notice in the settings, and the sales total in the activity report. Outside Files: `test_role_matrix.py`, `e2e/fixtures.ts`. `LEGAL_DRAFT` is `true` again until the user approves the new sentences; the terms version is `2026-12-28`. The sales columns of `/admin/reports` were not looked at at 360 px.

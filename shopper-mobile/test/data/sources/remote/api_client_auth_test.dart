@@ -64,6 +64,22 @@ void main() {
   });
 
   group('ApiClient.login', () {
+    test('too many tries gives the minutes to wait, or none when the gateway refused', () async {
+      Future<Failure?> refused(http.Response answer) async {
+        final result = await ApiClient(
+          preferences: preferences,
+          client: MockClient((_) async => answer),
+          connectivity: connectivity,
+        ).login(tenant: 'demo', username: 'rina', password: 'wrong');
+        return result.fold((failure) => failure, (_) => null);
+      }
+
+      final api = await refused(http.Response('{"detail":"x"}', 429, headers: {'retry-after': '841'}));
+      expect((api! as RateLimitFailure).minutes, 15);
+      final gateway = await refused(http.Response('<html>429</html>', 429));
+      expect((gateway! as RateLimitFailure).minutes, isNull);
+    });
+
     test('posts username and password to /v1/tenant/auth/login with X-Shopper-Tenant and decodes JWT', () async {
       final futureExp = DateTime.now().toUtc().add(const Duration(hours: 2)).millisecondsSinceEpoch ~/ 1000;
       final jwt = _makeJwt({

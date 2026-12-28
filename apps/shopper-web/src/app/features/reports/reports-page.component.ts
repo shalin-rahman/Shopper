@@ -1,4 +1,4 @@
-import { CommonModule } from '@angular/common';
+import { CommonModule, formatNumber } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -189,7 +189,12 @@ const ACTIVITY: ReportTab[] = ['purchases', 'expenses', 'stock-movements', 'stoc
               <span class="text-lg font-black text-shopper-primary">৳ {{ registerTotals().vat | number:'1.2-2' }}</span>
             </div>
           </div>
-          <app-shopper-data-grid [data]="registerRows()" [columns]="activeTab() === 'mushak610' ? bigSaleCols : registerCols" />
+          @if (activeTab() === 'mushak610') {
+            <h3 class="text-sm font-bold text-shopper-text">{{ 'reports.bigPurchases' | transloco }}</h3>
+            <app-shopper-data-grid [data]="purchaseRows()" [columns]="bigPurchaseCols" />
+            <h3 class="text-sm font-bold text-shopper-text">{{ 'reports.bigSales' | transloco }}</h3>
+          }
+          <app-shopper-data-grid [data]="registerRows()" [columns]="registerColumns()" />
         }
       </div>
     </div>
@@ -218,6 +223,8 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
   readonly agingSummary = signal<Record<string, number>>({});
   readonly agingRows = signal<any[]>([]);
   readonly registerRows = signal<any[]>([]);
+  /** Mushak 6.10, part A: large purchases. */
+  readonly purchaseRows = signal<any[]>([]);
   readonly registerTotals = signal({ taxable: 0, vat: 0 });
   readonly analytics = signal<any>({
     inventory_turnover_ratio: 0,
@@ -273,6 +280,10 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
     { key: 'buyer_number', label: 'reports.cols.buyerNumber' },
     ...this.registerCols.slice(3),
   ];
+
+  /** Purchases: the other party is the supplier, and an old one has no VAT entered, which is not 0. */
+  readonly purchaseCols = this.asPurchases(this.registerCols);
+  readonly bigPurchaseCols = this.asPurchases(this.bigSaleCols);
 
   ngOnInit(): void {
     this.reloadActive();
@@ -349,8 +360,11 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
         this.registerRows.set(
           tab === 'mushak610'
             ? lines.map((l) => ({ ...l, buyer_number: l.buyer_number || this.i18n.translate('invoices.buyerMissing') }))
-            : lines,
+            : tab === 'mushak61'
+              ? this.purchaseLines(lines)
+              : lines,
         );
+        this.purchaseRows.set(this.purchaseLines(res?.purchases ?? []));
         this.registerTotals.set({
           taxable: Number(res?.total_taxable_value ?? 0) || 0,
           vat: Number(res?.total_vat_amount ?? 0) || 0,
@@ -359,6 +373,28 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
       },
       error: () => this.onError(),
     });
+  }
+
+  registerColumns() {
+    const tab = this.activeTab();
+    return tab === 'mushak610' ? this.bigSaleCols : tab === 'mushak61' ? this.purchaseCols : this.registerCols;
+  }
+
+  private asPurchases(cols: typeof this.registerCols) {
+    return cols.map((col) => {
+      if (col.key === 'buyer_name_en') return { ...col, label: 'procurement.cols.supplier' };
+      if (col.key === 'buyer_number') return { ...col, label: 'reports.cols.supplierNumber' };
+      return col.key === 'vat_amount' ? { key: 'vat_text', label: col.label, align: col.align } : col;
+    });
+  }
+
+  private purchaseLines(lines: any[]): any[] {
+    return lines.map((line) => ({
+      ...line,
+      vat_text: line.vat_entered
+        ? `৳ ${formatNumber(Number(line.vat_amount), 'en-US', '1.2-2')}`
+        : this.i18n.translate('reports.vatNotEntered'),
+    }));
   }
 
   /** The address of the list of a tab this page loads itself. */

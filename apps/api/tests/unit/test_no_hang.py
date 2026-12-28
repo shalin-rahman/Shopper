@@ -21,6 +21,7 @@ BODY = {
     "company_name_bn": "আমার দোকান",
     "admin_username": "admin",
     "admin_password": "long-enough",
+    "terms_version": "2026-12-28",
 }
 
 
@@ -74,11 +75,18 @@ async def test_a_shops_own_pool_has_the_query_limit(monkeypatch):
         {"admin_username": "ab"},
         {"admin_password": ""},
         {"admin_password": "short"},
+        {"terms_version": ""},
+        {"terms_version": "yes"},
     ],
 )
 def test_registration_refuses(wrong):
     with pytest.raises(ValidationError):
         RegisterTenantBody(**{**BODY, **wrong})
+
+
+def test_registration_needs_consent():
+    with pytest.raises(ValidationError):
+        RegisterTenantBody(**{k: v for k, v in BODY.items() if k != "terms_version"})
 
 
 def test_registration_keeps_the_password_as_typed():

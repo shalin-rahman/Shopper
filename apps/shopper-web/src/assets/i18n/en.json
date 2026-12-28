@@ -84,6 +84,13 @@
     "refresh": "Refresh service health status"
   },
   "settings": {
+    "terms": {
+      "title": "Terms and privacy",
+      "text": "Please read both pages and agree to them for your shop. Until then your shop works as before, and the platform owner does not see its monthly sales total.",
+      "agree": "Agree for this shop",
+      "done": "Thank you. Your agreement is saved.",
+      "failed": "Could not save your agreement. Try again."
+    },
     "billing": {
       "title": "Your plan",
       "plan": "Plan and monthly fee",
@@ -141,7 +148,9 @@
       "credit": "Selling on credit",
       "creditHint": "How much a customer may owe the shop. Empty means no limit; 0 means no credit. A customer with their own setting keeps it.",
       "rounding": "Rounding",
-      "roundingHint": "How bills are rounded. A change counts for new sales and purchases only. VAT always keeps 2 decimals."
+      "roundingHint": "How bills are rounded. A change counts for new sales and purchases only. VAT always keeps 2 decimals.",
+      "profit": "Suggested sale price",
+      "profitHint": "When goods arrive, a sale price is suggested from their cost. It is saved only when you agree."
     },
     "preview": {
       "title": "Receipt preview",
@@ -193,7 +202,17 @@
     "mushakBranchLine": "Name the branch on Mushak 6.3",
     "mushakBranchLineHint": "The form keeps the shop's registered address and adds a line with the selling branch.",
     "salesAfterReturns": "Show sales after returns",
-    "salesAfterReturnsHint": "Sales reports and the home totals take returns off the sales. When off, they show sales before returns."
+    "salesAfterReturnsHint": "Sales reports and the home totals take returns off the sales. When off, they show sales before returns.",
+    "vatRegistered": "VAT registered",
+    "vatRegisteredHint": "On: VAT paid to suppliers is kept apart, to claim back. Off: it is part of what the goods cost.",
+    "profitType": "Default profit",
+    "profitTypes": {
+      "none": "None",
+      "percent": "Percent of the cost",
+      "amount": "Amount for each unit"
+    },
+    "profitValue": "Profit",
+    "profitRange": "The default profit cannot be below 0."
   },
   "admin": {
     "reports": {
@@ -228,6 +247,8 @@
       "own": "Own",
       "shared": "Shared",
       "notAvailable": "not available",
+      "sales": "Net sales",
+      "notAgreed": "not agreed",
       "status": {
         "pending": "Pending",
         "active": "Active",
@@ -667,6 +688,8 @@
     "submit": "Sign in",
     "badCredentials": "Wrong username or password.",
     "failed": "Could not sign in. Try again.",
+    "waitMinutes": "Too many wrong tries. Wait {{minutes}} min, then try again.",
+    "wait": "Too many tries. Wait a little, then try again.",
     "owner": "I am the platform owner (no shop)",
     "logout": "Sign out"
   },
@@ -684,7 +707,7 @@
       },
       "data": {
         "title": "What is stored",
-        "body": "For a shop: its name, address, phone, email, BIN and settings.\nFor its staff: name, user name, role, and the password in a form that cannot be read back.\nFor its customers and suppliers, only what the shop enters: name, phone, email, address, and BIN, NID or TIN.\nThe shop's products, stock, sales, purchases, payments and expenses, and a log of changes."
+        "body": "For a shop: its name, address, phone, email, BIN and settings.\nFor its staff: name, user name, role, and the password in a form that cannot be read back.\nFor its customers and suppliers, only what the shop enters: name, phone, email, address, and BIN, NID or TIN.\nThe shop's products, stock, sales, purchases, payments and expenses, and a log of changes.\nReports of errors in the app: which part failed, when and in which shop. Emails, numbers, quoted text and web addresses are removed first. A report is deleted 90 days after the error was last seen.\nAfter a wrong password: the network address and a scrambled form of the user name, for about two hours, to stop password guessing.\nBoth are cleaned up when the next such entry comes in, so they can stay a little longer."
       },
       "use": {
         "title": "What it is used for",
@@ -692,11 +715,11 @@
       },
       "access": {
         "title": "Who can see it",
-        "body": "The shop's own staff, each according to their role. Other shops cannot see it. Products are public only if the shop turns that on.\nThe platform owner can sign in to any shop as its administrator and can export or delete its data. This is needed for support, and it means the owner is technically able to see everything a shop stores."
+        "body": "The shop's own staff, each according to their role. Other shops cannot see it. Products are public only if the shop turns that on.\nThe platform owner can sign in to any shop as its administrator and can export or delete its data. This is needed for support, and it means the owner is technically able to see everything a shop stores.\nIn the platform's reports the owner sees each shop's last sale date, number of bills, active staff, branches and products. Once the shop has agreed to the terms, the owner also sees its total sales for each month."
       },
       "hosting": {
         "title": "Where it is stored",
-        "body": "The app runs on Render and the database is on Neon, both in Singapore. The data is therefore kept outside Bangladesh. Both companies process it for us. Backups can still hold deleted data for some time."
+        "body": "The app runs on Render and the database is on Neon, both in Singapore. The data is therefore kept outside Bangladesh. Both companies process it for us. Backups can still hold deleted data for some time. Where we make our own nightly backups, the daily copies are kept for 7 days and the weekly ones for 4 weeks."
       },
       "payments": {
         "title": "Online payments",
@@ -773,7 +796,9 @@
     "backToLogin": "Back to sign in",
     "validation": "Fill in subdomain, company name, username (min 3 chars) and password (min 8 chars).",
     "failed": "Could not register shop.",
-    "created": "Shop {{subdomain}} created. You can now sign in."
+    "created": "Shop {{subdomain}} created. You can now sign in.",
+    "agree": "I have read and agree to the terms and the privacy page.",
+    "mustAgree": "Tick the box to agree to the terms and the privacy page."
   },
   "marketplace": {
     "link": "Browse marketplace",
@@ -1069,7 +1094,30 @@
     "advance": "This is an advance: it may be more than the shop owes this supplier.",
     "cancelPo": "Cancel order",
     "confirmCancel": "Cancel purchase order {{no}}?",
-    "manyLines": "This order has several lines. Only the supplier and number change here."
+    "manyLines": "This order has several lines. Only the supplier and number change here.",
+    "closeRest": "Close the rest",
+    "confirmClose": "Close order {{no}}? What has not arrived will no longer be expected.",
+    "closedOk": "Order closed.",
+    "receivedNoPrice": "The goods are in stock, but a sale price could not be changed. Change it on the products page.",
+    "statuses": {
+      "draft": "Draft",
+      "sent": "Sent",
+      "partially_received": "Partly received",
+      "received": "Received",
+      "cancelled": "Cancelled"
+    },
+    "receiving": {
+      "title": "Receive order {{no}}",
+      "invoiceNo": "Supplier's invoice number",
+      "invoiceDate": "Supplier's invoice date",
+      "otherCost": "Other cost (transport, labour)",
+      "vatInCost": "This shop is not VAT registered: VAT paid is added to the cost of the goods.",
+      "outstanding": "{{qty}} {{unit}} not yet received",
+      "qty": "Quantity received",
+      "vatRate": "VAT %",
+      "vatAmount": "VAT amount",
+      "nothing": "Enter the date and at least one quantity."
+    }
   },
   "suppliers": {
     "subtitle": "Manage the suppliers you buy from.",
@@ -1238,7 +1286,8 @@
       "bucket": "Aging bucket",
       "eoq": "EOQ qty",
       "taxable": "Taxable value",
-      "vat": "VAT"
+      "vat": "VAT",
+      "supplierNumber": "Supplier's number"
     },
     "breakdown": {
       "salesBefore": "Sales before returns",
@@ -1323,7 +1372,9 @@
       "qty_0_30": "0–30 days",
       "qty_31_60": "31–60 days",
       "qty_61_90": "61–90 days",
-      "qty_90_plus": "Over 90 days"
+      "qty_90_plus": "Over 90 days",
+      "other_cost": "Other cost",
+      "vat": "VAT"
     },
     "act": {
       "by": "Group by",
@@ -1342,7 +1393,10 @@
         "products": "By product",
         "lines": "Every movement"
       }
-    }
+    },
+    "vatNotEntered": "VAT not entered",
+    "bigPurchases": "Part A: purchases",
+    "bigSales": "Part B: sales"
   },
   "branches": {
     "title": "Branches",
@@ -1501,12 +1555,6 @@
       "settings": "Settings"
     },
     "field": {
-      "emergency_contact": "Emergency contact",
-      "joined_on": "Joined on",
-      "monthly_salary": "Monthly salary",
-      "paid_staff_id": "Paid to staff",
-      "pay_kind": "Pay type",
-      "pay_month": "Pay month",
       "account_code": "Account code",
       "address": "Address",
       "address_bn": "Address (Bangla)",
@@ -1557,13 +1605,17 @@
       "debit": "Debit",
       "default_credit_limit": "Default credit limit",
       "default_language": "Language",
+      "default_profit_type": "Default profit",
+      "default_profit_value": "Default profit value",
       "default_vat_rate_pct": "Default VAT %",
+      "delivered_by": "Delivered by",
       "delivery_address": "Delivery address",
       "description": "Description",
       "description_bn": "Description (Bangla)",
       "description_en": "Description (English)",
       "discount": "Discount",
       "email": "Email",
+      "emergency_contact": "Emergency contact",
       "entry_date": "Entry date",
       "expense_date": "Expense date",
       "factor": "Pieces per pack",
@@ -1577,24 +1629,25 @@
       "invoice_footer_en": "Receipt footer (English)",
       "invoice_id": "Invoice",
       "invoice_no": "Invoice number",
-      "ipn_verified": "Gateway confirmed",
-      "delivered_by": "Delivered by",
-      "salesperson_id": "Salesperson",
-      "terms": "Terms",
       "invoice_terms": "Terms printed on invoices",
+      "ipn_verified": "Gateway confirmed",
       "is_active": "Active",
       "is_advance": "Advance",
       "is_main": "Main branch",
       "is_opening": "Opening due",
+      "joined_on": "Joined on",
       "legal_title_bn": "Shop name (Bangla)",
       "legal_title_en": "Shop name (English)",
       "logo_url": "Logo",
+      "manager_id": "Manager",
       "manufacturer": "Manufacturer",
       "marketplace_enabled": "Online shop",
       "material": "Material",
       "model": "Model",
       "module_access": "Screens allowed",
+      "monthly_salary": "Monthly salary",
       "mrp": "MRP",
+      "mushak_branch_line": "Branch line on Mushak 6.3",
       "nagad_merchant_id": "Nagad merchant ID",
       "nagad_public_key": "Nagad public key",
       "name": "Name",
@@ -1608,8 +1661,11 @@
       "over_credit_limit": "Over credit limit",
       "paid_amount": "Paid",
       "paid_by": "Paid by",
+      "paid_staff_id": "Paid to staff",
       "parent_id": "Parent",
       "pay_bkash_no": "bKash number",
+      "pay_kind": "Pay type",
+      "pay_month": "Pay month",
       "pay_nagad_no": "Nagad number",
       "pay_rocket_no": "Rocket number",
       "payment_id": "Payment",
@@ -1620,6 +1676,7 @@
       "po_id": "Purchase",
       "po_no": "Purchase number",
       "pos_tender": "Till payment",
+      "price": "Price",
       "product_id": "Product",
       "purchase_line_decimals": "Purchase line decimals",
       "qr_payload": "QR code",
@@ -1641,6 +1698,8 @@
       "role": "Role",
       "rounding": "Rounding",
       "sale_line_decimals": "Sale line decimals",
+      "sales_after_returns": "Sales shown after returns",
+      "salesperson_id": "Salesperson",
       "secrets_changed": "Password or secret key changed",
       "sell_price": "Selling price",
       "sessions_valid_from": "Signed out everywhere",
@@ -1659,6 +1718,7 @@
       "stock_quantity": "Stock",
       "subtotal": "Subtotal",
       "supplier_id": "Supplier",
+      "terms": "Terms",
       "theme_id": "Theme",
       "tin": "TIN",
       "to_account_id": "To account",
@@ -1672,15 +1732,12 @@
       "username": "Username",
       "variant_group": "Variant group",
       "vat_rate_pct": "VAT %",
+      "vat_registered": "VAT registered",
       "wac_cost": "Average cost",
       "wallet_no": "Wallet number",
       "wallet_type": "Wallet",
       "warranty_months": "Warranty (months)",
-      "website": "Website",
-      "price": "Price",
-      "manager_id": "Manager",
-      "mushak_branch_line": "Branch line on Mushak 6.3",
-      "sales_after_returns": "Sales shown after returns"
+      "website": "Website"
     },
     "table": {
       "products": "Product",
@@ -1761,5 +1818,11 @@
     "new": "New password",
     "short": "The new password needs at least 8 characters.",
     "done": "Password changed. Other devices are signed out."
+  },
+  "priceSuggestion": {
+    "set": "Change the sale price",
+    "price": "New sale price",
+    "now": "Now {{price}}",
+    "failed": "The goods are in stock, but the sale price could not be changed."
   }
 }

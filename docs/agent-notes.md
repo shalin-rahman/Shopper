@@ -47,6 +47,9 @@ These add to "Rules that broke things before" in AGENTS.md.
 - `services/brand_data.py`: only append, because SKUs come from the position.
 - Mobile: a stock change refused with 403 stays on the phone, is skipped until the next sign-in or restart, does not block logout but blocks switching shop. Unsynced sales block logout.
 - Release `066` with its API, after the migrations. Release order: migrations, then the API (image rebuilt), then web and app. A push can deploy to Render by itself: push when no shop is selling.
+- The gateways send a content security policy (V9): no inline scripts, no outside images or fonts. `e2e/csp.spec.ts` opens each page under it; add a new page there.
+- The API trusts `X-Real-IP` for the sign-in limit; only the gateways may set it.
+- Playwright stops with ENOSPC on a full disk. `npx ng cache clean` in `apps/shopper-web` frees the build cache.
 
 ## Not tried
 Besides the phone checks (X7 in `tasks.md`): receipts on a real printer (Bangla image slices of at most 360 px, 80 mm), backups with a real S3 provider, the link check on GitHub. Before merging `drift_flutter` 0.3 (it moves to `sqlite3` 3), update over the old version on a phone and check saved data, an offline sale and sync.

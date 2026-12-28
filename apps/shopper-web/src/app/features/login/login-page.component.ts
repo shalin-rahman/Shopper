@@ -57,7 +57,7 @@ function safeNext(next: string | null): string {
           {{ 'login.owner' | transloco }}
         </label>
         @if (error()) {
-          <p role="alert" class="text-sm font-semibold text-shopper-danger">{{ error()! | transloco }}</p>
+          <p role="alert" class="text-sm font-semibold text-shopper-danger">{{ error()! | transloco: { minutes: minutes() } }}</p>
         }
         <app-shopper-button class="w-full" type="submit" [loading]="busy()" [disabled]="!username.trim() || !password">
           {{ 'login.submit' | transloco }}
@@ -82,6 +82,8 @@ export class LoginPageComponent {
   owner = false;
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  /** How long the API asks to wait after too many wrong tries. */
+  readonly minutes = signal(0);
 
   submit(): void {
     if (this.busy() || !this.username.trim() || !this.password) return;
@@ -112,6 +114,12 @@ export class LoginPageComponent {
   private fail(err: unknown): void {
     this.busy.set(false);
     this.password = '';
+    if (err instanceof HttpErrorResponse && err.status === 429) {
+      // The gateway's own limit sends no time.
+      this.minutes.set(Math.ceil(Number(err.headers.get('Retry-After')) / 60) || 0);
+      this.error.set(this.minutes() ? 'login.waitMinutes' : 'login.wait');
+      return;
+    }
     const bad = err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403);
     this.error.set(bad ? 'login.badCredentials' : 'login.failed');
   }

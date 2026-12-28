@@ -27,10 +27,11 @@ SALES = "4000"
 COST_OF_GOODS = "5000"
 EXPENSES = "5001"
 STOCK_LOSS = "5002"
+INPUT_VAT = "1300"
 
 # The accounts tenant_data.provision_system_accounts (055) gives every shop.
 SYSTEM_CODES = (
-    "1000", "1001", "1002", "1003", RECEIVABLE, INVENTORY, "1300", BETWEEN_BRANCHES, PAYABLE, VAT_PAYABLE,
+    "1000", "1001", "1002", "1003", RECEIVABLE, INVENTORY, INPUT_VAT, BETWEEN_BRANCHES, PAYABLE, VAT_PAYABLE,
     ADVANCES, EQUITY, SALES, COST_OF_GOODS, EXPENSES, STOCK_LOSS,
 )
 
@@ -165,14 +166,15 @@ async def post_stock(
 
 async def post_receipt(
     conn, ctx, *, ref_type: str, ref_id: UUID, against: str, paid, value, text: str,
-    branch_id: UUID | None, created_by: UUID | None = None, entry_date=None,
+    branch_id: UUID | None, created_by: UUID | None = None, entry_date=None, vat=0,
 ) -> None:
     """Goods bought. They enter stock at `value`, the quantities times their unit costs of 4 decimals.
 
     `paid` is the money, in whole paisa. A box of 24 for 100 is worth 100.0008: the rest goes to 5002.
+    `vat` is the part of `paid` that the shop claims back.
     """
-    paid, value = _stored(paid), _stored(value)
-    amounts = ((INVENTORY, value), (against, -paid), (STOCK_LOSS, paid - value))
+    paid, value, vat = _stored(paid), _stored(value), _stored(vat)
+    amounts = ((INVENTORY, value), (INPUT_VAT, vat), (against, -paid), (STOCK_LOSS, paid - vat - value))
     await post(
         conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=entry_date or shop_today(), created_by=created_by,
         lines=[signed_line(code, amount, text, branch_id) for code, amount in amounts],
@@ -180,12 +182,15 @@ async def post_receipt(
 
 
 async def post_purchase_return(
-    conn, ctx, *, note_id: UUID, credited, text: str, branch_id: UUID | None, created_by: UUID | None = None,
+    conn, ctx, *, note_id: UUID, credited, text: str, branch_id: UUID | None, created_by: UUID | None = None, vat=0,
 ) -> None:
-    """Goods sent back. They leave at what they cost (oldest first); the supplier credits the order's price."""
-    credited = _stored(credited)
+    """Goods sent back. They leave at what they cost (oldest first); the supplier credits the order's price.
+
+    `vat` is the part of `credited` that the shop had claimed.
+    """
+    credited, vat = _stored(credited), _stored(vat)
     cost = await _movement_cost(conn, "purchase_return", note_id)
-    amounts = ((PAYABLE, credited), (INVENTORY, -cost), (STOCK_LOSS, cost - credited))
+    amounts = ((PAYABLE, credited), (INPUT_VAT, -vat), (INVENTORY, -cost), (STOCK_LOSS, cost - credited + vat))
     await post(
         conn, ctx, ref_type="purchase_return", ref_id=note_id, entry_date=shop_today(), created_by=created_by,
         lines=[signed_line(code, amount, text, branch_id) for code, amount in amounts],

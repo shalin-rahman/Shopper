@@ -13,10 +13,13 @@ import {
 } from '../../core/tenant/tenant-settings.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
+import { ProfitType } from '../../shared/line-money';
 import { SHOPPER_THEMES, ShopperTheme, ThemeService } from '../../core/theme/theme.service';
+import { LegalLinksComponent } from '../../shared/components/legal-links.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { MODULE_KEYS, isModuleKey } from '../../core/nav/nav-items';
 import { HasUnsavedChanges } from '../../core/nav/unsaved-changes.guard';
+import { LEGAL_INFO } from '../legal/legal-info';
 import { ReceiptPreviewComponent } from './receipt-preview.component';
 
 const ROUNDING_FIELDS = ['sale_line_decimals', 'purchase_line_decimals', 'bill_total_decimals'] as const;
@@ -35,6 +38,9 @@ interface SettingsForm extends Record<ProfileField, string>, Record<RoundingFiel
   cashier_discount_limit_pct: number | null;
   mushak_branch_line: boolean;
   sales_after_returns: boolean;
+  vat_registered: boolean;
+  default_profit_type: ProfitType;
+  default_profit_value: number | null;
   module_access: Record<string, boolean>;
 }
 
@@ -61,6 +67,9 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     bill_total_decimals: s.bill_total_decimals ?? 2,
     mushak_branch_line: s.mushak_branch_line ?? true,
     sales_after_returns: s.sales_after_returns ?? false,
+    vat_registered: s.vat_registered ?? false,
+    default_profit_type: s.default_profit_type ?? 'none',
+    default_profit_value: Number(s.default_profit_value ?? 0),
     module_access: modules,
     ...(Object.fromEntries(PROFILE_FIELDS.map((k) => [k, s[k] ?? ''])) as Record<ProfileField, string>),
   };
@@ -132,7 +141,7 @@ import { ShopBillingComponent } from '../admin/shop-billing.component';
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent, ReceiptPreviewComponent, ShopBillingComponent],
+  imports: [LegalLinksComponent, CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent, ReceiptPreviewComponent, ShopBillingComponent],
   templateUrl: './settings-page.component.html',
   styleUrl: './settings-page.component.scss',
 })
@@ -152,6 +161,10 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
   /** The logo URL that last failed to load, so the preview can say so. */
   readonly brokenLogo = signal<string | null>(null);
   readonly saving = signal(false);
+  readonly agreeing = signal(false);
+  /** Undefined until the settings are loaded. */
+  private readonly termsVersion = signal<string | null | undefined>(undefined);
+  readonly askTerms = computed(() => this.isAdmin() && this.termsVersion() !== undefined && this.termsVersion() !== LEGAL_INFO.version);
   /** `text` is the API's own reason and wins over `key`. */
   readonly message = signal<{ key: string; text?: string; error: boolean } | null>(null);
 
@@ -160,8 +173,28 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
 
   ngOnInit(): void {
     this.api.load().subscribe({
-      next: (s) => this.reset(s),
+      next: (s) => {
+        this.termsVersion.set(s.terms_version ?? null);
+        this.reset(s);
+      },
       error: () => this.message.set({ key: 'settings.loadFailed', error: true }),
+    });
+  }
+
+  /** Leaves the form alone, so changes not saved yet stay. */
+  agree(): void {
+    this.agreeing.set(true);
+    this.message.set(null);
+    this.api.agree(LEGAL_INFO.version).subscribe({
+      next: (s) => {
+        this.agreeing.set(false);
+        this.termsVersion.set(s.terms_version ?? null);
+        this.message.set({ key: 'settings.terms.done', error: false });
+      },
+      error: () => {
+        this.agreeing.set(false);
+        this.message.set({ key: 'settings.terms.failed', error: true });
+      },
     });
   }
 
@@ -257,6 +290,9 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     if (limit !== o.cashier_discount_limit_pct && limit !== null) out.cashier_discount_limit_pct = limit;
     if (f.mushak_branch_line !== o.mushak_branch_line) out.mushak_branch_line = f.mushak_branch_line;
     if (f.sales_after_returns !== o.sales_after_returns) out.sales_after_returns = f.sales_after_returns;
+    if (f.vat_registered !== o.vat_registered) out.vat_registered = f.vat_registered;
+    if (f.default_profit_type !== o.default_profit_type) out.default_profit_type = f.default_profit_type;
+    if (f.default_profit_value !== o.default_profit_value) out.default_profit_value = f.default_profit_value ?? 0;
     for (const key of ROUNDING_FIELDS) {
       if (f[key] !== o[key]) out[key] = f[key];
     }
@@ -284,6 +320,10 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     const discount = f.cashier_discount_limit_pct;
     if (discount === null || !(discount >= 0 && discount <= 100)) {
       this.message.set({ key: 'settings.discountRange', error: true });
+      return;
+    }
+    if (!((f.default_profit_value ?? 0) >= 0)) {
+      this.message.set({ key: 'settings.profitRange', error: true });
       return;
     }
     const body = this.changes();

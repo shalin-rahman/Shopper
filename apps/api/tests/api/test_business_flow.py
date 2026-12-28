@@ -20,7 +20,8 @@ async def test_tenant_registration_and_accounting_setup(async_client: AsyncClien
         "company_name_en": "Test Inc",
         "company_name_bn": "টেস্ট ইনক",
         "admin_username": "admin",
-        "admin_password": "securepassword"
+        "admin_password": "securepassword",
+        "terms_version": "2026-12-28",
     }
     response = await async_client.post("/v1/register", json=reg_data)
     assert response.status_code == 201

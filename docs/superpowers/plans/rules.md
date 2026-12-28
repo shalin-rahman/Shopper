@@ -5,7 +5,7 @@ Read once per session, with `AGENTS.md`.
 ## Global rules
 
 - **Never break what works.** Before the first edit, run the baseline command for the area you touch. The counts must not drop afterwards, except for tests the session deletes on purpose (it says so).
-- **Baselines (updated 2026-12-28):** API unit `799 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `480 passed, 0 skipped`. Web: `ng test` 350 passed, Playwright e2e 82 passed, `ng build` passes. Mobile: `flutter test` 185 passed, `flutter analyze` no issues.
+- **Baselines (updated 2026-12-28):** API unit `828 passed, 12 skipped` without `tests/integration`. API integration on shopper_verify `506 passed, 0 skipped`. Web: `ng test` 375 passed, Playwright e2e 115 passed, `ng build` passes. Mobile: `flutter test` 187 passed, `flutter analyze` no issues.
 - **Commands**
   - API unit: `cd apps/api && python -m pytest -q`
   - API integration (scratch DB only): from `apps/api`, set `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL` (superuser or migrate role), `DATABASE_URL` (login role that is a member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q`.
@@ -51,6 +51,6 @@ Read before writing code in these sessions. Where a session file says otherwise,
 
 - Products have brand, size, colour, model, material, supplier, HS code, shelf location, warranty, reorder level, factory barcode, custom `attributes` and linked variants (`variant_group`). Web editing is `features/products/product-edit.component.*`.
 - `/pos/sync` leaves out products with no selling price.
-- Stock can carry `batch_no` and `expiry_date` on cost layers; dated stock is used first-expiry-first. Purchase order receiving does not ask for them yet (V2).
+- Stock can carry `batch_no` and `expiry_date` on cost layers; dated stock is used first-expiry-first. Purchase order receiving asks for them too.
 - `services/shop_print.py` builds the shop header, footer, payment lines and logo (U7 reuses it). Price tags are `services/price_tags.py`.
 - Mobile has `screens/scan_screen.dart`, route `/scan` (U3 extends it).

@@ -788,6 +788,18 @@ abstract class AppLocalizations {
   /// **'No internet connection'**
   String get noInternet;
 
+  /// No description provided for @loginWaitMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong tries. Wait {minutes} min, then try again.'**
+  String loginWaitMinutes(String minutes);
+
+  /// No description provided for @loginWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a little, then try again.'**
+  String get loginWait;
+
   /// No description provided for @close.
   ///
   /// In en, this message translates to:

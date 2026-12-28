@@ -6,16 +6,21 @@ import io
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import asyncpg
 import openpyxl
 
 from core.clock import SHOP_TZ
+from tests.integration.seed import drop_tenant
 from tests.integration.test_reports_and_admin import (  # noqa: F401
     ADMIN_API_KEY,
     _client,
+    _create_product,
+    _give_back,
     _login,
+    _sale as _real_sale,
     _seeded_app,
     live_settings,
     pytestmark,
@@ -175,7 +180,7 @@ async def test_activity_reads_own_database_and_survives_one_that_is_down(live_se
         assert (_row(report, own)["database"], _row(report, own)["invoices_30d"]) == ("own", 1)
         lost = _row(report, down)
         assert lost["available"] is False
-        assert [lost[k] for k in ("last_sale", "invoices_30d", "active_staff", "branches", "products")] == [None] * 5
+        assert [lost[k] for k in ("last_sale", "invoices_30d", "active_staff", "branches", "products", "sales")] == [None] * 6
 
 
 async def test_no_shop_amounts_files_and_access(live_settings):
@@ -196,3 +201,105 @@ async def test_no_shop_amounts_files_and_access(live_settings):
                     cells = [str(c.value) for sheet in book for row in sheet.iter_rows() for c in row]
                     assert not any(AMOUNT.split(".")[0] in cell for cell in cells)
                     assert "Shopper" in cells
+
+
+async def _cells(client, lang="en") -> list[list]:
+    resp = await client.get(f"/v1/admin/reports/activity?format=xlsx&lang={lang}", headers=ADMIN)
+    assert resp.status_code == 200, resp.text
+    return [[c.value for c in row] for row in openpyxl.load_workbook(io.BytesIO(resp.content)).active.iter_rows()]
+
+
+async def test_monthly_sales_equal_the_shops_own_report_once_it_agreed(live_settings, monkeypatch):
+    import routers.platform_reports as platform_reports
+
+    real_connection = platform_reports.admin_connection
+    today = datetime.now(SHOP_TZ).date()
+    async with _seeded_app(3) as (app, (agreed, own, silent), dsn):
+        expected = {}
+        for shop in (agreed, own, silent):
+            async with _client(app, shop["subdomain"]) as client:
+                # These shops are from before the terms were kept: they still sign in.
+                client.headers.update(await _login(client, shop["username"], shop["password"]))
+                product = await _create_product(client, {}, stock=20)
+                sold = await _real_sale(client, product, qty="4", discount="40")
+                await _give_back(client, sold, product)
+                gone = await _real_sale(client, product)
+                assert (await client.post(f"/v1/tenant/invoices/{gone['id']}/cancel")).status_code == 200
+                who = await client.post("/v1/tenant/customers", json={
+                    "code": "OD", "name_en": "Old due", "name_bn": "পুরোনো বাকি"})
+                assert who.status_code == 201, who.text
+                opened = await client.post(f"/v1/tenant/customers/{who.json()['id']}/opening-due", json={
+                    "amount": "500", "as_of": str(today), "request_id": str(uuid4())})
+                assert opened.status_code == 200, opened.text
+                shown = await client.get("/v1/tenant/reports/sales", params={
+                    "by": "product", "date_from": str(today.replace(day=1)), "date_to": str(today)})
+                assert shown.status_code == 200, shown.text
+                expected[shop["subdomain"]] = sum(Decimal(r["net_sales"]) for r in shown.json()["rows"])
+                if shop is silent:
+                    continue
+                assert (await client.get("/v1/tenant/settings")).json()["terms_version"] is None
+                bad = await client.post("/v1/tenant/settings/terms", json={"terms_version": "yes"})
+                assert bad.status_code == 422
+                done = await client.post("/v1/tenant/settings/terms", json={"terms_version": "2026-12-28"})
+                assert done.status_code == 200, done.text
+                assert done.json()["terms_version"] == "2026-12-28" and done.json()["terms_accepted_at"]
+        assert expected[agreed["subdomain"]] > 0
+
+        await _sql(
+            dsn, "UPDATE platform.tenants SET dedicated_database_name = 'own_db_test' WHERE id = $1", own["tenant_id"]
+        )
+
+        @asynccontextmanager
+        async def connect(db_name):
+            if db_name != "own_db_test":
+                async with real_connection(db_name) as conn:
+                    yield conn
+                return
+            conn = await asyncpg.connect(dsn)
+            try:
+                yield conn
+            finally:
+                await conn.close()
+
+        monkeypatch.setattr(platform_reports, "admin_connection", connect)
+        async with _client(app, None) as client:
+            report = await _get(client, "activity")
+            months = report["sales_months"]
+            assert len(months) == 3 and months[0] == today.strftime("%Y-%m")
+            for shop in (agreed, own):
+                row = _row(report, shop)
+                assert row["agreed"] is True
+                assert [m["month"] for m in row["sales"]] == months
+                assert [Decimal(m["amount"]) for m in row["sales"]] == [expected[shop["subdomain"]], 0, 0]
+            row = _row(report, silent)
+            assert (row["agreed"], row["sales"]) == (False, None)
+
+            for lang, words in (("en", "not agreed"), ("bn", "সম্মতি নেই")):
+                rows = await _cells(client, lang)
+                header = next(r for r in rows if any(str(c).endswith(months[0]) for c in r))
+                at = next(i for i, c in enumerate(header) if str(c).endswith(months[0]))
+                line = {r[0]: r[at:at + 3] for r in rows}
+                assert line[silent["subdomain"]] == [words] * 3
+                assert Decimal(str(line[agreed["subdomain"]][0])) == expected[agreed["subdomain"]]
+
+
+async def test_a_new_shop_agrees_when_it_registers(live_settings):
+    code = f"terms{uuid4().hex[:8]}"
+    body = {
+        "subdomain": code, "company_name_en": "Terms Shop", "company_name_bn": "শর্ত দোকান",
+        "admin_username": "owner1", "admin_password": "a-long-password-1",
+    }
+    async with _seeded_app() as (app, _shops, dsn), _client(app, None) as client:
+        assert (await client.post("/v1/register", json=body)).status_code == 422
+        made = await client.post("/v1/register", json={**body, "terms_version": "2026-12-28"})
+        assert made.status_code == 201, made.text
+        (row,) = await _sql(
+            dsn,
+            "SELECT t.id, s.terms_version, s.terms_accepted_at > now() - interval '5 minutes' AS fresh "
+            "FROM platform.tenant_settings s JOIN platform.tenants t ON t.id = s.tenant_id WHERE t.subdomain = $1",
+            code,
+        )
+        try:
+            assert (row["terms_version"], row["fresh"]) == ("2026-12-28", True)
+        finally:
+            await drop_tenant(dsn, row["id"])

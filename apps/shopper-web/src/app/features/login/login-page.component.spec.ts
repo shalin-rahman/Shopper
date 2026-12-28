@@ -2,7 +2,7 @@ import { TestBed, fakeAsync, flushMicrotasks } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { NEVER, of, throwError } from 'rxjs';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
@@ -60,6 +60,21 @@ describe('LoginPageComponent', () => {
     flushMicrotasks();
     expect(router.navigateByUrl).toHaveBeenCalledWith('/');
   }));
+
+  it('says how long to wait after too many wrong tries', () => {
+    const page = make(null);
+    const tooMany = (headers: HttpHeaders) => throwError(() => new HttpErrorResponse({ status: 429, headers }));
+    page.username = 'rina';
+    page.password = 'wrong';
+    auth.login.and.returnValue(tooMany(new HttpHeaders({ 'Retry-After': '841' })));
+    page.submit();
+    expect(page.error()).toBe('login.waitMinutes');
+    expect(page.minutes()).toBe(15);
+    page.password = 'wrong';
+    auth.login.and.returnValue(tooMany(new HttpHeaders()));
+    page.submit();
+    expect(page.error()).toBe('login.wait');
+  });
 
   it('shows a bad-credentials message on 401 and clears the password', () => {
     const page = make(null);

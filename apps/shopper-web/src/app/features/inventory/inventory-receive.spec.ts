@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { shopToday } from '../../core/shop-date';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -7,6 +8,7 @@ import { TranslocoTestingModule, provideTransloco } from '@ngneat/transloco';
 
 import { ShopperTranslocoHttpLoader } from '../../core/i18n/transloco-loader';
 import { AuthService } from '../../core/auth/auth.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import bn from '../../../assets/i18n/bn.json';
 import en from '../../../assets/i18n/en.json';
 import { ExpiryPanelComponent } from './expiry-panel.component';
@@ -128,6 +130,89 @@ describe('InventoryPageComponent paying for goods without an order', () => {
   }
 });
 
+describe('InventoryPageComponent changing the sale price with a delivery', () => {
+  async function setup() {
+    TestBed.configureTestingModule({
+      imports: [InventoryPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {} },
+        translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+      })],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { role: () => 'manager' } },
+        { provide: TenantSettingsStore, useValue: { settings: signal({ default_profit_type: 'percent', default_profit_value: 25 }) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(InventoryPageComponent);
+    const page = fixture.componentInstance;
+    fixture.detectChanges();
+    page.products.set([
+      { id: 'p1', sku: 'MILK', name_en: 'Milk', unit: 'pcs', sell_price: '90' },
+      { id: 'p2', sku: 'RICE', name_en: 'Rice', unit: 'pcs', sell_price: '60' },
+    ]);
+    page.toggleMode('receive');
+    page.qty = 5;
+    page.unitCost = 80;
+    fixture.detectChanges();
+    await fixture.whenStable(); // ngModel connects its inputs a moment later
+    const el: HTMLElement = fixture.nativeElement;
+    const choose = (sku: string) => {
+      const input = el.querySelector<HTMLInputElement>('#inventory-sku')!;
+      input.value = sku;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const box = () => el.querySelector<HTMLInputElement>('.price-suggestion input[type="checkbox"]')!;
+    const receive = () => {
+      page.submitStockForm();
+      const http = TestBed.inject(HttpTestingController);
+      http.expectOne('/api/v1/tenant/inventory/receive').flush({});
+      return http.match((r) => r.method !== 'GET').map((r) => [r.request.url, r.request.body]);
+    };
+    return { page, choose, box, receive };
+  }
+
+  it('saves the agreed price on the product that was received', async () => {
+    const { choose, box, receive } = await setup();
+    choose('MILK');
+    box().click();
+    expect(receive()).toEqual([['/api/v1/tenant/products/p1', { sell_price: 100 }]]);
+  });
+
+  it('keeps the agreed price when the edited SKU is still the same product', async () => {
+    const { choose, box, receive } = await setup();
+    choose('MILK');
+    box().click();
+    choose('MILK ');
+    expect(box().checked).toBeTrue();
+    expect(receive()).toEqual([['/api/v1/tenant/products/p1', { sell_price: 100 }]]);
+  });
+
+  it('forgets the agreed price when the SKU is cleared and typed again', async () => {
+    const { choose, box, receive } = await setup();
+    choose('MILK');
+    box().click();
+    choose('');
+    choose('MILK');
+    expect(box().checked).toBeFalse();
+    expect(receive()).toEqual([]);
+  });
+
+  it('forgets the agreed price when another product is chosen', async () => {
+    const { page, choose, box, receive } = await setup();
+    choose('MILK');
+    box().click();
+    expect(page.newPrice).toBe(100);
+
+    choose('RICE');
+    expect(page.newPrice).toBeNull();
+    expect(box().checked).toBeFalse();
+    expect(receive()).toEqual([]);
+  });
+});
+
 describe('InventoryPageComponent by role', () => {
   const BATCH = { id: 'b1', sku: 'MILK', name_en: 'Milk', name_bn: 'দুধ', batch_no: 'B7', expiry_date: '2027-01-31', quantity_remaining: '5', created_at: '2026-12-01T00:00:00Z' };
 
@@ -239,5 +324,45 @@ describe('ExpiryPanelComponent at night', () => {
     const batch = (expiry_date: string) => ({ expiry_date }) as Parameters<typeof panel.expired>[0];
     expect(panel.expired(batch('2026-12-31'))).toBeTrue();
     expect(panel.expired(batch('2027-01-01'))).toBeFalse();
+  });
+});
+
+describe('InventoryPageComponent suggested price', () => {
+  function make() {
+    TestBed.configureTestingModule({
+      imports: [InventoryPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {} }, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+      })],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const page = TestBed.createComponent(InventoryPageComponent).componentInstance;
+    page.products.set([{ id: 'p1', sku: 'MILK', sell_price: '60' }] as any);
+    page.toggleMode('receive');
+    page.sku = 'MILK';
+    page.qty = 2;
+    page.unitCost = 120;
+    return { page, http: TestBed.inject(HttpTestingController) };
+  }
+  const isPrice = (r: { method: string; url: string }) => r.method !== 'GET' && r.url.includes('p1');
+
+  it('works out the cost of one unit from a pack', () => {
+    const { page } = make();
+    expect(page.costPerUnit()).toBe(120);
+    page.pack = { id: 'k1', factor: '12' } as unknown as Pack;
+    expect(page.costPerUnit()).toBe(10);
+  });
+
+  it('changes the sale price after the goods are in, only when agreed', () => {
+    const { page, http } = make();
+    page.submitStockForm();
+    http.expectOne('/api/v1/tenant/inventory/receive').flush({});
+    http.expectNone(isPrice);
+
+    page.toggleMode('receive');
+    Object.assign(page, { sku: 'MILK', qty: 2, unitCost: 120, newPrice: 150 });
+    page.submitStockForm();
+    http.expectNone(isPrice);
+    http.expectOne('/api/v1/tenant/inventory/receive').flush({});
+    expect(http.expectOne(isPrice).request.body).toEqual({ sell_price: 150 });
   });
 });

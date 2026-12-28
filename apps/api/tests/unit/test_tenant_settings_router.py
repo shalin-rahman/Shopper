@@ -165,3 +165,19 @@ async def test_patch_with_empty_body_returns_current_settings():
 def test_patch_schema_rejects_bad_values(body):
     with pytest.raises(ValueError):
         TenantSettingsUpdate(**body)
+
+
+@pytest.mark.asyncio
+async def test_only_the_admin_changes_vat_registration():
+    conn = Conn(_row())
+    body = TenantSettingsUpdate(vat_registered=True)
+
+    with pytest.raises(HTTPException) as exc:
+        await update_tenant_settings(Ctx(conn), body, {"role": "manager"}, Settings())
+    assert exc.value.status_code == 403
+    assert conn.calls == []
+
+    await update_tenant_settings(Ctx(conn), body, {"role": "admin"}, Settings())
+    ((sql, args),) = conn.calls
+    assert "vat_registered = $1" in sql
+    assert args == (True, TENANT)

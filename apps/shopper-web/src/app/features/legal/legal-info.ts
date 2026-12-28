@@ -1,5 +1,7 @@
 /** Who runs this platform, as given by the owner on 2026-12-24. Shown to everyone on /privacy and /terms. */
 export const LEGAL_INFO = {
+  /** Date of the texts. Change it when a text changes: each shop's admin is then asked to agree again. */
+  version: '2026-12-28',
   brand: 'Shoppers',
   name: 'Md Habibur Rahman',
   address: 'Shripolly, Munshiganj, Bangladesh',
@@ -11,7 +13,7 @@ export const LEGAL_INFO = {
 };
 
 /** The owner approved both texts on 2026-12-24. Set to true while a changed text waits for approval; the pages then say so. */
-export const LEGAL_DRAFT = false;
+export const LEGAL_DRAFT: boolean = true;
 
 export type LegalDoc = 'privacy' | 'terms';
 

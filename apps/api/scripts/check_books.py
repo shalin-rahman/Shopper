@@ -66,8 +66,8 @@ _RECORDS = """
            WHERE tenant_id = $1 AND collection_id IS NOT NULL AND status = 'completed') AS receivable,
         (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments
          WHERE tenant_id = $1 AND voided_at IS NULL)
-        - (SELECT COALESCE(SUM(total_amount), 0) FROM tenant_data.purchase_orders
-           WHERE tenant_id = $1 AND status = 'received') AS payable,
+        - (SELECT COALESCE(SUM(COALESCE(received_total, total_amount)), 0) FROM tenant_data.purchase_orders
+           WHERE tenant_id = $1 AND status IN ('received', 'partially_received')) AS payable,
         (SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0) FROM tenant_data.cost_layers
          WHERE tenant_id = $1) AS stock,
         (SELECT COALESCE(SUM(quantity), 0) FROM tenant_data.stock_transactions

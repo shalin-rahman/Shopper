@@ -32,6 +32,8 @@ TENANT_EXPORT_TABLES: tuple[str, ...] = (
     "suppliers",
     "purchase_orders",
     "po_lines",
+    "purchase_receipts",
+    "purchase_receipt_lines",
     "supplier_payments",
     "debit_notes",
     "invoices",

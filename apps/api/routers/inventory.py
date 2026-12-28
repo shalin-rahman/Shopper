@@ -18,6 +18,7 @@ from services import voids
 from services.ledger import EQUITY, INVENTORY, PAYABLE, STOCK_LOSS, money_account_for, post_receipt, post_stock
 from services.packs import check_line, find_pack, piece_price, require_active
 from services.payment_settlement import request_id_used
+from services.purchase_receipts import ReceivedLine, save_receipt
 from services.stock import (
     change_stock, earlier_movement, lock_levels, lock_products, record_movement, request_id_conflicts, same_qty,
 )
@@ -128,7 +129,9 @@ async def _same_delivery(conn, earlier, body: StockReceiveRequest, unit_cost: De
     )
 
 
-async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID, qty, unit_cost, factor, paid):
+async def _credit_order(
+    conn, ctx, body: StockReceiveRequest, product_id: UUID, qty, unit_cost, factor, paid, branch_id, created_by,
+):
     """A received order for goods taken on credit, so that they are paid and returned like any other."""
     if not await conn.fetchval("SELECT id FROM tenant_data.suppliers WHERE id = $1", body.supplier_id):
         raise HTTPException(status_code=404, detail="Supplier not found")
@@ -143,13 +146,17 @@ async def _credit_order(conn, ctx, body: StockReceiveRequest, product_id: UUID, 
         order_id, ctx.tenant_id, body.supplier_id, f"DR-{shop_today():%y%m%d}-{order_id.hex[:6].upper()}",
         paid,
     )
-    await conn.execute(
+    line_id = await conn.fetchval(
         """
         INSERT INTO tenant_data.po_lines (
             po_id, product_id, qty, unit_cost, line_total, pack_id, pack_qty, pack_factor
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id
         """,
         order["id"], product_id, qty, unit_cost, order["total_amount"], body.pack_id, body.pack_qty, factor,
+    )
+    await save_receipt(
+        conn, ctx, po_id=order["id"], branch_id=branch_id, invoice_date=shop_today(), created_by=created_by,
+        lines=[ReceivedLine(line_id, product_id, qty, order["total_amount"], unit_cost, unit_cost=unit_cost)],
     )
     return order
 
@@ -204,7 +211,9 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
         if not body.is_free and body.paid_by != "owner":
             paid = body.paid((await shop_rounding(conn, ctx.tenant_id)).purchase_line)
         if body.paid_by == "supplier_credit":
-            order = await _credit_order(conn, ctx, body, product["id"], qty, unit_cost, factor, paid)
+            order = await _credit_order(
+                conn, ctx, body, product["id"], qty, unit_cost, factor, paid, branch_id, auth["uid"]
+            )
         tx = await record_movement(
             conn, ctx, branch_id, product["id"], "in", qty,
             "po" if order else "manual", order and order["id"], body.notes,

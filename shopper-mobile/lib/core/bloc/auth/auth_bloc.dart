@@ -90,16 +90,17 @@ class AuthShopChoice extends AuthState {
   List<Object?> get props => [shops];
 }
 
-enum AuthErrorReason { ownerLoginFailed, noInternet }
+enum AuthErrorReason { ownerLoginFailed, noInternet, tooManyTries }
 
 class AuthError extends AuthState {
   final String message;
   final AuthErrorReason? reason;
+  final int? waitMinutes;
 
-  const AuthError(this.message, {this.reason});
+  const AuthError(this.message, {this.reason, this.waitMinutes});
 
   @override
-  List<Object?> get props => [message, reason];
+  List<Object?> get props => [message, reason, waitMinutes];
 }
 
 // BLoC
@@ -142,8 +143,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       );
       shops.fold(
         (failure) => emit(AuthError(failure.message,
-            reason: _offline(failure) ??
-                (failure is AuthFailure ? AuthErrorReason.ownerLoginFailed : null))),
+            reason: _reason(failure) ??
+                (failure is AuthFailure ? AuthErrorReason.ownerLoginFailed : null),
+            waitMinutes: _waitMinutes(failure))),
         (list) => emit(AuthShopChoice(
             list.where((s) => s.code.isNotEmpty && _openStatuses.contains(s.status)).toList())),
       );
@@ -165,17 +167,22 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
               ? failure.errors!.first
               : failure.message));
         } else {
-          emit(AuthError(failure.message, reason: _offline(failure)));
+          emit(AuthError(failure.message,
+              reason: _reason(failure), waitMinutes: _waitMinutes(failure)));
         }
       },
       (_) => emit(AuthAuthenticated()),
     );
   }
 
-  static AuthErrorReason? _offline(Failure failure) =>
-      failure is NetworkFailure && failure.message == kNoConnectionMessage
-          ? AuthErrorReason.noInternet
-          : null;
+  static AuthErrorReason? _reason(Failure failure) => switch (failure) {
+        NetworkFailure(message: kNoConnectionMessage) => AuthErrorReason.noInternet,
+        RateLimitFailure() => AuthErrorReason.tooManyTries,
+        _ => null,
+      };
+
+  static int? _waitMinutes(Failure failure) =>
+      failure is RateLimitFailure ? failure.minutes : null;
 
   Future<void> _onLogoutRequested(
     LogoutRequested event,

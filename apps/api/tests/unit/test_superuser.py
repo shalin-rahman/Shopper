@@ -1,6 +1,7 @@
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import bcrypt
@@ -39,6 +40,7 @@ class FakeConn:
 class FakeCtx:
     tenant_id = TENANT_ID
     dedicated_db = "not-none-so-the-testing-shortcut-is-skipped"
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))  # no pool: nothing is counted
 
     def __init__(self, conn):
         self.conn = conn
@@ -132,6 +134,7 @@ def test_shop_cannot_register_with_reserved_owner_name(client, name):
             "company_name_bn": "নতুন দোকান",
             "admin_username": name,
             "admin_password": "pw-123456",
+            "terms_version": "2026-12-28",
         },
     )
     assert r.status_code == 400

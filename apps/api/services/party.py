@@ -33,12 +33,15 @@ class Party:
     owed: str
     journal: str
     net: str
+    # What is still to pay on the paper itself.
+    due: str
     loose: str
 
 
 CUSTOMER = Party(
     name="Customer", table="customers", papers="invoices", party_id="customer_id", paper_no="invoice_no",
     owed="d.status NOT IN ('draft', 'cancelled')", journal="sale", net="d.total_amount - d.amount_paid",
+    due="d.balance_due",
     # The part of the collections that is not on an invoice.
     loose="""
         SELECT customer_id AS party_id, amount FROM tenant_data.customer_collections WHERE voided_at IS NULL
@@ -50,7 +53,10 @@ CUSTOMER = Party(
 )
 SUPPLIER = Party(
     name="Supplier", table="suppliers", papers="purchase_orders", party_id="supplier_id", paper_no="po_no",
-    owed="d.status = 'received'", journal="purchase", net="d.total_amount",
+    owed="d.status IN ('received', 'partially_received')", journal="purchase",
+    # Of an order that came in part, only the goods that are here.
+    net="COALESCE(d.received_total, d.total_amount)",
+    due="LEAST(d.balance_due, GREATEST(COALESCE(d.received_total, d.total_amount) - d.amount_paid, 0))",
     loose="SELECT supplier_id AS party_id, amount FROM tenant_data.supplier_payments WHERE voided_at IS NULL",
 )
 
@@ -66,7 +72,7 @@ def _dues_sql(party: Party) -> str:
     """$1: one party, or null for all. Money not tied to a paper pays the oldest first."""
     return f"""
         WITH papers AS (
-            SELECT d.{party.party_id} AS party_id, d.id, d.created_at, d.balance_due, {party.net} AS net,
+            SELECT d.{party.party_id} AS party_id, d.id, d.created_at, {party.due} AS balance_due, {party.net} AS net,
                    d.is_opening, d.total_amount
             FROM tenant_data.{party.papers} d
             WHERE d.{party.party_id} IS NOT NULL AND {party.owed} AND ($1::uuid IS NULL OR d.{party.party_id} = $1)
@@ -292,13 +298,15 @@ _STATEMENT_SQL = {
             WHERE d.supplier_id = $1 AND {SUPPLIER.owed}
         ),
         lines (day, step, at, kind, reference, method, amount) AS (
-            -- An order's total has no VAT, so a return lowers it by the note's amount before VAT.
+            -- A return lowered the order by what the supplier credited. Older notes: their amount before VAT.
             SELECT day, 0, created_at, CASE WHEN is_opening THEN 'opening_due' ELSE 'purchase' END, po_no, NULL,
-                   total_amount + COALESCE((SELECT SUM(n.adjustment_amount_taxable) FROM tenant_data.debit_notes n
-                                            WHERE n.po_id = own.id), 0)
+                   COALESCE(received_total, total_amount) + COALESCE((
+                       SELECT SUM(COALESCE(n.credited, n.adjustment_amount_taxable))
+                       FROM tenant_data.debit_notes n WHERE n.po_id = own.id), 0)
             FROM own
             UNION ALL
-            SELECT n.created_at::date, 1, n.created_at, 'return', n.note_no, NULL, -n.adjustment_amount_taxable
+            SELECT n.created_at::date, 1, n.created_at, 'return', n.note_no, NULL,
+                   -COALESCE(n.credited, n.adjustment_amount_taxable)
             FROM tenant_data.debit_notes n JOIN own ON own.id = n.po_id
             UNION ALL
             SELECT created_at::date, 1, created_at, 'payment', payment_no, payment_method, -amount

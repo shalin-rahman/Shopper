@@ -6,7 +6,7 @@ from uuid import UUID
 
 import asyncpg
 
-PLATFORM_CHILD_TABLES = ("subscriptions", "tenant_settings", "error_reports")
+PLATFORM_CHILD_TABLES = ("subscriptions", "tenant_settings", "error_reports", "login_attempts")
 
 
 async def child_first_tables(conn: asyncpg.Connection) -> list[str]:

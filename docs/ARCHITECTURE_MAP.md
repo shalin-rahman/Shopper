@@ -207,6 +207,7 @@ graph TB
 |--------|------|----------|------|
 | `GET` | `` | `get_tenant_settings` | `StaffDep` |
 | `PATCH` | `` | `update_tenant_settings` | `ManagerDep` |
+| `POST` | `/terms` | agree to the privacy and terms pages for the shop | `AdminDep` |
 
 #### `auth.py`, `pos.py`, `marketplace.py`
 | Router | Endpoint | Function | Notes |
@@ -276,7 +277,8 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `POST` | `/po` | `create_purchase_order` | Draft PO |
-| `POST` | `/po/{id}/receive` | `receive_po` | Finalize + Inventory Update |
+| `POST` | `/po/{id}/receive` | `receive_po` | Receive all or part of an order, with the supplier's invoice, input VAT and other cost (`services/purchase_receipts.py`) |
+| `POST` | `/po/{id}/close` | `close_purchase_order` | Close the rest of a partly received order |
 | `POST` | `/payments` | `record_supplier_payment` | AP Tracking; optional `request_id`, compared with every field including `payment_no` and `ref_no` |
 | `POST` | `/returns` | `create_purchase_return` | Mushak 6.8 (Debit Note); optional `request_id`, compared with order, items and branch |
 
@@ -445,6 +447,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
 | `routers/platform_billing.py` | platform billing | `/v1/admin/tenants/{id}/billing` and `/payments` (admin key), `GET /v1/tenant/billing` (`AdminDep`) |
 | `routers/platform_reports.py` | platform reports | `GET /v1/admin/reports/shops`, `billing`, `activity`, `changes` (admin key, read only) |
+| `services/login_limit.py` | sign-in limit | Counts wrong sign-ins per account and address outside the request's transaction; used by shop and platform sign-in, cleared by a password reset |
 | `services/error_reports.py`, `routers/error_reports.py` | error cleaning and storing | `POST /v1/tenant/errors` (`StaffDep`), `GET /v1/admin/errors`, `POST /v1/admin/errors/{id}/done` |
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
 | `services/voids.py` | the `/void` and edit routes use it | Cancel or replace a saved money entry: reversed journal, `replaces_id`, one request counted once |
@@ -596,6 +599,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | File | Component | Purpose |
 |------|-----------|---------|
 | `procurement-page.component.ts` | `ProcurementPageComponent` | PO Lifecycle and Debit Notes |
+| `receive-form.component.ts` | `ReceiveFormComponent` | Goods arriving: supplier invoice, VAT, other cost, batch, expiry |
 
 #### Inventory Feature (`features/inventory/`)
 | File | Component | Purpose |
@@ -1283,6 +1287,9 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `063_expense_details.sql` | `payee`, `reference_no` on `expenses`; `expense_templates`, `expense_receipts` |
 | `064_bank_accounts.sql` | `bank_accounts` |
 | `065_invoice_delivery.sql` | delivery address, delivered by, salesperson and terms on `invoices`; `invoice_terms` in `tenant_settings` |
+| `070_purchase_vat.sql` | `vat_registered`, `default_profit_type`, `default_profit_value` on `tenant_settings`; `purchase_receipts`, `purchase_receipt_lines`; `received_qty` on `po_lines`; status `partially_received` |
+| `071_login_attempts.sql` | wrong sign-ins per account and address, for the sign-in limit |
+| `072_terms_accepted.sql` | the accepted terms version and its time on the shop |
 
 ### 5.4 RLS Policies
 

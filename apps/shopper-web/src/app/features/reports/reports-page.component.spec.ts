@@ -143,6 +143,24 @@ describe('ReportsPageComponent', () => {
     expect(text).toContain('Buyer number missing');
   });
 
+  it('shows the purchases of Mushak 6.1 and 6.10, and which have no VAT entered', () => {
+    open();
+    const line = { invoice_no: 'S-1', buyer_name_en: 'Karim Traders', vat_amount: '15.00', vat_entered: true };
+    const old = { invoice_no: 'S-2', buyer_name_en: 'Old Traders', vat_amount: '0', vat_entered: false };
+    const text = () => fixture.nativeElement.textContent;
+    fixture.componentInstance.selectTab('mushak61');
+    http.expectOne((req) => req.url.includes('/mushak-6-1?')).flush({ lines: [line, old] });
+    fixture.detectChanges();
+    expect(text()).toContain('15.00');
+    expect(text()).toContain('VAT not entered');
+
+    fixture.componentInstance.selectTab('mushak610');
+    http.expectOne((req) => req.url.includes('/mushak-6-10')).flush({ lines: [], purchases: [line] });
+    fixture.detectChanges();
+    expect(text()).toContain('Karim Traders');
+    expect(text()).not.toContain('VAT not entered');
+  });
+
   it('starts with the current month in Bangladesh, whatever the time zone of the computer', () => {
     // 1 December, 01:00 in Bangladesh; still 30 November in UTC.
     jasmine.clock().install().mockDate(new Date('2026-11-30T19:00:00Z'));

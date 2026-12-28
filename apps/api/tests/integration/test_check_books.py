@@ -491,6 +491,35 @@ class _Shop:
                  "pack_cost": self.money(200)}]})
         return bool(await self.send(f"/procurement/po/{order['id']}/receive", {}))
 
+    async def order_in_parts(self):
+        """Some of one line, with its VAT and other cost. The rest comes later, never, or with order_completed."""
+        sku = self.rng.choice(list(GOODS))
+        order = await self.send("/procurement/po", {
+            "supplier_id": self.rng.choice(self.suppliers), "po_no": self.name("PO"),
+            "lines": [{"product_id": self.goods[sku], "qty": "7", "unit_cost": self.rng.choice(["10.0001", "9.99"])}]})
+        return bool(await self.send(f"/procurement/po/{order['id']}/receive", {
+            "other_cost": self.money(20), "request_id": str(uuid4()), "supplier_invoice_date": str(self.day()),
+            "lines": [{"line_id": order["lines"][0]["id"], "qty": str(self.part(sku, 6)),
+                       "vat_rate": self.rng.choice(["0", "7.5", "15"])}]}))
+
+    async def _partly_received(self):
+        return await self.one_of(
+            "SELECT id FROM tenant_data.purchase_orders WHERE tenant_id = $1 AND status = 'partially_received'"
+            f" ORDER BY {PO_ORDER}")
+
+    async def order_completed(self):
+        order = await self._partly_received()
+        return bool(order) and bool(await self.send(f"/procurement/po/{order['id']}/receive", {}))
+
+    async def order_closed(self):
+        order = await self._partly_received()
+        return bool(order) and bool(await self.send(f"/procurement/po/{order['id']}/close", {}))
+
+    async def vat_registered(self):
+        got = await self.client.patch(f"{T}/settings", json={"vat_registered": self.rng.random() < 0.7})
+        assert got.status_code == 200, got.text
+        return True
+
     async def pay_supplier(self, supplier, amount, **extra) -> bool:
         return bool(await self.send("/procurement/payments", {
             "supplier_id": str(supplier), "payment_no": self.name("SP"), "amount": amount,
@@ -498,7 +527,8 @@ class _Shop:
 
     async def supplier_payment(self):
         order = await self.one_of(
-            "SELECT * FROM tenant_data.purchase_orders WHERE tenant_id = $1 AND status = 'received'"
+            "SELECT * FROM tenant_data.purchase_orders WHERE tenant_id = $1"
+            " AND status IN ('received', 'partially_received')"
             f" AND balance_due >= 0.01 ORDER BY {PO_ORDER}")
         return bool(order) and await self.pay_supplier(
             order["supplier_id"], self.money(order["balance_due"]), po_id=str(order["id"]))
@@ -510,7 +540,7 @@ class _Shop:
         branch = self.rng.choice(self.branches)
         line = await self.one_of(
             """
-            SELECT o.id, l.product_id, p.sku, LEAST(s.quantity, SUM(l.qty) - COALESCE((
+            SELECT o.id, l.product_id, p.sku, LEAST(s.quantity, SUM(l.received_qty) - COALESCE((
                        SELECT SUM(t.quantity) FROM tenant_data.stock_transactions t
                        JOIN tenant_data.debit_notes d ON d.id = t.reference_id
                        WHERE t.reference_type = 'purchase_return' AND d.po_id = o.id
@@ -519,7 +549,7 @@ class _Shop:
             JOIN tenant_data.po_lines l ON l.po_id = o.id
             JOIN tenant_data.products p ON p.id = l.product_id
             JOIN tenant_data.stock_levels s ON s.product_id = l.product_id AND s.branch_id = $2
-            WHERE o.tenant_id = $1 AND o.status = 'received'
+            WHERE o.tenant_id = $1 AND o.status IN ('received', 'partially_received')
             GROUP BY o.id, l.product_id, p.sku, s.quantity
             ORDER BY o.created_at, o.po_no, p.sku
             """, UUID(branch))
@@ -633,7 +663,7 @@ class _Shop:
 
 KINDS = [
     "till_paid", "till_part_paid", "till_credit", "invoice", "invoice_with_payment", "payment", "collection",
-    "invoice_by_pack", "order_by_pack",
+    "invoice_by_pack", "order_by_pack", "order_in_parts", "order_completed", "order_closed", "vat_registered",
     "sales_return", "refund", "cancel", "order_received", "supplier_payment", "supplier_advance", "supplier_return",
     "stock_paid_cash", "stock_paid_bank", "stock_paid_wallet", "stock_from_owner", "stock_on_credit", "gift_in",
     "gift_out", "damage", "branch_transfer", "expense", "account_transfer", "customer_opening",

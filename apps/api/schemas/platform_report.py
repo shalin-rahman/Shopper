@@ -1,4 +1,7 @@
-"""Answers of the platform owner's reports (U16). No field carries anything a shop sold, bought or holds."""
+"""Answers of the platform owner's reports (U16).
+
+The only amount of a shop is its net sales per month, and only once the shop agreed to the terms (V12).
+"""
 
 from __future__ import annotations
 
@@ -47,6 +50,11 @@ class BillingReport(BaseModel):
     past_due: list[PastDueRow]
 
 
+class SalesMonth(BaseModel):
+    month: str
+    amount: Decimal
+
+
 class ActivityRow(BaseModel):
     tenant_id: UUID
     code: str
@@ -59,9 +67,13 @@ class ActivityRow(BaseModel):
     active_staff: int | None = None
     branches: int | None = None
     products: int | None = None
+    agreed: bool = False
+    # Null: the shop has not agreed, or its database did not answer.
+    sales: list[SalesMonth] | None = None
 
 
 class ActivityReport(BaseModel):
+    sales_months: list[str]
     shops: list[ActivityRow]
 
 

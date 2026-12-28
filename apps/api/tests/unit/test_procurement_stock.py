@@ -16,6 +16,7 @@ from tests.unit.stock_fake import MAIN_BRANCH, StockLevels
 
 TENANT = UUID(int=9)
 PO = UUID(int=50)
+LINE = UUID(int=90)
 P1 = UUID(int=1)
 STAFF = {"uid": UUID(int=3), "role": "accountant"}
 
@@ -25,7 +26,9 @@ def _flat(sql):
 
 
 class Conn:
-    def __init__(self, levels=None, po_status="draft", returned=None):
+    def __init__(self, levels=None, po_status="draft", returned=None, claimed_vat="0", vat_registered=False):
+        self.claimed_vat = Decimal(claimed_vat)
+        self.vat_registered = vat_registered
         self.stock = StockLevels(levels or {})
         self.po_status = po_status
         self.returned = returned or []
@@ -43,6 +46,10 @@ class Conn:
             return {"id": UUID(int=7)}
         if "FROM tenant_data.purchase_orders" in sql:
             return {"status": self.po_status, "supplier_id": UUID(int=60), "po_no": "P1", "total_amount": Decimal("60")}
+        if "FROM tenant_data.debit_notes" in sql:
+            return {"taxable": Decimal("0"), "vat": Decimal("0")}
+        if "FROM platform.tenant_settings" in sql:
+            return None
         if "FROM tenant_data.products" in sql:
             return {"buy_price": Decimal("10"), "vat_rate_pct": Decimal("15")}
         if "INSERT INTO tenant_data.debit_notes" in sql:
@@ -66,8 +73,12 @@ class Conn:
             self.locked_products = list(args[0])
             return []
         if "FROM tenant_data.po_lines" in sql:
-            return [{"product_id": P1, "qty": Decimal("5"), "unit_cost": Decimal("12"), "line_total": Decimal("60"),
-                     "unit": "pcs"}]
+            return [{"id": LINE, "product_id": P1, "qty": Decimal("5"), "unit_cost": Decimal("12"),
+                     "line_total": Decimal("60"), "unit": "pcs", "received_qty": Decimal("0"),
+                     "received_value": Decimal("0")}]
+        if "FROM tenant_data.purchase_receipt_lines" in sql:
+            return [{"product_id": P1, "unit": "pcs", "qty": Decimal("5"), "cost": Decimal("60"),
+                     "vat": self.claimed_vat}]
         if "FROM tenant_data.stock_transactions" in sql:
             return self.returned
         raise AssertionError(sql)
@@ -80,6 +91,10 @@ class Conn:
         self.sql.append(_flat(sql))
         if "buy_price" in sql:
             return Decimal("10")
+        if "vat_registered" in sql:
+            return self.vat_registered
+        if "INSERT INTO tenant_data.purchase_receipts" in sql:
+            return UUID(int=80)
         raise AssertionError(sql)
 
     async def execute(self, sql, *args):
@@ -120,7 +135,7 @@ def _return_body(qty="2"):
 async def test_receive_po_adds_stock_at_the_branch_with_cost():
     conn = Conn()
 
-    await receive_po(Ctx(conn), PO, STAFF, BranchChoice(None))
+    await receive_po(Ctx(conn), PO, STAFF, BranchChoice(None), None)
 
     assert conn.stock.at(P1) == Decimal("5")
     (args,) = conn.movements
@@ -133,7 +148,7 @@ async def test_receive_po_adds_stock_at_the_branch_with_cost():
 async def test_receive_po_locks_the_po_so_two_receives_cannot_both_add_stock():
     conn = Conn()
 
-    await receive_po(Ctx(conn), PO, STAFF, BranchChoice(None))
+    await receive_po(Ctx(conn), PO, STAFF, BranchChoice(None), None)
 
     po_select = next(sql for sql in conn.sql if "FROM tenant_data.purchase_orders" in sql)
     assert "FOR UPDATE" in po_select
@@ -183,10 +198,10 @@ async def test_receive_po_reads_lines_in_product_order():
     # Each line updates the product row; a fixed order stops two POs deadlocking.
     conn = Conn()
 
-    await receive_po(Ctx(conn), PO, STAFF, BranchChoice(None))
+    await receive_po(Ctx(conn), PO, STAFF, BranchChoice(None), None)
 
     lines_select = next(sql for sql in conn.sql if "FROM tenant_data.po_lines" in sql)
-    assert "ORDER BY product_id" in lines_select
+    assert "ORDER BY l.product_id" in lines_select
 
 
 @pytest.mark.asyncio
@@ -226,10 +241,9 @@ async def test_purchase_return_records_po_and_supplier():
 
 
 @pytest.mark.asyncio
-async def test_purchase_return_lowers_the_po_balance_by_the_po_cost_without_vat():
-    # The PO total is qty x unit_cost with no VAT, so only that comes off it.
-    # The debit note still carries the VAT.
-    conn = Conn({P1: 5}, po_status="received")
+async def test_purchase_return_lowers_the_po_balance_by_what_the_supplier_charged():
+    # 60 of goods with 9 of VAT that the shop claimed: 2 of 5 give back 24 and 3.60.
+    conn = Conn({P1: 5}, po_status="received", claimed_vat="9")
 
     await supplier_return(Ctx(conn), _return_body("2"), STAFF, BranchChoice(None))
 
@@ -239,12 +253,12 @@ async def test_purchase_return_lowers_the_po_balance_by_the_po_cost_without_vat(
     assert "GREATEST(total_amount - $1, 0)" in update
     assert "GREATEST(balance_due - $1, 0)" in update
     # 2 x 12 PO unit cost, not today's buy price of 10.
-    assert conn.updates[0][0] == Decimal("24")
-    # 24 plus 15% VAT.
-    assert conn.debit_notes[0][-2] == Decimal("27.6")
+    assert conn.updates[0][0] == Decimal("27.6")
+    assert conn.debit_notes[0][6:9] == (Decimal("24"), Decimal("3.6"), Decimal("27.6"))
     # The goods that left had cost 20, so the shop gains 4.
     assert conn.ledger.lines() == [
-        ("2100", 24, 0, MAIN_BRANCH), ("1200", 0, 20, MAIN_BRANCH), ("5002", 0, 4, MAIN_BRANCH)]
+        ("2100", Decimal("27.6"), 0, MAIN_BRANCH), ("1300", 0, Decimal("3.6"), MAIN_BRANCH),
+        ("1200", 0, 20, MAIN_BRANCH), ("5002", 0, 4, MAIN_BRANCH)]
 
 
 @pytest.mark.asyncio

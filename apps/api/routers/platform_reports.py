@@ -1,6 +1,7 @@
 """The platform owner's reports (U16): shops, billing, activity and changes.
 
-Read only, on the migrate pool. No answer holds a shop's sales amounts, customers, prices, costs or stock.
+Read only, on the migrate pool. The only amount of a shop is its net sales per month, and it is
+read only when the shop agreed to the terms (V12). No answer holds customers, prices, costs or stock.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ PLATFORM = "Shopper"
 OWN_DB_LIMIT = 4
 OWN_DB_SECONDS = 5
 CHANGES_SHOWN = 1000
+SALES_MONTHS = 3  # this month and the two before
 
 _BN = {
     "Shops": "দোকান", "Billing": "বিল", "Activity": "কার্যক্রম", "Changes": "পরিবর্তন",
@@ -36,6 +38,7 @@ _BN = {
     "Code": "কোড", "Name": "নাম", "Status": "অবস্থা", "Database": "ডেটাবেস", "Last sale": "শেষ বিক্রি",
     "Invoices (30 days)": "ইনভয়েস (৩০ দিন)", "Active staff": "সক্রিয় কর্মী", "Branches": "শাখা",
     "Products": "পণ্য", "own": "নিজস্ব", "shared": "যৌথ", "not available": "পাওয়া যায়নি",
+    "not agreed": "সম্মতি নেই",
     "From": "আগে", "To": "পরে", "By": "যিনি করেছেন",
     "pending": "অপেক্ষমাণ", "active": "সক্রিয়", "trialing": "ট্রায়ালে", "past_due": "বকেয়া",
     "suspended": "স্থগিত", "canceled": "বাতিল", "deleted": "মুছে ফেলা",
@@ -79,6 +82,19 @@ _ACTIVITY_SQL = """
            (SELECT COUNT(*) FROM tenant_data.products WHERE tenant_id = $1 AND is_active) AS products
 """
 
+_AGREED_SQL = "SELECT terms_version IS NOT NULL FROM platform.tenant_settings WHERE tenant_id = $1"
+
+# Net sales as in services/sales_report.py: the sales income of the books, without VAT, less returns
+# and cancelled sales. An opening due is not in it. entry_date is a Bangladesh date.
+_SALES_SQL = """
+    SELECT to_char(entry_date, 'YYYY-MM') AS month, SUM(credit - debit) AS amount
+    FROM tenant_data.ledger_entries
+    WHERE tenant_id = $1 AND account_code = '4000'
+      AND reference_type IN ('sale', 'sale_cancel', 'credit_note')
+      AND entry_date BETWEEN $2 AND $3
+    GROUP BY 1
+"""
+
 _CHANGES_SQL = """
     SELECT a.changed_at AS at, t.subdomain AS code, a.old_values->>'status' AS from_status,
            a.new_values->>'status' AS to_status, a.changed_by::text AS by
@@ -101,6 +117,14 @@ def _pool(request: Request):
 
 def _today() -> date:
     return datetime.now(SHOP_TZ).date()
+
+
+def _months() -> list[date]:
+    """The first day of each month shown, newest first."""
+    months = [_today().replace(day=1)]
+    while len(months) < SALES_MONTHS:
+        months.append((months[-1] - timedelta(days=1)).replace(day=1))
+    return months
 
 
 async def _file(fmt: str, lang: str, title: str, headers: list[str], rows: list) -> Response:
@@ -190,7 +214,14 @@ async def billing_report(
 
 async def _figures(conn, tenant_id: UUID) -> dict:
     since = datetime.combine(_today() - timedelta(days=29), datetime.min.time(), SHOP_TZ)
-    return dict(await conn.fetchrow(_ACTIVITY_SQL, tenant_id, since))
+    figures = dict(await conn.fetchrow(_ACTIVITY_SQL, tenant_id, since))
+    # Asked first: the total of a shop that has not agreed is never read.
+    if not await conn.fetchval(_AGREED_SQL, tenant_id):
+        return figures | {"agreed": False}
+    months = _months()
+    found = {r["month"]: r["amount"] for r in await conn.fetch(_SALES_SQL, tenant_id, months[-1], _today())}
+    keys = [m.strftime("%Y-%m") for m in months]
+    return figures | {"agreed": True, "sales": [{"month": k, "amount": found.get(k, 0)} for k in keys]}
 
 
 async def _own_figures(limit: asyncio.Semaphore, db_name: str, tenant_id: UUID) -> dict:
@@ -222,7 +253,8 @@ async def activity_report(
     limit = asyncio.Semaphore(OWN_DB_LIMIT)
     read = await asyncio.gather(*(_own_figures(limit, t["dedicated_database_name"], t["id"]) for t in own))
     figures = shared | {t["id"]: f for t, f in zip(own, read)}
-    report = ActivityReport(shops=[
+    months = [m.strftime("%Y-%m") for m in _months()]
+    report = ActivityReport(sales_months=months, shops=[
         {
             "tenant_id": t["id"], "code": t["subdomain"], "name": t["display_name_en"], "status": t["status"],
             "database": "own" if t["dedicated_database_name"] else "shared", **figures[t["id"]],
@@ -233,12 +265,14 @@ async def activity_report(
         return report
     rows = []
     for s in report.shops:
-        values = [s.last_sale, s.invoices_30d, s.active_staff, s.branches, s.products]
+        sales = [m.amount for m in s.sales] if s.sales is not None else ["not agreed"] * len(months)
+        values = [s.last_sale, s.invoices_30d, s.active_staff, s.branches, s.products, *sales]
         if not s.available:
             values = ["not available"] * len(values)
         rows.append([s.code, s.name, s.status, s.database, *values])
     headers = [
         "Code", "Name", "Status", "Database", "Last sale", "Invoices (30 days)", "Active staff", "Branches", "Products",
+        *(f"{'নিট বিক্রি' if lang == 'bn' else 'Net sales'} {m}" for m in months),
     ]
     return await _file(format, lang, "Activity", headers, rows)
 

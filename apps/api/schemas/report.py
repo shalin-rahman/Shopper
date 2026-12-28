@@ -52,6 +52,8 @@ class VatRegisterLineOut(BaseModel):
     vat_amount: Decimal
     discount_amount: Decimal = Decimal("0")
     total_amount: Decimal
+    # False on a purchase whose VAT nobody entered: its VAT shows what is known, never a guess.
+    vat_entered: bool = True
 
 class VatRegisterReportOut(BaseModel):
     start_date: FormattedDate
@@ -60,6 +62,8 @@ class VatRegisterReportOut(BaseModel):
     total_vat_amount: Decimal
     total_discount_amount: Decimal = Decimal("0")
     lines: list[VatRegisterLineOut]
+    # Part A of 6.10: the large purchases. The totals above are of `lines` only.
+    purchases: list[VatRegisterLineOut] = []
 
 class MethodMoneyOut(BaseModel):
     payment_method: str

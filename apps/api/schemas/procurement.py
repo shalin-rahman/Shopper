@@ -2,7 +2,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
-from datetime import datetime
+from datetime import date, datetime
 from services.voids import VoidRequest
 from pydantic import BaseModel, Field, model_validator
 
@@ -125,6 +125,8 @@ class POLineOut(POLineBase):
     pack_id: UUID | None = None
     pack_qty: Decimal | None = None
     pack_factor: Decimal | None = None
+    # What arrived so far, in base units.
+    received_qty: Decimal = Decimal("0")
 
     model_config = {"from_attributes": True}
 
@@ -140,6 +142,33 @@ class POEdit(BaseModel):
     po_no: str | None = Field(default=None, min_length=1, max_length=64)
     lines: list[POLineCreate] | None = Field(default=None, min_length=1)
 
+class ReceiveLine(BaseModel):
+    """What arrived of one line of the order, in base units."""
+    line_id: UUID
+    qty: Decimal = Field(..., gt=0, lt=QTY_LIMIT)
+    # The VAT on the supplier's invoice, as a rate or an amount. The amount counts when both are given.
+    vat_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
+    vat_amount: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    batch_no: str | None = Field(default=None, max_length=64)
+    expiry_date: date | None = None
+
+class POReceive(BaseModel):
+    """The supplier's invoice. Without lines, everything that has not arrived yet arrives now."""
+    supplier_invoice_no: str | None = Field(default=None, max_length=64)
+    supplier_invoice_date: date | None = None
+    # Transport and labour on the supplier's invoice, shared over the lines by value.
+    other_cost: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
+    lines: list[ReceiveLine] | None = Field(default=None, min_length=1)
+    # The same id on a retry, so the goods arrive once.
+    request_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def each_line_once(self):
+        ids = [line.line_id for line in self.lines or []]
+        if len(ids) != len(set(ids)):
+            raise ValueError("A line of the order is given twice")
+        return self
+
 class POOut(BaseModel):
     id: UUID
     tenant_id: UUID
@@ -149,6 +178,8 @@ class POOut(BaseModel):
     total_amount: Decimal
     amount_paid: Decimal
     balance_due: Decimal
+    # What is owed for the goods that arrived, only while the rest is still to come.
+    received_total: Decimal | None = None
     # What the shop owed before it used Shopper. Not a purchase.
     is_opening: bool = False
     created_at: datetime

@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from core.config import get_settings
 from core.superuser import reject_reserved_username
+from schemas import TermsVersion
 
 router = APIRouter(prefix="/v1/register", tags=["onboarding"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -24,6 +25,8 @@ class RegisterTenantBody(BaseModel):
     admin_username: str = Field(..., min_length=3, max_length=50)
     # Kept exactly as typed: sign-in does not strip it either.
     admin_password: Annotated[str, StringConstraints(strip_whitespace=False, min_length=8, max_length=128)]
+    # The version of the terms the person ticked. Without it there is no shop.
+    terms_version: TermsVersion
 
 @router.post("", status_code=201)
 async def register_tenant(request: Request, body: RegisterTenantBody):
@@ -64,10 +67,12 @@ async def register_tenant(request: Request, body: RegisterTenantBody):
             # 2. Create Tenant Settings
             await conn.execute(
                 """
-                INSERT INTO platform.tenant_settings (tenant_id, legal_title_en, legal_title_bn)
-                VALUES ($1, $2, $3)
+                INSERT INTO platform.tenant_settings (
+                    tenant_id, legal_title_en, legal_title_bn, terms_version, terms_accepted_at
+                )
+                VALUES ($1, $2, $3, $4, now())
                 """,
-                tenant_id, body.company_name_en, body.company_name_bn
+                tenant_id, body.company_name_en, body.company_name_bn, body.terms_version
             )
 
             # Stock requests with no branch header use the main branch.

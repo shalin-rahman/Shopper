@@ -118,6 +118,11 @@ class ApiClient {
           await preferences.clearAuthToken();
         }
         return const Left(AuthFailure('Authentication failed'));
+      } else if (response.statusCode == 429) {
+        // The gateway's own limit answers with a web page and no time.
+        final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+        return Left(RateLimitFailure('Too many tries. Wait a little, then try again.',
+            minutes: seconds == null ? null : (seconds / 60).ceil()));
       } else {
         final error = json.decode(rawBody);
         final message = (error is Map<String, dynamic>)

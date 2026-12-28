@@ -23,7 +23,8 @@ async def test_erp_full_production_cycle(async_client: AsyncClient):
         "company_name_en": "ERP Hardened Inc",
         "company_name_bn": "ইআরপি হার্ডেন্ড ইনক",
         "admin_username": "erp_admin",
-        "admin_password": "ProductionPassword123!"
+        "admin_password": "ProductionPassword123!",
+        "terms_version": "2026-12-28",
     }
     reg_resp = await async_client.post("/v1/register", json=reg_data)
     assert reg_resp.status_code == 201

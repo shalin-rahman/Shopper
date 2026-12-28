@@ -52,6 +52,7 @@ def _body():
         company_name_bn="অ্যাকমি",
         admin_username="owner",
         admin_password="a-long-password",
+        terms_version="2026-12-28",
     )
 
 
@@ -90,6 +91,15 @@ async def test_register_uses_migrate_pool():
     assert result["tenant_id"] == str(TENANT_ID)
     assert any("tenant_data.staff" in sql for sql, _ in conn.calls)
     assert any("provision_system_accounts" in sql for sql, _ in conn.calls)
+
+
+async def test_register_stores_the_agreed_terms():
+    conn = FakeConn()
+    await register_tenant(_request(FakePool(conn)), _body())
+
+    (sql, args), = [(s, a) for s, a in conn.calls if "INSERT INTO platform.tenant_settings" in s]
+    assert "terms_version" in sql and "terms_accepted_at" in sql
+    assert args[-1] == "2026-12-28"
 
 
 async def test_register_creates_the_main_branch():

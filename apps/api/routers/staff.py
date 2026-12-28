@@ -12,6 +12,7 @@ from core.tenant_context import TenantCtxDep
 from core.dependencies import AdminDep, BranchChoice, BranchDep, ManagerDep, StaffDep
 from schemas import StaffCreate, StaffUpdate
 from schemas.admin_ops import StaffPaymentCreate, StaffPayOut
+from services import login_limit
 from services.ledger import EXPENSES, money_account_for, post_pair
 from services.payment_settlement import once_per_request, request_id_used
 
@@ -211,4 +212,6 @@ async def update_staff(ctx: TenantCtxDep, staff_id: UUID, body: StaffUpdate, aut
                 + " WHERE id = $1 RETURNING id, username, full_name, role, is_active, branch_id",
                 staff_id, *(getattr(body, name) for name in sent),
             )
+    if pwd_hash is not None:
+        await login_limit.clear_account(ctx.request, ctx.tenant_id, row["username"])
     return dict(row)

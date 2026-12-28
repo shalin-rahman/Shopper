@@ -10,6 +10,15 @@
     </div>
   }
 
+  @if (askTerms()) {
+    <section class="notice space-y-3" aria-labelledby="settings-terms">
+      <h3 id="settings-terms" class="font-bold">{{ 'settings.terms.title' | transloco }}</h3>
+      <p>{{ 'settings.terms.text' | transloco }}</p>
+      <app-legal-links />
+      <app-shopper-button type="button" [loading]="agreeing()" (btnClick)="agree()">{{ 'settings.terms.agree' | transloco }}</app-shopper-button>
+    </section>
+  }
+
   @if (loaded() && form; as f) {
     <form class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start" (ngSubmit)="save()">
       <div class="space-y-12">
@@ -57,6 +66,13 @@
               <input type="checkbox" role="switch" class="switch" name="sales_after_returns"
                 [(ngModel)]="f.sales_after_returns" />
             </label>
+            <label class="switch-row mt-5">
+              <span>
+                {{ 'settings.vatRegistered' | transloco }}
+                <span class="muted block text-sm">{{ 'settings.vatRegisteredHint' | transloco }}</span>
+              </span>
+              <input type="checkbox" role="switch" class="switch" name="vat_registered" [(ngModel)]="f.vat_registered" />
+            </label>
           }
         </section>
 
@@ -74,6 +90,28 @@
               <input name="cashier_discount_limit_pct" type="number" min="0" max="100" step="0.01"
                 [(ngModel)]="f.cashier_discount_limit_pct" class="field__control field__control--figures" />
             </label>
+          </div>
+        </section>
+
+        <section aria-labelledby="settings-profit">
+          <h3 id="settings-profit" class="section-title">{{ 'settings.sections.profit' | transloco }}</h3>
+          <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.profitHint' | transloco }}</p>
+          <div class="mt-5 grid gap-5 sm:grid-cols-2">
+            <label class="field">
+              <span class="field__label">{{ 'settings.profitType' | transloco }}</span>
+              <select name="default_profit_type" [(ngModel)]="f.default_profit_type" class="field__control">
+                <option value="none">{{ 'settings.profitTypes.none' | transloco }}</option>
+                <option value="percent">{{ 'settings.profitTypes.percent' | transloco }}</option>
+                <option value="amount">{{ 'settings.profitTypes.amount' | transloco }}</option>
+              </select>
+            </label>
+            @if (f.default_profit_type !== 'none') {
+              <label class="field">
+                <span class="field__label">{{ 'settings.profitValue' | transloco }}</span>
+                <input name="default_profit_value" type="number" min="0" step="0.01"
+                  [(ngModel)]="f.default_profit_value" class="field__control field__control--figures" />
+              </label>
+            }
           </div>
         </section>
 

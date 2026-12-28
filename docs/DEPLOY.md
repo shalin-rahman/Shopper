@@ -68,6 +68,9 @@
    - 066 adds cancelling and editing of saved entries. Apply it before the new API: without it, money lists and reports fail. Release the API before the new web, and the new OpenResty config, which limits password changes like sign-in.
    - 067 adds the shop setting for sales before or after returns. Apply it before the new API: without it, reports and shop settings fail. Release the API before the new web.
    - 068 adds error reports. Apply it before the new API, and release the new OpenResty config with it, which limits how often a visitor may send a report.
+   - 070 adds supplier invoices, input VAT and part deliveries to purchases, and the shop settings for VAT registration and default profit (VAT registration is switched on for shops with a BIN). Apply it before the new API: without it, purchases and shop settings fail. Release the API before the new web.
+   - 071 adds the sign-in limit per account. Apply it before the new API: without it, sign-in fails. Release the new gateway config (OpenResty) with the API: it sends the visitor's address, which the limit needs.
+   - 072 adds the consent to the terms. Apply it before the new API: without it, registration, shop settings and the platform's activity report fail. Release the web right after the API: the old registration page does not send the consent, so it cannot register a shop.
    - Online payments are taken in BDT only since this version. Before the release, look for unfinished ones in another currency: `SELECT id, amount, currency FROM tenant_data.payments WHERE status = 'pending' AND upper(currency) <> 'BDT';`. One that completes later is recorded but not posted to the ledger; the API log names it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
@@ -135,6 +138,10 @@ After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `
   - On exit 1, change nothing by hand. Keep the output, look for the first journal of the day the difference began (Accounting, or `ledger_entries` by `created_at`), and report both. A shop that took an online payment in another currency before 049 shows a difference on `1100` or `2300`, because such money is not in the books.
 
 - **Bangla receipts**: the Mushak 6.3 and receipt PDFs (`?lang=bn`) use Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels. Customer and supplier statements use the same font, and `uharfbuzz` to join the letters.
+
+- **Security headers**: `curl -I https://<shop>.<domain>/` must show `Strict-Transport-Security` and `Content-Security-Policy`, and `/api/docs` must answer 404. Browsers remember HSTS for a year: a domain that has sent it must keep working HTTPS.
+- **Sign-in limit**: 5 wrong passwords for one account from one address within 15 minutes make that address wait 15 minutes; 50 from all addresses within an hour make the account wait everywhere. To help a user at once, reset their password on the staff page. The API trusts the address in `X-Real-IP`, which both gateways overwrite. Compose also publishes the API on port 8000: close that port in the firewall, because a direct caller can forge the address there.
+- **Shop logos** must be uploaded in the settings. A logo saved as an `http(s)://` address is blocked by the content security policy and does not show.
 
 ## Outside check and error reports
 

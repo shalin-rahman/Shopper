@@ -46,3 +46,14 @@ export function lineTotals(qty: Num, price: Num, vatPct: Num = 0, lineDecimals =
   const total = round(exact, 2, billDecimals) * 10n ** BigInt(2 - billDecimals);
   return { line: taka(line), vat: taka(vat), rounding: taka(total - exact), total: taka(total) };
 }
+
+export type ProfitType = 'none' | 'percent' | 'amount';
+
+/** Sale price of one unit: its cost plus the shop's default profit. Null when there is nothing to suggest. */
+export function suggestedPrice(cost: Num | null | undefined, type: ProfitType | undefined, profit: Num | null | undefined): number | null {
+  if (!type || type === 'none' || cost === null || cost === undefined || !(Number(cost) > 0)) return null;
+  const [c, cs] = digits(cost);
+  const [p, ps] = digits(profit ?? 0);
+  if (type === 'percent') return taka(round(c * (100n * 10n ** BigInt(ps) + p), cs + ps + 2, 2));
+  return taka(round(c * 10n ** BigInt(ps) + p * 10n ** BigInt(cs), cs + ps, 2));
+}

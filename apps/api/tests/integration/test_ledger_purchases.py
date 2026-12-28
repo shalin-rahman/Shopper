@@ -42,8 +42,9 @@ async def _check_sources(db, tenant):
     assert abs(await _balance(db, tenant, "1200") - layers) <= D("0.00005") * out + D("0.0001")
     owed = await db.fetchval(
         """
-        SELECT (SELECT COALESCE(SUM(total_amount), 0) FROM tenant_data.purchase_orders
-                WHERE tenant_id = $1 AND status = 'received')
+        SELECT (SELECT COALESCE(SUM(COALESCE(received_total, total_amount)), 0)
+                FROM tenant_data.purchase_orders
+                WHERE tenant_id = $1 AND status IN ('received', 'partially_received'))
              - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments WHERE tenant_id = $1)
         """, tenant)
     assert await _balance(db, tenant, "2100") == -owed

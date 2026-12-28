@@ -1,7 +1,7 @@
 import { NAV_ITEMS } from '../src/app/core/nav/nav-items';
 import bn from '../src/assets/i18n/bn.json';
 import en from '../src/assets/i18n/en.json';
-import { INVOICES, expect, test } from './fixtures';
+import { INVOICES, SETTINGS, expect, test } from './fixtures';
 
 const WIDTHS = [360, 390, 1440];
 const ROUTES = [...new Set([...NAV_ITEMS.map((n) => n.path), '/settings', '/products/catalog'])];
@@ -637,6 +637,49 @@ test.describe('packs at 360 px, Bangla', () => {
   });
 });
 
+test.describe('receiving an order at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 }, authRole: 'admin' });
+  const text = bn.procurement.receiving;
+  const order = {
+    id: 'o1', po_no: 'PO-2026-000123', supplier_id: 's1', status: 'partially_received', order_date: '2026-12-20T00:00:00Z',
+    total_amount: '113000.0000', due_amount: '40000.0000',
+    lines: [
+      { id: 'l1', product_id: 'p1', qty: '100.0000', received_qty: '40.0000', unit_cost: '1000.0000', line_total: '100000.0000' },
+      { id: 'l2', product_id: 'p2', qty: '10.0000', received_qty: '0.0000', unit_cost: '1300.0000', line_total: '13000.0000' },
+    ],
+  };
+
+  for (const registered of [true, false]) {
+    test(`a shop ${registered ? '' : 'not '}registered for VAT`, async ({ page, pageErrors }) => {
+      let sent: Record<string, unknown> = {};
+      await page.route('**/v1/tenant/settings', (route) => route.fulfill({
+        json: { ...SETTINGS, vat_registered: registered, default_profit_type: 'percent', default_profit_value: '10.00' },
+      }));
+      await page.route('**/v1/tenant/procurement/po?*', (route) => route.fulfill({ json: [order] }));
+      await page.route('**/v1/tenant/procurement/po/o1/receive', (route) => {
+        sent = route.request().postDataJSON();
+        return route.fulfill({ json: order });
+      });
+      await page.goto('/procurement');
+      await expect(page.getByText(bn.procurement.statuses.partially_received).first()).toBeVisible();
+      await page.locator('.po-receive button').first().click();
+      const form = page.locator('app-receive-form');
+      await expect(form.getByLabel(text.vatRate)).toHaveCount(registered ? 2 : 0);
+      await expect(form.getByText(text.vatInCost)).toHaveCount(registered ? 0 : 1);
+      await form.getByLabel(text.invoiceNo).fill('INV-88');
+      await form.getByLabel(text.otherCost).fill('730');
+      await form.getByLabel(text.vatAmount).first().fill('9000');
+      await expect(form.locator('app-price-suggestion input[type="checkbox"]')).toHaveCount(2);
+      if (process.env['E2E_SHOTS']) await page.screenshot({ path: `test-results/shots/360-receive-${registered ? 'vat' : 'no-vat'}.png`, fullPage: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      await form.locator('button[type="submit"]').click();
+      await expect(page.getByText(bn.procurement.receivedOk)).toBeVisible();
+      expect(sent).toMatchObject({ supplier_invoice_no: 'INV-88', other_cost: 730, lines: [{ line_id: 'l1', qty: 60, vat_amount: 9000 }, { line_id: 'l2', qty: 10 }] });
+      expect(pageErrors).toEqual([]);
+    });
+  }
+});
+
 test.describe('shifts at 360 px, Bangla', () => {
   test.use({ viewport: { width: 360, height: 800 }, authRole: 'manager' });
 
@@ -718,6 +761,41 @@ test.describe('stock count and low stock at 360 px, Bangla', () => {
     await expect(page.locator('main')).toContainText(name.name_bn);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-low-stock.png', fullPage: true });
+    expect(pageErrors).toEqual([]);
+  });
+});
+
+test.describe('platform reports at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 }, authRole: 'admin' });
+
+  test('/admin/reports: the sales columns scroll inside their table', async ({ page, pageErrors }) => {
+    await page.addInitScript(() => sessionStorage.setItem('shopper.adminKey', 'k'));
+    const months = ['2026-12', '2026-11', '2026-10'];
+    const shop = {
+      code: 'rahman-general-store', name: 'রহমান জেনারেল স্টোর', status: 'active', database: 'shared', available: true,
+      last_sale: '2026-12-27', invoices_30d: 1240, active_staff: 12, branches: 3, products: 5400, agreed: true,
+      sales: months.map((month) => ({ month, amount: '12345678.50' })),
+    };
+    const reports: Record<string, object> = {
+      shops: { statuses: { active: 3, suspended: 1 }, months: months.map((month) => ({ month, new: 1, suspended: 0, deleted: 0 })) },
+      billing: { income: [], expected_monthly: '500.00', trials_ending: [], past_due: [] },
+      activity: {
+        sales_months: months,
+        shops: [shop, { ...shop, code: 'silent', agreed: false, sales: null }, { ...shop, code: 'down', available: false, sales: null }],
+      },
+      changes: { changes: [] },
+    };
+    await page.route('**/v1/admin/reports/*', (route) =>
+      route.fulfill({ json: reports[new URL(route.request().url()).pathname.split('/').pop()!] }),
+    );
+    await page.goto('/admin/reports');
+    const last = page.getByRole('columnheader', { name: `${bn.admin.reports.sales} 2026-10` });
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('৳12345678.50').last()).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(bn.admin.reports.notAgreed)).toBeVisible();
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-admin-reports.png', fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     expect(pageErrors).toEqual([]);
   });
 });

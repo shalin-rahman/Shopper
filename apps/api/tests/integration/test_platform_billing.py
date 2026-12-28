@@ -61,6 +61,7 @@ async def _register(client, dsn: str):
             "company_name_bn": "ট্রায়াল দোকান",
             "admin_username": "owner1",
             "admin_password": "a-long-password-1",
+            "terms_version": "2026-12-28",
         },
     )
     assert resp.status_code == 201, resp.text

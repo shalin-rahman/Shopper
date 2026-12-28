@@ -358,6 +358,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noInternet => 'No internet connection';
 
   @override
+  String loginWaitMinutes(String minutes) {
+    return 'Too many wrong tries. Wait $minutes min, then try again.';
+  }
+
+  @override
+  String get loginWait => 'Too many tries. Wait a little, then try again.';
+
+  @override
   String get close => 'Close';
 
   @override

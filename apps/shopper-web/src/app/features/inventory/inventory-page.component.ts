@@ -9,7 +9,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { shopToday } from '../../core/shop-date';
 import { isManager } from '../../core/nav/nav-items';
 import { PackSelectComponent } from '../../shared/components/pack-select.component';
-import { Pack } from '../products/product.service';
+import { Pack, ProductService } from '../products/product.service';
 import { newRequestId } from '../invoices/invoice.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
@@ -17,6 +17,7 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
 import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
 import { ExpiryPanelComponent } from './expiry-panel.component';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
+import { PriceSuggestionComponent } from '../../shared/components/price-suggestion.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
 /** How goods received without a purchase order were paid (D14), as the API names it. */
@@ -35,7 +36,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent, BankAccountPickerComponent, EntryActionsComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent, BankAccountPickerComponent, EntryActionsComponent, PriceSuggestionComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -77,7 +78,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
         <form (ngSubmit)="submitStockForm()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
             <label for="inventory-sku" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.sku' | transloco }}</label>
-            <input id="inventory-sku" [(ngModel)]="sku" name="sku" list="inv-skus" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <input id="inventory-sku" [(ngModel)]="sku" (ngModelChange)="skuChanged()" name="sku" list="inv-skus" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             <datalist id="inv-skus">
               @for (p of products(); track p.id) {
                 <option [value]="p.sku">{{ p.name_en }}</option>
@@ -151,6 +152,9 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
               <label for="inventory-expiryDate" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.expiry.date' | transloco }}</label>
               <input id="inventory-expiryDate" [(ngModel)]="expiryDate" name="expiryDate" type="date" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
             </div>
+            @for (p of chosenList(); track p.id) {
+              <app-price-suggestion class="self-end md:col-span-2" [cost]="costPerUnit()" [current]="p.sell_price" (priceChange)="newPrice = $event; pricedId = p.id" />
+            }
           }
 
           @if (formMode() === 'transfer') {
@@ -266,6 +270,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 export class InventoryPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
+  private readonly productApi = inject(ProductService);
   readonly base = `${environment.apiBaseUrl}/v1/tenant`;
   private readonly auth = inject(AuthService);
   /** Changing stock. An accountant only looks. */
@@ -291,6 +296,10 @@ export class InventoryPageComponent implements OnInit {
   sku = '';
   batchNo = '';
   expiryDate = '';
+  /** The sale price the user agreed to with these goods, or null to leave it. */
+  newPrice: number | null = null;
+  /** The product `newPrice` was agreed for. */
+  pricedId: string | null = null;
   qty: number | null = null;
   readonly adjustTypes = ADJUST_TYPES;
   adjustType: (typeof ADJUST_TYPES)[number] = 'damage';
@@ -358,6 +367,23 @@ export class InventoryPageComponent implements OnInit {
     });
   }
 
+  /** An agreed price is only for its own product; an edit that still means that product keeps it. */
+  skuChanged(): void {
+    if (this.chosen()?.id !== this.pricedId) this.newPrice = null;
+  }
+
+  /** As a list, so another product starts a new suggestion. */
+  chosenList(): any[] {
+    const product = this.chosen();
+    return product ? [product] : [];
+  }
+
+  /** What one unit costs, in the product's own unit. */
+  costPerUnit(): number | null {
+    if (!this.unitCost) return null;
+    return Math.round((this.unitCost / (this.pack ? Number(this.pack.factor) : 1)) * 10000) / 10000;
+  }
+
   chosen(): any {
     const sku = this.sku.trim();
     return sku ? this.products().find((p) => p.sku === sku) : undefined;
@@ -373,6 +399,7 @@ export class InventoryPageComponent implements OnInit {
     this.bankAccount = null;
     this.supplierId = '';
     this.pack = null;
+    this.newPrice = null;
     this.notice.set(null);
     this.requestId = newRequestId();
     this.formMode.set(this.formMode() === mode ? 'none' : mode);
@@ -430,13 +457,17 @@ export class InventoryPageComponent implements OnInit {
       });
     }
 
+    const product = this.chosen();
+    const price = mode === 'receive' ? this.newPrice : null;
     this.saving.set(true);
     req$.subscribe({
       next: () => {
+        if (product && price !== null) this.savePrice(product.id, price);
         this.saving.set(false);
         this.batchNo = this.expiryDate = '';
         this.formMode.set('none');
         this.sku = '';
+        this.newPrice = null;
         this.qty = null;
         this.unitCost = null;
         this.notes = '';
@@ -447,6 +478,14 @@ export class InventoryPageComponent implements OnInit {
         this.saving.set(false);
         this.notice.set({ text: invDetail(err) ?? this.i18n.translate('inventory.saveFailed'), error: true });
       }
+    });
+  }
+
+  /** The goods are in stock already, so a refused price is only reported. */
+  private savePrice(id: string, sell_price: number) {
+    this.productApi.update(id, { sell_price }).subscribe({
+      next: () => this.loadAll(),
+      error: () => this.notice.set({ text: this.i18n.translate('priceSuggestion.failed'), error: true }),
     });
   }
 

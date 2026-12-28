@@ -22,6 +22,7 @@ from core.dependencies import SettingsDep, auth_scheme
 from core.storefront_url import tenant_storefront_url
 from core.superuser import SUPERUSER_ROLE, is_superuser_login
 from core.tenant_context import TRANSACTING_TENANT_STATUSES
+from services import login_limit
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
@@ -98,9 +99,11 @@ class PlatformLoginBody(BaseModel):
 
 
 @router.post("/login")
-async def platform_login(body: PlatformLoginBody, settings: SettingsDep):
+async def platform_login(request: Request, body: PlatformLoginBody, settings: SettingsDep):
+    attempt = await login_limit.start(request, None, body.username)
     if not await run_in_threadpool(is_superuser_login, body.username, body.password, settings):
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    await attempt.succeeded()
     from routers.auth import create_access_token
 
     token = create_access_token(

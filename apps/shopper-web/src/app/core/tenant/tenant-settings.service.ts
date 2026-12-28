@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { ProfitType } from '../../shared/line-money';
 
 /** What a shop prints on its invoices: contact, licences, bank and mobile wallet numbers. */
 export const PROFILE_FIELDS = [
@@ -44,7 +45,15 @@ export interface TenantSettingsDto extends Partial<Record<ProfileField, string |
   sale_line_decimals?: number;
   purchase_line_decimals?: number;
   bill_total_decimals?: number;
+  /** Registered: VAT paid on purchases is claimed back. Not: it is part of what the goods cost. */
+  vat_registered?: boolean;
+  /** What is added to a cost when a sale price is suggested. */
+  default_profit_type?: ProfitType;
+  default_profit_value?: string;
   module_access: Record<string, unknown>;
+  /** The version of the terms this shop's admin agreed to; null before that. */
+  terms_version?: string | null;
+  terms_accepted_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -64,6 +73,10 @@ export interface TenantSettingsUpdate extends Partial<Record<ProfileField, strin
   sale_line_decimals?: number;
   purchase_line_decimals?: number;
   bill_total_decimals?: number;
+  /** Admin only. */
+  vat_registered?: boolean;
+  default_profit_type?: ProfitType;
+  default_profit_value?: number;
   module_access?: Record<string, boolean>;
 }
 
@@ -74,6 +87,11 @@ export class TenantSettingsService {
 
   load(): Observable<TenantSettingsDto> {
     return this.http.get<TenantSettingsDto>(`${this.base}/v1/tenant/settings`);
+  }
+
+  /** Admin only. */
+  agree(version: string): Observable<TenantSettingsDto> {
+    return this.http.post<TenantSettingsDto>(`${this.base}/v1/tenant/settings/terms`, { terms_version: version });
   }
 
   /** Manager only. Send only the fields that changed. */

@@ -175,6 +175,8 @@ ROWS = {
     ]),
     "accounts list": (OFFICE, [("GET", f"{T}/accounts", {}, None, 200)]),
     "staff list": (MANAGERS, [("GET", f"{T}/staff", {}, None, 200)]),
+    "agree to the terms": (("admin",), [
+        ("POST", f"{T}/settings/terms", {}, lambda f: {"terms_version": "2026-12-28"}, 200)]),
     "change log": (("admin",), [("GET", f"{T}/audit", {}, None, 200)]),
     "staff pay": (("admin",), [("GET", f"{T}/staff/pay?month=2026-12-01", {}, None, 200)]),
 }
@@ -223,6 +225,7 @@ EXCEPTIONS = {
     ("PATCH", f"{T}/accounts/transfers/{{transfer_id}}"): "admin (U13, test_money_voids.py)",
     ("PATCH", f"{T}/procurement/po/{{po_id}}"): "manager (U13, test_money_voids.py)",
     ("POST", f"{T}/procurement/po/{{po_id}}/cancel"): "manager (U13, test_money_voids.py)",
+    ("POST", f"{T}/procurement/po/{{po_id}}/close"): "accountant (V2, test_purchase_vat.py)",
 }
 
 

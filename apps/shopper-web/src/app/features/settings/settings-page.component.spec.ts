@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -9,6 +10,7 @@ import { ShopperTranslocoHttpLoader } from '../../core/i18n/transloco-loader';
 import { TenantSettingsDto, TenantSettingsService } from '../../core/tenant/tenant-settings.service';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { ThemeService } from '../../core/theme/theme.service';
+import { LEGAL_INFO } from '../legal/legal-info';
 import { SettingsPageComponent } from './settings-page.component';
 
 function settings(over: Partial<TenantSettingsDto> = {}): TenantSettingsDto {
@@ -32,11 +34,11 @@ describe('SettingsPageComponent', () => {
   let api: jasmine.SpyObj<TenantSettingsService>;
 
   beforeEach(async () => {
-    api = jasmine.createSpyObj<TenantSettingsService>('TenantSettingsService', ['load', 'update']);
+    api = jasmine.createSpyObj<TenantSettingsService>('TenantSettingsService', ['load', 'update', 'agree']);
     api.load.and.returnValue(of(settings()));
     await TestBed.configureTestingModule({
       imports: [SettingsPageComponent],
-      providers: [
+      providers: [provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         provideTransloco({
@@ -66,6 +68,31 @@ describe('SettingsPageComponent', () => {
     expect(page.moduleKeys()).toEqual(['inventory', 'procurement', 'expenses', 'accounting', 'customers', 'pos']);
     expect(page.form?.module_access['inventory']).toBeFalse();
     expect(page.form?.module_access['accounting']).toBeTrue();
+  });
+
+  it('asks only the admin of a shop that has not agreed, and keeps unsaved changes', () => {
+    const role = spyOn(TestBed.inject(AuthService), 'role').and.returnValue('manager');
+    const open = () => {
+      const fixture = TestBed.createComponent(SettingsPageComponent);
+      fixture.detectChanges();
+      return fixture;
+    };
+    const notice = (f: ReturnType<typeof open>) => f.nativeElement.querySelector('[aria-labelledby="settings-terms"]');
+    expect(notice(open())).toBeNull();
+
+    role.and.returnValue('admin');
+    api.load.and.returnValue(of(settings({ terms_version: LEGAL_INFO.version })));
+    expect(notice(open())).toBeNull();
+
+    api.load.and.returnValue(of(settings({ terms_version: null })));
+    api.agree.and.returnValue(of(settings({ terms_version: LEGAL_INFO.version })));
+    const fixture = open();
+    fixture.componentInstance.form!.phone = '01700000000';
+    notice(fixture).querySelector('button').click();
+    fixture.detectChanges();
+    expect(api.agree).toHaveBeenCalledOnceWith(LEGAL_INFO.version);
+    expect(notice(fixture)).toBeNull();
+    expect(fixture.componentInstance.form!.phone).toBe('01700000000');
   });
 
   it('shows six switches, all on, when module_access is empty', () => {
@@ -132,6 +159,36 @@ describe('SettingsPageComponent', () => {
     admin.componentInstance.form!.sales_after_returns = true;
     admin.componentInstance.save();
     expect(api.update).toHaveBeenCalledWith({ sales_after_returns: true });
+  });
+
+  it('lets only the admin say whether the shop is VAT registered', () => {
+    api.update.and.returnValue(of(settings({ vat_registered: true })));
+    const role = spyOn(TestBed.inject(AuthService), 'role').and.returnValue('manager');
+    const toggle = 'input[name="vat_registered"]';
+    const manager = TestBed.createComponent(SettingsPageComponent);
+    manager.detectChanges();
+    expect(manager.nativeElement.querySelector(toggle)).toBeNull();
+
+    role.and.returnValue('admin');
+    const admin = TestBed.createComponent(SettingsPageComponent);
+    admin.detectChanges();
+    expect(admin.nativeElement.querySelector(toggle)).not.toBeNull();
+    admin.componentInstance.form!.vat_registered = true;
+    admin.componentInstance.save();
+    expect(api.update).toHaveBeenCalledWith({ vat_registered: true });
+  });
+
+  it('saves the default profit and refuses one below 0', () => {
+    api.update.and.returnValue(of(settings({ default_profit_type: 'percent', default_profit_value: '12.50' })));
+    const page = create();
+    page.form!.default_profit_type = 'percent';
+    page.form!.default_profit_value = -1;
+    page.save();
+    expect(api.update).not.toHaveBeenCalled();
+    expect(page.message()?.key).toBe('settings.profitRange');
+    page.form!.default_profit_value = 12.5;
+    page.save();
+    expect(api.update).toHaveBeenCalledWith({ default_profit_type: 'percent', default_profit_value: 12.5 });
   });
 
   it('rejects a VAT rate outside 0 to 100', () => {

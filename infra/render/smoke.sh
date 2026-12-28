@@ -38,8 +38,21 @@ start_app
 curl -fs -H "Host: $host" "$base/" | grep -q '<app-root' || fail "web app"
 curl -fs -H "Host: $host" "$base/api/health" | grep -q '"database":"up"' || fail "API health"
 curl -fs -H "Host: $host" -H 'Content-Type: application/json' "$base/api/v1/register" -o /dev/null \
-    -d '{"subdomain":"smokeshop","company_name_en":"Smoke","company_name_bn":"Smoke","admin_username":"boss","admin_password":"smoke-pass-1"}' \
+    -d '{"subdomain":"smokeshop","company_name_en":"Smoke","company_name_bn":"Smoke","admin_username":"boss","admin_password":"smoke-pass-1","terms_version":"2026-12-28"}' \
     || fail "register a shop"
+# The Content-Security-Policy blocks scripts written in the page itself.
+curl -fs -H "Host: $host" "$base/" | grep -Eq 'onload=|<script>' && fail "inline script in the page"
+# The security headers are on every kind of answer: page, text, built file, API, error.
+built=$(curl -fs -H "Host: $host" "$base/" | grep -o 'main-[A-Z0-9]*\.js' | head -1)
+for path in / /assets/i18n/en.json "/$built" /api/health /api/docs /assets/none; do
+    headers=$(curl -s -o /dev/null -D - -H "Host: $host" "$base$path")
+    for name in Content-Security-Policy Strict-Transport-Security X-Frame-Options X-Content-Type-Options Referrer-Policy; do
+        grep -qi "^$name: " <<<"$headers" || fail "no $name on $path"
+    done
+done
+for path in /api/docs /api/redoc /api/openapi.json; do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $host" "$base$path")" = 404 ] || fail "$path is open"
+done
 login() {
     curl -s -o /dev/null -w '%{http_code}' -H "Host: $1" -H 'Content-Type: application/json' \
         "$base/api/v1/tenant/auth/login" -d '{"username":"boss","password":"smoke-pass-1"}'

@@ -17,6 +17,16 @@ class ServerFailure extends Failure {
   const ServerFailure(super.message, {super.code});
 }
 
+/// Too many tries. [minutes] is how long the server asks to wait, null when it does not say.
+class RateLimitFailure extends ServerFailure {
+  final int? minutes;
+
+  const RateLimitFailure(super.message, {this.minutes}) : super(code: '429');
+
+  @override
+  List<Object?> get props => [...super.props, minutes];
+}
+
 class NetworkFailure extends Failure {
   const NetworkFailure(super.message, {super.code});
 }

@@ -2,6 +2,7 @@ import { test as base, expect } from '@playwright/test';
 
 /** Same shape as the DTO in settings-page.component.spec.ts, with every module on so all pages open. */
 export const SETTINGS = {
+  terms_version: '2026-12-28',
   tenant_id: 't1',
   theme_id: 'default',
   default_language: 'en',
@@ -13,6 +14,9 @@ export const SETTINGS = {
   default_credit_limit: '50000.0000',
   sale_line_decimals: 2,
   purchase_line_decimals: 2,
+  vat_registered: true,
+  default_profit_type: 'none',
+  default_profit_value: '0',
   bill_total_decimals: 0,
   module_access: {},
   created_at: '2026-11-01T00:00:00Z',

@@ -219,6 +219,22 @@ void main() {
     );
 
     blocTest<AuthBloc, AuthState>(
+      'too many tries carry the minutes to wait',
+      build: () {
+        when(() => authRepository.ownerShops(
+              username: any(named: 'username'),
+              password: any(named: 'password'),
+            )).thenAnswer((_) async => const Left(RateLimitFailure('Too many tries', minutes: 15)));
+        return buildBloc();
+      },
+      act: (bloc) => bloc.add(const LoginRequested(tenant: '', username: 'x', password: 'p')),
+      expect: () => [
+        AuthLoading(),
+        const AuthError('Too many tries', reason: AuthErrorReason.tooManyTries, waitMinutes: 15),
+      ],
+    );
+
+    blocTest<AuthBloc, AuthState>(
       'owner sign-in with no network says so',
       build: () {
         when(() => authRepository.ownerShops(

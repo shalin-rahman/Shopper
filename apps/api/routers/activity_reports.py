@@ -44,20 +44,22 @@ def _quantities(columns: list[dict]) -> tuple[int, ...]:
 
 _PURCHASE_SQL = f"""
     WITH moves AS (
-        SELECT st.created_at::date AS day, st.product_id, o.supplier_id, st.quantity AS qty,
-               st.quantity * st.unit_cost AS value, 0::numeric AS returned_qty, 0::numeric AS returns
-        FROM tenant_data.stock_transactions st
-        JOIN tenant_data.purchase_orders o ON o.id = st.reference_id
-        WHERE st.reference_type = 'po' AND st.voided_at IS NULL AND {_PERIOD.format(at="st.created_at")}
-          AND ($3::uuid IS NULL OR st.branch_id = $3)
+        SELECT r.supplier_invoice_date AS day, l.product_id, o.supplier_id, l.qty, l.qty * l.unit_cost AS value,
+               l.other_cost, l.vat_amount AS vat, 0::numeric AS returned_qty, 0::numeric AS returns
+        FROM tenant_data.purchase_receipt_lines l
+        JOIN tenant_data.purchase_receipts r ON r.id = l.receipt_id
+        JOIN tenant_data.purchase_orders o ON o.id = r.po_id
+        WHERE NOT o.is_opening AND r.supplier_invoice_date BETWEEN $1 AND $2
+          AND ($3::uuid IS NULL OR r.branch_id = $3)
         UNION ALL
-        SELECT st.created_at::date, st.product_id, n.supplier_id, 0, 0, st.quantity, st.quantity * st.unit_cost
+        SELECT st.created_at::date, st.product_id, n.supplier_id, 0, 0, 0, 0, st.quantity, st.quantity * st.unit_cost
         FROM tenant_data.stock_transactions st
         JOIN tenant_data.debit_notes n ON n.id = st.reference_id
         WHERE st.reference_type = 'purchase_return' AND st.voided_at IS NULL
           AND {_PERIOD.format(at="st.created_at")} AND ($3::uuid IS NULL OR st.branch_id = $3)
     )
     SELECT {{key}} AS key, {{label}} AS label, SUM(m.qty) AS qty, ROUND(SUM(m.value), 4) AS value,
+           SUM(m.other_cost) AS other_cost, SUM(m.vat) AS vat,
            SUM(m.returned_qty) AS returned_qty, ROUND(SUM(m.returns), 4) AS returns,
            ROUND(SUM(m.value), 4) - ROUND(SUM(m.returns), 4) AS net
     FROM moves m
@@ -82,7 +84,10 @@ async def purchases(
     by: Literal["day", "supplier", "product", "category"] = "day", branch_id: UUID | None = None,
     page: int = Query(1, ge=1), format: FileFormat = "json", lang: Lang = "en",
 ):
-    """Goods received, what was sent back, and what is ordered but has not arrived."""
+    """Goods received by the date of the supplier's invoice, what was sent back, and what has not arrived.
+
+    The value is what the goods cost in stock: other cost is in it, and so is VAT the shop could not claim.
+    """
     _check_days(date_from, date_to)
     key, label, order, heading = _PURCHASE_BY[by]
     async with ctx.transaction() as conn:
@@ -91,21 +96,24 @@ async def purchases(
             _PURCHASE_SQL.format(key=key, label=label, order=order), date_from, date_to, branch_id,
         )]
         waiting = await conn.fetchval(
-            f"""SELECT COALESCE(SUM(total_amount), 0) FROM tenant_data.purchase_orders
-                WHERE status IN ('draft', 'sent') AND NOT is_opening AND {_PERIOD.format(at="created_at")}""",
+            f"""SELECT COALESCE(SUM(total_amount - COALESCE(received_total, 0)), 0)
+                FROM tenant_data.purchase_orders
+                WHERE status IN ('draft', 'sent', 'partially_received') AND NOT is_opening AND {_PERIOD.format(at="created_at")}""",
             date_from, date_to,
         )
-    totals = {name: _sum(rows, name) for name in ("value", "returns", "net")}
+    columns = _columns("label:text", "qty:qty", "value:money", "other_cost:money", "vat:money",
+                       "returned_qty:qty", "returns:money", "net:money")
+    totals = {name: _sum(rows, name) for name in ("value", "other_cost", "vat", "returns", "net")}
     totals["not_received"] = waiting
     if format != "json":
-        lines = [[r["label"], r["qty"], r["value"], r["returned_qty"], r["returns"], r["net"]] for r in rows]
-        lines.append(["Total", None, totals["value"], None, totals["returns"], totals["net"]])
+        lines = _cells(rows, columns)
+        lines.append(["Total", None, *(totals[name] for name in ("value", "other_cost", "vat")), None,
+                      totals["returns"], totals["net"]])
         return await report_file(
             ctx, auth, format, lang, title="Purchases", name=f"purchases_{date_from}_to_{date_to}",
-            headers=[heading, "Quantity", "Value", "Returned", "Returns", "Net"], rows=lines,
-            period=(date_from, date_to), qty=(1, 3),
+            headers=[heading, "Quantity", "Value", "Other cost", "Input VAT", "Returned", "Returns", "Net"], rows=lines,
+            period=(date_from, date_to), qty=_quantities(columns),
         )
-    columns = _columns("label:text", "qty:qty", "value:money", "returned_qty:qty", "returns:money", "net:money")
     return {"columns": columns, "totals": totals, **_page(rows, page)}
 
 

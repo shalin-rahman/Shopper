@@ -360,6 +360,14 @@ class AppLocalizationsBn extends AppLocalizations {
   String get noInternet => 'ইন্টারনেট সংযোগ নেই';
 
   @override
+  String loginWaitMinutes(String minutes) {
+    return 'অনেকবার ভুল হয়েছে। $minutes মিনিট পরে আবার চেষ্টা করুন।';
+  }
+
+  @override
+  String get loginWait => 'অনেকবার চেষ্টা হয়েছে। একটু পরে আবার চেষ্টা করুন।';
+
+  @override
   String get close => 'বন্ধ করুন';
 
   @override

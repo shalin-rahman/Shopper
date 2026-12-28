@@ -13,6 +13,7 @@ import { newRequestId } from '../invoices/invoice.service';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
 import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
+import { ReceiveFormComponent } from './receive-form.component';
 
 type ProcFormMode = 'none' | 'po' | 'return' | 'payment';
 
@@ -21,7 +22,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
 @Component({
   selector: 'app-procurement-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent, EntryActionsComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent, EntryActionsComponent, ReceiveFormComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -54,6 +55,10 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
         >
           {{ n.text }}
         </div>
+      }
+
+      @for (po of receiving(); track po.id) {
+        <app-receive-form [po]="po" [products]="products()" (received)="receivedOk($event)" (closed)="receiving.set([])" />
       }
 
       @if (formMode() === 'po') {
@@ -244,10 +249,17 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
           @if (activeTab() === 'pos') {
             <app-shopper-data-grid [data]="orders()" [columns]="poColumns">
               <ng-template #actions let-row="row">
-                @if (row.status === 'draft') {
-                  <app-shopper-button variant="outline" size="sm" [loading]="receivingId() === row.id" (btnClick)="receivePo(row)">
+                @if (row.status === 'draft' || row.status === 'sent' || row.status === 'partially_received') {
+                  <app-shopper-button class="po-receive" variant="outline" size="sm" (btnClick)="receivePo(row)">
                     {{ 'procurement.receive' | transloco }}
                   </app-shopper-button>
+                }
+                @if (row.status === 'partially_received') {
+                  <app-shopper-button class="po-close" variant="outline" size="sm" (btnClick)="closePo(row)">
+                    {{ 'procurement.closeRest' | transloco }}
+                  </app-shopper-button>
+                }
+                @if (row.status === 'draft') {
                   <app-shopper-button class="po-edit" variant="outline" size="sm" (btnClick)="editPo(row)">
                     {{ 'staff.edit' | transloco }}
                   </app-shopper-button>
@@ -298,14 +310,16 @@ export class ProcurementPageComponent implements OnInit {
   formMode = signal<ProcFormMode>('none');
   /** The orders, and the opening dues, which can be paid but were never ordered. */
   pos = signal<any[]>([]);
-  readonly orders = computed(() => this.pos().filter((po) => !po.is_opening));
+  readonly orders = computed(() =>
+    this.pos().filter((po) => !po.is_opening).map((po) => ({ ...po, status_text: this.i18n.translate(`procurement.statuses.${po.status}`) })));
   returns = signal<any[]>([]);
   payments = signal<any[]>([]);
   suppliers = signal<any[]>([]);
   products = signal<any[]>([]);
   loading = signal(false);
   saving = signal(false);
-  receivingId = signal<string | null>(null);
+  /** The order whose goods are being received: none or one. */
+  readonly receiving = signal<any[]>([]);
   notice = signal<{ text: string; error: boolean } | null>(null);
 
   poNo = '';
@@ -351,7 +365,7 @@ export class ProcurementPageComponent implements OnInit {
   poColumns = [
     { key: 'po_no', label: 'procurement.cols.poNo', bold: true },
     { key: 'supplier_name', label: 'procurement.cols.supplier' },
-    { key: 'status', label: 'procurement.cols.status', pill: true },
+    { key: 'status_text', label: 'procurement.cols.status', pill: true },
     { key: 'total_amount', label: 'procurement.cols.amount', type: 'currency', align: 'right' },
     { key: 'balance_due', label: 'procurement.cols.due', align: 'right' },
     { key: 'created_at', label: 'procurement.cols.date', type: 'date' }
@@ -424,6 +438,7 @@ export class ProcurementPageComponent implements OnInit {
     }
     this.editing = null;
     this.manyLines = false;
+    this.receiving.set([]);
     this.notice.set(null);
     this.payAdvance = false;
     this.requestId = newRequestId();
@@ -484,17 +499,31 @@ export class ProcurementPageComponent implements OnInit {
 
   receivePo(po: any) {
     this.notice.set(null);
-    this.receivingId.set(po.id);
-    this.http.post(`${this.base}/procurement/po/${po.id}/receive`, {}).subscribe({
+    this.formMode.set('none');
+    this.receiving.set([po]);
+  }
+
+  receivedOk(pricesSaved: boolean) {
+    this.receiving.set([]);
+    this.notice.set({
+      text: this.i18n.translate(pricesSaved ? 'procurement.receivedOk' : 'procurement.receivedNoPrice'),
+      error: !pricesSaved,
+    });
+    this.loadAll();
+  }
+
+  /** The goods that did not come are not waited for any more, nor owed. */
+  closePo(po: any) {
+    if (!window.confirm(this.i18n.translate('procurement.confirmClose', { no: po.po_no }))) return;
+    this.notice.set(null);
+    this.receiving.set([]);
+    this.http.post(`${this.base}/procurement/po/${po.id}/close`, {}).subscribe({
       next: () => {
-        this.receivingId.set(null);
-        this.notice.set({ text: this.i18n.translate('procurement.receivedOk'), error: false });
+        this.notice.set({ text: this.i18n.translate('procurement.closedOk'), error: false });
         this.loadAll();
       },
-      error: (err: unknown) => {
-        this.receivingId.set(null);
-        this.notice.set({ text: procDetail(err) ?? this.i18n.translate('procurement.actionFailed'), error: true });
-      }
+      error: (err: unknown) =>
+        this.notice.set({ text: procDetail(err) ?? this.i18n.translate('procurement.actionFailed'), error: true }),
     });
   }
 

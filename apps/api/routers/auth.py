@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from core.dependencies import StaffDep
 from core.superuser import ensure_superuser_staff, is_reserved_username, is_superuser_login
 from core.tenant_context import TenantCtxDep
+from services import login_limit
 
 router = APIRouter(prefix="/v1/tenant/auth", tags=["auth"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -52,7 +53,12 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
         })
         return {"access_token": token, "token_type": "bearer"}
 
+    # The platform admin's account is one account, whichever shop it is tried in.
+    reserved = is_reserved_username(body.username, settings)
+    attempt = await login_limit.start(ctx.request, None if reserved else ctx.tenant_id, body.username)
+
     if await run_in_threadpool(is_superuser_login, body.username, body.password, settings):
+        await attempt.succeeded()
         async with ctx.transaction() as conn:
             uid = await ensure_superuser_staff(conn, ctx.tenant_id, settings)
         token = create_access_token({
@@ -64,7 +70,7 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
         return {"access_token": token, "token_type": "bearer"}
 
     # The super user's staff row in a shop can still hold the hash of an old password.
-    if is_reserved_username(body.username, settings):
+    if reserved:
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
     async with ctx.transaction() as conn:
@@ -80,6 +86,7 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
         if not row or not await run_in_threadpool(pwd_context.verify, body.password, row["password_hash"]):
             raise HTTPException(status_code=401, detail="Invalid username or password")
 
+    await attempt.succeeded()
     token = create_access_token({
         "uid": str(row["id"]),
         "tid": str(ctx.tenant_id),

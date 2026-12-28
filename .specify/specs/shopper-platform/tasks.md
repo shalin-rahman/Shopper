@@ -18,11 +18,9 @@
 
 ## Open (in the order of the master plan Tracker)
 - [ ] U10: Gate: a grocery and a cloth shop.
-- [ ] V2: purchase VAT; "VAT registered" and default profit settings.
-- [ ] V9: HSTS and CSP headers; a sign-in limit per account.
 - [ ] V10: the till says when its prices are old (times set per shop); staff can change a price at the till.
 - [ ] V11: CI fails on known security faults in dependencies and on lint errors.
-- [ ] V12: the rest: consent at registration; the monthly sales total in the platform report for shops that agreed. The user gave the legal details and rules (2026-12-24, in the draft); the user approved both texts the same day (D28). Left for the user: support hours, and approval of the sentences V12 adds.
+- [ ] V12, left for the user: approve the sentences added to the privacy and terms pages on 2026-12-28, then set `LEGAL_DRAFT` to `false` in `legal-info.ts`; choose the support hours.
 - [ ] V13: The API, web and Render containers run as root; CI does not check the OpenResty configuration.
 - [ ] V14: Sales sent to the server are never removed from the phone; a setting per shop, 30 days at first (D26).
 - [ ] V15: server limits as settings, old owner accounts.
@@ -71,7 +69,7 @@
 - [ ] V27: smaller audit findings.
   - [ ] Staff passwords need only 8 characters; common ones are accepted.
   - [ ] The admin API key has no attempt limit.
-  - [ ] The web keeps the admin key and sign-in token in `sessionStorage`, readable by injected script (V9's CSP lowers the risk).
+  - [ ] The web keeps the admin key and sign-in token in `sessionStorage`, readable by injected script (the CSP lowers the risk).
   - [ ] Backups kept on the server's volume are not encrypted (the off-site copy is).
   - [ ] Tokens name no issuer or audience.
 - [ ] V6: Gate: pilot shop.
