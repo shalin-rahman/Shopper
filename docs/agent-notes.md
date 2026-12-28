@@ -1,0 +1,52 @@
+# Agent notes
+
+What a coding agent needs beyond [AGENTS.md](../AGENTS.md), the master plan and the other docs. The repository is public: no secrets, personal data or lists of real businesses here.
+
+## How the owner works
+- Commit and push only when asked; do not offer. Leave changes in the working tree and say so.
+- Update every doc a change makes out of date in the same session, editing only the changed lines. A problem found on the way gets a plan session or a "Blocked and deferred" entry, not only a mention.
+- A period, limit or rounding rule is a per-shop setting with a sensible default ("configurable" means this). Law and VAT rules stay fixed. If another meaning is possible, ask.
+- Ask open decisions with the options explained, the recommended one first.
+- Read little: search, then read only the functions the session's **Read first** line names, about 150 lines at a time. In a merged session, finish one half before reading for the other.
+- For browser checks use the `agent-browser` CLI (skill in `.claude/skills/agent-browser`), not Playwright. `npm run e2e` stays Playwright.
+- The first target market is independent shops in Munshiganj municipality, not brand or chain shops: aim pilot and demo data at them.
+
+## Running and testing without local tools
+For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or the API's Python packages (the owner's Windows PC). In Git Bash set `MSYS_NO_PATHCONV=1` for container paths (it breaks `git -C /d/...`; use `cd`).
+
+**Two sessions in one folder:** look at `git status` before editing and before believing a failure. To test your own change alone, copy `git archive HEAD` to a temporary folder, add your changed files and mount that.
+
+**API**
+- Image `shopper-u1-api`: `python:3.12-slim` with the API's test packages and `uharfbuzz`. Also use it for `export_openapi.py`: mount the repository and use `--entrypoint python`.
+- Database: `postgres:16-alpine` with `POSTGRES_DB=shopper_verify`, `database/init` mounted at `/docker-entrypoint-initdb.d` and `database/migrations` at `/migrations` (init applies all migrations); create `shopper_verify_app` (NOBYPASSRLS, in role shopper_app).
+- Integration: `MIGRATE_DATABASE_URL` as the `postgres` superuser, else "permission denied for table staff"; `REDIS_URL=` empty. Tests can run twice on one database.
+- Unit: without `JWT_SECRET_KEY`, `DATABASE_URL` and `MIGRATE_DATABASE_URL`, else 33 fail with 401.
+- All integration tests in about 2.5 minutes: `bash apps/api/scripts/integ.sh` (or name files). The counts of the parts must add up to the total in AGENTS.md plus the new tests. It uses fixed container names, so check `docker ps` for `integ-db*` first. Remove a database container with `docker rm -fv`, or its volume stays.
+
+**Web** (runs directly on the host)
+- Run it when the API containers are idle, or Chrome disconnects. Run `npx ngc -p tsconfig.app.json --noEmit` first: a template error makes e2e wait 3 minutes, and `tsc` does not see it.
+- `E2E_SHOTS=1` saves pages to `test-results/shots`: look at them, layout faults pass the tests. The folder is emptied at each run. Unknown tenant routes answer `[]`: stub a route that returns an object.
+
+**Mobile**
+- Image `ghcr.io/cirruslabs/flutter:3.41.5` (3.50.4 does not resolve): `flutter pub get && flutter analyze && flutter test` on a copy of the tracked files, with `docs/openapi.json` and `apps/api/tests/unit/line_money.json`.
+- A release APK there takes 7 to 15 minutes and 14 GB of Docker disk: `GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx3g"`, 3 Gradle workers. To install over an earlier APK, first copy its debug key to `/root/.android/`: each container makes its own.
+
+**Other:** backups, `bash infra/backup/test.sh <image>`. Render image, `infra/render/smoke.sh` in Git Bash **without** `MSYS_NO_PATHCONV`, else "the app did not start". CI results: the public GitHub REST API (job logs need sign-in).
+
+## Traps in the code
+These add to "Rules that broke things before" in AGENTS.md.
+- A repeated `once_per_request` call reruns the whole transaction after a clash on any unique index, because an equal payment also clashes on `payment_no`.
+- A new write route goes in ROWS or EXCEPTIONS of `test_role_matrix.py`. `app.routes` is not flat (FastAPI 0.168 nests routers): `_flat` there walks it.
+- Unit fakes of a route that posts to the ledger use `tests/unit/ledger_fake.py`. To test an IPN, patch `routers.payments.get_gateway` (`test_ledger_sales.py`).
+- Quantities: `require_qty` comes after the `request_id` repeat check, so a repeat of an old request is still answered; returns pass `left`. Unit names are compared in NFC.
+- Ledger: reference type `opening` belongs to migration 051 and `/accounts/opening` (051 skips a shop that has one); opening dues post `opening_due`. A product with opening stock posts a `stock_opening` journal, so count journals by type in tests. Stock on supplier credit makes a received `DR-` order.
+- Books (`routers/books.py`): profit and loss reads `4000`, `5000`, `5001` and `5002` by code, the balance sheet every account by type. A new income or expense account must be added to profit and loss.
+- `check_books.py`: the random run takes about 10 seconds; change `SEED` in a copy to look for faults. The Render shell has no `MIGRATE_DATABASE_URL`: DEPLOY.md has the command.
+- Statement PDF: keep a word in one shaped Bangla font (`_marked` in `statement_pdf.py`), else it comes out garbled.
+- A shop's own database: provisioning needs the database owner as migrate role and a suspended shop (409). It copies, compares counts, then switches; `/tenants/migrate` only copies. `run_migrations.py` also updates every shop's own database.
+- `services/brand_data.py`: only append, because SKUs come from the position.
+- Mobile: a stock change refused with 403 stays on the phone, is skipped until the next sign-in or restart, does not block logout but blocks switching shop. Unsynced sales block logout.
+- Release `066` with its API, after the migrations. Release order: migrations, then the API (image rebuilt), then web and app. A push can deploy to Render by itself: push when no shop is selling.
+
+## Not tried
+Besides the phone checks (X7 in `tasks.md`): receipts on a real printer (Bangla image slices of at most 360 px, 80 mm), backups with a real S3 provider, the link check on GitHub. Before merging `drift_flutter` 0.3 (it moves to `sqlite3` 3), update over the old version on a phone and check saved data, an offline sale and sync.
