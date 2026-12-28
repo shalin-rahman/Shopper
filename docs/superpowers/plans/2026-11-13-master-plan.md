@@ -35,13 +35,13 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | V2 | Purchases with supplier invoice and input VAT | V1, T6, U13, U14 | done | 2026-12-28, migration 070 |
 | V9 | API+infra: security headers and a limit per account | U13 | done | 2026-12-28, migration 071; phone check not run |
 | [V10](sessions/V10.md) | DB+API+web+mobile: say when prices are old; change a price at the till | U5, U6 | todo |  |
-| [V11](sessions/V11.md) | CI: known security faults and code checks | none | todo |  |
-| V12 | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16 | done | 2026-12-28, migration 072; legal text needs approval |
+| V11 | CI: known security faults and code checks | none | done | 2026-12-28; ruff rule B904 is off (50 hits); the two workflows have not run on GitHub yet |
+| V12 | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16 | done | 2026-12-28, migration 072; legal text approved 2026-12-28 |
 | [V13](sessions/V13.md) | Infra: containers do not run as root | V9, V11 | todo |  |
 | [V14](sessions/V14.md) | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | todo |  |
 | [V15](sessions/V15.md) | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |
 | [V16](sessions/V16.md) | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | todo |  |
-| [V3](sessions/V3.md) | VAT consultant review | user | blocked | Waits for a VAT consultant. Needed before a VAT-registered shop, not for the pilot (D37). |
+| [V3](sessions/V3.md) | VAT consultant review | user | blocked | Answers written 2026-12-29 (D44 to D48). Waits for a VAT consultant. Needed before a VAT-registered shop, not for the pilot (D37). |
 | [V18](sessions/V18.md) | API: checks at the start and at sign-in | U13 | todo |  |
 | [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | todo |  |
 | [V20](sessions/V20.md) | Infra: transport, gateway and Compose hardening | V13 | todo |  |
@@ -52,7 +52,12 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [V25](sessions/V25.md) | Mobile: a shop with many products | V23, V14, V22 | todo |  |
 | [V26](sessions/V26.md) | API+infra: load check and server size | V23, V15 | todo |  |
 | [V27](sessions/V27.md) | API+web+infra: smaller audit findings | V9, V18 | todo |  |
-| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, X7 | todo |  |
+| [V28](sessions/V28.md) | Web: Angular 19 or later (before 2027-03-28) | V11 | todo |  |
+| [V29](sessions/V29.md) | API: "Mushak 6.3" only on a VAT-registered shop's papers (before the pilot) | V2 | todo |  |
+| [V30](sessions/V30.md) | DB+API+web+mobile: VAT after the bill discount (before a VAT-registered shop) | V10 | todo |  |
+| [V31](sessions/V31.md) | DB+API+web+mobile: VAT forms, 6.3 on the receipt and its address, set per shop (before a VAT-registered shop) | V29, V30 | todo |  |
+| [V32](sessions/V32.md) | DB+API+web: VAT when an advance is received (before a VAT-registered shop) | V3, V30, V31 | blocked | Decided (D48); waits for the consultant. |
+| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V29, X7 | todo |  |
 
 **Done** (notes in the finished sessions file): P0, A1, A2, A3, A4, B1, B2, B3, B4, B5, B6, B7, C1, C2, D1, D2, D3, E1, E2, E3, E4, F1, F2, G1, G2, F3, H3, I0, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6, K1, S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, R1, R2, U4, K2.
 

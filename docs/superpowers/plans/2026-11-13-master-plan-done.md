@@ -3499,4 +3499,29 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 - apps/shopper-web/src/app/shared/components/legal-links.component.ts: `shared/components/legal-links.component.ts`
 - apps/shopper-web/e2e/legal.spec.ts: `e2e/legal.spec.ts`
 
-**Done.** 2026-12-28: migration 072, the tick box at registration, `POST /v1/tenant/settings/terms`, the notice in the settings, and the sales total in the activity report. Outside Files: `test_role_matrix.py`, `e2e/fixtures.ts`. `LEGAL_DRAFT` is `true` again until the user approves the new sentences; the terms version is `2026-12-28`. The sales columns of `/admin/reports` were not looked at at 360 px.
+**Done.** 2026-12-28: migration 072, the tick box at registration, `POST /v1/tenant/settings/terms`, the notice in the settings, and the sales total in the activity report. Outside Files: `test_role_matrix.py`, `e2e/fixtures.ts`. The user approved the new sentences on 2026-12-28, so `LEGAL_DRAFT` is `false`, and chose to keep the support hours hidden; the terms version is `2026-12-28`. The sales columns of `/admin/reports` were not looked at at 360 px.
+
+# V11. CI: known security faults and code checks (D23)
+
+**Needs:** none. **Files:** `.github/workflows/ci.yml`; new `.github/workflows/audit.yml`; new `apps/api/ruff.toml`, `apps/api/requirements-dev.txt`; `apps/shopper-web/package.json`, `package-lock.json`, new `eslint.config.js`; `CONTRIBUTING.md`; `AGENTS.md` (Commands).
+
+**Read first:** `.github/workflows/ci.yml`: search for the job names first, then read only the job to change. No example test.
+
+**Facts (2026-12-24):** CI runs tests, builds and CodeQL. Dependabot suggests updates, but nothing fails on a known security fault. Only the phone app has a code check (`flutter analyze`). bcrypt stays below 5, and Flutter 3.41.5 holds some packages back.
+
+**Rules**
+1. `audit.yml` runs on a change of a dependency file and once a week: `pip-audit` for the API, `npm audit --omit=dev --audit-level=high` for the web, and a scan of the `shopper-render` image for high and critical faults that have a fix. The weekly run does not stop a release.
+2. A fault that cannot be fixed yet goes on a list in the workflow with its reason and an end date of at most 90 days. After that date the check fails again.
+3. `ruff check` with rules `E9`, `F` and `B`, and ESLint with the recommended Angular rules and the template accessibility rules, run in `ci.yml`. No formatter and no mass rewrite: a rule with more than 20 hits is switched off and named in the Tracker row.
+4. Actions in `audit.yml` are pinned to a commit. The workflow has read-only permissions.
+
+**Tests:** on a throwaway branch or locally, an old package with a known fault, an unused import and an input without a label each make their check fail; the clean tree passes. The whole suite still passes after the lint fixes.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/shopper-web/package-lock.json: `package-lock.json`
+- .github/workflows/ci.yml: `ci.yml`
+
+**Done.** 2026-12-28: `ruff check` and `npm run lint` in `ci.yml`; `audit.yml` with `pip-audit`, `npm audit` and a Trivy scan of the `shopper-render` image. Switched off: B904 (50 hits). F401 had 26 hits but was fixed, not switched off, because the unused-import test needs it. 15 faults are on the exception list until 2027-03-28: one in Pillow without a fix, 14 in Angular that need version 19 or later (V28). Outside Files: small lint fixes in API routers, services, schemas and tests, and labels in five web pages and components. An old package, an unused import, an input without a label and an expired or too long exception each failed locally; the workflows themselves have not run on GitHub.

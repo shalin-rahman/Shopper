@@ -43,8 +43,9 @@
 
     <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       <div class="space-y-1.5">
-        <label class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.sku' | transloco }}</label>
+        <label for="product-sku" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.sku' | transloco }}</label>
         <input
+          id="product-sku"
           class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
           [(ngModel)]="sku"
           [placeholder]="'products.skuHint' | transloco"
@@ -52,8 +53,9 @@
       </div>
 
       <div class="space-y-1.5">
-        <label class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.sellPrice' | transloco }}</label>
+        <label for="product-sell-price" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.sellPrice' | transloco }}</label>
         <input
+          id="product-sell-price"
           type="number"
           class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
           [(ngModel)]="sellPrice"
@@ -62,9 +64,10 @@
       </div>
 
       <div class="space-y-1.5">
-        <label class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.vatPct' | transloco }}</label>
+        <label for="product-vat-rate" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.vatPct' | transloco }}</label>
         <div class="relative">
           <input
+            id="product-vat-rate"
             type="number"
             class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
             [(ngModel)]="vatRate"
@@ -74,16 +77,18 @@
       </div>
 
       <div class="space-y-1.5 lg:col-span-3">
-        <label class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.nameEn' | transloco }}</label>
+        <label for="product-name-en" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.nameEn' | transloco }}</label>
         <input
+          id="product-name-en"
           class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
           [(ngModel)]="nameEn"
         />
       </div>
 
       <div class="space-y-1.5 lg:col-span-3">
-        <label class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.nameBn' | transloco }}</label>
+        <label for="product-name-bn" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.nameBn' | transloco }}</label>
         <input
+          id="product-name-bn"
           class="w-full font-bengali rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
           [(ngModel)]="nameBn"
         />

@@ -56,7 +56,7 @@ def set_costs(lines: list[ReceivedLine], other_cost: Decimal, vat_claimed: bool)
     weights = [line.goods_value for line in lines]
     if not any(weights):
         weights = [line.qty for line in lines]
-    for line, part in zip(lines, share_cost(other_cost, weights)):
+    for line, part in zip(lines, share_cost(other_cost, weights), strict=True):
         line.other_cost = part
         extra = part if vat_claimed else part + line.vat_amount
         line.unit_cost = (line.price + extra / line.qty).quantize(_STORED, rounding=ROUND_HALF_UP)

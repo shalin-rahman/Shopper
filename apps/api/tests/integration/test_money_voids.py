@@ -8,7 +8,7 @@ import pytest
 
 from scripts.check_books import check_shop
 from tests.integration.seed import drop_tenant, seed_demo
-from tests.integration.test_invoice_money import INVOICES, _customer, _get, _invoice, _pay, _refund, _state
+from tests.integration.test_invoice_money import INVOICES, _customer, _get, _invoice, _pay, _state
 from tests.integration.test_pos_e2e import _migrate_dsn, live_settings  # noqa: F401
 from tests.integration.test_repeated_requests import T, _category, _made, _received_po, _supplier
 from tests.integration.test_sale_integrity import _product, shop  # noqa: F401

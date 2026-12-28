@@ -16,9 +16,9 @@ from core.clock import shop_today
 from scripts.check_books import check_shop
 from services.migration_service import TENANT_EXPORT_TABLES
 from services.units import line_money, round_bill
-from tests.integration.test_invoice_money import COLLECTIONS, INVOICES, _customer, _pay
+from tests.integration.test_invoice_money import COLLECTIONS, INVOICES, _customer
 from tests.integration.test_ledger_sales import _issued, gateway  # noqa: F401
-from tests.integration.test_opening_balances import _forget_the_ledger, _migrate, _old_line, _open, _shop_with_history
+from tests.integration.test_opening_balances import _migrate, _old_line, _open, _shop_with_history
 from tests.integration.test_own_database import _rows, _script
 from tests.integration.test_pos_e2e import live_settings  # noqa: F401
 from tests.integration.test_repeated_requests import _branch, _category, _made, _received_po, _supplier
@@ -370,7 +370,7 @@ class _Shop:
             "createdAt": f"{self.day().isoformat()}T00:01:00",
             "items": [{"productId": self.goods[sku], "productName": sku, "quantity": str(qty), "unitPrice": GOODS[sku][1],
                        "vatRatePct": GOODS[sku][2], "vatAmount": str(vat)}
-                      for (sku, qty, _amount), vat in zip(lines, vats)],
+                      for (sku, qty, _amount), vat in zip(lines, vats, strict=True)],
         }
         answer = await self.send("/pos/offline-punch", [order], branch)
         assert answer["synced_count"] == 1 and not answer["rejected"], answer

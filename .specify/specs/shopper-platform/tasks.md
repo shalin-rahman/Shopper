@@ -19,8 +19,6 @@
 ## Open (in the order of the master plan Tracker)
 - [ ] U10: Gate: a grocery and a cloth shop.
 - [ ] V10: the till says when its prices are old (times set per shop); staff can change a price at the till.
-- [ ] V11: CI fails on known security faults in dependencies and on lint errors.
-- [ ] V12, left for the user: approve the sentences added to the privacy and terms pages on 2026-12-28, then set `LEGAL_DRAFT` to `false` in `legal-info.ts`; choose the support hours.
 - [ ] V13: The API, web and Render containers run as root; CI does not check the OpenResty configuration.
 - [ ] V14: Sales sent to the server are never removed from the phone; a setting per shop, 30 days at first (D26).
 - [ ] V15: server limits as settings, old owner accounts.
@@ -72,32 +70,28 @@
   - [ ] The web keeps the admin key and sign-in token in `sessionStorage`, readable by injected script (the CSP lowers the risk).
   - [ ] Backups kept on the server's volume are not encrypted (the off-site copy is).
   - [ ] Tokens name no issuer or audience.
+- [ ] V28: Angular 19 or later: 14 known faults in Angular 17 are accepted in `audit.yml` until 2027-03-28.
 - [ ] V6: Gate: pilot shop.
 
 ### Waits for something outside
 - [ ] V7: The user must make the real signing key and keep two copies.
-- [ ] V3: VAT consultant review.
+- [ ] V3: VAT consultant review, before the first VAT-registered shop (not the pilot, D37). The answers of 2026-12-29 and the forms to print are in [V3](../../../docs/superpowers/plans/sessions/V3.md).
+- [ ] V29 (before the pilot): the 80 mm receipt and the A4 invoice name "Mushak 6.3" for shops that are not registered for VAT too.
+- [ ] V30: VAT after the bill discount (D44); today a discounted bill carries too much VAT.
+- [ ] V31: VAT forms (D45), 6.3 on the till receipt (D47) and the address on 6.3 (D46) as shop settings; the 6.2.1 book.
+- [ ] V32: VAT when an advance is received (D48); waits for the consultant.
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
-- [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13).
+- [ ] X4: live host checks, with one SSLCommerz sandbox payment, before the second shop (D37).
+- [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13), error reports (V8), the sign-in limit message (V9).
 
 ## Waiting on outside input or deferred
+- [ ] After the V11 push: check the first runs of `ci.yml` (now with lint) and `audit.yml` on GitHub; they have run only locally. Then comment `@dependabot recreate` on PR #32.
 - CI (with the database and browser jobs) and CodeQL are green on 390bf25 (2026-12-24), including the backup test and the image publish. The link check has not run on GitHub.
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. Details in the master plan, "Blocked and deferred".
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
-- 2026-12-27 (U13, migration 066): API unit 796 passed, 12 skipped; integration 442 passed, 0 skipped; web 331 unit, 82 e2e, build ok; mobile not rerun (no change there). The next free migration number is 067. Next session: U14.
-- 2026-12-27 (R7, R8, R5, migrations 063 to 065, drift schema 11): API unit 786 passed, 12 skipped; integration 429 passed; web 327 unit, 82 e2e, build ok; mobile 181 passed, analyze clean. 
-- 2026-12-27 (U12, R4, R3, migrations 060 to 062): API unit 773 passed, 12 skipped; integration 405 passed, 0 skipped; web 319 unit, 82 e2e, build ok; mobile not rerun (no change there). The next free migration number is 063.
-- 2026-12-26 (U6, migration 058): API unit 757 passed, 12 skipped; integration 365 passed, 0 skipped; web 306 unit, 72 e2e, build ok; mobile 180 passed, analyze clean. The next free migration number is 059.
-- 2026-12-26 (U7, no migration): API unit 750 passed, 12 skipped; integration 342 passed, 0 skipped; mobile 162 passed (19 new), analyze clean; web not rerun (no change there). Not tried on a real printer (X7). Next session: U4.
-- 2026-12-25 (U19, drift schema 8, no migration): mobile 143 passed (6 new), analyze clean; API and web not rerun (no change there). Not tried on a phone (X7). Next session: U7.
-- 2026-12-25 (U18 follow-up, migration 055: bill rounding inside sales income): API unit 738 passed, 12 skipped; integration 342 passed, 0 skipped (1 new); web 289 unit, 68 e2e, build ok. The next free migration number is 056.
-- 2026-12-25 (U18, migration 054): API unit 735 passed, 12 skipped; integration 341 passed, 0 skipped (12 new; full run repeated after fixing `test_rls_isolation.py`, whose fixture made later files fail in some orders); web 289 unit, 68 e2e, build ok; mobile 137 passed, analyze clean.
-- 2026-12-25 (U17, a pure move, no migration): API unit 706 passed, 12 skipped; integration 329 passed, 0 skipped; the same before and after the split. Next session: U18.
-- 2026-12-25 (U3, drift schema 7, no migration): mobile 137 passed, analyze clean; API unit 706 passed, 12 skipped; integration 329 passed, 0 skipped; web not rerun (no change there). Not tried on a phone (X7).
-- 2026-12-25 (U2, migration 053): API unit 706 passed, 12 skipped without `tests/integration`; integration 328 passed, 0 skipped (9 new); web 268 unit, 68 e2e, build ok. The next free migration number is 054.
-- 2026-12-24 (U1, no migration): API unit 691 passed, 12 skipped without `tests/integration`; integration 319 passed, 0 skipped (3 new); web and mobile not rerun (no change there).
+- 2026-12-28 (V11, no migration): API unit 828 passed, 12 skipped; integration 506 passed, 0 skipped; web 375 unit, 115 e2e, build ok; `ruff check`, `npm run lint` and the audit clean; mobile not rerun (no change there). The next free migration number is 073. Next session: V10.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.

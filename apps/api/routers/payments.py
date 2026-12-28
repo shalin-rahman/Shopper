@@ -9,7 +9,6 @@ import asyncpg
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from core.clock import shop_today
-from core.config import Settings
 from core.dependencies import ManagerDep, SettingsDep, StaffDep
 from schemas import (
     PaymentCreate, PaymentGateway, PaymentOut, PaymentRefundCreate, PaymentReviewOut, PaymentReviewResolve,

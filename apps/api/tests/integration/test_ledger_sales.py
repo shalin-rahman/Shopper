@@ -7,7 +7,6 @@ from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-import asyncpg
 import pytest
 
 import routers.payments as payments

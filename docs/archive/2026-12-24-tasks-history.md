@@ -260,3 +260,17 @@ Each has its steps in the master plan; the session ID is in brackets.
 - Acceptance criteria are explicit.
 - Verification evidence exists or the gap is documented as a technical debt item.
 - Documentation and tests reflect the latest behavior.
+
+## Runs from 2026-12-24 to 2026-12-27 (moved here on 2026-12-29)
+- 2026-12-27 (U13, migration 066): API unit 796 passed, 12 skipped; integration 442 passed, 0 skipped; web 331 unit, 82 e2e, build ok; mobile not rerun (no change there). The next free migration number is 067. Next session: U14.
+- 2026-12-27 (R7, R8, R5, migrations 063 to 065, drift schema 11): API unit 786 passed, 12 skipped; integration 429 passed; web 327 unit, 82 e2e, build ok; mobile 181 passed, analyze clean. 
+- 2026-12-27 (U12, R4, R3, migrations 060 to 062): API unit 773 passed, 12 skipped; integration 405 passed, 0 skipped; web 319 unit, 82 e2e, build ok; mobile not rerun (no change there). The next free migration number is 063.
+- 2026-12-26 (U6, migration 058): API unit 757 passed, 12 skipped; integration 365 passed, 0 skipped; web 306 unit, 72 e2e, build ok; mobile 180 passed, analyze clean. The next free migration number is 059.
+- 2026-12-26 (U7, no migration): API unit 750 passed, 12 skipped; integration 342 passed, 0 skipped; mobile 162 passed (19 new), analyze clean; web not rerun (no change there). Not tried on a real printer (X7). Next session: U4.
+- 2026-12-25 (U19, drift schema 8, no migration): mobile 143 passed (6 new), analyze clean; API and web not rerun (no change there). Not tried on a phone (X7). Next session: U7.
+- 2026-12-25 (U18 follow-up, migration 055: bill rounding inside sales income): API unit 738 passed, 12 skipped; integration 342 passed, 0 skipped (1 new); web 289 unit, 68 e2e, build ok. The next free migration number is 056.
+- 2026-12-25 (U18, migration 054): API unit 735 passed, 12 skipped; integration 341 passed, 0 skipped (12 new; full run repeated after fixing `test_rls_isolation.py`, whose fixture made later files fail in some orders); web 289 unit, 68 e2e, build ok; mobile 137 passed, analyze clean.
+- 2026-12-25 (U17, a pure move, no migration): API unit 706 passed, 12 skipped; integration 329 passed, 0 skipped; the same before and after the split. Next session: U18.
+- 2026-12-25 (U3, drift schema 7, no migration): mobile 137 passed, analyze clean; API unit 706 passed, 12 skipped; integration 329 passed, 0 skipped; web not rerun (no change there). Not tried on a phone (X7).
+- 2026-12-25 (U2, migration 053): API unit 706 passed, 12 skipped without `tests/integration`; integration 328 passed, 0 skipped (9 new); web 268 unit, 68 e2e, build ok. The next free migration number is 054.
+- 2026-12-24 (U1, no migration): API unit 691 passed, 12 skipped without `tests/integration`; integration 319 passed, 0 skipped (3 new); web and mobile not rerun (no change there).

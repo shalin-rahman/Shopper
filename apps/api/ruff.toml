@@ -1,0 +1,12 @@
+# Faults only (syntax errors, pyflakes, likely bugs). No formatting rules.
+[lint]
+select = ["E9", "F", "B"]
+# B904 (raise ... from): 50 places when the check was added.
+ignore = ["B904"]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query"]
+
+[lint.per-file-ignores]
+# A fixture imported from another test file has the same name as the test's argument.
+"tests/**" = ["F811"]

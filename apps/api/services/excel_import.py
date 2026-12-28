@@ -118,7 +118,7 @@ def _read_sheet(sheet, name: str) -> list[tuple[int, dict]]:
             continue
         if number > MAX_ROWS * 10:
             raise _refuse(f"The {name} sheet has more than {MAX_ROWS} rows")
-        row = {key: value for key, value in zip(keys, cells) if key and value not in (None, "")}
+        row = {key: value for key, value in zip(keys, cells, strict=False) if key and value not in (None, "")}
         if not row or str(row.get(SHEETS[name][0][0], "")).strip().upper() == EXAMPLE:
             continue
         if len(rows) == MAX_ROWS:

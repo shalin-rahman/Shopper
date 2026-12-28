@@ -4,7 +4,6 @@ import jwt
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-import asyncpg
 from fastapi import APIRouter, HTTPException
 from passlib.context import CryptContext
 from pydantic import BaseModel, Field

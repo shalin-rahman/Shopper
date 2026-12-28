@@ -13,6 +13,7 @@ This file covers how changes get into the repository.
 - API: `cd apps/api && python -m pytest -q`
 - Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`
 - Mobile: `cd shopper-mobile && flutter test && flutter analyze`
+- Lint: `cd apps/api && pip install -r requirements-dev.txt && ruff check .`; `cd apps/shopper-web && npm run lint`
 
 API integration tests run only against a scratch database named `shopper_verify`. Never point them at a real or hosted database.
 

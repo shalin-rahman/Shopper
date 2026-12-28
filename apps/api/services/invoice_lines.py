@@ -75,7 +75,7 @@ async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal, day: 
     """Mushak 6.3 lines for an issue (sign 1) or its reversal on cancel (sign -1)."""
     subtotals = [_line_subtotal(l) for l in lines]
     discounts = _split_discount(subtotals, Decimal(str(invoice["discount"] or 0)))
-    for line, subtotal, discount in zip(lines, subtotals, discounts):
+    for line, subtotal, discount in zip(lines, subtotals, discounts, strict=True):
         await conn.execute(
             """
             INSERT INTO tenant_data.vat_sales_register_lines (

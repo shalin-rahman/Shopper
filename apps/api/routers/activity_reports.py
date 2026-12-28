@@ -27,7 +27,7 @@ def _page(rows: list[dict], page: int) -> dict:
 
 def _columns(*columns: str) -> list[dict]:
     """"name:kind" for each: the web names the column, and formats it by its kind."""
-    return [dict(zip(("key", "kind"), column.split(":"))) for column in columns]
+    return [dict(zip(("key", "kind"), column.split(":"), strict=True)) for column in columns]
 
 
 def _sum(rows, key: str) -> Decimal:
@@ -118,7 +118,7 @@ async def purchases(
 
 
 # Only an admin sees who was paid a salary. Others get one line for a day, category and branch.
-_EXPENSE_SQL = f"""
+_EXPENSE_SQL = """
     WITH spent AS (
         SELECT e.expense_date AS date, e.category_id, c.name_en AS category, e.amount, e.description,
                e.payment_method AS method, e.payee, e.paid_staff_id, e.created_at,

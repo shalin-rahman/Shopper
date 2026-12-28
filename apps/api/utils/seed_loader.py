@@ -214,8 +214,8 @@ def purchase_returns(subdomain: str = "demo") -> list[dict]:
         result.append({
             "id": f"00000000-0000-0000-000a-{str(i).zfill(12)}",
             "tenant_id": DEMO_TENANT_ID,
-            "supplier_id": f"00000000-0000-0000-0005-000000000001",
-            "po_id": f"00000000-0000-0000-0007-000000000001",
+            "supplier_id": "00000000-0000-0000-0005-000000000001",
+            "po_id": "00000000-0000-0000-0007-000000000001",
             "note_no": r.get("note_no", f"DN-{i:04d}"),
             "reason": r.get("reason", ""),
             "total_adjustment": str(r.get("total_adjustment", "0.00")),

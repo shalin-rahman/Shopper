@@ -147,7 +147,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
             ):
                 raise HTTPException(status_code=404, detail="Salesperson not found")
 
-            for line, pline in zip(body.lines, processed_lines):
+            for line, pline in zip(body.lines, processed_lines, strict=True):
                 unit = None
                 if line.product_id:
                     unit = await conn.fetchval(
@@ -244,7 +244,6 @@ async def list_invoices(
     date_to: date | None = None,
 ):
     from core.config import get_settings
-    from datetime import datetime
     settings = get_settings()
 
     if ctx.dedicated_db is None and settings.testing:
@@ -371,7 +370,6 @@ async def list_salespeople(ctx: TenantCtxDep, _auth: StaffDep):
 @router.get("/{id}", response_model=InvoiceOut)
 async def get_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     from core.config import get_settings
-    from datetime import datetime
     settings = get_settings()
 
     if ctx.dedicated_db is None and settings.testing:

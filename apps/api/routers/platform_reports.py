@@ -252,7 +252,7 @@ async def activity_report(
     own = [t for t in tenants if t["dedicated_database_name"]]
     limit = asyncio.Semaphore(OWN_DB_LIMIT)
     read = await asyncio.gather(*(_own_figures(limit, t["dedicated_database_name"], t["id"]) for t in own))
-    figures = shared | {t["id"]: f for t, f in zip(own, read)}
+    figures = shared | {t["id"]: f for t, f in zip(own, read, strict=True)}
     months = [m.strftime("%Y-%m") for m in _months()]
     report = ActivityReport(sales_months=months, shops=[
         {

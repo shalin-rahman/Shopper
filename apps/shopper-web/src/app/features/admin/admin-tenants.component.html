@@ -39,9 +39,10 @@
   <section class="rounded-3xl border border-shopper-border bg-shopper-bg/80 backdrop-blur-md p-8 shadow-2xl shadow-indigo-500/5">
     <div class="flex flex-wrap items-end gap-6">
       <div class="flex-1 min-w-[260px] space-y-2">
-        <label class="text-xs font-bold uppercase tracking-widest text-shopper-muted">{{ 'admin.apiKey' | transloco }}</label>
+        <label for="admin-api-key" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">{{ 'admin.apiKey' | transloco }}</label>
         <div class="relative group">
           <input
+            id="admin-api-key"
             type="password"
             autocomplete="off"
             class="field__control font-mono"

@@ -1,8 +1,6 @@
 """High-value invoice compliance — integration test (requires live database)."""
 import os
 import pytest
-from decimal import Decimal
-from uuid import uuid4
 
 pytestmark = pytest.mark.skipif(
     os.getenv("TESTING") == "1",

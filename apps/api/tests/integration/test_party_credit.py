@@ -12,7 +12,7 @@ import pytest
 
 from core.clock import shop_today
 from tests.integration.test_invoice_money import (
-    COLLECTIONS, INVOICES, _collect, _customer, _get, _invoice, _pay, _refund, _state,
+    COLLECTIONS, INVOICES, _collect, _customer, _invoice, _pay, _refund, _state,
 )
 from tests.integration.test_ledger_purchases import _check_sources, _return as _send_back
 from tests.integration.test_ledger_purchases import _pay as _pay_supplier
@@ -429,7 +429,7 @@ async def test_an_opening_due_counts_against_the_limit(shop):  # noqa: F811
 async def test_a_customers_statement_line_by_line(shop):  # noqa: F811
     client, db, tenant = shop
     product, customer = await _product(client), await _customer(client, "C1")
-    today, old = shop_today(), shop_today() - timedelta(days=30)
+    old = shop_today() - timedelta(days=30)
     await _open(client, "customers", customer, "50", as_of=old.isoformat())
     first = await _draft(client, product, customer, qty="2")
     # Written up last month, issued today: a statement of last month never changes afterwards.

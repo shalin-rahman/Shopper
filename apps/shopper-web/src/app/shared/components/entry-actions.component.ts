@@ -65,15 +65,15 @@ export function foldEdited<T extends { id: string; replaces_id?: string | null }
           <h3 class="text-lg font-black">{{ (m === 'void' ? 'entry.voidTitle' : 'entry.editTitle') | transloco }}</h3>
           @if (m === 'edit') {
             @for (field of fields; track field.key) {
-              <label class="block text-xs font-bold text-shopper-muted">{{ field.label | transloco }}
+              <label class="block text-xs font-bold text-shopper-muted" [htmlFor]="'entry-' + field.key">{{ field.label | transloco }}
                 @if (field.type === 'select') {
-                  <select class="field__control mt-1" [name]="field.key" [(ngModel)]="values[field.key]">
+                  <select [id]="'entry-' + field.key" class="field__control mt-1" [name]="field.key" [(ngModel)]="values[field.key]">
                     @for (option of field.options; track option.value) {
                       <option [value]="option.value">{{ option.label | transloco }}</option>
                     }
                   </select>
                 } @else {
-                  <input class="field__control mt-1" [type]="field.type" step="any" [name]="field.key" [(ngModel)]="values[field.key]" />
+                  <input [id]="'entry-' + field.key" class="field__control mt-1" [type]="field.type" step="any" [name]="field.key" [(ngModel)]="values[field.key]" />
                 }
               </label>
             }

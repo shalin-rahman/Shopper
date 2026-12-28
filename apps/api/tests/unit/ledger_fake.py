@@ -37,4 +37,4 @@ class LedgerFake:
     def lines(self, index=-1) -> list[tuple]:
         """(account, debit, credit, branch) of one journal."""
         j = self.journals[index]
-        return list(zip(j["codes"], j["debits"], j["credits"], j["branches"]))
+        return list(zip(j["codes"], j["debits"], j["credits"], j["branches"], strict=True))

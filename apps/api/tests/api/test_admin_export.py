@@ -1,7 +1,6 @@
 """Admin tenant data export — integration test (requires live database)."""
 import os
 import pytest
-from uuid import uuid4
 
 pytestmark = pytest.mark.skipif(
     os.getenv("TESTING") == "1",

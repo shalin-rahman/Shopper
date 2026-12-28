@@ -90,7 +90,7 @@ async def store_buyer(conn, invoice: Any, buyer: dict) -> dict:
     await conn.execute(
         f"UPDATE tenant_data.invoices SET {sets}, updated_at = now() WHERE id = $1", invoice["id"], *values
     )
-    return {**dict(invoice), **dict(zip(FIELDS, values))}
+    return {**dict(invoice), **dict(zip(FIELDS, values, strict=True))}
 
 
 async def store_late_buyer(conn, invoice: Any, buyer: dict) -> None:

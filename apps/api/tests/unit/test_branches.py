@@ -51,7 +51,7 @@ class Conn:
             row = dict(self.rows[branch_id])
             row["name"] = args[1] if args[1] is not None else row["name"]
             row["is_active"] = args[2] if args[2] is not None else row["is_active"]
-            row.update(zip(("address_en", "address_bn", "phone", "manager_id"), args[3:]))
+            row.update(zip(("address_en", "address_bn", "phone", "manager_id"), args[3:], strict=True))
             self.rows[branch_id] = row
             return row
         raise AssertionError(sql)

@@ -49,3 +49,8 @@ The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If t
 | D41 | (user, 2026-12-28) An edited invoice keeps getting a new number, and a corrected purchase stays a return plus a new order. The old and new invoice show and link each other. | U14 |
 | D42 | (user, 2026-12-28) The two ages for "old prices" on the till (1 and 24 hours) are settings of each shop. | V10 |
 | D43 | (user, 2026-12-28) Staff may change a line's price while selling, on the web and the till, to any price, for bargaining. No limit; the bill discount limit stays. | V10 |
+| D44 | (user, 2026-12-29) VAT is worked out after the bill discount, not before it. | V30 |
+| D45 | (user, 2026-12-29) Which Mushak forms a shop uses is a setting of the shop, among those Shopper can make. | V31 |
+| D46 | (user, 2026-12-29) Which address Mushak 6.3 shows when a branch sells is a setting of the shop. | V31 |
+| D47 | (user, 2026-12-29) A till receipt may stand as Mushak 6.3 only for a VAT-registered shop and only with every particular. Such a shop has a setting: receipt as 6.3 (default), or 6.3 on A4 only. | V29, V31 |
+| D48 | (user, 2026-12-29) A VAT-registered shop owes VAT when it takes an advance for named goods; the later invoice charges the rest. Built after the consultant answers on money with no sale named. | V32 |

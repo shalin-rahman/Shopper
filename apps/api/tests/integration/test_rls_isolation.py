@@ -105,7 +105,7 @@ async def _seed_tenant_data(
             )
             sku_a = f"INT-A-{uuid.uuid4().hex[:10]}"
             sku_b = f"INT-B-{uuid.uuid4().hex[:10]}"
-            product_a = await conn.fetchval(
+            await conn.fetchval(
                 """
                 INSERT INTO tenant_data.products (
                     tenant_id, category_id, sku, name_en, name_bn, sell_price, vat_rate_pct,
@@ -120,7 +120,7 @@ async def _seed_tenant_data(
                 "Product A",
                 "পণ্য এ",
             )
-            product_b = await conn.fetchval(
+            await conn.fetchval(
                 """
                 INSERT INTO tenant_data.products (
                     tenant_id, category_id, sku, name_en, name_bn, sell_price, vat_rate_pct,

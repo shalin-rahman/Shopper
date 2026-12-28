@@ -5,8 +5,6 @@ from decimal import Decimal
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from core.config import Settings
-from core.dependencies import SettingsDep
 from core.tenant_context import TRANSACTING_TENANT_STATUSES, tenant_transaction
 from schemas import StorefrontProductListResponse, StorefrontProductOut
 

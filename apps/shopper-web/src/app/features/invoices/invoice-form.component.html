@@ -24,6 +24,8 @@
 
   <label class="field">
     <span class="field__label">{{ 'invoices.counter.search' | transloco }}</span>
+    <!-- A sale starts with the search or the scanner. -->
+    <!-- eslint-disable-next-line @angular-eslint/template/no-autofocus -->
     <input class="field__control" name="query" data-testid="product-search" autocomplete="off" autofocus [(ngModel)]="query" (keydown.enter)="enter($event)" />
   </label>
   @if (matches(); as found) {

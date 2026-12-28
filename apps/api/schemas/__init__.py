@@ -51,6 +51,6 @@ __all__ = [
     "DebitNoteOut", "PurchaseReturnCreate",
     "SupplierBase", "SupplierCreate", "SupplierUpdate", "SupplierOut",
     "POLineBase", "POLineCreate", "POLineOut", "POCreate", "POOut", "ReceiveLine", "POReceive",
-    "SupplierPaymentCreate", "SupplierPaymentOut",
-    "AccountOpeningSet", "AccountTransferCreate", "ExpenseCreate", "StaffCreate", "StaffUpdate",
+    "SupplierPaymentCreate", "SupplierPaymentOut", "POEdit", "SupplierPaymentEdit",
+    "AccountOpeningSet", "AccountTransferCreate", "AccountTransferEdit", "ExpenseCreate", "StaffCreate", "StaffUpdate",
 ]

@@ -177,7 +177,7 @@ async def change_log(
         names = {r["id"]: r["label"] for r in await conn.fetch(_NAMES, list(ids))} if ids else {}
 
     items = []
-    for row, fields in zip(rows, changes):
+    for row, fields in zip(rows, changes, strict=True):
         if row["actor_name"] is not None:
             actor_type, actor = "staff", row["actor_name"]
         elif row["not_recorded"]:

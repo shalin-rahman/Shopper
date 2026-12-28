@@ -27,6 +27,8 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 - Run it when the API containers are idle, or Chrome disconnects. Run `npx ngc -p tsconfig.app.json --noEmit` first: a template error makes e2e wait 3 minutes, and `tsc` does not see it.
 - `E2E_SHOTS=1` saves pages to `test-results/shots`: look at them, layout faults pass the tests. The folder is emptied at each run. Unknown tenant routes answer `[]`: stub a route that returns an object.
 
+**Dependency audit** (`.github/workflows/audit.yml`): a fault that cannot be fixed goes in `EXCEPTIONS` with its ID, a last day at most 90 days ahead, and a reason. After that day the check fails.
+
 **Mobile**
 - Image `ghcr.io/cirruslabs/flutter:3.41.5` (3.50.4 does not resolve): `flutter pub get && flutter analyze && flutter test` on a copy of the tracked files, with `docs/openapi.json` and `apps/api/tests/unit/line_money.json`.
 - A release APK there takes 7 to 15 minutes and 14 GB of Docker disk: `GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx3g"`, 3 Gradle workers. To install over an earlier APK, first copy its debug key to `/root/.android/`: each container makes its own.

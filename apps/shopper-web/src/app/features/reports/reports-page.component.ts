@@ -104,12 +104,12 @@ const ACTIVITY: ReportTab[] = ['purchases', 'expenses', 'stock-movements', 'stoc
       } @else if (activeTab() === 'mushak610') {
         <div class="flex flex-wrap items-end gap-4 rounded-2xl border border-shopper-border bg-shopper-surface p-4">
           <div class="space-y-1">
-            <label class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.month' | transloco }}</label>
-            <input type="number" min="1" max="12" [(ngModel)]="month" class="field__control field__control--figures w-24" />
+            <label for="mushak-month" class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.month' | transloco }}</label>
+            <input id="mushak-month" type="number" min="1" max="12" [(ngModel)]="month" class="field__control field__control--figures w-24" />
           </div>
           <div class="space-y-1">
-            <label class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.year' | transloco }}</label>
-            <input type="number" min="2000" max="2100" [(ngModel)]="year" class="field__control field__control--figures w-28" />
+            <label for="mushak-year" class="text-xs font-bold uppercase text-shopper-muted">{{ 'reports.year' | transloco }}</label>
+            <input id="mushak-year" type="number" min="2000" max="2100" [(ngModel)]="year" class="field__control field__control--figures w-28" />
           </div>
           <app-shopper-button variant="secondary" (btnClick)="reloadActive()">
             {{ 'reports.apply' | transloco }}

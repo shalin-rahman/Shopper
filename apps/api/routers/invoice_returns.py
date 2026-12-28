@@ -196,7 +196,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             Decimal(str(invoice["discount"] or 0)),
         )
         line_terms = {}
-        for line, share in zip(invoice_lines, shares):
+        for line, share in zip(invoice_lines, shares, strict=True):
             prior = prior_by_line.get(line["id"])
             line_terms[line["id"]] = {
                 "qty": Decimal(str(line["qty"])),

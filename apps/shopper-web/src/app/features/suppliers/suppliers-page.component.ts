@@ -93,17 +93,17 @@ function detailsForm(row?: any): Details {
             <input [(ngModel)]="formTerms" name="terms" type="number" min="0" max="3650" step="1" class="field__control field__control--figures" />
           </label>
           @for (key of details; track key) {
-            <label class="field">
+            <label class="field" [htmlFor]="'supplier-' + key">
               <span class="field__label">{{ 'suppliers.details.' + key | transloco }}</span>
               @if (key === 'wallet_type') {
-                <select [(ngModel)]="formDetails[key]" [name]="key" class="field__control">
+                <select [id]="'supplier-' + key" [(ngModel)]="formDetails[key]" [name]="key" class="field__control">
                   <option value="">—</option>
                   @for (w of wallets; track w) {
                     <option [value]="w">{{ 'procurement.methods.' + w | transloco }}</option>
                   }
                 </select>
               } @else {
-                <input [(ngModel)]="formDetails[key]" [name]="key" type="text" maxlength="300" autocomplete="off" class="field__control" />
+                <input [id]="'supplier-' + key" [(ngModel)]="formDetails[key]" [name]="key" type="text" maxlength="300" autocomplete="off" class="field__control" />
               }
             </label>
           }

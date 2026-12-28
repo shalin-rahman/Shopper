@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from passlib.context import CryptContext
 import asyncpg
 from starlette.concurrency import run_in_threadpool
-from uuid import uuid4
 
 from core.config import get_settings
 from core.superuser import reject_reserved_username

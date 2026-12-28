@@ -1,0 +1,118 @@
+name: Dependency audit
+
+# Looks for known faults in the packages. It is apart from ci.yml, so the weekly run never stops a release.
+on:
+  push:
+    branches: [main, master, dev, dev2, dev_gStudio]
+    paths:
+      - apps/api/requirements*.txt
+      - apps/shopper-web/package.json
+      - apps/shopper-web/package-lock.json
+      - infra/render/Dockerfile
+      - .github/workflows/audit.yml
+  pull_request:
+    branches: [main, master, dev, dev2, dev_gStudio]
+    paths:
+      - apps/api/requirements*.txt
+      - apps/shopper-web/package.json
+      - apps/shopper-web/package-lock.json
+      - infra/render/Dockerfile
+      - .github/workflows/audit.yml
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Faults that cannot be fixed yet: ID, last day it is accepted (at most 90 days ahead), reason.
+  # After that day the check fails again: fix the package, or look at the fault again and give a new date.
+  EXCEPTIONS: |
+    CVE-2026-137940 2027-03-28 Pillow has no fixed version; needs ImageMath, which the API does not use
+    GHSA-39pv-4j6c-2g6v 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
+    GHSA-jhpw-976m-542j 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
+    GHSA-q6f4-qqrg-jv6x 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
+    GHSA-rgjc-h3x7-9mwg 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
+    GHSA-62vg-58rm-qff7 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
+    GHSA-ff3f-86qr-9cv3 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
+    GHSA-g93w-mfhg-p222 2027-03-28 needs Angular 19 or later; Angular i18n attributes, which the web does not use
+    GHSA-jj27-h5hq-8x99 2027-03-28 needs Angular 19 or later; Angular i18n attributes, which the web does not use
+    GHSA-prjf-86w9-mfqv 2027-03-28 needs Angular 19 or later; Angular i18n attributes, which the web does not use
+    GHSA-jrmj-c5cx-3cw6 2027-03-28 needs Angular 19 or later; SVG in templates, which the web does not use
+    GHSA-v4hv-rgfq-gp49 2027-03-28 needs Angular 19 or later; SVG and MathML in templates, which the web does not use
+    GHSA-48r7-hpm6-gfxm 2027-03-28 needs Angular 19 or later; the date formats are fixed in the code
+    GHSA-p3vc-36g9-x9gr 2027-03-28 needs Angular 19 or later; the number formats are fixed in the code
+    GHSA-58c5-g7wp-6w37 2027-03-28 needs Angular 19 or later; the API uses no XSRF cookie
+
+jobs:
+  exceptions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: No exception runs for more than 90 days
+        run: |
+          awk -v max="$(date -u -d '+90 days' +%F)" \
+            'NF && ($2 !~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ || $2 > max || NF < 3) { print "Wrong date or no reason: " $0; bad = 1 } END { exit bad }' <<< "$EXCEPTIONS"
+
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: pip-audit
+        run: |
+          mapfile -t ignore < <(awk -v today="$(date -u +%F)" 'NF && $2 >= today { print "--ignore-vuln=" $1 }' <<< "$EXCEPTIONS")
+          pip-audit -r requirements.txt "${ignore[@]}"
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/shopper-web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+      # npm audit cannot leave out single faults, so the script below takes the exceptions out of its report.
+      - name: npm audit, high and critical
+        run: |
+          npm audit --omit=dev --audit-level=high --json > "$RUNNER_TEMP/npm.json" || true
+          node - "$RUNNER_TEMP/npm.json" <<'SCRIPT'
+          const report = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+          if (!report.vulnerabilities) throw new Error('npm audit gave no report: ' + JSON.stringify(report));
+          const today = new Date().toISOString().slice(0, 10);
+          const accepted = new Set(process.env.EXCEPTIONS.split('\n').map((line) => line.trim().split(/\s+/))
+            .filter(([, until]) => until >= today).map(([id]) => id));
+          const faults = new Map();
+          for (const { via } of Object.values(report.vulnerabilities)) {
+            for (const fault of via) {
+              if (!['high', 'critical'].includes(fault.severity)) continue;
+              const id = fault.url.split('/').pop();
+              if (!accepted.has(id)) faults.set(id, `${id} ${fault.severity} ${fault.name}: ${fault.title}`);
+            }
+          }
+          faults.forEach((text) => console.log(text));
+          console.log(`${faults.size} faults, ${accepted.size} exceptions in the list`);
+          process.exit(faults.size ? 1 : 0);
+          SCRIPT
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: docker build -f infra/render/Dockerfile -t shopper-render .
+      # Trivy as an image pinned by digest, not as an action.
+      - name: Trivy, high and critical with a fix
+        run: |
+          awk 'NF { print $1 " exp:" $2 }' <<< "$EXCEPTIONS" > "$RUNNER_TEMP/trivyignore"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro -v "$RUNNER_TEMP/trivyignore:/trivyignore:ro" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile /trivyignore \
+            --exit-code 1 --no-progress shopper-render

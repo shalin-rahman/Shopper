@@ -134,7 +134,7 @@ async def post(
             AS l (code, debit, credit, description, branch_id)
         """,
         ctx.tenant_id, journal_id, entry_date, ref_type, ref_id, created_by,
-        *(list(column) for column in zip(*rows)),
+        *(list(column) for column in zip(*rows, strict=True)),
     )
     return journal_id
 

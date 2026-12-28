@@ -48,7 +48,7 @@ async def _web(client, goods, prices, vat="0", issue=True, **extra) -> dict:
     made = await _made(client, "/invoices", {
         "invoice_no": f"R-{uuid4().hex[:8]}", **extra,
         "lines": [{"product_id": product, "description": "R", "qty": "1", "unit_price": price, "vat_rate_pct": vat}
-                  for product, price in zip(goods, prices)]})
+                  for product, price in zip(goods, prices, strict=True)]})
     if issue:
         assert (await client.post(f"{INVOICES}/{made['id']}/issue")).status_code == 200
     return made

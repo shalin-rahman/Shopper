@@ -9,7 +9,7 @@ import pytest
 
 from core.clock import shop_now
 
-from tests.integration.test_invoice_money import INVOICES, _customer, _invoice, _product
+from tests.integration.test_invoice_money import INVOICES, _customer, _product
 from tests.integration.test_pos_e2e import live_settings  # noqa: F401
 from tests.integration.test_sale_integrity import shop  # noqa: F401
 

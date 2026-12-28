@@ -9,7 +9,6 @@ from starlette.testclient import TestClient
 
 from core.config import get_settings
 from core.dependencies import has_role
-from main import app
 
 
 # (Fixture moved to conftest.py)

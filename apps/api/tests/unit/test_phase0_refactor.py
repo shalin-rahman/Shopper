@@ -1,13 +1,10 @@
-import os
-import pytest
 from datetime import date, datetime
 from uuid import UUID
 from starlette.testclient import TestClient
 
-from core.config import get_settings, clear_settings_cache
+from core.config import get_settings
 from routers.auth import create_access_token
 from schemas import TenantSettingsOut, TenantSettingsInternalOut, InventoryAgingItem
-from main import app
 
 def test_formatted_date_parsing_and_serialization():
     """Verify that FormattedDate type parses dd-MM-yyyy/YYYY-MM-DD formats and serializes to dd-MM-yyyy."""
