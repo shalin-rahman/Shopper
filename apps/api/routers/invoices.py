@@ -40,6 +40,7 @@ from services.invoice_lines import (
     _read_invoice,
     _restock_at_sale_cost,
     _row_to_out,
+    with_links,
     _write_sales_vat_lines,
 )
 from services.ledger import RECEIVABLE, post_money, post_sale
@@ -343,15 +344,13 @@ async def list_invoices(
     if date_to:
         where.append(f"created_at < {arg(date_to)}::date + 1")
     async with ctx.transaction() as conn:
-        rows = await conn.fetch(
-            f"""
+        page = f"""
             SELECT * FROM tenant_data.invoices
             {"WHERE " + " AND ".join(where) if where else ""}
             ORDER BY created_at DESC, id DESC
             LIMIT $1 OFFSET $2
-            """,
-            *args,
-        )
+        """
+        rows = await conn.fetch(f"{with_links(page)} ORDER BY page.created_at DESC, page.id DESC", *args)
     
     return [_row_to_out(r) for r in rows]
 
@@ -407,7 +406,7 @@ async def get_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
 
     async with ctx.transaction() as conn:
         invoice_row = await conn.fetchrow(
-            "SELECT * FROM tenant_data.invoices WHERE id = $1", id
+            with_links("SELECT * FROM tenant_data.invoices WHERE id = $1"), id
         )
         if not invoice_row:
             raise HTTPException(status_code=404, detail="Invoice not found")

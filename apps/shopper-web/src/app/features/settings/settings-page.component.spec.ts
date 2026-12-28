@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { AuthService } from '../../core/auth/auth.service';
 import { provideTransloco } from '@ngneat/transloco';
 import { of, throwError } from 'rxjs';
 
@@ -114,6 +115,23 @@ describe('SettingsPageComponent', () => {
     expect(localStorage.getItem('shopper_web_theme')).toBe('ruby');
     expect(TestBed.inject(TenantSettingsStore).settings()?.theme_id).toBe('ruby');
     expect(page.saving()).toBeFalse();
+  });
+
+  it('lets only the admin choose whether sales are shown after returns', () => {
+    api.update.and.returnValue(of(settings({ sales_after_returns: true })));
+    const role = spyOn(TestBed.inject(AuthService), 'role').and.returnValue('manager');
+    const toggle = 'input[name="sales_after_returns"]';
+    const manager = TestBed.createComponent(SettingsPageComponent);
+    manager.detectChanges();
+    expect(manager.nativeElement.querySelector(toggle)).toBeNull();
+
+    role.and.returnValue('admin');
+    const admin = TestBed.createComponent(SettingsPageComponent);
+    admin.detectChanges();
+    expect(admin.nativeElement.querySelector(toggle)).not.toBeNull();
+    admin.componentInstance.form!.sales_after_returns = true;
+    admin.componentInstance.save();
+    expect(api.update).toHaveBeenCalledWith({ sales_after_returns: true });
   });
 
   it('rejects a VAT rate outside 0 to 100', () => {

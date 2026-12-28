@@ -185,6 +185,7 @@ EXCEPTIONS = {
     ("POST", f"{T}/auth/login"): "no role yet",
     ("PATCH", f"{T}/settings"): "manager",
     ("POST", f"{T}/branches"): "admin",
+    ("POST", f"{T}/errors"): "any staff; test_error_reports",
     ("POST", f"{T}/products/{{product_id}}/packs"): "manager (U2)",
     ("PATCH", f"{T}/products/{{product_id}}/packs/{{pack_id}}"): "manager (U2)",
     ("PATCH", f"{T}/branches/{{branch_id}}"): "admin",

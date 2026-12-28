@@ -3219,3 +3219,183 @@ Asked for on 2026-12-23; written as sessions on 2026-12-24, after the user chose
 Left out on purpose: discount per line (U4 has line prices and one invoice discount), batch and expiry per branch (stays shop-wide), a BIN per branch (D17), staff NID (D16).
 
 **Done.** 2026-12-27: migration 065; `GET /invoices/salespeople` and `/receipts/{id}/challan`. Terms is one setting (not per language, max 300), printed on the A4 invoice; delivery details are set when the invoice is created; till sales have no salesperson or terms.
+
+# U14. API+web: purchase, expense and stock reports; Excel and PDF for every report (D19)
+
+**Needs:** U9, U13, R4. **Files:** new `apps/api/services/report_files.py`; new `apps/api/routers/activity_reports.py`; `apps/api/main.py`; `apps/api/routers/reports.py`, `books.py`, `inventory.py`; schemas; web new `features/reports/activity-reports.component.ts` and `.spec.ts`; `reports-page.component.ts`, `books.component.ts`; `features/accounting/accounting-page.component.ts`; `en.json`, `bn.json`; new `apps/api/tests/integration/test_activity_reports.py`; `docs/openapi.json`; `docs/ARCHITECTURE_MAP.md`.
+
+**Read first:** `routers/reports.py` (`_check_range`, `_workbook`, `_xlsx`); `services/statement_pdf.py` (`StatementChoice`, `answer_statement`, `statement_pdf`); web `reports-page.component.ts`. Test to copy: `test_books.py` (`test_the_files_hold_the_same_numbers`).
+
+**Facts (2026-12-24):** `GET /inventory/history` returns the newest 100 rows without filters. Only `/reports/vat-register/export/excel` makes a file. `inventory-aging` counts days since the last movement of any kind and lists products with no stock. `stock-valuation` uses `products.wac_cost`, while the home page uses `cost_layers`.
+
+**Rules**
+1. All under `/v1/tenant/reports`, AccountantDep, with dates (at most 366 days) and an optional branch where the rows have one:
+   - `purchases`: received orders by day, supplier, product or category: quantity, value, returns, net. Orders not yet received are a separate total.
+   - `expenses`: by day, category, branch or payment method, with the rows behind each total. Salaries follow R3 rule 4.
+   - `stock-movements`: opening, in, out and closing per product, and its lines by reason; filters for product, reason and staff.
+   - `stock-losses`: damage, expired, gift and count differences: quantity and cost.
+   - `collections`: customer collections and supplier payments by day and method.
+2. Lists are paged, 50 rows a page. A file holds every row, up to 20,000; above that 422 asks for a shorter period.
+3. `format=json|xlsx|pdf` and `lang=en|bn` on these, U9's, T4's and every older report. One helper, `report_files.py`, makes both kinds: shop name, address and BIN from `services/shop_print.py`, title, period, printed at and by, totals, page numbers. It uses the Bangla font of the receipts and runs in a thread pool. In Excel, text that starts with `=`, `+`, `-` or `@` is stored as text. The old 6.3 export address stays. These are working papers, not the official Mushak forms (V3).
+4. Stock value comes from `cost_layers` everywhere, so home, Reports and account `1200` agree. Aging puts the remaining quantity of each cost layer in a bucket by its own date and leaves out products with no stock; "days since last sale" is a separate column.
+5. Web: the reports are grouped as Sales, Purchases, Stock, Money and VAT, with one shared date and branch filter that starts from `shopToday()` (`core/shop-date.ts`). The four totals on the stock page come from `stock-losses` for this month, not from the newest 100 movements (seen in S14). Check at 360 px in Bangla.
+6. (seen in T4) The cash book says "Payment from customer" but not which one: add the invoice number and the customer or supplier to its lines and its file. Descriptions the API writes itself ("Business Expense", "Transfer from 1000 to 1001", "received (cash)") are English in the Bangla view: show them from `en.json` and `bn.json`.
+7. (seen in T4) The account choices of the transfer form on the accounting page show the English names in Bangla too.
+
+**Tests:** purchases equal the debits to `1200` from orders for the same dates; expenses equal `5001`; losses equal the `5002` movements; closing stock equals `stock_levels`; the three stock values are equal; more than 100 movements page without a repeat or gap; each file opens and its total equals the JSON; a customer named `=1+1` stays text; cashier 403; another shop's rows never show.
+
+**Added (D39, D41), with a migration `<MIG>`:**
+8. Shop setting, set by the admin: sales reports and the home totals show sales before returns (default) or after them. Lists, files and totals follow the same choice and say which it is.
+9. An invoice made by an edit (`replaces_id`, U13) shows the old invoice's number with a link, and the old one links to the new. The list and the printed pages of the old one already say it is cancelled; add no other change to them.
+Also in Files: the settings router, schema and web page, `routers/invoices.py`, `features/invoices/`. Tests: both settings of rule 8 against one return; the two links; another shop's invoice never shows.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/books.py: `books.py`
+- apps/api/routers/inventory.py: `inventory.py`
+- apps/shopper-web/src/app/features/reports/reports-page.component.ts: `reports-page.component.ts`
+- apps/shopper-web/src/app/features/reports/books.component.ts: `books.component.ts`
+- apps/shopper-web/src/app/features/accounting/accounting-page.component.ts: `features/accounting/accounting-page.component.ts`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/routers/reports.py: `routers/reports.py`, `_check_range`, `_workbook`
+- apps/api/services/statement_pdf.py: `services/statement_pdf.py`, `StatementChoice`, `answer_statement`, `statement_pdf`
+- apps/api/tests/integration/test_books.py: `test_books.py`, `test_the_files_hold_the_same_numbers`
+- apps/api/services/shop_print.py: `services/shop_print.py`
+- apps/shopper-web/src/app/core/shop-date.ts: `core/shop-date.ts`
+
+**Done.** 2026-12-28: migration 067 (`sales_after_returns`); `GET /reports/purchases`, `/expenses`, `/stock-movements`, `/stock-losses`, `/collections`; every report as Excel and PDF (`services/report_files.py`); web activity reports; the shop setting of rule 8 and the invoice links of rule 9. API unit 792 passed, 12 skipped without `tests/integration`; integration 454; web 342 unit, 82 e2e, build ok; 360 px Bangla looked at. Phone check not run.
+
+Changed outside **Files**: inventory page (its four totals) and the sales-by-day, sales-breakdown and due-ages components (shared branch filter), both approved by the user; then the home page and tenant settings service, `services/invoice_lines.py`, migration 067 and its test, `AGENTS.md`, and specs that the changes made necessary. The web tests of rules 1 to 7 were not seen failing before the code.
+
+# V8. API+web+mobile: error reports and an outside check (D23, D24)
+
+**Needs:** S9. **Files:** new `database/migrations/<MIG>_error_reports.sql` and its static test; new `apps/api/services/error_reports.py`, `apps/api/routers/error_reports.py`; `apps/api/main.py`; `services/tenant_delete.py`; `infra/openresty/nginx.conf`, `infra/render/nginx.conf`; web new `core/errors/error-reporter.ts` and `.spec.ts`, `app.config.ts`, `features/admin/*`; mobile `lib/main.dart`, `lib/data/sources/remote/api_client.dart`, new `lib/core/error/error_reporter.dart` and its test; `en.json`, `bn.json`; `docs/DEPLOY.md`; new `apps/api/tests/integration/test_error_reports.py`; `docs/openapi.json`.
+
+**Read first:** `main.py` (`lifespan`, `tenant_context`, `health`); `routers/admin.py` (`require_platform_admin`); `services/tenant_delete.py` (`PLATFORM_CHILD_TABLES`); web `app.config.ts`; mobile `main.dart`. Test to copy: one admin test in `test_reports_and_admin.py`.
+
+**Facts (2026-12-24):** API errors go only to the container's log. The web app has no `ErrorHandler` and the phone has no `FlutterError.onError`, so their crashes are seen by nobody. `/health` answers 503 when the database is down, but nothing asks it. On Render, `/healthz` runs no query so that Neon can sleep.
+
+**Rules**
+1. Table `platform.error_reports`: source (`api`, `web`, `mobile`), app version, place (route template or screen), error type, message, stack (at most 8 kB), shop id, `trace_id`, first seen, last seen, count. The same source, place and type is one row whose count goes up.
+2. Never stored: request bodies, headers, tokens, query strings, names, phone numbers, amounts. A test sends each of them.
+3. The API stores each unhandled error and each 503 made by its time limits, on its own connection after the request's transaction has ended. If storing fails, the error is only logged and the answer to the user stays the same.
+4. `POST /v1/tenant/errors` (StaffDep) takes web and phone errors, at most 10 a minute per visitor at the gateway. The phone keeps up to 20 while offline and sends them after the next sales sync. A failed report is dropped without a message, and never reports itself.
+5. `GET /v1/admin/errors` and `POST /v1/admin/errors/{id}/done` (PlatformAdminDep), and a list on the platform admin page: newest first, with the number not done. A finished error that comes back is open again. Rows not seen for 90 days are deleted when a new one is stored.
+6. `docs/DEPLOY.md`: how the user sets up a free outside check with e-mail alerts on `/health` (VPS) or `/healthz` (Render), and what each one does and does not notice. The agent creates no account.
+
+**Tests:** the same error twice is one row with count 2; rule 2; a failing store leaves the first answer unchanged; an error inside a rolled back sale is stored; web and phone reporters send once and do not loop; cashier 403 on the admin routes; deleting a shop deletes its rows.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/services/tenant_delete.py: `services/tenant_delete.py`, `PLATFORM_CHILD_TABLES`
+- apps/shopper-web/src/app/app.config.ts: `app.config.ts`
+- shopper-mobile/lib/main.dart: `lib/main.dart`, `main.dart`
+- shopper-mobile/lib/data/sources/remote/api_client.dart: `lib/data/sources/remote/api_client.dart`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/main.py: `main.py`, `tenant_context`
+- apps/api/routers/admin.py: `routers/admin.py`, `require_platform_admin`
+- apps/api/tests/integration/test_reports_and_admin.py: `test_reports_and_admin.py`
+
+**Done.** 2026-12-28: migration 068 (`error_reports`), API, gateway, web and phone as above. Changed outside **Files**: `test_role_matrix.py` (the new write route). The cleaner removes quoted text, numbers, non-English text, tokens and e-mail addresses; an unquoted English name inside an exception message cannot be recognised. Phone checks not run.
+
+# U15. DB+API+web: platform billing: trial end and subscription payments (D19, D20)
+
+**One session with V17 (D34):** read both sections first. **Needs:** S9, V8. **Files:** new `database/migrations/<MIG>_platform_billing.sql` (also holds V17's `closed_at`) and its static test; new `apps/api/routers/platform_billing.py`; `apps/api/main.py`; `apps/api/routers/admin.py`, `registration.py`; `apps/api/core/config.py`; `services/tenant_delete.py`; web `features/admin/*`; `en.json`, `bn.json`; `.env.example`, `docs/DEPLOY.md`; new `apps/api/tests/integration/test_platform_billing.py`; `docs/openapi.json`.
+
+**Read first:** `routers/admin.py` (`require_platform_owner`, `_tenant_row`, `run_dunning_cron`); `routers/registration.py` (`register_tenant`); `services/tenant_delete.py` (`PLATFORM_CHILD_TABLES`); web `admin-platform.service.ts`. Test to copy: `test_admin_delete_tenant.py`.
+
+**Facts (2026-12-24):** registration makes a shop `trialing` but sets no `trial_ends_at`, and no route sets it, so `/cron/dunning` never finds an ended trial. A shop set to `past_due` by hand gets no `last_payment_failed_at`, so it is never suspended. `platform.subscriptions` and `platform.billing_transactions` (007) are never written, and both go when the shop is deleted. Dunning runs only when the admin presses the button.
+
+**Rules**
+1. New setting `TRIAL_DAYS`, empty by default: a trial then has no end, as now. With a number, new shops get `trial_ends_at`. Shops that exist get no date from the migration, so no shop stops because of an update.
+2. `PATCH /v1/admin/tenants/{id}/billing`: plan name, monthly fee, trial end. One active subscription per shop (unique index); `expires_at` is paid until.
+3. `POST /v1/admin/tenants/{id}/payments`: amount, method, reference, date, months, `request_id`. It writes a billing row, moves `expires_at` on from the later of today and its old value, and makes a `trialing` or `past_due` shop `active`. A `suspended` shop becomes active only when the admin ticks it. A wrong payment is cancelled with a reason, not deleted.
+4. Dunning also takes an `active` shop to `past_due` when `expires_at` has passed, but never a shop without one. Setting `past_due` by hand sets `last_payment_failed_at`. The admin page first shows which shops a run would change (`dry_run=true`) and asks to confirm.
+5. Money already received must outlive the shop: the payment row keeps the shop code, and deleting a shop keeps its payments (change the foreign key and `PLATFORM_CHILD_TABLES`).
+6. Every change writes an audit row, as `set_tenant_status` does. Lock the shop row with `FOR NO KEY UPDATE` first.
+7. The shop's own admin sees plan, paid until and days left on the settings page, and a notice from 7 days before the end. Other staff do not.
+
+**Tests:** a new shop with and without `TRIAL_DAYS`; an old shop without dates never changes in a run; ended trial, then past due, then suspended after 14 days; a payment sent twice counts once; a cancelled payment moves the date back; dry run changes nothing; delete keeps the payments; staff token 401 or 403 on every route.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/routers/registration.py: `registration.py`, `routers/registration.py`, `register_tenant`
+- apps/api/services/tenant_delete.py: `services/tenant_delete.py`, `PLATFORM_CHILD_TABLES`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/routers/admin.py: `routers/admin.py`, `require_platform_owner`, `_tenant_row`, `run_dunning_cron`, `set_tenant_status`
+- apps/shopper-web/src/app/features/admin/admin-platform.service.ts: `admin-platform.service.ts`
+- apps/api/tests/unit/test_admin_delete_tenant.py: `test_admin_delete_tenant.py`
+
+**Done.** 2026-12-28, one session with V17: migration 069 (`platform_billing`), API, admin page and settings panel as above. Changed outside **Files**: `features/settings/settings-page.component.{ts,html}` (rule 7, owner approved) and `docker-compose.yml` (`TRIAL_DAYS`).
+
+# V17. DB+API+web: reminder to delete a closed shop's data (D28)
+
+**One session with U15 (D34):** it changes the same status route and admin page. **Needs:** V8 (its count sits on the same page). **Files:** the migration of U15, `<MIG>_platform_billing.sql`, and its static test; `apps/api/routers/admin.py`; schemas; web `features/admin/*`; `en.json`, `bn.json`; `docs/DEPLOY.md`; new `apps/api/tests/integration/test_closed_shops.py`; `docs/openapi.json`.
+
+**Read first:** `routers/admin.py` (`_tenant_row`, `list_tenants`, `set_tenant_status`, `delete_tenant`); web `admin-platform.service.ts`. Test to copy: `test_admin_delete_tenant.py`.
+
+**Facts (2026-12-24):** the approved terms promise that a closed shop's data is kept for 90 days and then deleted. Nothing records when a shop closed: `platform.tenants` has only `status` and `updated_at`, which any later change moves. Deleting is by hand (`DELETE /v1/admin/tenants/{id}`) and refuses a shop with its own database. The API cannot send e-mail.
+
+**Rules**
+1. A shop is closed when its status is `canceled` or `deleted`. `suspended` is not closed: it may still pay and come back.
+2. New column `platform.tenants.closed_at`. Every route that changes the status sets it when a shop becomes closed, keeps it between `canceled` and `deleted`, and clears it when the shop opens again. For shops closed before the migration it is the time of the latest change to a closed status in `audit_log`, or the time of the migration if there is none.
+3. The 90 days are one constant in the API, not a setting: they are a promise in the approved text, so a change needs a new text and a new approval. A test compares the constant with the number in `en.json` and `bn.json`.
+4. The admin's shop list gives `closed_at` and `delete_due`, a Bangladesh date. The platform admin page shows above the list how many shops are due within 14 days and how many are overdue, and each of them with its days left or days late, oldest first.
+5. Each reminder has the existing export and delete buttons. A shop with its own database points to the steps in `docs/DEPLOY.md` instead, which this session writes. The page also says that the data stays in backups until those run out.
+6. Nothing is deleted automatically. The reminder goes away only when the shop is deleted or opened again; it cannot be hidden.
+7. The reminder is seen only by someone who opens the admin page. `docs/DEPLOY.md` tells the owner to look at it once a week.
+
+**Tests:** closing sets the date, `canceled` to `deleted` keeps it, opening clears it, closing again starts from zero; a suspended shop is never listed; day 75 not shown, day 76 due, day 90 due today, day 91 overdue, around midnight in Dhaka; an old closed shop with and without an audit row; the migration twice; a deleted shop leaves the list; staff token refused; the notice at 360 px in Bangla.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/routers/admin.py: `routers/admin.py`, `_tenant_row`, `list_tenants`, `set_tenant_status`, `delete_tenant`
+- apps/shopper-web/src/app/features/admin/admin-platform.service.ts: `admin-platform.service.ts`
+- apps/api/tests/unit/test_admin_delete_tenant.py: `test_admin_delete_tenant.py`
+
+**Done.** 2026-12-28, one session with U15: `closed_at`, the 90-day constant, the reminder on the admin page and the steps in `docs/DEPLOY.md`. Checked at 360 px in Bangla with a mocked API.
+
+# U16. API+web: platform admin reports (D19, D20)
+
+**Needs:** U14, U15. **Files:** new `apps/api/routers/platform_reports.py`; `apps/api/main.py`; schemas; web new `features/admin/admin-reports.component.ts` and `.spec.ts`; `app.routes.ts` (`/admin/reports`); `en.json`, `bn.json`; new `apps/api/tests/integration/test_platform_reports.py`; `docs/openapi.json`.
+
+**Read first:** `routers/admin.py` (`require_platform_admin`, `list_tenants`); web `admin-platform.service.ts`. Test to copy: one admin test in `test_reports_and_admin.py`.
+
+**Rules**
+1. All under `/v1/admin/reports`, PlatformAdminDep, on the migrate pool, read only, with `format=json|xlsx` from `report_files.py` under the platform's name:
+   - `shops`: count by status; new, suspended and deleted per month (`tenants`, `audit_log`, `tenant_deletions`).
+   - `billing`: income per month and plan, expected monthly fees, trials that end within 14 days, shops past due with days overdue and the date they will be suspended.
+   - `activity`: per shop, last sale, invoices in the last 30 days, active staff, branches, products, and own or shared database.
+   - `changes`: status changes and deletions, with who and when.
+2. No sales amounts, customers, prices, costs or stock of a shop in any answer. The monthly sales total (D20) is added by V12, because a shop must agree to it first.
+3. A shop with its own database is read there through `admin_connection`, at most 4 at a time with a 5 second limit; one that does not answer shows "not available", never 0. The rows left in the shared database are old and are not counted.
+4. Months and days are Bangladesh dates.
+
+**Tests:** counts on shops in each status; a deleted shop still counts in its month; an own database is read there, and one that is down does not fail the report; no answer holds an amount from a shop; no key 401, staff token refused.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/shopper-web/src/app/app.routes.ts: `app.routes.ts`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- apps/api/routers/admin.py: `routers/admin.py`, `require_platform_admin`, `list_tenants`
+- apps/shopper-web/src/app/features/admin/admin-platform.service.ts: `admin-platform.service.ts`
+- apps/api/tests/integration/test_reports_and_admin.py: `test_reports_and_admin.py`
+- apps/api/services/migration_service.py: `admin_connection`
+
+**Done.** 2026-12-28: `routers/platform_reports.py` and `/admin/reports`. Outside Files: a link to the page on `admin-tenants.component.{ts,html}` (the user approved). The web spec was written with the component and not seen failing. Checked at 360 px in Bangla with a mocked API.

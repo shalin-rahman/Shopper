@@ -41,6 +41,12 @@ describe('HomeComponent', () => {
   const report = (name: string) => http.expectOne((r) => r.url === `/api/v1/tenant/reports/${name}`);
   const lowStock = () => http.expectOne('/api/v1/tenant/inventory/low-stock');
 
+  it('says which sales the card counts', () => {
+    const fixture = make('accountant');
+    report('summary').flush({ ...SUMMARY, after_returns: true });
+    expect(fixture.componentInstance.salesNote()).toBe('reports.sales.afterReturns');
+  });
+
   it('shows the totals the API worked out, from the first of the month', () => {
     const page = make('accountant').componentInstance;
     const summary = report('summary');

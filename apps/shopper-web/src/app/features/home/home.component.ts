@@ -22,6 +22,7 @@ interface HomeStatCard {
 interface SalesSummary {
   sales_count: number;
   sales_total: string;
+  after_returns?: boolean;
   returns_total: string;
   due_created: string;
   collected: { received: string; refunded: string }[];
@@ -69,6 +70,8 @@ export class HomeComponent implements OnInit {
   readonly stats = signal<Partial<Record<StatKey, number>>>({});
   /** This month's sales above a customer's credit limit, and the list of them. */
   readonly overLimit = signal(0);
+  /** The key of the text that says which sales the card counts. */
+  readonly salesNote = signal<string | null>(null);
   readonly review = signal(0);
   readonly overLimitList = { over_limit: true, date_from: `${shopToday().slice(0, 8)}01`, date_to: shopToday() };
   readonly reviewList = { review: true, date_from: this.overLimitList.date_from, date_to: this.overLimitList.date_to };
@@ -101,6 +104,7 @@ export class HomeComponent implements OnInit {
       .get<SalesSummary>(`${this.reports}/summary`, { params: { date_from: monthStart, date_to: today } })
       .subscribe({
         next: (s) => {
+          this.salesNote.set(s.after_returns ? 'reports.sales.afterReturns' : 'reports.sales.beforeReturns');
           this.overLimit.set(s.over_limit_count ?? 0);
           this.review.set(s.review_count ?? 0);
           this.add({

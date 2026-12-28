@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     # The platform owner, admin in every shop. Kept in the settings, so it outlives a database wipe.
     superuser_username: str = ""
     superuser_password_hash: str = ""
+    # Days a newly registered shop tries free. Empty: the trial has no end.
+    trial_days: int | None = Field(default=None, ge=1, le=3650)
     redis_url: str | None = "redis://redis:6379/0"
     redis_ipn_ttl_seconds: int = 86_400  # IPN replay suppression key TTL (seconds); <= 0 falls back to 86400
     sslcommerz_store_id: str | None = None
@@ -59,6 +61,11 @@ class Settings(BaseSettings):
         if v == "":
             return None
         return v
+
+    @field_validator("trial_days", mode="before")
+    @classmethod
+    def empty_trial_days(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
 
     @field_validator("superuser_username", "superuser_password_hash", mode="before")
     @classmethod

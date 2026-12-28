@@ -42,6 +42,21 @@ describe('SalesByDayComponent', () => {
       '/invoices?date_from=2026-12-23&date_to=2026-12-23', '/invoices?date_from=2026-12-24&date_to=2026-12-24']);
   });
 
+  it('says whether sales are before or after returns, and has no net column after them', () => {
+    const { fixture, show, text } = make();
+    const component = fixture.componentInstance;
+    const keys = () => component.columns().map((column) => column.key);
+    show('2026-12-23', '2026-12-24').flush({ totals: row('5'), days: [], after_returns: false });
+    fixture.detectChanges();
+    expect(text()).toContain(en.reports.sales.beforeReturns);
+    expect(keys()).toContain('net_total');
+
+    show('2026-12-01', '2026-12-24').flush({ totals: row('5'), days: [], after_returns: true });
+    fixture.detectChanges();
+    expect(text()).toContain(en.reports.sales.afterReturns);
+    expect(keys()).not.toContain('net_total');
+  });
+
   it('drops the slow answer to an earlier range', () => {
     const { show } = make();
     const slow = show('2026-11-01', '2026-11-30');

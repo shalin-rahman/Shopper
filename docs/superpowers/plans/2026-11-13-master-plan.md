@@ -26,11 +26,11 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | R8 | Size and colour on the scan card, more than one bank account | U4, U6 | done | 2026-12-27: migration 064, till variant choice |
 | R5 | Sales: delivery challan, salesperson, terms | U4, U7, U17, R1, R4 | done | 2026-12-27: migration 065, challan PDF, sales by salesperson |
 | U13 | DB+API+web: cancel or edit any saved entry, cancel a purchase order, manage categories, change own password | T6, U6, U12, R3, R7 | done | 2026-12-27, migration 066; phone check not run |
-| [U14](sessions/U14.md) | API+web: purchase, expense and stock reports; Excel and PDF for every report | U9, U13, R4 | todo |  |
-| [V8](sessions/V8.md) | API+web+mobile: error reports and an outside check | S9 | todo |  |
-| [U15](sessions/U15.md) | DB+API+web: platform billing: trial end and subscription payments | S9, V8 | todo | One session with V17 (D34) |
-| [V17](sessions/V17.md) | DB+API+web: reminder to delete a closed shop's data | V8, with U15 | todo | One session with U15 (D34) |
-| [U16](sessions/U16.md) | API+web: platform admin reports | U14, U15 | todo |  |
+| U14 | API+web: purchase, expense and stock reports; Excel and PDF for every report | U9, U13, R4 | done | 2026-12-28, migration 067; phone check not run |
+| V8 | API+web+mobile: error reports and an outside check | S9 | done | 2026-12-28, migration 068; phone check not run |
+| U15 | DB+API+web: platform billing: trial end and subscription payments | S9, V8 | done | 2026-12-28, with V17 (D34); migration 069 |
+| V17 | DB+API+web: reminder to delete a closed shop's data | V8, with U15 | done | 2026-12-28, with U15 (D34) |
+| U16 | API+web: platform admin reports | U14, U15 | done | 2026-12-28: `/admin/reports` |
 | [U10](sessions/U10.md) | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, U13, U14, U17, U18, U19, R1, R2, R3, R4, R5, R7, R8 | todo |  |
 | [V2](sessions/V2.md) | Purchases with supplier invoice and input VAT | V1, T6, U13, U14 | todo |  |
 | [V9](sessions/V9.md) | API+infra: security headers and a limit per account | U13 | todo |  |

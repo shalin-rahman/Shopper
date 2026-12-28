@@ -35,6 +35,7 @@ services:
       SHOPPER_ADMIN_API_KEY: ${SHOPPER_ADMIN_API_KEY:-}
       SUPERUSER_USERNAME: ${SUPERUSER_USERNAME:-}
       SUPERUSER_PASSWORD_HASH: ${SUPERUSER_PASSWORD_HASH:-}
+      TRIAL_DAYS: ${TRIAL_DAYS:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
       # No colon: an empty value turns Redis off, a missing one uses the redis service below.
       REDIS_URL: ${REDIS_URL-redis://redis:6379/0}

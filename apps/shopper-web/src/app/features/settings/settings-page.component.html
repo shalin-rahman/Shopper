@@ -48,6 +48,16 @@
             <input type="checkbox" role="switch" class="switch" name="mushak_branch_line"
               [(ngModel)]="f.mushak_branch_line" />
           </label>
+          @if (isAdmin()) {
+            <label class="switch-row mt-5">
+              <span>
+                {{ 'settings.salesAfterReturns' | transloco }}
+                <span class="muted block text-sm">{{ 'settings.salesAfterReturnsHint' | transloco }}</span>
+              </span>
+              <input type="checkbox" role="switch" class="switch" name="sales_after_returns"
+                [(ngModel)]="f.sales_after_returns" />
+            </label>
+          }
         </section>
 
         <section aria-labelledby="settings-credit">
@@ -240,5 +250,9 @@
         </app-shopper-button>
       </div>
     </form>
+  }
+
+  @if (isAdmin()) {
+    <app-shop-billing />
   }
 </div>

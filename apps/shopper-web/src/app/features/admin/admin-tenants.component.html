@@ -7,6 +7,7 @@
       <p class="text-sm text-shopper-muted font-medium">{{ (owner() ? 'admin.ownerHint' : 'admin.keyHint') | transloco }}</p>
     </div>
     <div class="flex gap-3">
+      <a routerLink="/admin/reports" class="self-center font-bold text-shopper-primary underline">{{ 'admin.reports.open' | transloco }}</a>
       @if (keySaved() || owner()) {
         <app-shopper-button variant="secondary" (btnClick)="reload()">
           <span>↺</span> {{ 'admin.refresh' | transloco }}
@@ -16,17 +17,18 @@
         <app-shopper-button variant="ghost" (btnClick)="signOut()">{{ 'login.logout' | transloco }}</app-shopper-button>
       }
     </div>
-    @if (keySaved()) {
+    @if (keySaved() || owner()) {
       <div class="flex flex-wrap gap-2">
         <app-shopper-button variant="outline" [loading]="dunningBusy()" (btnClick)="triggerDunning()">
           {{ 'admin.runDunning' | transloco }}
         </app-shopper-button>
-        <app-shopper-button variant="secondary" (btnClick)="reload()">
-          <span>↺</span> {{ 'admin.refresh' | transloco }}
-        </app-shopper-button>
       </div>
     }
   </div>
+
+  @if (owner() && notice()) {
+    <div role="status" class="notice font-semibold">{{ notice() }}</div>
+  }
 
   @if (owner() && loadError()) {
     <div role="alert" class="rounded-xl bg-red-50 p-4 text-xs font-bold text-red-600">{{ loadError()! | transloco }}</div>
@@ -75,6 +77,13 @@
 
   <!-- Platform Management Table -->
   @if (keySaved() || owner()) {
+    <app-admin-closed-shops
+      [shops]="items()"
+      [owner]="owner()"
+      [busyId]="savingId()"
+      (exportShop)="exportTenant($event)"
+      (deleteShop)="remove($event)"
+    />
     <div class="rounded-3xl border border-shopper-border bg-shopper-bg overflow-hidden shadow-xl">
       <app-shopper-data-grid
         title="Global Tenant Fleet"
@@ -84,7 +93,7 @@
           { key: 'display_name_en', header: 'admin.displayName' | transloco },
           { key: 'status', header: 'admin.status' | transloco, width: '180px' },
           { key: 'dedicated_database_name', header: 'admin.dedicatedDb' | transloco, width: '200px' },
-          { key: '_ops', header: 'common.actions' | transloco, width: '320px', align: 'right' }
+          { key: '_ops', header: 'common.actions' | transloco, width: '420px', align: 'right' }
         ]"
       >
         <ng-template #cell let-row="row" let-col="col">
@@ -117,6 +126,9 @@
                   {{ 'admin.provisionDb' | transloco }}
                 </app-shopper-button>
               }
+              <app-shopper-button variant="outline" (btnClick)="billingId.set(row.id)">
+                {{ 'admin.billing.open' | transloco }}
+              </app-shopper-button>
               <app-shopper-button variant="secondary" [disabled]="savingId() === row.id" (btnClick)="exportTenant(row)">
                 {{ 'admin.exportJson' | transloco }}
               </app-shopper-button>
@@ -141,5 +153,13 @@
         </div>
       }
     </div>
+  }
+
+  @if (billingShop(); as shop) {
+    <app-admin-billing [shop]="shop" (changed)="reload()" (closed)="billingId.set(null)" />
+  }
+
+  @if (keySaved() || owner()) {
+    <app-admin-errors />
   }
 </div>

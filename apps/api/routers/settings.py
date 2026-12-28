@@ -35,13 +35,14 @@ _COLUMNS = (
     "tenant_id, theme_id, default_language, logo_url, legal_title_en, legal_title_bn, "
     "bin, default_vat_rate_pct, module_access, default_credit_limit, "
     "sale_line_decimals, purchase_line_decimals, bill_total_decimals, "
-    "cashier_discount_limit_pct, mushak_branch_line, created_at, updated_at, "
+    "cashier_discount_limit_pct, mushak_branch_line, sales_after_returns, created_at, updated_at, "
     + ", ".join(PROFILE_FIELDS)
 )
 # These columns are NOT NULL in platform.tenant_settings.
 _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access",
              "sale_line_decimals", "purchase_line_decimals", "bill_total_decimals",
-             "cashier_discount_limit_pct", "mushak_branch_line")
+             "cashier_discount_limit_pct", "mushak_branch_line",
+             "sales_after_returns")
 
 def _row_to_out(row: asyncpg.Record) -> TenantSettingsOut:
     d = dict(row)
@@ -75,6 +76,8 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
     cleared = [key for key in _REQUIRED if key in fields and fields[key] is None]
     if cleared:
         raise HTTPException(status_code=422, detail=f"These settings cannot be empty: {', '.join(cleared)}")
+    if "sales_after_returns" in fields and _auth.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Only the admin chooses how sales are shown")
     if "module_access" in fields:
         fields["module_access"] = json.dumps(fields["module_access"])
 

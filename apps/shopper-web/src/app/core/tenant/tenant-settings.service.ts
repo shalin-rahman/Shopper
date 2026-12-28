@@ -39,6 +39,7 @@ export interface TenantSettingsDto extends Partial<Record<ProfileField, string |
   default_credit_limit?: string | null;
   cashier_discount_limit_pct?: string;
   mushak_branch_line?: boolean;
+  sales_after_returns?: boolean;
   /** Decimals an amount is rounded to (0 to 2), for new papers only. Missing: 2. */
   sale_line_decimals?: number;
   purchase_line_decimals?: number;
@@ -59,6 +60,7 @@ export interface TenantSettingsUpdate extends Partial<Record<ProfileField, strin
   default_credit_limit?: number | null;
   cashier_discount_limit_pct?: number;
   mushak_branch_line?: boolean;
+  sales_after_returns?: boolean;
   sale_line_decimals?: number;
   purchase_line_decimals?: number;
   bill_total_decimals?: number;

@@ -33,6 +33,7 @@ export const routes: Routes = [
   { path: 'checkout/:id', loadComponent: () => import('./features/checkout/checkout-page.component').then((m) => m.CheckoutPageComponent) },
   // Platform admin uses its own API key, not a staff login.
   { path: 'admin/tenants', loadComponent: () => import('./features/admin/admin-tenants.component').then((m) => m.AdminTenantsComponent) },
+  { path: 'admin/reports', loadComponent: () => import('./features/admin/admin-reports.component').then((m) => m.AdminReportsComponent) },
   {
     path: '',
     canActivateChild: [authGuard],

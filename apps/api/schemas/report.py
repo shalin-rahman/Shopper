@@ -82,6 +82,8 @@ class SalesSummaryOut(BaseModel):
     collected: list[MethodMoneyOut]
     # The stock held now, at what it cost.
     stock_value: Decimal
+    # The shop's choice: sales_total is after returns.
+    after_returns: bool = False
 
 class SalesTotalsOut(BaseModel):
     sales_count: int
@@ -108,6 +110,7 @@ class SalesByDayOut(BaseModel):
     date_to: FormattedDate
     days: list[SalesDayOut]
     totals: SalesTotalsOut
+    after_returns: bool = False
 
 class SalesFiguresOut(BaseModel):
     # Sold less returned and cancelled. Null by payment method, where a bill is shared by money.
@@ -118,6 +121,8 @@ class SalesFiguresOut(BaseModel):
     profit: Decimal
     # The net value of the goods returned.
     returns: Decimal
+    # Net sales, with the returns added back unless the shop shows sales after them.
+    sales: Decimal = Decimal("0")
 
 class SalesGroupOut(SalesFiguresOut):
     # Null: no product, category, brand or known cashier.
@@ -131,6 +136,7 @@ class SalesBreakdownOut(BaseModel):
     date_to: FormattedDate
     rows: list[SalesGroupOut]
     totals: SalesFiguresOut
+    after_returns: bool = False
 
 class DueAgeTotalsOut(BaseModel):
     d0_30: Decimal

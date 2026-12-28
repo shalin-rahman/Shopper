@@ -194,6 +194,117 @@
         "title": "AccountTransferEdit",
         "type": "object"
       },
+      "ActivityReport": {
+        "properties": {
+          "shops": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityRow"
+            },
+            "title": "Shops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "shops"
+        ],
+        "title": "ActivityReport",
+        "type": "object"
+      },
+      "ActivityRow": {
+        "properties": {
+          "active_staff": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Staff"
+          },
+          "available": {
+            "default": true,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "branches": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branches"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "database": {
+            "title": "Database",
+            "type": "string"
+          },
+          "invoices_30d": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoices 30D"
+          },
+          "last_sale": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sale"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "products": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Products"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tenant_id": {
+            "format": "uuid",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "code",
+          "name",
+          "status",
+          "database"
+        ],
+        "title": "ActivityRow",
+        "type": "object"
+      },
       "AuditChange": {
         "properties": {
           "field": {
@@ -540,6 +651,83 @@
         "title": "BatchUpdate",
         "type": "object"
       },
+      "BillingBody": {
+        "properties": {
+          "monthly_fee": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Monthly Fee"
+          },
+          "plan_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "trial_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Ends On"
+          }
+        },
+        "required": [
+          "plan_name",
+          "monthly_fee"
+        ],
+        "title": "BillingBody",
+        "type": "object"
+      },
+      "BillingReport": {
+        "properties": {
+          "expected_monthly": {
+            "title": "Expected Monthly",
+            "type": "string"
+          },
+          "income": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeRow"
+            },
+            "title": "Income",
+            "type": "array"
+          },
+          "past_due": {
+            "items": {
+              "$ref": "#/components/schemas/PastDueRow"
+            },
+            "title": "Past Due",
+            "type": "array"
+          },
+          "trials_ending": {
+            "items": {
+              "$ref": "#/components/schemas/TrialRow"
+            },
+            "title": "Trials Ending",
+            "type": "array"
+          }
+        },
+        "required": [
+          "income",
+          "expected_monthly",
+          "trials_ending",
+          "past_due"
+        ],
+        "title": "BillingReport",
+        "type": "object"
+      },
       "Body_import_file_v1_tenant_import_post": {
         "properties": {
           "file": {
@@ -858,6 +1046,21 @@
         "title": "BusinessAnalyticsOut",
         "type": "object"
       },
+      "CancelBody": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CancelBody",
+        "type": "object"
+      },
       "CatalogImport": {
         "description": "What to copy: everything, whole categories, single items, or a mix of the last two.",
         "properties": {
@@ -1026,6 +1229,77 @@
           "name_bn"
         ],
         "title": "CategoryOut",
+        "type": "object"
+      },
+      "ChangeRow": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Status"
+          },
+          "to_status": {
+            "title": "To Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "code",
+          "from_status",
+          "to_status",
+          "by"
+        ],
+        "title": "ChangeRow",
+        "type": "object"
+      },
+      "ChangesReport": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeRow"
+            },
+            "title": "Changes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "title": "ChangesReport",
         "type": "object"
       },
       "CheckoutLinkOut": {
@@ -2528,6 +2802,53 @@
         "title": "DueAgesOut",
         "type": "object"
       },
+      "ErrorReportIn": {
+        "properties": {
+          "app_version": {
+            "maxLength": 40,
+            "title": "App Version",
+            "type": "string"
+          },
+          "error_type": {
+            "maxLength": 200,
+            "title": "Error Type",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Message",
+            "type": "string"
+          },
+          "place": {
+            "maxLength": 500,
+            "title": "Place",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "web",
+              "mobile"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "stack": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Stack",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "app_version",
+          "place",
+          "error_type"
+        ],
+        "title": "ErrorReportIn",
+        "type": "object"
+      },
       "ExpenseCategoryChange": {
         "properties": {
           "is_active": {
@@ -3108,6 +3429,36 @@
           "errors"
         ],
         "title": "ImportReport",
+        "type": "object"
+      },
+      "IncomeRow": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          }
+        },
+        "required": [
+          "month",
+          "plan",
+          "amount"
+        ],
+        "title": "IncomeRow",
         "type": "object"
       },
       "InventoryAgingItem": {
@@ -3818,6 +4169,29 @@
             "title": "Refund Due",
             "type": "string"
           },
+          "replaced_by_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By Id"
+          },
+          "replaced_by_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By No"
+          },
           "replaces_id": {
             "anyOf": [
               {
@@ -3829,6 +4203,17 @@
               }
             ],
             "title": "Replaces Id"
+          },
+          "replaces_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces No"
           },
           "rounding": {
             "default": "0",
@@ -5152,6 +5537,107 @@
           "new_password"
         ],
         "title": "PasswordChange",
+        "type": "object"
+      },
+      "PastDueRow": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "days_overdue": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Overdue"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "suspends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspends On"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "days_overdue",
+          "suspends_on"
+        ],
+        "title": "PastDueRow",
+        "type": "object"
+      },
+      "PaymentBody": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "method": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Method",
+            "type": "string"
+          },
+          "months": {
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "paid_on": {
+            "format": "date",
+            "title": "Paid On",
+            "type": "string"
+          },
+          "reactivate": {
+            "default": false,
+            "title": "Reactivate",
+            "type": "boolean"
+          },
+          "reference": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Reference",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "method",
+          "paid_on",
+          "months",
+          "request_id"
+        ],
+        "title": "PaymentBody",
         "type": "object"
       },
       "PaymentCreate": {
@@ -6743,6 +7229,11 @@
       },
       "SalesBreakdownOut": {
         "properties": {
+          "after_returns": {
+            "default": false,
+            "title": "After Returns",
+            "type": "boolean"
+          },
           "by": {
             "title": "By",
             "type": "string"
@@ -6778,6 +7269,11 @@
       },
       "SalesByDayOut": {
         "properties": {
+          "after_returns": {
+            "default": false,
+            "title": "After Returns",
+            "type": "boolean"
+          },
           "date_from": {
             "title": "Date From",
             "type": "string"
@@ -6903,6 +7399,11 @@
             "title": "Returns",
             "type": "string"
           },
+          "sales": {
+            "default": "0",
+            "title": "Sales",
+            "type": "string"
+          },
           "vat": {
             "title": "Vat",
             "type": "string"
@@ -6979,6 +7480,11 @@
           },
           "returns": {
             "title": "Returns",
+            "type": "string"
+          },
+          "sales": {
+            "default": "0",
+            "title": "Sales",
             "type": "string"
           },
           "vat": {
@@ -7092,6 +7598,11 @@
       },
       "SalesSummaryOut": {
         "properties": {
+          "after_returns": {
+            "default": false,
+            "title": "After Returns",
+            "type": "boolean"
+          },
           "collected": {
             "items": {
               "$ref": "#/components/schemas/MethodMoneyOut"
@@ -7510,6 +8021,58 @@
           "cash"
         ],
         "title": "ShiftOut",
+        "type": "object"
+      },
+      "ShopMonth": {
+        "properties": {
+          "deleted": {
+            "default": 0,
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "new": {
+            "default": 0,
+            "title": "New",
+            "type": "integer"
+          },
+          "suspended": {
+            "default": 0,
+            "title": "Suspended",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "ShopMonth",
+        "type": "object"
+      },
+      "ShopsReport": {
+        "properties": {
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/ShopMonth"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "statuses": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Statuses",
+            "type": "object"
+          }
+        },
+        "required": [
+          "statuses",
+          "months"
+        ],
+        "title": "ShopsReport",
         "type": "object"
       },
       "StaffCreate": {
@@ -10044,6 +10607,11 @@
             "title": "Sale Line Decimals",
             "type": "integer"
           },
+          "sales_after_returns": {
+            "default": false,
+            "title": "Sales After Returns",
+            "type": "boolean"
+          },
           "tenant_id": {
             "format": "uuid",
             "title": "Tenant Id",
@@ -10462,6 +11030,17 @@
             ],
             "title": "Sale Line Decimals"
           },
+          "sales_after_returns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales After Returns"
+          },
           "theme_id": {
             "anyOf": [
               {
@@ -10664,6 +11243,30 @@
           "closing_credit"
         ],
         "title": "TrialBalanceTotals",
+        "type": "object"
+      },
+      "TrialRow": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "ends_on": {
+            "format": "date",
+            "title": "Ends On",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "ends_on"
+        ],
+        "title": "TrialRow",
         "type": "object"
       },
       "ValidationError": {
@@ -10922,6 +11525,16 @@
         "operationId": "run_dunning_cron_v1_admin_cron_dunning_post",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Shopper-Admin-Key",
             "required": false,
@@ -10969,6 +11582,115 @@
         ]
       }
     },
+    "/v1/admin/errors": {
+      "get": {
+        "operationId": "list_errors_v1_admin_errors_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Errors",
+        "tags": [
+          "errors"
+        ]
+      }
+    },
+    "/v1/admin/errors/{id}/done": {
+      "post": {
+        "operationId": "finish_error_v1_admin_errors__id__done_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Finish Error",
+        "tags": [
+          "errors"
+        ]
+      }
+    },
     "/v1/admin/login": {
       "post": {
         "operationId": "platform_login_v1_admin_login_post",
@@ -11005,6 +11727,338 @@
         "summary": "Platform Login",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/v1/admin/reports/activity": {
+      "get": {
+        "operationId": "activity_report_v1_admin_reports_activity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx",
+                "pdf"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "bn"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activity Report",
+        "tags": [
+          "platform-reports"
+        ]
+      }
+    },
+    "/v1/admin/reports/billing": {
+      "get": {
+        "operationId": "billing_report_v1_admin_reports_billing_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx",
+                "pdf"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "bn"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Billing Report",
+        "tags": [
+          "platform-reports"
+        ]
+      }
+    },
+    "/v1/admin/reports/changes": {
+      "get": {
+        "operationId": "changes_report_v1_admin_reports_changes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx",
+                "pdf"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "bn"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Changes Report",
+        "tags": [
+          "platform-reports"
+        ]
+      }
+    },
+    "/v1/admin/reports/shops": {
+      "get": {
+        "operationId": "shops_report_v1_admin_reports_shops_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx",
+                "pdf"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "bn"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopsReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Shops Report",
+        "tags": [
+          "platform-reports"
         ]
       }
     },
@@ -11242,6 +12296,138 @@
         ]
       }
     },
+    "/v1/admin/tenants/{tenant_id}/billing": {
+      "get": {
+        "operationId": "get_billing_v1_admin_tenants__tenant_id__billing_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Billing",
+        "tags": [
+          "billing"
+        ]
+      },
+      "patch": {
+        "operationId": "set_billing_v1_admin_tenants__tenant_id__billing_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Billing",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
     "/v1/admin/tenants/{tenant_id}/export": {
       "get": {
         "description": "Consolidates ALL data for a tenant into a single portable JSON structure.\nUsed for secure offboarding or legal portability requests.",
@@ -11302,6 +12488,160 @@
         "summary": "Export Tenant Data",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/v1/admin/tenants/{tenant_id}/payments": {
+      "post": {
+        "operationId": "add_payment_v1_admin_tenants__tenant_id__payments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Payment",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/v1/admin/tenants/{tenant_id}/payments/{payment_id}/cancel": {
+      "post": {
+        "operationId": "cancel_payment_v1_admin_tenants__tenant_id__payments__payment_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Shopper-Admin-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Payment",
+        "tags": [
+          "billing"
         ]
       }
     },
@@ -12331,6 +13671,30 @@
         "summary": "Change Password",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/v1/tenant/billing": {
+      "get": {
+        "operationId": "shop_billing_v1_tenant_billing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Shop Billing",
+        "tags": [
+          "billing"
         ]
       }
     },
@@ -13675,6 +15039,45 @@
         "summary": "Customer Statement",
         "tags": [
           "customers"
+        ]
+      }
+    },
+    "/v1/tenant/errors": {
+      "post": {
+        "operationId": "report_error_v1_tenant_errors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorReportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Report Error",
+        "tags": [
+          "errors"
         ]
       }
     },

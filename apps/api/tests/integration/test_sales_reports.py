@@ -146,7 +146,7 @@ async def test_sales_reports_equal_a_hand_worked_example_and_the_books(live_sett
             "by": "product", "date_from": str(today), "date_to": str(today), "format": "xlsx"})
         sheet = list(openpyxl.load_workbook(io.BytesIO(got.content)).active.values)
         assert len(sheet) == 5 and sheet[-1][0] == "Total"
-        assert D(str(sheet[-1][2])) == books_today
+        assert D(str(sheet[-1][sheet[0].index("Net sales")])) == books_today
 
         by_day = (await client.get(BY_DAY, params={"date_from": str(before), "date_to": str(today)})).json()
         assert [tuple(D(day[n]) for n in ("net_sales", "cost", "profit")) for day in by_day["days"]] == [

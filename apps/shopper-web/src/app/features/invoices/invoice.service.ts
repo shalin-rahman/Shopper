@@ -49,6 +49,10 @@ export interface InvoiceRow {
   refund_due?: string | number;
   status: string;
   created_at: string;
+  /** The invoice an edit replaced with this one, and the one that replaced this one. */
+  replaces_no?: string | null;
+  replaced_by_id?: string | null;
+  replaced_by_no?: string | null;
   lines?: InvoiceLineOut[];
 }
 

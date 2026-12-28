@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, Input, OnChanges, OnDestroy, inject, signal } from '@angular/core';
+import { Component, computed, Input, OnChanges, OnDestroy, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoModule } from '@ngneat/transloco';
 import { Subscription } from 'rxjs';
@@ -54,7 +54,8 @@ export function dayFilter(day: string): { date_from: string; date_to: string } {
           {{ 'reports.exportExcel' | transloco }}
         </app-shopper-button>
       </div>
-      <app-shopper-data-grid [data]="rows()" [columns]="columns">
+      <p class="mb-4 text-sm font-bold">{{ (after() ? 'reports.sales.afterReturns' : 'reports.sales.beforeReturns') | transloco }}</p>
+      <app-shopper-data-grid [data]="rows()" [columns]="columns()">
         <ng-template #cell let-row="row" let-col="col">
           @if (col.key === 'day') {
             @if (row.day) {
@@ -88,12 +89,16 @@ export class SalesByDayComponent implements OnChanges, OnDestroy {
   /** The key of the text to show. */
   readonly error = signal<string | null>(null);
 
-  readonly columns = [
+  /** The shop's choice: whether "sold" already has the returns taken off. */
+  readonly after = signal(false);
+  readonly columns = computed(() => [
     { key: 'day', label: 'invoices.cols.date' },
     ...['sales_count', 'sales_total', 'returns_total', 'net_total', 'vat_total', 'received', 'refunded', 'due_created',
       'net_sales', 'cost', 'profit']
+      // After returns, "sold" is already the net figure.
+      .filter((key) => !(this.after() && key === 'net_total'))
       .map((key) => ({ key, label: `reports.sales.${key}`, align: 'right' })),
-  ];
+  ]);
 
   /** '' is the whole shop. */
   @Input() branch = '';
@@ -103,8 +108,9 @@ export class SalesByDayComponent implements OnChanges, OnDestroy {
     this.request?.unsubscribe();
     this.loading.set(true);
     this.error.set(null);
-    this.request = this.http.get<{ days: SalesRow[]; totals: SalesTotals }>(this.url, { params: this.params() }).subscribe({
+    this.request = this.http.get<{ days: SalesRow[]; totals: SalesTotals; after_returns?: boolean }>(this.url, { params: this.params() }).subscribe({
       next: (res) => {
+        this.after.set(!!res?.after_returns);
         this.rows.set(res?.totals ? [res.totals, ...res.days] : []);
         this.loading.set(false);
       },

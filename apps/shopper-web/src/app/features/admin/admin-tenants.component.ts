@@ -1,8 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
 
 import { AuthService, platformToken } from '../../core/auth/auth.service';
@@ -15,6 +15,9 @@ import {
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
+import { AdminBillingComponent } from './admin-billing.component';
+import { AdminClosedShopsComponent } from './admin-closed-shops.component';
+import { AdminErrorsComponent } from './admin-errors.component';
 
 const DELETABLE: readonly string[] = ['pending', 'suspended', 'deleted', 'canceled'];
 
@@ -37,8 +40,12 @@ export function shopAddress(row: Pick<PlatformTenantRow, 'subdomain' | 'storefro
   selector: 'app-admin-tenants',
   standalone: true,
   imports: [
+    AdminBillingComponent,
+    AdminClosedShopsComponent,
+    AdminErrorsComponent,
     CommonModule, 
     FormsModule, 
+    RouterLink,
     TranslocoPipe,
     ShopperButtonComponent,
     ShopperDataGridComponent
@@ -60,6 +67,9 @@ export class AdminTenantsComponent implements OnInit {
   readonly dunningBusy = signal(false);
 
   adminKeyInput = '';
+  /** The shop whose plan and payments are open. */
+  readonly billingId = signal<string | null>(null);
+  readonly billingShop = computed(() => this.items().find((t) => t.id === this.billingId()) ?? null);
 
   ngOnInit(): void {
     if (this.owner()) {
@@ -232,22 +242,51 @@ export class AdminTenantsComponent implements OnInit {
     });
   }
 
+  /** Shows what a run would change and asks before it changes anything. */
   triggerDunning(): void {
     this.dunningBusy.set(true);
     this.loadError.set(null);
     this.notice.set(null);
+    this.adminApi.runDunning(true).subscribe({
+      next: (plan) => {
+        const { past_due, suspended } = plan.processed_actions;
+        if (!past_due.length && !suspended.length) {
+          this.dunningBusy.set(false);
+          this.notice.set(this.i18n.translate('admin.dunningNothing'));
+          return;
+        }
+        const ask = this.i18n.translate('admin.dunningConfirm', {
+          pastDue: past_due.join(', ') || '—',
+          suspended: suspended.join(', ') || '—',
+        });
+        if (!window.confirm(ask)) {
+          this.dunningBusy.set(false);
+          return;
+        }
+        this.applyDunning();
+      },
+      error: () => this.dunningFailed(),
+    });
+  }
+
+  private applyDunning(): void {
     this.adminApi.runDunning().subscribe({
       next: (res) => {
         this.dunningBusy.set(false);
-        const pd = res.processed_actions?.past_due?.length ?? 0;
-        const sus = res.processed_actions?.suspended?.length ?? 0;
-        this.notice.set(`Dunning: ${pd} past_due, ${sus} suspended`);
+        this.notice.set(
+          this.i18n.translate('admin.dunningDone', {
+            pastDue: res.processed_actions.past_due.length,
+            suspended: res.processed_actions.suspended.length,
+          }),
+        );
         this.reload();
       },
-      error: () => {
-        this.dunningBusy.set(false);
-        this.loadError.set('admin.saveFailed');
-      },
+      error: () => this.dunningFailed(),
     });
+  }
+
+  private dunningFailed(): void {
+    this.dunningBusy.set(false);
+    this.loadError.set('admin.saveFailed');
   }
 }

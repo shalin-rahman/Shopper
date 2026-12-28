@@ -13,7 +13,9 @@ import { saveBlob } from './save-blob';
 export const GROUPS = ['product', 'category', 'brand', 'cashier', 'branch', 'method', 'salesperson'] as const;
 export type Group = (typeof GROUPS)[number];
 const METHODS = ['cash', 'bkash', 'nagad', 'card', 'bank', 'due'];
-const FIGURES = ['quantity', 'net_sales', 'vat', 'cost', 'profit', 'returns'];
+// Before returns, what came back and what is left are shown beside the sales; after returns, the sales are what is left.
+const BEFORE = ['quantity', 'sales', 'returns', 'net_sales', 'vat', 'cost', 'profit'];
+const AFTER = ['quantity', 'sales', 'vat', 'cost', 'profit', 'returns'];
 
 interface GroupRow {
   key?: string | null;
@@ -130,13 +132,19 @@ export class SalesBreakdownComponent implements OnChanges, OnDestroy {
     this.loading.set(true);
     this.error.set(null);
     const by = this.by();
-    this.request = this.http.get<{ rows: GroupRow[]; totals: object }>(this.url, { params: this.params() }).subscribe({
+    this.request = this.http.get<{ rows: GroupRow[]; totals: object; after_returns?: boolean }>(this.url, { params: this.params() }).subscribe({
       next: (res) => {
         // A bill paid in two ways has no quantity for each.
-        const figures = by === 'method' ? FIGURES.slice(1) : FIGURES;
+        const after = !!res?.after_returns;
+        const all = after ? AFTER : BEFORE;
+        const figures = by === 'method' ? all.slice(1) : all;
         this.columns.set([
           { key: 'name', label: `reports.breakdown.groups.${by}` },
-          ...figures.map((key) => ({ key, label: `reports.breakdown.${key}`, align: 'right' })),
+          ...figures.map((key) => ({
+            key,
+            label: `reports.breakdown.${key === 'sales' ? (after ? 'salesAfter' : 'salesBefore') : key}`,
+            align: 'right',
+          })),
         ]);
         this.rows.set(res?.rows?.length ? [{ ...res.totals, total: true }, ...res.rows] : []);
         this.loading.set(false);

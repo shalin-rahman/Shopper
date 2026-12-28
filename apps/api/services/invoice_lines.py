@@ -190,8 +190,19 @@ async def _insert_refund(
     )
 
 
+def with_links(query: str) -> str:
+    """The invoices of `query`, each with the number it replaces and the one that replaced it."""
+    return f"""
+        SELECT page.*, old.invoice_no AS replaces_no,
+               new.id AS replaced_by_id, new.invoice_no AS replaced_by_no
+        FROM ({query}) page
+        LEFT JOIN tenant_data.invoices old ON old.tenant_id = page.tenant_id AND old.id = page.replaces_id
+        LEFT JOIN tenant_data.invoices new ON new.tenant_id = page.tenant_id AND new.replaces_id = page.id
+    """
+
+
 async def _read_invoice(conn, id: UUID) -> InvoiceOut:
-    row = await conn.fetchrow("SELECT * FROM tenant_data.invoices WHERE id = $1", id)
+    row = await conn.fetchrow(with_links("SELECT * FROM tenant_data.invoices WHERE id = $1"), id)
     lines = await conn.fetch("SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1", id)
     return _row_to_out(row, lines)
 

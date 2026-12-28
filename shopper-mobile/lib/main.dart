@@ -6,8 +6,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/api_config.dart';
 import 'core/di/injection.dart';
+import 'core/error/error_reporter.dart';
+import 'data/sources/remote/api_client.dart';
 import 'core/theme_provider.dart';
 import 'navigation/app_router.dart';
 import 'core/bloc/auth/auth_bloc.dart';
@@ -23,6 +26,17 @@ void main() async {
 
   // Initialize dependency injection
   await setupDependencyInjection();
+
+  final reporter = ErrorReporter(getIt<ApiClient>(), getIt<SharedPreferences>());
+  getIt.registerSingleton<ErrorReporter>(reporter);
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    reporter.report(details.exception, details.stack);
+  };
+  WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+    reporter.report(error, stack);
+    return false; // Still printed as before.
+  };
 
   runApp(
     MultiProvider(
@@ -147,6 +161,9 @@ class _ShopperMobileAppState extends State<ShopperMobileApp> {
                   ],
                   theme: themeProvider.themeData,
                   onGenerateRoute: AppRouter.generateRoute,
+                  navigatorObservers: [
+                    if (getIt.isRegistered<ErrorReporter>()) getIt<ErrorReporter>().observer,
+                  ],
                   home: const AuthGate(),
                 ),
               ),

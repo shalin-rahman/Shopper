@@ -3,7 +3,7 @@ import io
 import os
 import zipfile
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import openpyxl
 import pytest
@@ -11,10 +11,11 @@ import pytest
 from core.clock import shop_today
 from tests.integration.test_books import _expense, _mixed_run
 from tests.integration.seed import drop_tenant, seed_demo
-from tests.integration.test_invoice_money import _customer
+from tests.integration.test_invoice_money import _customer, _invoice
 from tests.integration.test_pos_e2e import _migrate_dsn, live_settings  # noqa: F401
 from tests.integration.test_repeated_requests import _category, _made, _received_po, _supplier
 from tests.integration.test_sale_integrity import _product, shop  # noqa: F401
+from tests.integration.test_staff_access import _staff
 
 pytestmark = pytest.mark.skipif(
     not (
@@ -226,3 +227,84 @@ async def test_who_may_read_and_whose_rows_show(shop):  # noqa: F811
             assert (await _get(client, report))["count"] == 0, report
     finally:
         await drop_tenant(_migrate_dsn(), other["tenant_id"])
+
+
+async def test_the_shop_chooses_sales_before_or_after_returns(shop):  # noqa: F811
+    client, _, _ = shop
+    product = await _product(client)
+    invoice = await _invoice(client, product, qty="3")
+    line = (await _get_invoice(client, invoice["id"]))["lines"][0]
+    returned = await client.post("/v1/tenant/invoices/returns", json={
+        "invoice_id": invoice["id"], "reason": "x", "request_id": str(uuid4()),
+        "items": [{"invoice_line_id": line["id"], "product_id": product, "qty": "1"}]})
+    assert returned.status_code == 201, returned.text
+
+    url = "/v1/tenant/settings"
+    for role in ("manager", "cashier"):
+        _, _, headers = await _staff(client, role)
+        refused = await client.patch(url, json={"sales_after_returns": True}, headers=headers)
+        assert refused.status_code == 403, role
+
+    for after, sales in ((False, 300), (True, 200)):
+        if after:
+            saved = await client.patch(url, json={"sales_after_returns": True})
+            assert saved.status_code == 200, saved.text
+        assert (await client.get(url)).json()["sales_after_returns"] is after
+
+        summary = await _get(client, "summary")
+        by_day = await _get(client, "sales-by-day")
+        grouped = await _get(client, "sales")
+        for got in (summary, by_day, grouped):
+            assert got["after_returns"] is after
+        assert D(summary["sales_total"]) == D(by_day["totals"]["sales_total"]) == sales
+        assert D(summary["returns_total"]) == 100
+        # Net sales stays the books' figure; before returns, the sales beside it include what came back.
+        assert D(grouped["totals"]["net_sales"]) == 200
+        assert D(grouped["totals"]["sales"]) == (200 if after else 300)
+
+        words = "(after returns)" if after else "(before returns)"
+        for report, header in (("sales-by-day", "Sold"), ("sales", f"Sales {words[1:-1]}")):
+            got = await _get(client, report, format="xlsx")
+            cells = [str(c) for row in _sheet(got) for c in row if c]
+            # The title is on the second sheet, with the shop and the period.
+            about = openpyxl.load_workbook(io.BytesIO(got.content))["Report"]
+            assert any(words in str(c) for row in about.iter_rows(values_only=True) for c in row), report
+            assert header in cells, (report, cells)
+            if report == "sales-by-day":
+                assert ("Net" in cells) is not after
+
+
+async def test_an_edited_invoice_and_the_old_one_link_to_each_other(shop):  # noqa: F811
+    client, db, _ = shop
+    product = await _product(client)
+    old = await _invoice(client, product)
+    edited = await client.post(f"/v1/tenant/invoices/{old['id']}/replace", json={
+        "invoice_no": "E-1", "reason": "Wrong price", "request_id": str(uuid4()),
+        "lines": [{"product_id": product, "description": "A", "qty": "1", "unit_price": "90"}]})
+    assert edited.status_code == 201, edited.text
+    new = edited.json()
+    assert new["replaces_no"] == old["invoice_no"]
+
+    seen = await _get_invoice(client, old["id"])
+    assert (seen["replaced_by_id"], seen["replaced_by_no"]) == (new["id"], "E-1")
+    assert (await _get_invoice(client, new["id"]))["replaces_no"] == old["invoice_no"]
+    listed = {row["id"]: row for row in (await client.get("/v1/tenant/invoices?limit=50")).json()}
+    assert listed[old["id"]]["replaced_by_no"] == "E-1"
+    assert listed[new["id"]]["replaces_no"] == old["invoice_no"]
+
+    # Another shop's invoice naming this one as replaced is never shown.
+    other = await seed_demo(_migrate_dsn())
+    try:
+        alone = await _invoice(client, product)
+        await db.execute(
+            "INSERT INTO tenant_data.invoices (tenant_id, invoice_no, replaces_id) VALUES ($1, 'OTHER-1', $2::uuid)",
+            UUID(str(other["tenant_id"])), alone["id"])
+        assert (await _get_invoice(client, alone["id"]))["replaced_by_no"] is None
+    finally:
+        await drop_tenant(_migrate_dsn(), other["tenant_id"])
+
+
+async def _get_invoice(client, invoice):
+    got = await client.get(f"/v1/tenant/invoices/{invoice}")
+    assert got.status_code == 200, got.text
+    return got.json()

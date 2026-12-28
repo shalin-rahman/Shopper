@@ -270,6 +270,20 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
                   </app-shopper-button>
                 }
               </div>
+              @if (row.replaces_no) {
+                <p class="mt-2 text-right text-xs">
+                  <button type="button" class="font-semibold text-shopper-primary underline" (click)="showInvoice(row.replaces_no)">
+                    {{ 'invoices.replaces' | transloco: { number: row.replaces_no } }}
+                  </button>
+                </p>
+              }
+              @if (row.replaced_by_no) {
+                <p class="mt-2 text-right text-xs">
+                  <button type="button" class="font-semibold text-shopper-primary underline" (click)="showInvoice(row.replaced_by_no)">
+                    {{ 'invoices.replacedBy' | transloco: { number: row.replaced_by_no } }}
+                  </button>
+                </p>
+              }
               @if (row.buyer_number_missing) {
                 <p class="mt-2 text-right text-xs font-semibold text-shopper-danger">{{ 'invoices.buyerMissing' | transloco }}</p>
               }
@@ -384,6 +398,12 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
 
   clearSearch() {
     this.filter = { ...NO_FILTER };
+    this.search();
+  }
+
+  /** The old and new invoice of an edit find each other by number, whatever the filter was. */
+  showInvoice(number: string) {
+    this.filter = { ...NO_FILTER, q: number };
     this.search();
   }
 

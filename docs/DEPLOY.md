@@ -12,6 +12,7 @@
    - `REDIS_URL`: Optional. Only the health check uses Redis today. An empty value turns Redis off.
    - `REDIS_IPN_TTL_SECONDS`: Not used yet. Keep the default, 86400.
    - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard.
+   - `TRIAL_DAYS`: Optional, empty by default. A number (1 to 3650) gives each newly registered shop a free trial of that many days; empty gives no end date.
    - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Required. The platform owner's name and bcrypt hash; there is no built-in login. It works in every shop and at `POST /v1/admin/login`, so use a long random password. In `.env` keep single quotes around the hash, or Docker Compose damages it (not in the Render dashboard: no quotes there). `.env.example` shows how to make one. The API refuses to start when either is missing, when the hash is not whole, or when it is for the password that this public repository once contained. To change the password, change the hash and restart: the old one stops working in every shop. Keep the name: under a new name the old owner account stays an admin in each shop where it signed in, until the shop's admin switches it off (V15).
    - `JWT_SECRET_KEY`: Required. The API refuses to start with an empty or weak value.
    - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`: Platform SSLCommerz keys, used when a shop has not saved its own keys in its settings. Leave empty to have no platform fallback.
@@ -65,6 +66,8 @@
    - 064 adds bank accounts. Apply it before the new API: without it, payments by bank, check or card and the accounts page fail. Release the API before the new app.
    - 065 adds delivery details to invoices and the shop's invoice terms. Apply it before the new API: without it, invoices and shop settings fail. Release the API before the new web.
    - 066 adds cancelling and editing of saved entries. Apply it before the new API: without it, money lists and reports fail. Release the API before the new web, and the new OpenResty config, which limits password changes like sign-in.
+   - 067 adds the shop setting for sales before or after returns. Apply it before the new API: without it, reports and shop settings fail. Release the API before the new web.
+   - 068 adds error reports. Apply it before the new API, and release the new OpenResty config with it, which limits how often a visitor may send a report.
    - Online payments are taken in BDT only since this version. Before the release, look for unfinished ones in another currency: `SELECT id, amount, currency FROM tenant_data.payments WHERE status = 'pending' AND upper(currency) <> 'BDT';`. One that completes later is recorded but not posted to the ledger; the API log names it.
    The `run_migrations.py` script applies each file in `database/migrations/` once, in name order, and records it in `platform.schema_migrations`. A file added later with a lower number (034) is still applied.
    ```bash
@@ -84,6 +87,7 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
    - `OWNER_DATABASE_URL`: the Neon connection string. It is used only to create the schema and apply migrations at start; the API itself gets the limited roles. A pooled URL is changed to the direct one.
    - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: the platform owner's name and password hash, without quotes. See the list above. The start stops without them.
 
+   `TRIAL_DAYS` is optional: add it in the dashboard under the service's Environment to give new shops a trial.
    Render generates `JWT_SECRET_KEY`, `SHOPPER_ADMIN_API_KEY` and the two role passwords.
 3. Every start applies new migrations before the API takes requests. If one fails, the deploy fails and the old version keeps running. Take a Neon branch or backup before a release that rewrites data.
 4. **Own domain** (needed for more than one shop): in the Render service add the root domain and `*.<root>` as custom domains, then set `PLATFORM_ROOT_DOMAIN=<root>`. `STOREFRONT_PUBLIC_BASE_URL` follows from it. Render requires the root domain to point to it as well.
@@ -131,6 +135,38 @@ After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `
   - On exit 1, change nothing by hand. Keep the output, look for the first journal of the day the difference began (Accounting, or `ledger_entries` by `created_at`), and report both. A shop that took an online payment in another currency before 049 shows a difference on `1100` or `2300`, because such money is not in the books.
 
 - **Bangla receipts**: the Mushak 6.3 and receipt PDFs (`?lang=bn`) use Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels. Customer and supplier statements use the same font, and `uharfbuzz` to join the letters.
+
+## Outside check and error reports
+
+Nothing inside the server can tell you that the server is down. Set up a free monitoring service that sends e-mail alerts (for example UptimeRobot; read its terms first, as a free plan may not allow business use):
+
+1. Create the account yourself and confirm the alert e-mail address.
+2. Add an HTTP(S) check that expects status 200, every 5 minutes:
+   - VPS: `https://<shop>.<domain>/api/health` (plain `/health` there reaches the web app, not the API).
+   - Render: `https://<service>.onrender.com/healthz`.
+3. Test it once: stop the service and wait for the e-mail.
+
+| Check | Notices | Does not notice |
+|---|---|---|
+| VPS `/api/health` | server, gateway or API down; database down (503) | Redis down, failed backups, book differences, a disk filling up, one failing page |
+| Render `/healthz` | container, gateway or API down | database down (the check runs no query), and everything in the row above |
+
+On Render, do not point the check at `/api/health`: each call queries Neon and keeps it awake. A check every few minutes also keeps the Render service from sleeping, which uses free instance hours.
+
+Errors from the API, the web app and the phone are listed on the platform admin page. They send no e-mail, so look there now and then. A row not seen for 90 days is deleted when the next new error is stored.
+
+## Shop payments and closed shops
+
+On the admin page, "Billing" records each shop's plan, fee, trial end and payments. The dunning button first shows which shops would become past due or suspended, and changes nothing until you confirm.
+
+**Look at the admin page every week.** A closed (canceled or deleted) shop's data is kept for 90 days. The page lists the shops due within 14 days and the overdue ones. Nothing is deleted automatically. Export the shop, then delete it there. Deleted data stays in backups until those backups run out.
+
+A shop with its own database cannot be deleted from the page. As the database owner:
+
+1. Check that the shop is closed, and keep a copy if the shop should get one: `pg_dump -Fc -d <its database> -f <file>`.
+2. `DROP DATABASE "<its database>";`
+3. In the main database: `UPDATE platform.tenants SET dedicated_database_name = NULL WHERE subdomain = '<shop code>';`
+4. Reload the admin page and delete the shop there. This removes the rows left in the main database and records the deletion.
 
 ## Payment & Webhook Configuration
 - The IPN route is `POST /v1/tenant/payments/ipn/{gateway}?tenant=<subdomain>`. Behind OpenResty it is reached at `https://<tenant>.<root>/api/v1/tenant/payments/ipn/sslcommerz?tenant=<tenant>` (OpenResty strips `/api`).

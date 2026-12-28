@@ -149,6 +149,16 @@ async def _check_branch(conn, branch_id: UUID | None) -> None:
         raise HTTPException(status_code=404, detail="Branch not found")
 
 
+async def _after_returns(conn, tenant_id) -> bool:
+    """The shop's choice (D39): sales before returns, the default, or after them."""
+    return bool(await conn.fetchval(
+        "SELECT sales_after_returns FROM platform.tenant_settings WHERE tenant_id = $1", tenant_id))
+
+
+def _which(after: bool) -> str:
+    return "after returns" if after else "before returns"
+
+
 @router.get("/summary", response_model=SalesSummaryOut)
 async def sales_summary(ctx: TenantCtxDep, _auth: AccountantDep, date_from: date, date_to: date):
     """Sales, returns and money of a range of days, and the stock held now."""
@@ -156,8 +166,12 @@ async def sales_summary(ctx: TenantCtxDep, _auth: AccountantDep, date_from: date
     async with ctx.transaction() as conn:
         totals = await conn.fetchrow(_SALES_SQL, date_from, date_to, None)
         money = await conn.fetch(_MONEY_SQL, date_from, date_to, None)
+        after = await _after_returns(conn, ctx.tenant_id)
+    totals = dict(totals)
+    if after:
+        totals["sales_total"] -= totals["returns_total"]
     return SalesSummaryOut(
-        date_from=date_from, date_to=date_to, **dict(totals),
+        date_from=date_from, date_to=date_to, after_returns=after, **totals,
         collected=[MethodMoneyOut(**dict(row)) for row in money],
     )
 
@@ -176,19 +190,26 @@ async def sales_by_day(
         await _check_branch(conn, branch_id)
         rows = [dict(row) for row in await conn.fetch(_BY_DAY_SQL, date_from, date_to, branch_id)]
         income = await daily_income(conn, date_from, date_to, branch_id)
+        after = await _after_returns(conn, ctx.tenant_id)
     for row in rows:
         row["net_sales"], row["cost"] = income[row["day"]]
         row["profit"] = row["net_sales"] - row["cost"]
+        if after:
+            row["sales_total"] -= row["returns_total"]
     totals = {key: sum(row[key] for row in rows) for key in SalesTotalsOut.model_fields}
     if format != "json":
-        lines = [[row["day"], *(row[key] for key in totals)] for row in rows]
+        # After returns, the "Sold" column already is the net one.
+        headers = {"sales_count": "Sales", "sales_total": "Sold", "returns_total": "Returned", "net_total": "Net",
+                   "vat_total": "VAT", "received": "Received", "refunded": "Refunded", "due_created": "Still due",
+                   "net_sales": "Net sales", "cost": "Cost", "profit": "Profit"}
+        keys = [key for key in totals if not (after and key == "net_total")]
+        lines = [[row["day"], *(row[key] for key in keys)] for row in rows]
         return await report_file(
-            ctx, auth, format, lang, title="Sales by day", name=f"sales_by_day_{date_from}_to_{date_to}",
-            headers=["Date", "Sales", "Sold", "Returned", "Net", "VAT", "Received", "Refunded", "Still due",
-                     "Net sales", "Cost", "Profit"],
-            rows=[*lines, ["Total", *totals.values()]], period=(date_from, date_to),
+            ctx, auth, format, lang, title=f"Sales by day ({_which(after)})",
+            name=f"sales_by_day_{date_from}_to_{date_to}", headers=["Date", *(headers[key] for key in keys)],
+            rows=[*lines, ["Total", *(totals[key] for key in keys)]], period=(date_from, date_to),
         )
-    return SalesByDayOut(date_from=date_from, date_to=date_to, days=rows, totals=totals)
+    return SalesByDayOut(date_from=date_from, date_to=date_to, days=rows, totals=totals, after_returns=after)
 
 
 @router.get("/sales", response_model=SalesBreakdownOut)
@@ -202,15 +223,25 @@ async def sales_breakdown(
     async with ctx.transaction() as conn:
         await _check_branch(conn, branch_id)
         rows, totals = await sales_by(conn, by, date_from, date_to, branch_id)
+        after = await _after_returns(conn, ctx.tenant_id)
+    for row in (*rows, totals):
+        row["sales"] = row["net_sales"] + (0 if after else row["returns"])
     if format != "json":
-        columns = ("quantity", "net_sales", "vat", "cost", "profit", "returns")
-        lines = [[row["name"] or "-", *(row[key] for key in columns)] for row in rows]
+        # Net sales is the books' figure, after returns. Before them, the sales are shown beside it.
+        shown = [("quantity", "Quantity"), ("sales", f"Sales {_which(after)}")]
+        if not after:
+            shown += [("returns", "Returns"), ("net_sales", "Net sales")]
+        shown += [("vat", "VAT"), ("cost", "Cost"), ("profit", "Profit")]
+        if after:
+            shown.append(("returns", "Returns"))
+        lines = [[row["name"] or "-", *(row[key] for key, _ in shown)] for row in rows]
         return await report_file(
-            ctx, auth, format, lang, title=f"Sales by {by}", name=f"sales_by_{by}_{date_from}_to_{date_to}",
-            headers=[by.title(), "Quantity", "Net sales", "VAT", "Cost", "Profit", "Returns"],
-            rows=[*lines, ["Total", *(totals[key] for key in columns)]], period=(date_from, date_to), qty=(1,),
+            ctx, auth, format, lang, title=f"Sales by {by} ({_which(after)})",
+            name=f"sales_by_{by}_{date_from}_to_{date_to}", headers=[by.title(), *(title for _, title in shown)],
+            rows=[*lines, ["Total", *(totals[key] for key, _ in shown)]], period=(date_from, date_to), qty=(1,),
         )
-    return SalesBreakdownOut(by=by, date_from=date_from, date_to=date_to, rows=rows, totals=totals)
+    return SalesBreakdownOut(by=by, date_from=date_from, date_to=date_to, rows=rows, totals=totals,
+                             after_returns=after)
 
 
 @router.get("/due-ages", response_model=DueAgesOut)

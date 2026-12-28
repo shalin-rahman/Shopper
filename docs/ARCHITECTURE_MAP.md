@@ -288,6 +288,10 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `POST` | `/tenants/provision-db` | `provision_dedicated_db` | `X-Shopper-Admin-Key` |
 | `POST` | `/tenants/migrate` | `migrate_tenant` | `X-Shopper-Admin-Key` |
 | `GET` | `/tenants/{id}/export` | `export_tenant_data` | `X-Shopper-Admin-Key` |
+| `GET` | `/tenants/{id}/billing` | `shop_billing` (`routers/platform_billing.py`) | `X-Shopper-Admin-Key` |
+| `PATCH` | `/tenants/{id}/billing` | plan, monthly fee, trial end | `X-Shopper-Admin-Key` |
+| `POST` | `/tenants/{id}/payments` | record a payment (`request_id`); `/{payment_id}/cancel` cancels it | `X-Shopper-Admin-Key` |
+| `GET` | `/reports/shops`, `/billing`, `/activity`, `/changes` | platform reports, `format=json\|xlsx` (`routers/platform_reports.py`) | `X-Shopper-Admin-Key` |
 
 #### `registration_router.py` — prefix `/v1/register`
 | Method | Path | Function | Description |
@@ -439,9 +443,13 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
 | `services/invoice_lines.py` | `_calculate_invoice_totals`, `_split_discount`, `_write_sales_vat_lines`, `_restock_at_sale_cost`, `_insert_refund`, `_read_invoice`, `_row_to_out` | Invoice line sums, VAT lines, restock, refunds and answers shared by the three invoice routers |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
+| `routers/platform_billing.py` | platform billing | `/v1/admin/tenants/{id}/billing` and `/payments` (admin key), `GET /v1/tenant/billing` (`AdminDep`) |
+| `routers/platform_reports.py` | platform reports | `GET /v1/admin/reports/shops`, `billing`, `activity`, `changes` (admin key, read only) |
+| `services/error_reports.py`, `routers/error_reports.py` | error cleaning and storing | `POST /v1/tenant/errors` (`StaffDep`), `GET /v1/admin/errors`, `POST /v1/admin/errors/{id}/done` |
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
 | `services/voids.py` | the `/void` and edit routes use it | Cancel or replace a saved money entry: reversed journal, `replaces_id`, one request counted once |
 | `services/sales_report.py` | `shares`, `sales_by`, `daily_income`, `due_ages` | Sales in groups from the ledger's amounts, and customer dues by age |
+| `services/report_files.py` | `send` and the report translations | Every report as an Excel or PDF file with the shop's name, in English or Bangla |
 | `services/units.py` | `allows_decimal`, `check_qty`, `require_qty`, `line_money`, `format_qty` | Quantities by unit (3 decimals for weighed goods, named in English or Bangla, else whole), the price of a sale line in whole paisa, quantities on papers |
 | `services/packs.py` | `check_line`, `find_pack`, `require_active`, `piece_price`, `paper_qty`, `paper_price` | Lines given in packs (box, carton), turned into the product's own unit |
 | `services/statement_pdf.py` | `StatementDep`, `answer_statement`, `statement_pdf` | Statement as JSON or PDF; one font per word, Bangla letters joined with `uharfbuzz` |
@@ -489,7 +497,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `app.component.html` | Template | Main layout, `<router-outlet>`, navigation links |
 | `app.component.scss` | Styles | Global root styles |
 | `app.config.ts` | Config | Providers: `provideRouter`, `provideHttpClient`, `provideTransloco` |
-| `app.routes.ts` | `routes` | `/login` and `/` load eagerly; every other page is a lazy `loadComponent` chunk. Public: `/register`, `/marketplace`, `/checkout/*`, `/admin/tenants`. Staff: products, invoices, inventory, payments, procurement, suppliers, expenses, accounting, reports, customers, staff, branches, settings |
+| `app.routes.ts` | `routes` | `/login` and `/` load eagerly; every other page is a lazy `loadComponent` chunk. Public: `/register`, `/marketplace`, `/checkout/*`, `/admin/tenants`, `/admin/reports`. Staff: products, invoices, inventory, payments, procurement, suppliers, expenses, accounting, reports, customers, staff, branches, settings |
 
 ### 3.2 Core Services & Interceptors
 
@@ -551,6 +559,10 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `admin-tenants.component.ts` | `AdminTenantsComponent` | Platform-level tenant status management |
 | `admin-tenants.component.html` | Template | Admin key input field + Tenant list with status dropdowns |
 | `admin-platform.service.ts` | `AdminPlatformService` | Admin-only platform API wrapper |
+| `admin-billing.component.ts` | `AdminBillingComponent` | One shop's plan, trial end and payments |
+| `admin-closed-shops.component.ts` | `AdminClosedShopsComponent` | Reminder to delete closed shops' data |
+| `admin-reports.component.ts` | `AdminReportsComponent` | `/admin/reports`: the four platform reports with Excel downloads |
+| `shop-billing.component.ts` | `ShopBillingComponent` | The shop admin's own plan, on the settings page |
 
 #### Home Feature (`features/home/`)
 | File | Component | Purpose |
@@ -568,11 +580,12 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 #### Reports Feature (`features/reports/`)
 | File | Component | Purpose |
 |------|-----------|---------|
-| `reports-page.component.ts` | `ReportsPageComponent` | Tabs: sales, sales by group, dues, accounts, stock value, aging, VAT registers, analytics |
+| `reports-page.component.ts` | `ReportsPageComponent` | Tabs: sales, sales by group, dues, activity, accounts, stock value, aging, VAT registers, analytics |
 | `sales-by-day.component.ts` | `SalesByDayComponent` | Sales, returns, VAT, money and dues per day; a day opens its invoices |
 | `sales-breakdown.component.ts`, `due-ages.component.ts` | `SalesBreakdownComponent`, `DueAgesComponent` | Sales by product, category, brand, cashier, branch or method; dues by age |
 | `report-branch.component.ts` | `ReportBranchComponent` | Branch choice of the sales reports |
-| `books.component.ts` | `BooksComponent` | Profit and loss, balance sheet, cash book, trial balance; branch choice and Excel |
+| `activity-reports.component.ts` | `ActivityReportsComponent` | Purchases, expenses, stock movements, stock losses and collections; Excel and PDF |
+| `books.component.ts` | `BooksComponent` | Profit and loss, balance sheet, cash book, trial balance; branch choice, Excel and PDF |
 
 #### Accounting Feature (`features/accounting/`)
 | File | Component | Purpose |
@@ -1322,7 +1335,10 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_receipts.py` | Text and PDF receipts: discount, received, cashier, decimals, Bangla letters | Unit |
 | `test_own_database.py` | A shop with sales moves to its own database (provision-db, migrate, export) | Integration |
 | `test_sales_reports.py` | Sales in groups and dues by age against account `4000` | Integration (needs PostgreSQL) |
+| `test_activity_reports.py` | Purchase, expense, stock and collection reports, their files, sales before or after returns, old and new invoice links | Integration (needs PostgreSQL) |
 | `test_reports_and_admin.py` | Reports, sales by day, dunning on a real DB | Integration (needs PostgreSQL) |
+| `test_platform_billing.py`, `test_closed_shops.py` | Platform billing and closed-shop reminder | Integration (needs PostgreSQL) |
+| `test_platform_reports.py` | Platform admin reports | Integration (needs PostgreSQL) |
 | `conftest.py` | Shared fixtures | Config |
 
 ### 6.2 Mobile Tests (`shopper-mobile/test/`)
@@ -1477,6 +1493,7 @@ Routers access via:
 | `GET /v1/tenant/reports/summary` | `HomeComponent` | *(home uses the phone's own data)* |
 | `GET /v1/tenant/reports/sales`, `/due-ages` | `SalesBreakdownComponent`, `DueAgesComponent` | *(web only)* |
 | `GET /v1/tenant/reports/sales-by-day` | `SalesByDayComponent` (Reports page, first tab) | *(web only)* |
+| `GET /v1/tenant/reports/purchases`, `/expenses`, `/stock-movements`, `/stock-losses`, `/collections` | `ActivityReportsComponent` (Reports page) | *(web only)* |
 | `GET /v1/tenant/books/*` | `BooksComponent` (Reports page, second tab) | *(web only)* |
 | `GET /v1/tenant/reports/inventory-aging` | `ReportsPageComponent` (also stock-valuation, business-analytics, vat-register, mushak-6-1, mushak-6-10) | *(mobile reports read local data)* |
 | `GET /v1/tenant/customers/{id}/statement`, `GET /v1/tenant/suppliers/{id}/statement`, `POST .../opening-due` | `PartyStatementComponent`, `OpeningDueComponent` (customers and suppliers pages) | *(web only)* |
@@ -1493,6 +1510,7 @@ Routers access via:
 | `POST /v1/admin/tenants/provision-db`, `POST /v1/admin/cron/dunning` | `AdminTenantsComponent` | *(no mobile admin)* |
 | `GET /v1/tenant/inventory/transfer` | *(not wired yet)* | *(not wired yet)* |
 | `GET /v1/admin/tenants/{id}/export` | *(platform admin only)* | *(N/A)* |
+| `GET /v1/admin/reports/*` | `AdminReportsComponent` | *(no mobile admin)* |
 
 ---
 

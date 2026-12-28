@@ -46,7 +46,8 @@ _BN = {
     "Credit": "ক্রেডিট", "Customer": "ক্রেতা", "Date": "তারিখ", "Days since last sale": "শেষ বিক্রির পর দিন",
     "Debit": "ডেবিট", "Description": "বিবরণ", "Discount": "ছাড়", "EOQ": "অর্থনৈতিক ফরমাশ পরিমাণ",
     "In": "জমা/আগমন", "Invoice No": "ইনভয়েস নং", "Item": "খাত", "Method": "পদ্ধতি", "Net": "নিট",
-    "Net sales": "নিট বিক্রয়", "Number": "নম্বর", "Opening": "প্রারম্ভিক", "Over 90": "৯০-এর বেশি",
+    "Net sales": "নিট বিক্রয়", "Sales before returns": "ফেরতের আগের বিক্রয়",
+    "Sales after returns": "ফেরত বাদে বিক্রয়", "before returns": "ফেরতের আগে", "after returns": "ফেরত বাদে", "Number": "নম্বর", "Opening": "প্রারম্ভিক", "Over 90": "৯০-এর বেশি",
     "Opening (debit less credit)": "প্রারম্ভিক (ডেবিট বাদ ক্রেডিট)", "Out": "খরচ/নির্গমন", "Paid": "পরিশোধ",
     "Party": "পক্ষ", "Phone": "ফোন", "Product": "পণ্য", "Profit": "লাভ", "Quantity": "পরিমাণ",
     "Reason": "কারণ", "Received": "গ্রহণ", "Refunded": "ফেরত দেওয়া", "Returned": "ফেরত", "Returns": "ফেরত",
@@ -68,7 +69,14 @@ _BN = {
 
 
 def _translated(value, bn: bool):
-    return _BN.get(value, value) if bn and isinstance(value, str) else value
+    if not bn or not isinstance(value, str):
+        return value
+    # A title that says which sales it counts: "Sales by day (after returns)".
+    for note in ("before returns", "after returns"):
+        if value.endswith(f" ({note})"):
+            base = value[: -len(note) - 3]
+            return f"{_BN.get(base, base)} ({_BN[note]})"
+    return _BN.get(value, value)
 
 
 async def report_file(

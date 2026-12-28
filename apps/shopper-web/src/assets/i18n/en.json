@@ -84,6 +84,15 @@
     "refresh": "Refresh service health status"
   },
   "settings": {
+    "billing": {
+      "title": "Your plan",
+      "plan": "Plan and monthly fee",
+      "paidUntil": "Paid until",
+      "trialEnds": "Trial ends",
+      "daysLeft": "Days left",
+      "endsSoon": "Your time ends in {{count}} day(s). Pay to keep using the shop.",
+      "ended": "Your paid time or trial has ended. Pay to keep using the shop."
+    },
     "title": "Shop settings",
     "hint": "These apply to the whole shop. Only a manager can change them.",
     "leaveUnsaved": "You have unsaved changes. Leave this page?",
@@ -182,9 +191,96 @@
     "discountRange": "The discount limit must be from 0 to 100.",
     "creditRange": "The credit limit must be zero or more.",
     "mushakBranchLine": "Name the branch on Mushak 6.3",
-    "mushakBranchLineHint": "The form keeps the shop's registered address and adds a line with the selling branch."
+    "mushakBranchLineHint": "The form keeps the shop's registered address and adds a line with the selling branch.",
+    "salesAfterReturns": "Show sales after returns",
+    "salesAfterReturnsHint": "Sales reports and the home totals take returns off the sales. When off, they show sales before returns."
   },
   "admin": {
+    "reports": {
+      "title": "Platform reports",
+      "open": "Reports",
+      "back": "Back to shops",
+      "needKey": "Sign in or enter the admin key on the shops page first.",
+      "failed": "A report could not be loaded. Check the admin key and try again.",
+      "excel": "Download Excel",
+      "shopsTitle": "Shops",
+      "billingTitle": "Billing",
+      "activityTitle": "Activity",
+      "changesTitle": "Changes",
+      "month": "Month",
+      "new": "New",
+      "plan": "Plan",
+      "income": "Income",
+      "expected": "Expected monthly fees",
+      "trials": "Trials ending within 14 days",
+      "pastDue": "Past due",
+      "overdue": "{{days}} days overdue",
+      "suspendsOn": "suspended on {{date}}",
+      "none": "None",
+      "code": "Shop",
+      "state": "Status",
+      "database": "Database",
+      "lastSale": "Last sale",
+      "invoices": "Invoices (30 days)",
+      "staff": "Active staff",
+      "branches": "Branches",
+      "products": "Products",
+      "own": "Own",
+      "shared": "Shared",
+      "notAvailable": "not available",
+      "status": {
+        "pending": "Pending",
+        "active": "Active",
+        "trialing": "Trial",
+        "past_due": "Past due",
+        "suspended": "Suspended",
+        "canceled": "Cancelled",
+        "deleted": "Deleted"
+      }
+    },
+    "dunningNothing": "No shop needs a change.",
+    "dunningConfirm": "These shops will change.\nPast due: {{pastDue}}\nSuspended: {{suspended}}\nGo on?",
+    "dunningDone": "Done. Past due: {{pastDue}}. Suspended: {{suspended}}.",
+    "billing": {
+      "open": "Billing",
+      "title": "Billing: {{code}}",
+      "close": "Close",
+      "paidUntil": "Paid until",
+      "plan": "Plan name",
+      "fee": "Monthly fee (৳)",
+      "trialEnd": "Trial ends",
+      "savePlan": "Save plan",
+      "amount": "Amount (৳)",
+      "method": "Method",
+      "reference": "Reference",
+      "date": "Payment date",
+      "months": "Months",
+      "reactivate": "Also reopen this suspended shop",
+      "addPayment": "Add payment",
+      "monthsCount": "{{count}} month(s)",
+      "cancel": "Cancel payment",
+      "cancelled": "Cancelled",
+      "cancelAsk": "Why is this payment cancelled?",
+      "noPayments": "No payments yet.",
+      "conflict": "This was already recorded or cancelled. Open the shop again."
+    },
+    "closed": {
+      "title": "Closed shops to delete",
+      "counts": "Due within 14 days: {{soon}}. Overdue: {{overdue}}.",
+      "rule": "A closed shop's data is kept for 90 days, then you must delete it. Nothing is deleted automatically.",
+      "left": "{{count}} day(s) left",
+      "late": "{{count}} day(s) late",
+      "ownDatabase": "Own database: delete it by the steps in docs/DEPLOY.md.",
+      "backups": "The data stays in backups until those backups run out."
+    },
+    "errors": {
+      "title": "Errors",
+      "open": "{{count}} not done",
+      "empty": "No errors recorded.",
+      "failed": "Could not load or save the errors.",
+      "details": "Details",
+      "done": "Done"
+    },
     "title": "Platform admin",
     "keyHint": "Paste the SHOPPER_ADMIN_API_KEY value for this session only. It is stored in session storage, not in the app bundle.",
     "apiKey": "Admin API key",
@@ -734,6 +830,8 @@
     "buyerFix": "Correct buyer number",
     "buyerFixHint": "The VAT register, Mushak 6.10 and new prints of this invoice will show the corrected details. The old number is not kept, and papers already handed out do not change.",
     "buyerName": "Buyer's name",
+    "replaces": "Replaces {{number}}",
+    "replacedBy": "Replaced by {{number}}",
     "buyerMissing": "Buyer number missing",
     "buyerMissingFilter": "Buyer number missing",
     "buyerHint": "Mushak 6.10 needs the BIN, NID or TIN of the buyer for sales of ৳200,000 or more. Check it before saving: only a manager can correct it afterwards.",
@@ -1023,6 +1121,8 @@
     "vatTotal": "Total VAT",
     "loadFailed": "Could not load report data.",
     "sales": {
+      "beforeReturns": "Sales before returns",
+      "afterReturns": "Sales after returns",
       "hint": "Prices include VAT. VAT is what is left after returns. Choose a day to see its invoices. Still due is what is owed now on that day's sales.",
       "total": "Total",
       "sales_count": "Sales",
@@ -1141,6 +1241,8 @@
       "vat": "VAT"
     },
     "breakdown": {
+      "salesBefore": "Sales before returns",
+      "salesAfter": "Sales after returns",
       "by": "Group by",
       "hint": "Amounts are without VAT, as in the accounts. A cancelled sale counts back on the day it was cancelled.",
       "groups": {
@@ -1577,7 +1679,8 @@
       "website": "Website",
       "price": "Price",
       "manager_id": "Manager",
-      "mushak_branch_line": "Branch line on Mushak 6.3"
+      "mushak_branch_line": "Branch line on Mushak 6.3",
+      "sales_after_returns": "Sales shown after returns"
     },
     "table": {
       "products": "Product",

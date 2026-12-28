@@ -17,11 +17,6 @@
 - [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
 ## Open (in the order of the master plan Tracker)
-- [ ] U14: purchase, expense, stock movement, loss and collection reports; Excel and PDF with the shop's name for every report; one stock value everywhere; aging by the age of the stock; shop setting for sales before or after returns; old and new invoice linked.
-- [ ] V8: error reports from the API, the web and the phone on the platform admin page, and an outside check with e-mail alerts.
-- [ ] U15 (one session with V17): trial end date, subscription payments, a dry run before shops are suspended.
-- [ ] V17 (one session with U15): the platform admin page reminds the owner to delete a closed shop's data after 90 days, as the terms promise.
-- [ ] U16: platform admin reports: shops, billing, activity, changes.
 - [ ] U10: Gate: a grocery and a cloth shop.
 - [ ] V2: purchase VAT; "VAT registered" and default profit settings.
 - [ ] V9: HSTS and CSP headers; a sign-in limit per account.

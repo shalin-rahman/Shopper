@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dartz/dartz.dart' hide Order;
@@ -22,6 +23,9 @@ class ApiClient {
   final http.Client client;
   final AppPreferences preferences;
   final Connectivity connectivity;
+
+  /// Run after sales have reached the server.
+  Future<void> Function()? afterSync;
 
   ApiClient({
     required this.client,
@@ -421,9 +425,9 @@ class ApiClient {
       ).timeout(kSlowRequestTimeout);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        return Right(
-          json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
-        );
+        final body = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        unawaited(afterSync?.call());
+        return Right(body);
       } else if (response.statusCode == 401) {
         if (!keepSession && headers.containsKey('Authorization')) {
           await preferences.clearAuthToken();
@@ -435,6 +439,20 @@ class ApiClient {
     } catch (e) {
       return Left(NetworkFailure('Network error: ${e.toString()}'));
     }
+  }
+
+  /// Sends one error report. False means it was not tried (offline or signed out), so keep it.
+  /// A failed try is dropped, and a refusal never signs anyone out.
+  Future<bool> sendError(Map<String, dynamic> report) async {
+    try {
+      if (!await _isConnected() || await _hasExpiredStoredToken(clear: false)) return false;
+      final headers = await _getHeaders();
+      if (!headers.containsKey('Authorization')) return false;
+      await client
+          .post(Uri.parse('${await _base()}/tenant/errors'), headers: headers, body: json.encode(report))
+          .timeout(kRequestTimeout);
+    } catch (_) {}
+    return true;
   }
 
   /// Sends a shift call. The failure's code is the HTTP status.

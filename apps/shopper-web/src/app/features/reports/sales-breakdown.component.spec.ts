@@ -19,6 +19,21 @@ describe('Sales in groups and dues by age', () => {
   }));
 
 
+  it('shows sales before returns beside net sales, or after returns alone', () => {
+    const fixture = TestBed.createComponent(SalesBreakdownComponent);
+    const http = TestBed.inject(HttpTestingController);
+    const keys = () => fixture.componentInstance.columns().map((column) => column.key);
+    const answer = (after_returns: boolean) => {
+      fixture.componentRef.setInput('range', { from: '2026-12-01', to: '2026-12-26' });
+      fixture.detectChanges();
+      http.expectOne((r) => r.url.endsWith('/reports/sales')).flush({ totals: figures, rows: [], after_returns });
+    };
+    answer(false);
+    expect(keys()).toEqual(['name', 'quantity', 'sales', 'returns', 'net_sales', 'vat', 'cost', 'profit']);
+    answer(true);
+    expect(keys()).toEqual(['name', 'quantity', 'sales', 'vat', 'cost', 'profit', 'returns']);
+  });
+
   it('names the rows without a group and asks again for another group or branch', () => {
     const fixture = TestBed.createComponent(SalesBreakdownComponent);
     const http = TestBed.inject(HttpTestingController);

@@ -6,7 +6,7 @@ from uuid import UUID
 
 import asyncpg
 
-PLATFORM_CHILD_TABLES = ("billing_transactions", "subscriptions", "tenant_settings")
+PLATFORM_CHILD_TABLES = ("subscriptions", "tenant_settings", "error_reports")
 
 
 async def child_first_tables(conn: asyncpg.Connection) -> list[str]:
@@ -58,6 +58,7 @@ async def delete_tenant_rows(conn: asyncpg.Connection, tenant_id: UUID) -> None:
         await conn.execute(f"DELETE FROM tenant_data.{table} WHERE tenant_id = $1", tenant_id)
     # Deleting audited rows writes audit_log rows, so it goes after them.
     await conn.execute("DELETE FROM tenant_data.audit_log WHERE tenant_id = $1", tenant_id)
+    # platform.billing_transactions stays: its shop id is set to NULL and the shop code is kept (U15).
     for table in PLATFORM_CHILD_TABLES:
         await conn.execute(f"DELETE FROM platform.{table} WHERE tenant_id = $1", tenant_id)
     await conn.execute("DELETE FROM platform.tenants WHERE id = $1", tenant_id)

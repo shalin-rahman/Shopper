@@ -88,6 +88,10 @@ class InvoiceOut(BaseModel):
     is_opening: bool = False
     # The cancelled invoice this one was made to correct.
     replaces_id: UUID | None = None
+    replaces_no: str | None = None
+    # The invoice made to correct this one.
+    replaced_by_id: UUID | None = None
+    replaced_by_no: str | None = None
     # Left the customer owing more than their limit: allowed by a manager, or sold at a till.
     over_credit_limit: bool = False
     notes: str | None

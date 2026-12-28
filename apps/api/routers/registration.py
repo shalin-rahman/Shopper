@@ -48,11 +48,12 @@ async def register_tenant(request: Request, body: RegisterTenantBody):
             try:
                 tenant_id = await conn.fetchval(
                     """
-                    INSERT INTO platform.tenants (subdomain, display_name_en, display_name_bn, status)
-                    VALUES ($1, $2, $3, 'trialing')
+                    INSERT INTO platform.tenants (subdomain, display_name_en, display_name_bn, status, trial_ends_at)
+                    VALUES ($1, $2, $3, 'trialing', now() + make_interval(days => $4::int))
                     RETURNING id
                     """,
-                    body.subdomain.lower(), body.company_name_en, body.company_name_bn
+                    body.subdomain.lower(), body.company_name_en, body.company_name_bn,
+                    get_settings().trial_days,  # NULL: the trial has no end
                 )
             except asyncpg.exceptions.UniqueViolationError:
                 raise HTTPException(status_code=400, detail="Subdomain already taken")

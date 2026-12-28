@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@ngneat/transloco';
 
@@ -11,6 +11,7 @@ import {
   TenantSettingsService,
   TenantSettingsUpdate,
 } from '../../core/tenant/tenant-settings.service';
+import { AuthService } from '../../core/auth/auth.service';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { SHOPPER_THEMES, ShopperTheme, ThemeService } from '../../core/theme/theme.service';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
@@ -33,6 +34,7 @@ interface SettingsForm extends Record<ProfileField, string>, Record<RoundingFiel
   default_credit_limit: number | null;
   cashier_discount_limit_pct: number | null;
   mushak_branch_line: boolean;
+  sales_after_returns: boolean;
   module_access: Record<string, boolean>;
 }
 
@@ -58,6 +60,7 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     purchase_line_decimals: s.purchase_line_decimals ?? 2,
     bill_total_decimals: s.bill_total_decimals ?? 2,
     mushak_branch_line: s.mushak_branch_line ?? true,
+    sales_after_returns: s.sales_after_returns ?? false,
     module_access: modules,
     ...(Object.fromEntries(PROFILE_FIELDS.map((k) => [k, s[k] ?? ''])) as Record<ProfileField, string>),
   };
@@ -124,16 +127,19 @@ function textOrNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
 }
+import { ShopBillingComponent } from '../admin/shop-billing.component';
 
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent, ReceiptPreviewComponent],
+  imports: [CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent, ReceiptPreviewComponent, ShopBillingComponent],
   templateUrl: './settings-page.component.html',
   styleUrl: './settings-page.component.scss',
 })
 export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
   private readonly api = inject(TenantSettingsService);
+  private readonly auth = inject(AuthService);
+  readonly isAdmin = computed(() => this.auth.role() === 'admin');
   private readonly theme = inject(ThemeService);
   private readonly store = inject(TenantSettingsStore);
 
@@ -250,6 +256,7 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     const limit = f.cashier_discount_limit_pct;
     if (limit !== o.cashier_discount_limit_pct && limit !== null) out.cashier_discount_limit_pct = limit;
     if (f.mushak_branch_line !== o.mushak_branch_line) out.mushak_branch_line = f.mushak_branch_line;
+    if (f.sales_after_returns !== o.sales_after_returns) out.sales_after_returns = f.sales_after_returns;
     for (const key of ROUNDING_FIELDS) {
       if (f[key] !== o[key]) out[key] = f[key];
     }

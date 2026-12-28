@@ -11,6 +11,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from routers.admin import router as admin_router
+from routers.error_reports import router as error_reports_router
+from routers.platform_billing import router as platform_billing_router
+from routers.platform_reports import router as platform_reports_router
+from services import error_reports
 from core.config import get_settings
 from core.db import QUERY_TIMEOUT
 from redis_client import close_redis, connect_redis
@@ -137,6 +141,7 @@ app.add_middleware(
 @app.exception_handler(TimeoutError)
 @app.exception_handler(asyncpg.exceptions.LockNotAvailableError)
 async def timed_out(request: Request, exc: Exception):
+    request.state.failure = exc
     logging.getLogger(__name__).error("Timed out: %s %s", request.method, request.url.path)
     return JSONResponse(status_code=503, content={"detail": "The server is busy. Please try again."})
 
@@ -165,7 +170,14 @@ async def tenant_context(request: Request, call_next):
     tenant_id_ctx.set(sub)
     request.state.trace_id = trace_id
     request.state.tenant_subdomain = sub
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        await error_reports.record_failure(request, exc)
+        raise
+    failure = getattr(request.state, "failure", None)
+    if failure:
+        await error_reports.record_failure(request, failure)
     return response
 
 
@@ -224,6 +236,8 @@ async def health(request: Request):
 app.include_router(products_router)
 app.include_router(settings_router)
 app.include_router(admin_router)
+app.include_router(platform_billing_router)
+app.include_router(platform_reports_router)
 app.include_router(auth_router)
 app.include_router(pos_router)
 app.include_router(payments_router)
@@ -251,3 +265,4 @@ app.include_router(branches_router)
 app.include_router(catalog_router)
 app.include_router(imports_router)
 app.include_router(audit_router)
+app.include_router(error_reports_router)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import logging
 import re
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from core.clock import SHOP_TZ
 from core.config import Settings
 from core.dependencies import SettingsDep, auth_scheme
 from core.storefront_url import tenant_storefront_url
@@ -23,6 +25,9 @@ from core.tenant_context import TRANSACTING_TENANT_STATUSES
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
+
+# The approved terms keep a closed shop's data this long; the texts in en.json and bn.json say the number.
+CLOSED_SHOP_DAYS = 90
 
 _DB_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 
@@ -232,7 +237,13 @@ def _migrate_pool(request: Request) -> asyncpg.Pool | None:
 def _tenant_row(row: Any, settings: Settings) -> dict[str, Any]:
     """A shop for the admin list, with the address its customers and staff open."""
     url = tenant_storefront_url(settings.storefront_public_base_url, row["subdomain"])
-    return {**dict(row), "storefront_url": url}
+    out = {**dict(row), "storefront_url": url}
+    if "closed_at" in out:
+        closed = out["closed_at"]
+        due = None if closed is None else closed.astimezone(SHOP_TZ).date() + timedelta(days=CLOSED_SHOP_DAYS)
+        out["delete_due"] = due
+        out["days_to_delete"] = None if due is None else (due - datetime.now(SHOP_TZ).date()).days
+    return out
 
 
 @router.get("/tenants")
@@ -248,7 +259,7 @@ async def list_tenants(
         rows = await conn.fetch(
             """
             SELECT id, subdomain, display_name_en, display_name_bn, status,
-                   dedicated_database_name, created_at, updated_at
+                   dedicated_database_name, created_at, updated_at, closed_at
             FROM platform.tenants
             ORDER BY subdomain
             """
@@ -279,10 +290,16 @@ async def set_tenant_status(
         row = await conn.fetchrow(
             """
             UPDATE platform.tenants
-            SET status = $2, updated_at = now()
+            SET status = $2, updated_at = now(),
+                closed_at = CASE WHEN $2 IN ('canceled', 'deleted') THEN coalesce(closed_at, now()) END,
+                last_payment_failed_at = CASE
+                    WHEN $2 <> 'past_due' THEN last_payment_failed_at
+                    WHEN status = 'past_due' THEN coalesce(last_payment_failed_at, now())
+                    ELSE now()
+                END
             WHERE id = $1
             RETURNING id, subdomain, display_name_en, display_name_bn, status,
-                      dedicated_database_name, created_at, updated_at
+                      dedicated_database_name, created_at, updated_at, closed_at
             """,
             tenant_id,
             body.status,
@@ -389,6 +406,7 @@ async def export_tenant_data(
 async def run_dunning_cron(
     request: Request,
     _admin: PlatformAdminDep,
+    dry_run: bool = False,
 ):
     """
     SaaS Billing Platform Automation:
@@ -404,37 +422,43 @@ async def run_dunning_cron(
 
     async with pool.acquire() as conn:
         async with conn.transaction():
-            # Rule 1: Trial expired -> Past Due (lock with FOR NO KEY UPDATE before audit writes)
+            # Rule 1: an ended trial, or an active shop past its paid date -> Past Due.
+            # A shop without a date is never taken. FOR NO KEY UPDATE before the audit writes.
+            ended = """
+                SELECT t.id, t.subdomain, t.status
+                FROM platform.tenants t
+                WHERE ((t.status = 'trialing' AND t.trial_ends_at < now())
+                    OR (t.status = 'active' AND EXISTS (
+                            SELECT 1 FROM platform.subscriptions s
+                             WHERE s.tenant_id = t.id AND s.status = 'active' AND s.expires_at < now())))
+            """
+            locked = await conn.fetch(ended + " ORDER BY t.id FOR NO KEY UPDATE OF t")
+            # Read again under the locks: a payment may have been recorded while this run waited.
             past_due_targets = await conn.fetch(
-                """
-                SELECT id, subdomain, status
-                FROM platform.tenants
-                WHERE status = 'trialing' AND trial_ends_at < now()
-                ORDER BY id
-                FOR NO KEY UPDATE
-                """
+                ended + " AND t.id = ANY($1::uuid[]) ORDER BY t.id", [r["id"] for r in locked]
             )
             for row in past_due_targets:
-                await conn.execute(
-                    """
-                    UPDATE platform.tenants
-                    SET status = 'past_due', updated_at = now(), last_payment_failed_at = now()
-                    WHERE id = $1
-                    """,
-                    row["id"],
-                )
-                await conn.execute(
-                    """
-                    INSERT INTO tenant_data.audit_log
-                        (tenant_id, table_name, record_id, action, old_values, new_values, changed_by)
-                    VALUES ($1, 'platform.tenants', $1, 'UPDATE',
-                            jsonb_build_object('status', $2::text),
-                            jsonb_build_object('status', 'past_due'::text),
-                            'dunning-cron')
-                    """,
-                    row["id"],
-                    row["status"],
-                )
+                if not dry_run:
+                    await conn.execute(
+                        """
+                        UPDATE platform.tenants
+                        SET status = 'past_due', updated_at = now(), last_payment_failed_at = now()
+                        WHERE id = $1
+                        """,
+                        row["id"],
+                    )
+                    await conn.execute(
+                        """
+                        INSERT INTO tenant_data.audit_log
+                            (tenant_id, table_name, record_id, action, old_values, new_values, changed_by)
+                        VALUES ($1, 'platform.tenants', $1, 'UPDATE',
+                                jsonb_build_object('status', $2::text),
+                                jsonb_build_object('status', 'past_due'::text),
+                                'dunning-cron')
+                        """,
+                        row["id"],
+                        row["status"],
+                    )
                 actions["past_due"].append(row["subdomain"])
 
             # Rule 2: Past Due longer than 14 days -> Suspended (Locks down access)
@@ -449,27 +473,28 @@ async def run_dunning_cron(
                 """
             )
             for row in suspended_targets:
-                await conn.execute(
-                    """
-                    UPDATE platform.tenants
-                    SET status = 'suspended', updated_at = now()
-                    WHERE id = $1
-                    """,
-                    row["id"],
-                )
-                await conn.execute(
-                    """
-                    INSERT INTO tenant_data.audit_log
-                        (tenant_id, table_name, record_id, action, old_values, new_values, changed_by)
-                    VALUES ($1, 'platform.tenants', $1, 'UPDATE',
-                            jsonb_build_object('status', $2::text),
-                            jsonb_build_object('status', 'suspended'::text),
-                            'dunning-cron')
-                    """,
-                    row["id"],
-                    row["status"],
-                )
+                if not dry_run:
+                    await conn.execute(
+                        """
+                        UPDATE platform.tenants
+                        SET status = 'suspended', updated_at = now()
+                        WHERE id = $1
+                        """,
+                        row["id"],
+                    )
+                    await conn.execute(
+                        """
+                        INSERT INTO tenant_data.audit_log
+                            (tenant_id, table_name, record_id, action, old_values, new_values, changed_by)
+                        VALUES ($1, 'platform.tenants', $1, 'UPDATE',
+                                jsonb_build_object('status', $2::text),
+                                jsonb_build_object('status', 'suspended'::text),
+                                'dunning-cron')
+                        """,
+                        row["id"],
+                        row["status"],
+                    )
                 actions["suspended"].append(row["subdomain"])
 
-    return {"status": "success", "processed_actions": actions}
+    return {"status": "success", "dry_run": dry_run, "processed_actions": actions}
 
