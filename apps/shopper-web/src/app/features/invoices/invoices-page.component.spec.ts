@@ -104,15 +104,11 @@ describe('InvoicesPageComponent', () => {
     expect(page.rowMessage()['a1'].text).toBe(`${window.location.origin}/checkout/a1?t=t&e=9`);
   });
 
-  it('lists invoices before customers load, then fills in customer names', () => {
+  it('shows the customer name the list sends, and keeps it when one invoice comes back without', () => {
     const page = make();
-    const http = TestBed.inject(HttpTestingController);
-    api.list.and.returnValue(of([{ ...draft, customer_id: 'c1' }]));
+    api.list.and.returnValue(of([{ ...draft, customer_id: 'c1', customer_name: 'Rahim Store' }]));
     page.loadInvoices();
-
-    expect(page.invoices()[0].customer_name).toBe('—');
-    const base = `${environment.apiBaseUrl}/v1/tenant`;
-    http.match(`${base}/customers`).forEach((req) => req.flush([{ id: 'c1', code: 'C-1', name_en: 'Rahim Store' }]));
+    page.buyerSaved({ ...draft, customer_id: 'c1', customer_name: null });
     expect(page.invoices()[0].customer_name).toBe('Rahim Store');
   });
 

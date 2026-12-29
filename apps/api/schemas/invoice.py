@@ -68,6 +68,8 @@ class InvoiceOut(BaseModel):
     branch_id: UUID | None = None
     customer_id: UUID | None
     invoice_no: str
+    # The customer's name now; only the list fills it in.
+    customer_name: str | None = None
     # The buyer as printed: copied from the customer at issue, or what the till took down.
     buyer_name_en: str | None = None
     phone: str | None = None

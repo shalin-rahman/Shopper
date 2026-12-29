@@ -5,7 +5,8 @@ import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ProductPacksComponent } from './product-packs.component';
-import { Brand, Category, Product, ProductService } from './product.service';
+import { Brand, Category, Product, ProductService, SupplierName } from './product.service';
+import { PickerComponent } from '../../shared/components/picker.component';
 
 type Kind = 'text' | 'number';
 
@@ -34,7 +35,7 @@ const FIELDS: { key: keyof Product; label: string; kind: Kind; required?: boolea
 @Component({
   selector: 'app-product-edit',
   standalone: true,
-  imports: [FormsModule, TranslocoPipe, ShopperButtonComponent, ProductPacksComponent],
+  imports: [PickerComponent, FormsModule, TranslocoPipe, ShopperButtonComponent, ProductPacksComponent],
   templateUrl: './product-edit.component.html',
 })
 export class ProductEditComponent implements OnInit {
@@ -48,7 +49,9 @@ export class ProductEditComponent implements OnInit {
   readonly fields = FIELDS;
   readonly brands = signal<Brand[]>([]);
   readonly categories = signal<Category[]>([]);
-  readonly suppliers = signal<{ id: string; name_en: string }[]>([]);
+  readonly supplier = signal<SupplierName | null>(null);
+  readonly findSuppliers = (q: string) => this.api.suppliers(q);
+  readonly supplierName = (s: SupplierName) => s.name_en;
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -65,10 +68,7 @@ export class ProductEditComponent implements OnInit {
     this.custom = Object.entries(this.product.attributes ?? {}).map(([name, value]) => ({ name, value }));
     this.api.categories().subscribe({ next: (rows) => this.categories.set(rows), error: () => {} });
     this.api.brands().subscribe({ next: (rows) => this.brands.set(rows), error: () => {} });
-    this.api.suppliers().subscribe({
-      next: (rows) => this.suppliers.set(Array.isArray(rows) ? rows : []),
-      error: () => {},
-    });
+    if (this.supplierId) this.api.supplier(this.supplierId).subscribe({ next: (s) => this.supplier.set(s), error: () => {} });
   }
 
   /** A known brand fills in its maker. */

@@ -1,7 +1,7 @@
 import { NAV_ITEMS } from '../src/app/core/nav/nav-items';
 import bn from '../src/assets/i18n/bn.json';
 import en from '../src/assets/i18n/en.json';
-import { INVOICES, SETTINGS, expect, test } from './fixtures';
+import { INVOICES, SETTINGS, expect, test, PRODUCTS } from './fixtures';
 
 const WIDTHS = [360, 390, 1440];
 const ROUTES = [...new Set([...NAV_ITEMS.map((n) => n.path), '/settings', '/products/catalog'])];
@@ -50,6 +50,12 @@ async function expectCleanBanglaLayout(
   );
   expect(spaced, 'Bangla text with letter-spacing').toEqual([]);
   expect(pageErrors).toEqual([]);
+}
+
+/** Takes the first thing a search box offers. */
+async function pick(page: Page, label: string) {
+  await page.getByRole('combobox', { name: label }).first().click();
+  await page.locator('app-picker li[role="option"]').first().click();
 }
 
 for (const width of WIDTHS) {
@@ -310,19 +316,11 @@ test.describe('money forms at 360 px, Bangla', () => {
   };
 
   test('sell from the counter form: scan, take a percent off, keep a draft', async ({ page, pageErrors }) => {
-    await page.route('**/v1/tenant/pos/sync', (route) =>
-      route.fulfill({
-        json: {
-          default_vat_rate_pct: 0,
-          sale_line_decimals: 2,
-          bill_total_decimals: 0,
-          products: [
-            { id: 'p1', sku: 'SOAP', name_en: 'Soap', name_bn: 'সাবান', unit: 'pcs', sell_price: '40', vat_rate_pct: '5', barcode: '890111',
-              packs: [{ id: 'k1', name_en: 'Box', name_bn: 'বাক্স', factor: '12', sell_price: '450', barcode: '890222' }] },
-          ],
-        },
-      }),
-    );
+    const soap = {
+      ...PRODUCTS[0], id: 'p1', sku: 'SOAP', name_en: 'Soap', name_bn: 'সাবান', unit: 'pcs', sell_price: '40', vat_rate_pct: '5', barcode: '890111',
+      packs: [{ id: 'k1', product_id: 'p1', name_en: 'Box', name_bn: 'বাক্স', factor: '12', sell_price: '450', barcode: '890222', is_active: true }],
+    };
+    await page.route(/\/v1\/tenant\/products\?/, (route) => route.fulfill({ json: [soap] }));
     await page.goto('/invoices');
     await page.getByRole('button', { name: bn.invoices.createManual }).click();
     const form = page.locator('app-invoice-form');
@@ -342,6 +340,31 @@ test.describe('money forms at 360 px, Bangla', () => {
     await form.getByRole('button', { name: bn.invoices.counter.saveDraft }).click();
     // 40 + 450 = 490, a tenth off.
     expect((await sent).postDataJSON()).toMatchObject({ invoice_no: '', discount: 49, lines: [{ qty: 1 }, { pack_id: 'k1', pack_qty: 1 }] });
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('products come in pages and can be searched', async ({ page, pageErrors }) => {
+    const all = Array.from({ length: 60 }, (_, i) => ({ ...PRODUCTS[0], id: `m${i}`, sku: `MANY-${i + 1}` }));
+    await page.route(/\/v1\/tenant\/products\?/, (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      const found = all.filter((p) => p.sku.includes(query.get('q') ?? ''));
+      const from = Number(query.get('offset') ?? 0);
+      return route.fulfill({
+        json: found.slice(from, from + Number(query.get('limit') ?? 100)),
+        headers: { 'X-Total-Count': String(found.length) },
+      });
+    });
+    await page.goto('/products');
+    const pager = page.getByTestId('list-pager');
+    await expect(pager).toBeVisible();
+    await fits(page, 'first page');
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-products-paged.png', fullPage: true });
+    await pager.getByRole('button', { name: bn.common.next }).click();
+    await expect(page.getByText('MANY-51', { exact: false }).first()).toBeVisible();
+    await expect(pager.getByRole('button', { name: bn.common.next })).toBeDisabled();
+    await page.getByTestId('list-search').fill('MANY-60');
+    await expect(pager).toHaveCount(0);
+    await expect(page.getByText('MANY-60', { exact: false }).first()).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
 
@@ -409,7 +432,7 @@ test.describe('money forms at 360 px, Bangla', () => {
     });
 
     test('say how money left the shop: expense, received stock, supplier payment', async ({ page, pageErrors }) => {
-      await page.route('**/v1/tenant/suppliers', (route) =>
+      await page.route(/\/v1\/tenant\/suppliers(\?|$)/, (route) =>
         route.fulfill({ json: { items: [{
           id: 's1', code: 'S1', name_en: 'মেসার্স আব্দুল করিম ট্রেডার্স অ্যান্ড সন্স',
           bank_name: 'ইসলামী ব্যাংক বাংলাদেশ', bank_branch: 'মুন্সীগঞ্জ শাখা', bank_account_no: '20501234567890123', bank_routing_no: '125590731',
@@ -423,12 +446,12 @@ test.describe('money forms at 360 px, Bangla', () => {
       await page.goto('/inventory');
       await page.getByRole('button', { name: bn.inventory.receiveStock }).click();
       await page.getByLabel(bn.inventory.paidBy.label).selectOption('supplier_credit');
-      await page.locator('#inventory-supplierId').selectOption('s1');
+      await pick(page, bn.procurement.cols.supplier);
       await fits(page, 'receive-credit');
 
       await page.goto('/procurement');
       await page.getByRole('button', { name: bn.procurement.recordPayment }).click();
-      await page.locator('#procurement-paySupplierId').selectOption('s1');
+      await pick(page, bn.procurement.cols.supplier);
       await page.locator('#procurement-payMethod').selectOption('bank');
       await expect(page.getByText('20501234567890123')).toBeVisible();
       await fits(page, 'supplier-payment-bank');
@@ -482,7 +505,7 @@ test.describe('money forms at 360 px, Bangla', () => {
     const invoices = form.locator('select[name=colInvoiceId]');
     const save = form.getByRole('button', { name: bn.customers.save });
     await expect(invoices).toBeDisabled();
-    await form.getByLabel(bn.invoices.cols.customer).selectOption('c1');
+    await pick(page, bn.invoices.cols.customer);
     await expect(invoices.locator('optgroup')).toHaveCount(2);
     await expect(save).toBeDisabled();
     await expect(invoices.locator('option[value="i2"]')).toContainText('01711000000');
@@ -624,7 +647,10 @@ test.describe('packs at 360 px, Bangla', () => {
   test('/procurement: a line is counted in boxes', async ({ page, pageErrors }) => {
     await page.goto('/procurement');
     await page.getByRole('button', { name: bn.procurement.newPo }).first().click();
-    await page.locator('#procurement-poProductId').selectOption({ index: 1 });
+    await page.getByRole('combobox', { name: bn.inventory.cols.product }).first().click();
+    await expect(page.locator('app-picker li[role="option"]').first()).toBeVisible();
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-picker-open.png' });
+    await page.locator('app-picker li[role="option"]').first().click();
     const count = page.locator('app-pack-select select');
     // The box that is off is not offered.
     await expect(count.locator('option')).toHaveCount(2);

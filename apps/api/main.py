@@ -194,6 +194,7 @@ app.add_middleware(
     allow_credentials=_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Total-Count"],
 )
 
 

@@ -1,8 +1,12 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { map } from 'rxjs';
+import { ListPagerComponent, ListSearchComponent } from '../../shared/components/list-controls.component';
+import { PickerComponent } from '../../shared/components/picker.component';
+import { getPage, PagedList } from '../../shared/paged-list';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
@@ -11,7 +15,7 @@ import { PackSelectComponent } from '../../shared/components/pack-select.compone
 import { Pack } from '../products/product.service';
 import { newRequestId } from '../invoices/invoice.service';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
-import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
+import { EntryActionsComponent, EntryField } from '../../shared/components/entry-actions.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 import { ReceiveFormComponent } from './receive-form.component';
 
@@ -22,7 +26,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
 @Component({
   selector: 'app-procurement-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent, EntryActionsComponent, ReceiveFormComponent],
+  imports: [ListPagerComponent, ListSearchComponent, PickerComponent, CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent, EntryActionsComponent, ReceiveFormComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -58,7 +62,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
       }
 
       @for (po of receiving(); track po.id) {
-        <app-receive-form [po]="po" [products]="products()" (received)="receivedOk($event)" (closed)="receiving.set([])" />
+        <app-receive-form [po]="po" [products]="receiveProducts()" (received)="receivedOk($event)" (closed)="receiving.set([])" />
       }
 
       @if (formMode() === 'po') {
@@ -68,23 +72,13 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
             <input id="procurement-poNo" [(ngModel)]="poNo" name="poNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label for="procurement-poSupplierId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
-            <select id="procurement-poSupplierId" [(ngModel)]="poSupplierId" name="poSupplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="">—</option>
-              @for (s of suppliers(); track s.id) {
-                <option [value]="s.id">{{ s.name_en }}</option>
-              }
-            </select>
+            <app-picker [heading]="'procurement.cols.supplier' | transloco" [find]="findSuppliers" [show]="supplierLabel"
+              [value]="poSupplier" (picked)="chooseSupplier($event)" />
           </div>
           @if (!manyLines) {
           <div>
-            <label for="procurement-poProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
-            <select id="procurement-poProductId" [(ngModel)]="poProductId" name="poProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="">—</option>
-              @for (p of products(); track p.id) {
-                <option [value]="p.id">{{ p.sku }} · {{ p.name_en }}</option>
-              }
-            </select>
+            <app-picker [heading]="'inventory.cols.product' | transloco" [find]="findProducts" [show]="productLabel"
+              [value]="poProduct" (picked)="chooseProduct($event)" />
           </div>
           <app-pack-select [productId]="poProductId" [unit]="unitOf(poProductId)" (packChange)="poPack = $event" />
           <div>
@@ -113,22 +107,12 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
       @if (formMode() === 'return') {
         <form (ngSubmit)="submitReturn()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label for="procurement-retPoId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poRef' | transloco }}</label>
-            <select id="procurement-retPoId" [(ngModel)]="retPoId" name="retPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="">—</option>
-              @for (p of orders(); track p.id) {
-                <option [value]="p.id">{{ p.po_no }} ({{ p.status }})</option>
-              }
-            </select>
+            <app-picker [heading]="'procurement.cols.poRef' | transloco" [find]="findOrders" [show]="orderLabel"
+              [value]="retPo" (picked)="retPo = $event; retPoId = $event?.id ?? ''" />
           </div>
           <div>
-            <label for="procurement-retProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
-            <select id="procurement-retProductId" [(ngModel)]="retProductId" name="retProductId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="">—</option>
-              @for (p of products(); track p.id) {
-                <option [value]="p.id">{{ p.sku }} · {{ p.name_en }}</option>
-              }
-            </select>
+            <app-picker [heading]="'inventory.cols.product' | transloco" [find]="findProducts" [show]="productLabel"
+              [value]="retProduct" (picked)="retProduct = $event; retProductId = $event?.id ?? ''" />
           </div>
           <div>
             <label for="procurement-retQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
@@ -156,22 +140,12 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
             <input id="procurement-payNo" [(ngModel)]="payNo" name="payNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
-            <label for="procurement-paySupplierId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
-            <select id="procurement-paySupplierId" [(ngModel)]="paySupplierId" name="paySupplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="">—</option>
-              @for (s of suppliers(); track s.id) {
-                <option [value]="s.id">{{ s.name_en }}</option>
-              }
-            </select>
+            <app-picker [heading]="'procurement.cols.supplier' | transloco" [find]="findSuppliers" [show]="supplierLabel"
+              [value]="paySupplier" (picked)="paySupplier = $event; paySupplierId = $event?.id ?? ''" />
           </div>
           <div>
-            <label for="procurement-payPoId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poRef' | transloco }}</label>
-            <select id="procurement-payPoId" [(ngModel)]="payPoId" name="payPoId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-              <option value="">—</option>
-              @for (p of pos(); track p.id) {
-                <option [value]="p.id">{{ p.is_opening ? ('party.kinds.opening_due' | transloco) + ' · ' + p.supplier_name : p.po_no }}</option>
-              }
-            </select>
+            <app-picker [heading]="'procurement.cols.poRef' | transloco" [find]="findPayable" [show]="payableLabel"
+              [value]="payPo" (picked)="payPo = $event; payPoId = $event?.id ?? ''" />
           </div>
           <div>
             <label for="procurement-payAmount" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.amount' | transloco }}</label>
@@ -241,6 +215,9 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
       </div>
 
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
+        @for (list of [currentList()]; track list) {
+          <app-list-search class="block mb-4" [list]="list" />
+        }
         @if (loading()) {
           <div class="py-20 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
@@ -297,26 +274,64 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
             </app-shopper-data-grid>
           }
         }
+        @for (list of [currentList()]; track list) {
+          <app-list-pager [list]="list" />
+        }
       </div>
     </div>
   `
 })
-export class ProcurementPageComponent implements OnInit {
+export class ProcurementPageComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
   activeTab = signal<'pos' | 'returns' | 'payments'>('pos');
   formMode = signal<ProcFormMode>('none');
-  /** The orders, and the opening dues, which can be paid but were never ordered. */
-  pos = signal<any[]>([]);
+  readonly orderList = new PagedList<any>((query) =>
+    getPage<any>(this.http, `${this.base}/procurement/po`, query).pipe(
+      map((page) => ({ ...page, items: page.items.map((po) => this.withSupplier(po)) }))));
+  readonly returnList = new PagedList<any>((query) => getPage<any>(this.http, `${this.base}/procurement/returns`, query));
+  readonly paymentList = new PagedList<any>((query) => getPage<any>(this.http, `${this.base}/procurement/payments`, query));
   readonly orders = computed(() =>
-    this.pos().filter((po) => !po.is_opening).map((po) => ({ ...po, status_text: this.i18n.translate(`procurement.statuses.${po.status}`) })));
-  returns = signal<any[]>([]);
-  payments = signal<any[]>([]);
-  suppliers = signal<any[]>([]);
-  products = signal<any[]>([]);
-  loading = signal(false);
+    this.orderList.items().map((po) => ({ ...po, status_text: this.i18n.translate(`procurement.statuses.${po.status}`) })));
+  readonly returns = this.returnList.items;
+  readonly payments = this.paymentList.items;
+  readonly currentList = computed<PagedList<any>>(() =>
+    ({ pos: this.orderList, returns: this.returnList, payments: this.paymentList })[this.activeTab()]);
+  readonly loading = computed(() => this.currentList().loading() && !this.currentList().items().length);
+  /** The products of the order being received. */
+  readonly receiveProducts = signal<any[]>([]);
+
+  poSupplier: any = null;
+  poProduct: any = null;
+  retPo: any = null;
+  retProduct: any = null;
+  paySupplier: any = null;
+  payPo: any = null;
+
+  readonly findSuppliers = (q: string) => this.find('suppliers', { q, limit: 20 });
+  readonly findProducts = (q: string) => this.find('products', { q, limit: 20 });
+  /** Orders to return goods of. */
+  readonly findOrders = (q: string) => this.find('procurement/po', { q, limit: 20 });
+  /** The orders, and the opening dues, which can be paid but were never ordered. */
+  readonly findPayable = (q: string) =>
+    this.find('procurement/po', { q, limit: 20, with_opening: true }).pipe(map((rows) => rows.map((po) => this.withSupplier(po))));
+
+  readonly supplierLabel = (s: any): string => s.name_en ?? '';
+  readonly productLabel = (p: any): string => [p.sku, p.name_en].filter(Boolean).join(' · ');
+  readonly orderLabel = (po: any): string => `${po.po_no} (${po.status})`;
+  readonly payableLabel = (po: any): string =>
+    po.is_opening ? `${this.i18n.translate('party.kinds.opening_due')} · ${po.supplier_name}` : po.po_no;
+
+  private find(path: string, params: object) {
+    return getPage<any>(this.http, `${this.base}/${path}`, params).pipe(map((page) => page.items));
+  }
+
+  private withSupplier(po: any) {
+    return { ...po, supplier_name: po.supplier_name || po.supplier_en || po.supplier_bn || po.supplier_id };
+  }
+
   saving = signal(false);
   /** The order whose goods are being received: none or one. */
   readonly receiving = signal<any[]>([]);
@@ -350,7 +365,7 @@ export class ProcurementPageComponent implements OnInit {
 
   /** The chosen supplier's account or wallet that fits the method; empty when there is none. */
   payTo(): string {
-    const s = this.suppliers().find((row) => row.id === this.paySupplierId);
+    const s = this.paySupplier?.id === this.paySupplierId ? this.paySupplier : null;
     if (!s) return '';
     if (this.payMethod === 'bank' || this.payMethod === 'check') {
       return [s.bank_name, s.bank_branch, s.bank_account_name, s.bank_account_no, s.bank_routing_no]
@@ -409,7 +424,12 @@ export class ProcurementPageComponent implements OnInit {
     this.poProductId = line?.product_id ?? '';
     this.poQty = line ? Number(line.qty) : 1;
     this.poUnitCost = line ? Number(line.unit_cost) : null;
+    this.poSupplier = { id: po.supplier_id, name_en: po.supplier_name };
+    this.poProduct = null;
     this.formMode.set('po');
+    if (line?.product_id) {
+      this.productsById([line.product_id]).subscribe((found) => (this.poProduct = found[0] ?? null));
+    }
   }
 
   cancelPo(po: any) {
@@ -426,6 +446,12 @@ export class ProcurementPageComponent implements OnInit {
     this.loadAll();
   }
 
+  ngOnDestroy() {
+    this.orderList.destroy();
+    this.returnList.destroy();
+    this.paymentList.destroy();
+  }
+
   toggleForm(mode: ProcFormMode) {
     // The pack list starts again with the form.
     this.poPack = null;
@@ -433,6 +459,8 @@ export class ProcurementPageComponent implements OnInit {
       this.poNo = '';
       this.poSupplierId = '';
       this.poProductId = '';
+      this.poSupplier = null;
+      this.poProduct = null;
       this.poQty = 1;
       this.poUnitCost = null;
     }
@@ -446,61 +474,46 @@ export class ProcurementPageComponent implements OnInit {
   }
 
   loadAll() {
-    this.loading.set(true);
-    this.http.get<any>(`${this.base}/suppliers`).subscribe({
-      next: (res) => {
-        const supList = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
-        this.suppliers.set(supList);
-        const supById = new Map<string, string>(supList.map((s: any) => [s.id, s.name_en || s.code]));
-        this.fetchPosAndReturns(supById);
-      },
-      error: () => this.fetchPosAndReturns(new Map())
-    });
-
-    this.http.get<any[]>(`${this.base}/products`).subscribe({
-      next: (rows) => this.products.set(Array.isArray(rows) ? rows : []),
-      error: () => {}
-    });
-
-    this.http.get<any[]>(`${this.base}/procurement/payments`).subscribe({
-      next: (data) => this.payments.set(foldEdited<any>(Array.isArray(data) ? data : [])),
-      error: () => {}
-    });
+    this.orderList.load();
+    this.returnList.load();
+    this.paymentList.load();
   }
 
-  private fetchPosAndReturns(supById: Map<string, string>) {
-    this.http.get<any[]>(`${this.base}/procurement/po`, { params: { with_opening: true } }).subscribe({
-      next: (data) => {
-        const poList = (Array.isArray(data) ? data : []).map((po) => ({
-          ...po,
-          supplier_name: po.supplier_name || supById.get(po.supplier_id) || po.supplier_id,
-        }));
-        this.pos.set(poList);
-        const poById = new Map<string, string>(poList.map((p) => [p.id, p.po_no]));
-        this.http.get<any[]>(`${this.base}/procurement/returns`).subscribe({
-          next: (rets) => {
-            const retList = (Array.isArray(rets) ? rets : []).map((r) => ({
-              ...r,
-              po_no: r.po_no || poById.get(r.reference_id) || r.reference_id || '',
-            }));
-            this.returns.set(retList);
-          },
-          error: () => {}
-        });
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false)
-    });
+  chooseSupplier(supplier: any) {
+    this.poSupplier = supplier;
+    this.poSupplierId = supplier?.id ?? '';
+  }
+
+  chooseProduct(product: any) {
+    this.poProduct = product;
+    this.poProductId = product?.id ?? '';
+    this.poPack = null;
+  }
+
+  private productsById(ids: string[]) {
+    return this.find('products', { ids, limit: 500 });
   }
 
   unitOf(productId: string): string {
-    return this.products().find((p) => p.id === productId)?.unit ?? '';
+    return this.poProduct?.id === productId ? this.poProduct.unit ?? '' : '';
   }
 
   receivePo(po: any) {
     this.notice.set(null);
     this.formMode.set('none');
-    this.receiving.set([po]);
+    const ids: string[] = (po.lines ?? []).map((line: any) => line.product_id);
+    if (!ids.length) {
+      this.receiving.set([po]);
+      return;
+    }
+    // The form names each line, so it opens when the products are here.
+    this.productsById(ids).subscribe({
+      next: (products) => {
+        this.receiveProducts.set(products);
+        this.receiving.set([po]);
+      },
+      error: () => this.notice.set({ text: this.i18n.translate('common.loadFailed'), error: true }),
+    });
   }
 
   receivedOk(pricesSaved: boolean) {
@@ -561,7 +574,10 @@ export class ProcurementPageComponent implements OnInit {
         this.formMode.set('none');
         this.editing = null;
         this.manyLines = false;
-        this.poSupplierId = po ? '' : this.poSupplierId;
+        if (po) {
+          this.poSupplierId = '';
+          this.poSupplier = null;
+        }
         this.poNo = '';
         this.poUnitCost = null;
         this.poPack = null;

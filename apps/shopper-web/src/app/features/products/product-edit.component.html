@@ -42,15 +42,8 @@
       </label>
       <app-shopper-button variant="outline" (btnClick)="addCategory()">+</app-shopper-button>
     </div>
-    <label class="field">
-      <span class="field__label">{{ 'products.supplier' | transloco }}</span>
-      <select class="field__control" [(ngModel)]="supplierId">
-        <option value="">—</option>
-        @for (s of suppliers(); track s.id) {
-          <option [value]="s.id">{{ s.name_en }}</option>
-        }
-      </select>
-    </label>
+    <app-picker [heading]="'products.supplier' | transloco" [find]="findSuppliers" [show]="supplierName"
+      [value]="supplier()" (picked)="supplierId = $event?.id ?? ''" />
   </div>
 
   <h4 class="field__label mt-5">{{ 'products.customFields' | transloco }}</h4>

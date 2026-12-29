@@ -43,6 +43,7 @@
    ```
 2. **Apply Migrations** (01 to 058). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
    - **Deploy the web app together with the API that needs 043.** Collections now name an invoice. A web build from before session S4 does not send one, so its collection form is refused (422).
+   - 076 and its API return long lists in pages. Release them together with the web and till builds that page (plan sessions V23 to V25); older ones show only the first 100 rows of a list.
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
    - 033 fixes stock-in. Since 013, every stock-in failed on a real database. 033 also gives each product that has stock but no cost layer one layer at its average or buy price, so its sales are no longer costed at 0.

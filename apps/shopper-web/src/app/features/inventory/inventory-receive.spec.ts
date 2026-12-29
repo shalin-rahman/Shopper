@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { shopToday } from '../../core/shop-date';
-import { TestBed } from '@angular/core/testing';
+import { SEARCH_WAIT_MS } from '../../shared/paged-list';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -325,6 +326,42 @@ describe('ExpiryPanelComponent at night', () => {
     expect(panel.expired(batch('2026-12-31'))).toBeTrue();
     expect(panel.expired(batch('2027-01-01'))).toBeFalse();
   });
+});
+
+describe('InventoryPageComponent product and supplier', () => {
+  it('asks the server for the typed SKU instead of loading every product', fakeAsync(() => {
+    TestBed.configureTestingModule({
+      imports: [InventoryPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {} }, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+      })],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(InventoryPageComponent);
+    const page = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    const products = () => http.match((r) => r.url === '/api/v1/tenant/products');
+    expect(products()).toEqual([]);
+    http.expectNone((r) => r.url === '/api/v1/tenant/suppliers');
+
+    page.sku = 'MI';
+    page.skuChanged();
+    page.sku = 'MILK';
+    page.skuChanged();
+    tick(SEARCH_WAIT_MS);
+    const [exact, found] = products();
+    expect(exact.request.params.get('code')).toBe('MILK');
+    expect(found.request.params.get('q')).toBe('MILK');
+    exact.flush([{ id: 'p1', sku: 'MILK' }]);
+    found.flush([{ id: 'p2', sku: 'AMILK' }, { id: 'p1', sku: 'MILK' }]);
+    expect(page.products().map((p) => p.id)).toEqual(['p1', 'p2']);
+    expect(page.chosen().id).toBe('p1');
+
+    page.chooseSupplier({ id: 's1', name_en: 'Mill' });
+    expect(page.supplierId).toBe('s1');
+    page.toggleMode('receive');
+    expect(page.supplier).toBeNull();
+  }));
 });
 
 describe('InventoryPageComponent suggested price', () => {

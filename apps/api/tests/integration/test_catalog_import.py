@@ -57,6 +57,14 @@ async def test_catalog_import(live_settings):
                     assert res.status_code == 200, res.text
                     return res.json()
 
+                async def all_products():
+                    found = []
+                    while True:
+                        res = await client.get(f"/v1/tenant/products?limit=500&offset={len(found)}", headers=auth)
+                        found += res.json()
+                        if len(found) >= int(res.headers["X-Total-Count"]):
+                            return found
+
                 one = await load(skus=["STD-RIC-001"], prices={"STD-RIC-001": "72.50"}, vat_rate_pct="5")
                 assert (one["created"], one["skipped"], one["categories_created"]) == (1, 0, 1)
 
@@ -79,7 +87,7 @@ async def test_catalog_import(live_settings):
                 again = await load(all=True, expense_categories=True)
                 assert (again["created"], again["expense_categories_created"]) == (0, 0)
 
-                products = (await client.get("/v1/tenant/products", headers=auth)).json()
+                products = await all_products()
                 assert len(products) == total
                 rice = next(p for p in products if p["sku"] == "STD-RIC-001")
                 assert float(rice["sell_price"]) == 72.5 and float(rice["vat_rate_pct"]) == 5
@@ -131,7 +139,7 @@ async def test_catalog_import(live_settings):
                 assert made.json() == {"created": 4, "skipped": 0}, made.text
                 assert (await client.post(url, json=grid, headers=auth)).json() == {"created": 0, "skipped": 4}
 
-                products = (await client.get("/v1/tenant/products", headers=auth)).json()
+                products = await all_products()
                 group = [p for p in products if p["variant_group"] == style.json()["id"]]
                 variants = [p for p in group if p["size"]]
                 assert len(group) == 5 and len({p["barcode"] for p in variants}) == 4

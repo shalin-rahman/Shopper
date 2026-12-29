@@ -3661,3 +3661,66 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 - apps/api/services/checkout_link.py
 
 **Done.** 2026-12-29, no migration. `CORS_ALLOW_ORIGINS` is now empty by default, in the API and in Compose: with a real root domain that allows no other site, without one it allows all. A `*` anywhere in the list is refused with a real domain. A token without `tid` is still 403, from the tenant check, not 401. The old checkout-link signature is accepted until 2028-01-31. Outside Files: `sub` in the tokens of `tests/conftest.py`, `tests/api/test_api_smoke.py` and `tests/integration/test_rls_isolation.py`, and `docs/openapi.json`.
+
+# V23. DB+API: long lists in pages, no query per row, indexes
+
+**Needs:** U13, U14 (they change these lists). Released together with V24 and V25. **Files:** new index migration and static test; `apps/api/routers/procurement.py`, `customers.py`, `suppliers.py`, `products.py`, `pos.py`; `main.py`; new `apps/api/scripts/seed_large.py` (scratch database only); `tests/integration`; `docs/openapi.json`.
+
+**Read first:** `routers/invoices.py` (the list: the paging to copy); `procurement.py` (`list_purchase_orders`). Test to copy: the invoice list test.
+
+**Facts (2026-12-26):** only invoices and a few reports are paged. Products, customers, suppliers, purchase orders, supplier payments, returns, collections and `/pos/sync` return every row; purchase orders also run one query per order. Search uses `ILIKE` without a trigram index. The API sends no gzip itself (the gateways do).
+
+**Rules**
+1. Measure first: seed 20,000 products, 5,000 customers, 100,000 invoices; record time and size of each list and report, and `EXPLAIN` the ones over 500 ms. Numbers go into the finished-sessions note.
+2. These lists take `limit` (default 100, at most 500), `offset` and `q`, and send `X-Total-Count`. The body stays an array.
+3. Purchase order lines are read in one query.
+4. Add indexes only where `EXPLAIN` shows the need; candidates: tenant and date on invoices, purchase orders, payments, expenses, collections; `po_lines(po_id)`; `invoice_lines(product_id)`; `pg_trgm` for names (check Neon and Compose have the extension).
+5. `/pos/sync` takes `since` and then returns only rows changed or removed since it, with the server time to send next; without `since` it answers as now. Needs `updated_at` on those tables: add where missing.
+
+**Tests:** paging and totals; search; one query for 50 orders' lines; sync after a change, a removal and nothing. Times of rule 1 again after.
+
+## Where things are
+
+- apps/api/routers/procurement.py, customers.py, suppliers.py, products.py, pos.py (`pos_sync_data`), invoices.py
+
+**Done.** 2026-12-29, migration 076. Lists take `limit`/`offset`/`q` and send `X-Total-Count` (`core/paging.py`); `/pos/sync` takes `since` and returns `server_time` and, with `since`, `removed`. Also touched: `core/paging.py` (new), `services/party.py`, `test_pos_sync.py`, `test_migration_076.py`. Measured on 20,000 products, 5,000 customers, 500 suppliers, 100,000 invoices, 5,000 POs (ms/kB, before -> after): products 911/15224 -> 64/76; customers 2109/2851 -> 476/57; suppliers 167/346 -> 134/69; purchase orders 26526/5405 -> 121/108; supplier payments 118/2061 -> 27/41; supplier returns 23/105 -> 18/21; collections 243/3164 -> 55/32; full pos/sync 3133/8629 -> 1786/8629; sync since now 581/1; invoices page 123 -> 28. Not changed: sales report about 6 s (mostly Python), full sync 1.8 s.
+
+# V28. Web: Angular 19 or later
+
+**Needs:** V11 (the audit and its exception list). **Files:** `apps/shopper-web/package.json`, `package-lock.json`, `angular.json`, `eslint.config.js`; the files the Angular migrations change; `.github/workflows/audit.yml`; `README.md`, `docs/ARCHITECTURE_MAP.md`, `AGENTS.md` (version).
+
+**Read first:** `EXCEPTIONS` in `.github/workflows/audit.yml`; `package.json`. No example test.
+
+**Facts (2026-12-28):** the web runs on Angular 17. 14 known faults are fixed only in version 19 or later. They are in parts the web does not use, so they are accepted in `audit.yml` until 2027-03-28; after that day the audit fails.
+
+**Rules**
+1. One major version at a time with `ng update`; build and unit tests pass before the next one. Stop at the lowest supported version that clears the 14 faults.
+2. Only what the upgrade needs: no switch to new template syntax or other rewrites.
+3. Remove the 14 Angular lines from `EXCEPTIONS`. If one cannot go, it keeps a reason and gets a new date.
+4. The content security policy of V9 still holds (`e2e/csp.spec.ts`), and component styles stay in their limits.
+
+**Tests:** unit tests, `ng build`, `npm run lint` and e2e with no lower counts; `npm audit --omit=dev --audit-level=high` is clean without the Angular exceptions; main pages at 360 px in Bangla.
+
+**Done.** 2026-12-29, Angular 21 (19 leaves advisories up to 19.2.25 open, and versions before 21 are out of support). One `ng update` per major version; the template and `standalone` rewrites were reverted (rule 2), and `provideZoneChangeDetection()` added. The 14 lines left `audit.yml`. `package-lock.json` is written by npm 10, as Node 20 in Docker and CI reads it. 382 unit and 115 e2e tests, build and lint pass; initial bundle 437 -> 477 kB (warning at 500). Three moderate audit findings remain under transloco. `eslint.config.js`, `@angular-eslint` 17 and `README.md` were not changed.
+
+# V24. Web: paged lists and search on the server
+
+**Needs:** V23. Released together. **Files:** the pages that read the lists of V23 and their services; `angular.json` only if a budget changes; `en.json`, `bn.json`; `e2e`.
+
+**Read first:** the invoice list page (paging to copy); the product list page. Test to copy: its spec.
+
+**Facts (2026-12-26):** list pages fetch every row and filter in the browser. Routes are already lazy. Few components use `OnPush`; some `@for` have no useful `track`.
+
+**Rules**
+1. One shared pager and search box; search waits 300 ms and cancels the earlier request.
+2. Pickers (product, customer, supplier) ask the server with `q`; none loads the whole list.
+3. Every `@for` tracks an id.
+4. Record the initial bundle size before and after; do not raise the budgets.
+
+**Tests:** unit tests for pager and picker; e2e with more than one page of products; `ng build`; 360 px in Bangla.
+
+## Where things are
+
+- apps/shopper-web/src/app: the list pages and their services
+
+**Done.** 2026-12-29. `shared/paged-list.ts`, `picker` and `list-controls` components; list pages and pickers page and search on the server. API additions the pages needed: products `code`/`ids`/`sellable`/`with_packs` and `packs`, `customer_name` on invoices, `GET` one customer or supplier, names on collections, orders and payments, `po_no` on debit notes. Initial bundle 476.60 -> 477.49 kB (warning at 500). Found: two identical inline `styles` in one file made `ng build` never exit. Price tags cover the shown page when nothing is ticked. An edited supplier payment on a later page may still show its old row.

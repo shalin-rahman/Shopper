@@ -7,7 +7,7 @@
 [![license: MIT](https://img.shields.io/badge/license-MIT-green)](../LICENSE)
 ![status: pre-release](https://img.shields.io/badge/status-pre--release-orange)
 ![API: FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
-![Web: Angular 17](https://img.shields.io/badge/web-Angular%2017-dd0031)
+![Web: Angular 21](https://img.shields.io/badge/web-Angular%2021-dd0031)
 ![Mobile: Flutter](https://img.shields.io/badge/mobile-Flutter-02569b)
 
 Shopper is in active development and has no tagged release. The business requirements are in [docs/ShopperRequirements.md](ShopperRequirements.md).

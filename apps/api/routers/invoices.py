@@ -350,8 +350,16 @@ async def list_invoices(
             LIMIT $1 OFFSET $2
         """
         rows = await conn.fetch(f"{with_links(page)} ORDER BY page.created_at DESC, page.id DESC", *args)
-    
-    return [_row_to_out(r) for r in rows]
+        # The page shows names without loading every customer.
+        names = dict(await conn.fetch(
+            "SELECT id, COALESCE(NULLIF(name_en, ''), code) FROM tenant_data.customers WHERE id = ANY($1::uuid[])",
+            [r["customer_id"] for r in rows if r["customer_id"]],
+        ))
+
+    invoices = [_row_to_out(r) for r in rows]
+    for invoice in invoices:
+        invoice.customer_name = names.get(invoice.customer_id)
+    return invoices
 
 
 @router.get("/salespeople")

@@ -1,8 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { finalize } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { LocaleService } from '../../core/i18n/locale.service';
@@ -14,6 +15,8 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/tax-numbers.component';
 import { wrongContact } from '../../shared/contact';
+import { ListPagerComponent, ListSearchComponent } from '../../shared/components/list-controls.component';
+import { PagedList, getPage } from '../../shared/paged-list';
 import { PartyRow, dayText, dueText } from '../../shared/party';
 
 /** Papers and where the shop pays this supplier: all optional, and named as the API names them. */
@@ -32,7 +35,7 @@ function detailsForm(row?: any): Details {
 @Component({
   selector: 'app-suppliers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent, ListSearchComponent, ListPagerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -128,6 +131,7 @@ function detailsForm(row?: any): Details {
       }
 
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
+        <app-list-search class="mb-4 block max-w-xs" [list]="list" />
         @if (loading()) {
           <div class="py-20 flex justify-center">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
@@ -163,20 +167,26 @@ function detailsForm(row?: any): Details {
               </div>
             </ng-template>
           </app-shopper-data-grid>
+          <app-list-pager [list]="list" />
         }
       </div>
     </div>
   `
 })
-export class SuppliersPageComponent implements OnInit {
+export class SuppliersPageComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   private readonly auth = inject(AuthService);
   private readonly locale = inject(LocaleService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/suppliers`;
 
-  suppliers = signal<any[]>([]);
-  loading = signal(false);
+  readonly list = new PagedList<any>((query) =>
+    getPage<any>(this.http, this.base, query).pipe(finalize(() => this.answered.set(true))),
+  );
+  readonly suppliers = this.list.items;
+  /** Only the first answer takes the list's place: a search keeps its box. */
+  private readonly answered = signal(false);
+  readonly loading = computed(() => !this.answered() && this.list.loading());
   saving = signal(false);
   showForm = signal(false);
   editingId = signal<string | null>(null);
@@ -214,15 +224,11 @@ export class SuppliersPageComponent implements OnInit {
   }
 
   loadSuppliers() {
-    this.loading.set(true);
-    this.http.get<any>(this.base).subscribe({
-      next: (res) => {
-        const list = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
-        this.suppliers.set(list);
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false)
-    });
+    this.list.load();
+  }
+
+  ngOnDestroy() {
+    this.list.destroy();
   }
 
   openCreate() {

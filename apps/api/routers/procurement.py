@@ -2,7 +2,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 import asyncpg
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from core.dependencies import AccountantDep, AdminDep, BranchDep, ManagerDep
 from schemas import (
     POCreate, POOut, POLineOut, 
@@ -10,6 +10,7 @@ from schemas import (
     DebitNoteOut, POEdit, POReceive, SupplierPaymentEdit
 )
 from core.clock import shop_today
+from core.paging import PageDep, fetch_page
 from core.tenant_context import TenantCtxDep
 from services import voids
 from services.ledger import PAYABLE, money_account_for, post_pair, post_receipt
@@ -433,6 +434,8 @@ async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch,
         )
     return row
 
+_SUPPLIER_NAMES = "s.name_en AS supplier_en, s.name_bn AS supplier_bn"
+
 # A payment with who cancelled it.
 _PAYMENTS = """
     SELECT p.*, (SELECT full_name FROM tenant_data.staff WHERE id = p.voided_by) AS voided_by_name
@@ -529,34 +532,50 @@ async def edit_supplier_payment(
 @router.get("/po", response_model=list[POOut])
 async def list_purchase_orders(
     ctx: TenantCtxDep, _auth: AccountantDep,
+    response: Response, page: PageDep,
     with_opening: bool = Query(False, description="Also the opening dues, which can be paid but were never ordered"),
 ):
     async with ctx.transaction() as conn:
-        rows = await conn.fetch(
-            "SELECT * FROM tenant_data.purchase_orders WHERE $1 OR NOT is_opening ORDER BY created_at DESC",
-            with_opening,
+        rows = await fetch_page(
+            conn, response, page,
+            f"SELECT po.*, {_SUPPLIER_NAMES} FROM tenant_data.purchase_orders po"
+            " LEFT JOIN tenant_data.suppliers s ON s.id = po.supplier_id WHERE $1 OR NOT po.is_opening",
+            (with_opening,), search=("po_no", "supplier_en", "supplier_bn"), order="created_at DESC, id DESC",
         )
-        results = []
-        for r in rows:
-            lines = await conn.fetch("SELECT * FROM tenant_data.po_lines WHERE po_id = $1", r["id"])
-            results.append(_po_row_to_out(r, lines))
-        return results
+        lines: dict[UUID, list] = {}
+        for line in await conn.fetch(
+            "SELECT * FROM tenant_data.po_lines WHERE po_id = ANY($1::uuid[])", [r["id"] for r in rows]
+        ):
+            lines.setdefault(line["po_id"], []).append(line)
+        return [_po_row_to_out(r, lines.get(r["id"], [])) for r in rows]
 
 @router.get("/payments", response_model=list[SupplierPaymentOut])
-async def list_supplier_payments(ctx: TenantCtxDep, _auth: AccountantDep):
+async def list_supplier_payments(ctx: TenantCtxDep, _auth: AccountantDep, response: Response, page: PageDep):
     async with ctx.transaction() as conn:
-        rows = await conn.fetch(_PAYMENTS + " ORDER BY p.created_at DESC")
-        return [SupplierPaymentOut(**dict(r)) for r in rows]
+        rows = await fetch_page(
+            conn, response, page,
+            f"SELECT paid.*, {_SUPPLIER_NAMES} FROM ({_PAYMENTS}) paid"
+            " LEFT JOIN tenant_data.suppliers s ON s.id = paid.supplier_id"
+            f" WHERE {voids.current_only('supplier_payments', 'paid')}",
+            search=("payment_no", "ref_no", "supplier_en", "supplier_bn"), order="created_at DESC, id DESC",
+        )
+        return [SupplierPaymentOut(**r) for r in await voids.with_earlier(conn, rows, _PAYMENTS, "p")]
 
 @router.get("/returns", response_model=list[DebitNoteOut])
-async def list_purchase_returns(ctx: TenantCtxDep, _auth: AccountantDep):
+async def list_purchase_returns(ctx: TenantCtxDep, _auth: AccountantDep, response: Response, page: PageDep):
     async with ctx.transaction() as conn:
-        rows = await conn.fetch("SELECT * FROM tenant_data.debit_notes ORDER BY created_at DESC")
+        rows = await fetch_page(
+            conn, response, page,
+            "SELECT d.*, po.po_no FROM tenant_data.debit_notes d"
+            " LEFT JOIN tenant_data.purchase_orders po ON po.id = COALESCE(d.reference_id, d.po_id)",
+            search=("note_no", "reason", "po_no"), order="created_at DESC, id DESC",
+        )
         return [
             DebitNoteOut(
                 id=r["id"],
                 note_no=r["note_no"],
                 reference_id=r["reference_id"] or r["po_id"],
+                po_no=r["po_no"],
                 reason=r["reason"],
                 total_adjustment=r["total_adjustment"],
                 created_at=r["created_at"]

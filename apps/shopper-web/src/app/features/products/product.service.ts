@@ -1,6 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
+
+import { getPage, Page } from '../../shared/paged-list';
 import { environment } from '../../../environments/environment';
 
 export interface Product {
@@ -87,18 +89,25 @@ export function packPrice(pack: Pack, sellPrice: string | null): number {
   return Number(pack.sell_price ?? (Number(pack.factor) * Number(sellPrice ?? 0)).toFixed(2));
 }
 
+export interface SupplierName {
+  id: string;
+  name_en: string;
+}
+
+/** What the list endpoint narrows by; `code` is an exact barcode, SKU or QR payload. */
+export interface ProductQuery {
+  q?: string;
+  limit?: number;
+  offset?: number;
+  code?: string;
+  ids?: string[];
+  sellable?: boolean;
+  with_packs?: boolean;
+}
+
 /** Below the level the shop wants to reorder at. */
 export function isLowStock(p: Product): boolean {
   return p.reorder_level != null && Number(p.stock_quantity) <= Number(p.reorder_level);
-}
-
-/** Search is client-side: the list endpoint has no query param. */
-export function filterProducts(items: Product[], q: string): Product[] {
-  const needle = q.trim().toLowerCase();
-  if (!needle) return items;
-  return items.filter((p) =>
-    [p.sku, p.name_en, p.name_bn, p.barcode, p.brand, p.manufacturer, p.size, p.color].some((v) => v?.toLowerCase().includes(needle)),
-  );
 }
 
 @Injectable({ providedIn: 'root' })
@@ -106,8 +115,8 @@ export class ProductService {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiBaseUrl;
 
-  list(): Observable<Product[]> {
-    return this.http.get<Product[]>(`${this.base}/v1/tenant/products`);
+  page(query: ProductQuery): Observable<Page<Product>> {
+    return getPage<Product>(this.http, `${this.base}/v1/tenant/products`, query);
   }
 
   create(body: ProductCreateBody): Observable<Product> {
@@ -150,8 +159,14 @@ export class ProductService {
     return this.http.patch<Pack>(`${this.base}/v1/tenant/products/${productId}/packs/${packId}`, body);
   }
 
-  suppliers(): Observable<{ id: string; name_en: string }[]> {
-    return this.http.get<{ id: string; name_en: string }[]>(`${this.base}/v1/tenant/suppliers`);
+  suppliers(q: string): Observable<SupplierName[]> {
+    return getPage<SupplierName>(this.http, `${this.base}/v1/tenant/suppliers`, { q, limit: 20 }).pipe(
+      map((page) => page.items),
+    );
+  }
+
+  supplier(id: string): Observable<SupplierName> {
+    return this.http.get<SupplierName>(`${this.base}/v1/tenant/suppliers/${id}`);
   }
 
   /** A PDF of price tags: one per page for a label printer, or 24 on an A4 sheet. */

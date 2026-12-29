@@ -26,20 +26,14 @@
   - [ ] Render takes the visitor address from a header that may be forged: trust only a safe one.
   - [ ] Compose opens database, Redis (no password) and API ports to all, with default passwords: bind to localhost, require passwords.
 - [ ] Gateway accounts have no web form (V21): a shop's admin can save them only with `PATCH /v1/tenant/settings`.
-  - [ ] Gateway passwords and private keys are plain text, also in backups: encrypt them, existing rows too, and never return them.
-  - [ ] Dependencies are not locked, test packages are in the image, a local `.env` can be copied into it: lock, split, add `.dockerignore`.
+  - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
 - [ ] V22: phone backup of app data, customers in plain storage, HTTPS only.
   - [ ] Android can back up the app's data off the phone: switch it off.
   - [ ] Nothing forces HTTPS in a release build: refuse `http`.
   - [ ] Till customers (names, phones, dues) are in plain storage: move them to the local database.
   - [ ] Release builds are not obfuscated: obfuscate.
-- [ ] V23, V24: lists in pages, a query per order, indexes, delta sync; web paging.
-  - [ ] Most lists return every row: page and search them (measure first on large data).
-  - [ ] Purchase orders run one query per order: one query.
-  - [ ] Name search has no trigram index, and some date indexes seem missing: add what `EXPLAIN` shows.
-  - [ ] The till downloads everything at each sync: send only changes.
-  - [ ] V24: web pages and pickers load whole lists: page and search on the server.
 - [ ] V25: phone with many products (1,000 limit).
+  - [ ] The till downloads everything at each sync: send `since` (the API takes it since V23).
   - [ ] One phone method reads at most 1,000 products: remove the limit.
   - [ ] Products are filtered in memory with no local index: query and index.
   - [ ] Sync downloads everything: ask only for changes.
@@ -52,7 +46,6 @@
   - [ ] The web keeps the admin key and sign-in token in `sessionStorage`, readable by injected script (the CSP lowers the risk).
   - [ ] Backups kept on the server's volume are not encrypted (the off-site copy is).
   - [ ] Tokens name no issuer or audience.
-- [ ] V28: Angular 19 or later: 14 known faults in Angular 17 are accepted in `audit.yml` until 2027-03-28.
 - [ ] V6: Gate: pilot shop.
 
 ### Waits for something outside

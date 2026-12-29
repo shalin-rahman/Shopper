@@ -5,7 +5,7 @@ from uuid import UUID
 
 import pytest
 
-from routers.pos import pos_sync_data
+from routers.pos import sync_payload
 
 SHOP = UUID("00000000-0000-0000-0000-0000000000b2")
 TENANT = UUID("00000000-0000-0000-0000-0000000000a1")
@@ -38,6 +38,12 @@ class Conn:
         if "product_categories" in sql:
             return [{"id": UUID(int=5), "name_en": "Food", "name_bn": None}]
         return [{"id": UUID(int=1), "stock_quantity": 3, "unit": "kg"}]
+
+    async def fetchval(self, sql, *args):
+        return "2026-12-29T00:00:00+00:00"
+
+    async def execute(self, sql, *args):
+        pass
 
     async def fetchrow(self, sql, *args):
         if "sale_line_decimals" not in sql:
@@ -72,7 +78,7 @@ class Ctx:
 async def test_sync_reads_the_branch_stock_level():
     conn = Conn()
 
-    out = await pos_sync_data(Ctx(conn), None, Branch())
+    out = await sync_payload(Ctx(conn), Branch())
 
     sql, args = next(c for c in conn.calls if "FROM tenant_data.products" in c[0])
     assert "LEFT JOIN tenant_data.stock_levels sl ON sl.product_id = p.id AND sl.branch_id = $1" in sql
@@ -88,7 +94,7 @@ async def test_sync_reads_the_branch_stock_level():
 async def test_sync_sends_the_shop_default_vat_rate():
     conn = Conn()
 
-    out = await pos_sync_data(Ctx(conn), None, Branch())
+    out = await sync_payload(Ctx(conn), Branch())
 
     sql, args = next(c for c in conn.calls if "tenant_settings" in c[0])
     assert sql == "SELECT * FROM platform.tenant_settings WHERE tenant_id = $1"
@@ -101,7 +107,7 @@ async def test_sync_sends_the_shop_default_vat_rate():
 async def test_sync_sends_what_the_till_prints_about_the_shop():
     conn = Conn()
 
-    assert (await pos_sync_data(Ctx(conn), None, Branch()))["shop"] == {
+    assert (await sync_payload(Ctx(conn), Branch()))["shop"] == {
         "en": {"name": "Rahim Store", "header": ["12 Road", "BIN: 000123456-0101"], "payment": ["bKash: 01700"],
                "footer": ""},
         "bn": {"name": "Rahim Store", "header": ["12 Road", "বিআইএন: 000123456-0101"], "payment": ["বিকাশ: 01700"],
@@ -109,22 +115,22 @@ async def test_sync_sends_what_the_till_prints_about_the_shop():
     }
 
     conn.settings = None
-    out = await pos_sync_data(Ctx(conn), None, Branch())
+    out = await sync_payload(Ctx(conn), Branch())
     assert out["default_vat_rate_pct"] is None
     assert out["shop"]["en"] == {"name": "rahim", "header": [], "payment": [], "footer": ""}
 
 
 @pytest.mark.asyncio
 async def test_sync_sends_when_the_product_list_counts_as_old():
-    out = await pos_sync_data(Ctx(Conn()), None, Branch())
+    out = await sync_payload(Ctx(Conn()), Branch())
     assert (out["catalog_note_hours"], out["catalog_warn_hours"]) == (2, 48)
 
 
 @pytest.mark.asyncio
 async def test_sync_sends_how_long_sales_stay_on_the_phone():
-    assert (await pos_sync_data(Ctx(Conn()), None, Branch()))["phone_sale_days"] == 90
+    assert (await sync_payload(Ctx(Conn()), Branch()))["phone_sale_days"] == 90
 
 
 @pytest.mark.asyncio
 async def test_the_till_gets_the_limit_for_the_buyers_number():
-    assert (await pos_sync_data(Ctx(Conn()), None, Branch()))["buyer_number_from"] == Decimal("200000")
+    assert (await sync_payload(Ctx(Conn()), Branch()))["buyer_number_from"] == Decimal("200000")

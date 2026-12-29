@@ -173,3 +173,21 @@ async def test_sales_reports_equal_a_hand_worked_example_and_the_books(live_sett
         got = await client.get(AGES, params={"format": "xlsx"})
         sheet = list(openpyxl.load_workbook(io.BytesIO(got.content)).active.values)
         assert len(sheet) == 5 and D(str(sheet[-1][-1])) == 820
+
+
+@pytest.mark.asyncio
+async def test_shares_that_do_not_divide_still_add_up(live_settings):  # noqa: F811
+    async with _seeded_app() as (app, shops, _), _client(app, shops[0]["subdomain"]) as client:
+        client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+        product = await _create_product(client, {}, stock=5)
+        sold = await _sale(client, product, discount="30", customer_id=await _customer(client, "C1"))
+        for method in ("cash", "bkash"):
+            assert (await _pay(client, sold["id"], "10", payment_method=method)).status_code == 201
+
+        today = str(shop_today())
+        got = await client.get(SALES, params={"by": "method", "date_from": today, "date_to": today})
+        assert got.status_code == 200, got.text
+        # A cost of 60 over 10, 10 and 50 of 70.
+        assert {r["key"]: D(r["cost"]) for r in got.json()["rows"]} == {
+            "bkash": D("8.5714"), "cash": D("8.5715"), "due": D("42.8571")}
+        assert D(got.json()["totals"]["cost"]) == 60

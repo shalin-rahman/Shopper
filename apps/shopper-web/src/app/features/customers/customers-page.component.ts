@@ -2,11 +2,11 @@ import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, vie
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { Subscription, finalize, map } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
-import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
+import { EntryActionsComponent, EntryField } from '../../shared/components/entry-actions.component';
 import { LocaleService } from '../../core/i18n/locale.service';
 import { isManager } from '../../core/nav/nav-items';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
@@ -23,6 +23,9 @@ import {
 } from '../invoices/invoice.service';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
+import { ListPagerComponent, ListSearchComponent } from '../../shared/components/list-controls.component';
+import { PickerComponent } from '../../shared/components/picker.component';
+import { PagedList, getPage } from '../../shared/paged-list';
 
 /** A label and a list filter only: it changes no price. */
 const CUSTOMER_TYPES = ['retail', 'wholesale'] as const;
@@ -40,7 +43,7 @@ function creditChoice(row: any): CreditChoice {
 @Component({
   selector: 'app-customers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent, BankAccountPickerComponent, EntryActionsComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent, BankAccountPickerComponent, EntryActionsComponent, PickerComponent, ListSearchComponent, ListPagerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -147,15 +150,8 @@ function creditChoice(row: any): CreditChoice {
 
       @if (collectionForm(); as form) {
         <form #collectionBox (ngSubmit)="submitCollection()" class="grid grid-cols-1 md:grid-cols-2 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
-          <label class="field">
-            <span class="field__label">{{ 'invoices.cols.customer' | transloco }}</span>
-            <select [(ngModel)]="colCustomerId" (ngModelChange)="onCustomer()" [disabled]="!!form.applying" name="colCustomerId" class="field__control">
-              <option value="">—</option>
-              @for (c of customers(); track c.id) {
-                <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
-              }
-            </select>
-          </label>
+          <app-picker [heading]="'invoices.cols.customer' | transloco" [find]="findCustomers" [show]="customerLabel"
+                      [value]="colCustomer()" [disabled]="!!form.applying" (picked)="chooseCustomer($event)" />
           <label class="field">
             <span class="field__label">{{ 'customers.invoiceSearch' | transloco }}</span>
             <input [(ngModel)]="colSearch" (ngModelChange)="onSearch()" name="colSearch" type="search" maxlength="128" autocomplete="off" class="field__control" />
@@ -230,22 +226,25 @@ function creditChoice(row: any): CreditChoice {
       }
 
       <div class="bg-shopper-surface/50 rounded-[2rem] border border-shopper-border p-4 sm:p-8 backdrop-blur-sm">
-        @if (loading()) {
-          <div class="py-20 flex justify-center">
-            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
-          </div>
-        } @else {
-          <label class="field mb-4 max-w-xs">
+        <div class="mb-4 flex flex-wrap items-end gap-3">
+          <app-list-search class="w-full max-w-xs" [list]="list" />
+          <label class="field max-w-xs">
             <span class="field__label">{{ 'customers.type' | transloco }}</span>
-            <select [ngModel]="typeFilter()" (ngModelChange)="typeFilter.set($event)" class="field__control">
+            <select [ngModel]="typeFilter()" (ngModelChange)="filterType($event)" class="field__control">
               <option value="">{{ 'customers.types.all' | transloco }}</option>
               @for (t of types; track t) {
                 <option [value]="t">{{ 'customers.types.' + t | transloco }}</option>
               }
             </select>
           </label>
+        </div>
+        @if (loading()) {
+          <div class="py-20 flex justify-center">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-shopper-primary"></div>
+          </div>
+        } @else {
           <app-shopper-data-grid
-            [data]="shown()"
+            [data]="customers()"
             [columns]="columns"
           >
             <ng-template #cell let-row="row" let-col="col">
@@ -283,6 +282,7 @@ function creditChoice(row: any): CreditChoice {
               </div>
             </ng-template>
           </app-shopper-data-grid>
+          <app-list-pager [list]="list" />
         }
       </div>
 
@@ -291,6 +291,7 @@ function creditChoice(row: any): CreditChoice {
           <span class="h-2 w-2 rounded-full bg-shopper-primary"></span>
           {{ 'customers.collectionsHistory' | transloco }}
         </h3>
+        <app-list-search class="mb-4 block max-w-xs" [list]="paid" />
         <app-shopper-data-grid [data]="collections()" [columns]="collectionColumns">
           <ng-template #cell let-row="row" let-col="col">
             @switch (col.key) {
@@ -324,6 +325,7 @@ function creditChoice(row: any): CreditChoice {
             }
           </ng-template>
         </app-shopper-data-grid>
+        <app-list-pager [list]="paid" />
       </div>
     </div>
   `
@@ -337,16 +339,27 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   private readonly invoiceApi = inject(InvoiceService);
   readonly base = `${environment.apiBaseUrl}/v1/tenant/customers`;
 
-  customers = signal<any[]>([]);
+  readonly list = new PagedList<any>(
+    (query) => getPage<any>(this.http, this.base, { ...query, customer_type: this.typeFilter() })
+      .pipe(finalize(() => this.answered.set(true))),
+  );
+  readonly paid = new PagedList<any>((query) =>
+    getPage<any>(this.http, `${this.base}/collections`, query).pipe(map((page) => ({
+      total: page.total,
+      items: page.items.map((r) => ({ ...r, customer_name: r.customer_en || r.customer_code || r.customer_id })),
+    }))),
+  );
+  readonly customers = this.list.items;
+  readonly collections = this.paid.items;
   readonly types = CUSTOMER_TYPES;
   typeFilter = signal<CustomerType | ''>('');
-  /** The list below the forms; the forms themselves offer every customer. */
-  readonly shown = computed(() => {
-    const type = this.typeFilter();
-    return type ? this.customers().filter((c) => (c.customer_type ?? 'retail') === type) : this.customers();
-  });
-  collections = signal<any[]>([]);
-  loading = signal(false);
+  /** Only the first answer takes the list's place: a search keeps its box. */
+  private readonly answered = signal(false);
+  readonly loading = computed(() => !this.answered() && this.list.loading());
+  /** Whom the collection form is for. */
+  readonly colCustomer = signal<any>(null);
+  readonly findCustomers = (q: string) => getPage<any>(this.http, this.base, { q, limit: 20 }).pipe(map((page) => page.items));
+  readonly customerLabel = (c: any) => `${c.code} · ${c.name_en}`;
   saving = signal(false);
   showAddForm = signal(false);
   /** Open when set; `applying` is the old collection being tied to an invoice, if any. */
@@ -430,8 +443,8 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   ];
 
   collectionChanged() {
-    this.refreshDues();
-    this.loadCollections(this.customers());
+    this.list.load();
+    this.paid.load();
   }
 
   ngOnInit() {
@@ -440,38 +453,24 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.stopLoading();
+    this.list.destroy();
+    this.paid.destroy();
   }
 
   loadAll() {
-    this.loading.set(true);
-    this.http.get<any[]>(this.base).subscribe({
-      next: (res) => {
-        const list = Array.isArray(res) ? res : [];
-        this.customers.set(list);
-        this.loadCollections(list);
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false)
-    });
+    this.list.load();
+    this.paid.load();
   }
 
-  /** What each customer owes, after money came in. */
-  private refreshDues() {
-    this.http.get<any[]>(this.base).subscribe({
-      next: (rows) => this.customers.set(Array.isArray(rows) ? rows : []),
-      error: () => {}
-    });
+  filterType(type: CustomerType | '') {
+    this.typeFilter.set(type);
+    this.list.load(0);
   }
 
-  private loadCollections(custList: any[]) {
-    const byId = new Map(custList.map((c) => [c.id, c.name_en || c.code]));
-    this.http.get<any[]>(`${this.base}/collections`).subscribe({
-      next: (res) => {
-        const rows = Array.isArray(res) ? res : [];
-        this.collections.set(foldEdited<any>(rows).map((r) => ({ ...r, customer_name: byId.get(r.customer_id) ?? r.customer_id })));
-      },
-      error: () => {}
-    });
+  chooseCustomer(customer: any) {
+    this.colCustomer.set(customer);
+    this.colCustomerId = customer?.id ?? '';
+    this.onCustomer();
   }
 
   openCreate() {
@@ -626,6 +625,9 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.panel.set(null);
     this.colRequestId = newRequestId();
     this.colCustomerId = applying?.customer_id ?? '';
+    this.colCustomer.set(applying
+      ? { id: applying.customer_id, code: applying.customer_code ?? '', name_en: applying.customer_en ?? applying.customer_name }
+      : null);
     this.colMethod = 'cash';
     this.bankAccount = null;
     this.colRef = '';
@@ -780,8 +782,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
           text: this.i18n.translate(applying ? 'customers.applied' : 'customers.collectionSaved'),
           error: false,
         });
-        this.loadCollections(this.customers());
-        this.refreshDues();
+        this.collectionChanged();
       },
       error: (err: unknown) => {
         this.saving.set(false);

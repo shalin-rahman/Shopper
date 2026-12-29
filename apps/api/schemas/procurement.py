@@ -16,6 +16,8 @@ class DebitNoteOut(BaseModel):
     id: UUID
     note_no: str
     reference_id: UUID | None
+    # Filled by the list only.
+    po_no: str | None = None
     reason: str | None
     total_adjustment: Decimal
     created_at: datetime
@@ -170,6 +172,9 @@ class POReceive(BaseModel):
         return self
 
 class POOut(BaseModel):
+    # Filled by the lists only.
+    supplier_en: str | None = None
+    supplier_bn: str | None = None
     id: UUID
     tenant_id: UUID
     supplier_id: UUID
@@ -209,6 +214,9 @@ class SupplierPaymentEdit(VoidRequest):
     ref_no: str | None = None
 
 class SupplierPaymentOut(BaseModel):
+    # Filled by the lists only.
+    supplier_en: str | None = None
+    supplier_bn: str | None = None
     id: UUID
     tenant_id: UUID
     supplier_id: UUID
@@ -223,5 +231,7 @@ class SupplierPaymentOut(BaseModel):
     void_reason: str | None = None
     voided_by_name: str | None = None
     replaces_id: UUID | None = None
+    # Filled by the list only: what this row replaced, newest first.
+    earlier: list["SupplierPaymentOut"] = []
 
     model_config = {"from_attributes": True}

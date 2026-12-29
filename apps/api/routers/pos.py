@@ -3,10 +3,11 @@ import json
 import logging
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query, Response
+from fastapi.encoders import jsonable_encoder
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from core.clock import sale_time, shop_now
@@ -215,28 +216,64 @@ def _clash_number(order_number: str, order_id: str) -> str:
     return f"{order_number}-{hashlib.sha256(order_id.encode()).hexdigest()[:6]}"
 
 
+# The start of the oldest transaction still open: what it writes carries that time.
+_SYNC_TIME = """
+    SELECT COALESCE(MIN(xact_start), now()) FROM pg_stat_activity
+    WHERE datname = current_database() AND xact_start IS NOT NULL
+"""
+# For a product p with its stock row sl at the till's branch; $2 is since.
+_PRODUCT_CHANGED = """(p.updated_at >= $2 OR sl.updated_at >= $2 OR EXISTS (
+    SELECT 1 FROM tenant_data.product_packs k WHERE k.product_id = p.id AND k.updated_at >= $2))"""
+# Itself, a bill of theirs, or money from them.
+_CHANGED_CUSTOMERS = """
+    SELECT id FROM tenant_data.customers WHERE updated_at >= $1
+    UNION SELECT customer_id FROM tenant_data.invoices WHERE updated_at >= $1
+    UNION SELECT customer_id FROM tenant_data.customer_collections WHERE created_at >= $1 OR voided_at >= $1
+"""
+
+
 @router.get("/sync")
-async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
+async def pos_sync_data(
+    ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep,
+    since: Annotated[datetime | None, Query(description="server_time of the last sync")] = None,
+):
     """
     Returns a consolidated payload of products and categories for local mobile caching.
     stock_quantity is what the till's branch holds, 0 when it has no row.
     allow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.
     packs: boxes and the like. One without a sell_price costs its factor times the product's price.
     customers: for picking one at the till; `due` is what they owe now.
+    With since (the server_time of an earlier answer), products, categories and customers hold only
+    what changed from then on, and removed holds the ids of what the till should drop.
     """
+    # Written here: a whole shop is megabytes, and FastAPI's own pass over it takes longer than the queries.
+    body = json.dumps(await sync_payload(ctx, branch, since), default=jsonable_encoder,
+                      ensure_ascii=False, separators=(",", ":"))
+    return Response(body, media_type="application/json")
+
+
+async def sync_payload(ctx, branch, since: datetime | None = None) -> dict:
+    """What GET /sync answers with."""
     async with ctx.transaction() as conn:
+        # Read first. A change that commits during this sync began no earlier, so the next one has it.
+        server_time = await conn.fetchval(_SYNC_TIME)
+        await conn.execute("SET LOCAL jit = off")  # compiling the dues query costs more than running it
         branch_id = await branch.resolve(conn)
-        categories = await conn.fetch("SELECT id, name_en, name_bn FROM tenant_data.product_categories")
+        only_changed, args = ("", ()) if since is None else (" WHERE updated_at >= $1", (since,))
+        categories = await conn.fetch(
+            "SELECT id, name_en, name_bn FROM tenant_data.product_categories" + only_changed, *args
+        )
+        sellable = "p.is_active = true AND p.sell_price IS NOT NULL"
         products = await conn.fetch(
-            """
+            f"""
             SELECT p.id, p.category_id, p.sku, p.name_en, p.name_bn, p.sell_price, p.vat_rate_pct,
                    p.barcode, p.qr_payload, p.brand, p.manufacturer, p.unit, p.size, p.color, p.variant_group,
                    COALESCE(sl.quantity, 0) AS stock_quantity
             FROM tenant_data.products p
             LEFT JOIN tenant_data.stock_levels sl ON sl.product_id = p.id AND sl.branch_id = $1
-            WHERE p.is_active = true AND p.sell_price IS NOT NULL
+            WHERE {sellable if since is None else f"{sellable} AND {_PRODUCT_CHANGED}"}
             """,
-            branch_id,
+            branch_id, *args,
         )
         packs: dict[UUID, list[dict]] = {}
         for pack in await conn.fetch(
@@ -250,8 +287,24 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
         own_branch = await conn.fetchrow("SELECT * FROM tenant_data.branches WHERE id = $1", branch_id)
         decimals = await shop_rounding(conn, ctx.tenant_id)
         customers = await parties_with_dues(conn, CUSTOMER, "code")
+        if since is not None:
+            changed = {r["id"] for r in await conn.fetch(_CHANGED_CUSTOMERS, since)}
+            customers = [c for c in customers if c["id"] in changed]
+            removed = {
+                "products": [r["id"] for r in await conn.fetch(
+                    f"SELECT p.id FROM tenant_data.products p LEFT JOIN tenant_data.stock_levels sl"
+                    f" ON sl.product_id = p.id AND sl.branch_id = $1"
+                    f" WHERE NOT ({sellable}) AND {_PRODUCT_CHANGED}", branch_id, since,
+                )],
+                "categories": [r["record_id"] for r in await conn.fetch(
+                    "SELECT record_id FROM tenant_data.audit_log WHERE action = 'DELETE'"
+                    " AND table_name = 'tenant_data.product_categories' AND changed_at >= $1", since,
+                )],
+            }
 
     return {
+        "server_time": server_time,
+        **({} if since is None else {"removed": removed}),
         "branch_id": branch_id,
         # The till applies this rate to products that have none of their own.
         "default_vat_rate_pct": settings and settings["default_vat_rate_pct"],

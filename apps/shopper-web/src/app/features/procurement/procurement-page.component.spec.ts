@@ -88,12 +88,13 @@ describe('ProcurementPageComponent sending again', () => {
 
   it('shows the account or wallet that fits the payment method', () => {
     const { page } = make();
-    page.suppliers.set([
+    const rows = [
       { id: 's1', name_en: 'Mill', bank_name: 'Sonali', bank_account_no: '123', wallet_type: 'nagad', wallet_no: '01711000000' },
       { id: 's2', name_en: 'Farm' },
-    ] as never);
+    ];
     const shown = (supplier: string, method: string) => {
       page.paySupplierId = supplier;
+      page.paySupplier = rows.find((r) => r.id === supplier) ?? null;
       page.payMethod = method as never;
       return page.payTo();
     };
@@ -127,14 +128,23 @@ describe('ProcurementPageComponent sending again', () => {
 
   it('offers an opening due for payment, but not as an order or for a return', () => {
     const { page, http } = make();
+    const po = { supplier_id: 's1', supplier_en: 'Mill', status: 'received', balance_due: '5' };
+    const rows = [{ ...po, id: 'o2', po_no: 'OD-1', is_opening: true }];
+    const asked = () => http.expectOne((r) => r.method === 'GET' && r.url === '/api/v1/tenant/procurement/po');
+    let labels: string[] = [];
+    page.findPayable('').subscribe((found) => (labels = found.map(page.payableLabel)));
+    const payable = asked();
+    expect(payable.request.params.get('with_opening')).toBe('true');
+    payable.flush(rows);
+    expect(labels).toEqual(['party.kinds.opening_due · Mill']);
+
+    page.findOrders('PO').subscribe();
+    expect(asked().request.params.has('with_opening')).toBeFalse();
     page.loadAll();
-    http.expectOne('/api/v1/tenant/suppliers').flush({ items: [{ id: 's1', name_en: 'Mill' }] });
-    const po = { supplier_id: 's1', status: 'received', balance_due: '5' };
-    http.expectOne('/api/v1/tenant/procurement/po?with_opening=true').flush([
-      { ...po, id: 'o1', po_no: 'PO-1', is_opening: false }, { ...po, id: 'o2', po_no: 'OD-1', is_opening: true },
-    ]);
-    expect(page.pos().map((p) => p.id)).toEqual(['o1', 'o2']);
-    expect(page.orders().map((p) => p.id)).toEqual(['o1']);
+    const orders = asked();
+    expect(orders.request.params.has('with_opening')).toBeFalse();
+    orders.flush([{ ...po, id: 'o1', po_no: 'PO-1' }]);
+    expect(page.orders().map((p) => p.supplier_name)).toEqual(['Mill']);
   });
 });
 

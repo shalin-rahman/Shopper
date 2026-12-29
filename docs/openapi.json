@@ -1958,10 +1958,51 @@
             "title": "Created At",
             "type": "string"
           },
+          "customer_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Bn"
+          },
+          "customer_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Code"
+          },
+          "customer_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer En"
+          },
           "customer_id": {
             "format": "uuid",
             "title": "Customer Id",
             "type": "string"
+          },
+          "earlier": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CustomerCollectionOut"
+            },
+            "title": "Earlier",
+            "type": "array"
           },
           "id": {
             "format": "uuid",
@@ -2784,6 +2825,17 @@
           "note_no": {
             "title": "Note No",
             "type": "string"
+          },
+          "po_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Po No"
           },
           "reason": {
             "anyOf": [
@@ -4247,6 +4299,17 @@
             ],
             "title": "Customer Id"
           },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
           "delivered_by": {
             "anyOf": [
               {
@@ -5445,6 +5508,28 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "supplier_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Bn"
+          },
+          "supplier_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier En"
           },
           "supplier_id": {
             "format": "uuid",
@@ -6812,6 +6897,20 @@
           "name_en": {
             "title": "Name En",
             "type": "string"
+          },
+          "packs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PackOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packs"
           },
           "qr_payload": {
             "anyOf": [
@@ -10399,6 +10498,14 @@
             "title": "Created At",
             "type": "string"
           },
+          "earlier": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SupplierPaymentOut"
+            },
+            "title": "Earlier",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -10451,6 +10558,28 @@
               }
             ],
             "title": "Replaces Id"
+          },
+          "supplier_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Bn"
+          },
+          "supplier_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier En"
           },
           "supplier_id": {
             "format": "uuid",
@@ -15152,6 +15281,48 @@
               ],
               "title": "Customer Type"
             }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Part of a name or number",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or number",
+              "title": "Q"
+            }
           }
         ],
         "responses": {
@@ -15255,6 +15426,48 @@
                 }
               ],
               "title": "Customer Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Part of a name or number",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or number",
+              "title": "Q"
             }
           }
         ],
@@ -15584,6 +15797,52 @@
       }
     },
     "/v1/tenant/customers/{customer_id}": {
+      "get": {
+        "operationId": "get_customer_v1_tenant_customers__customer_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Customer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Customer",
+        "tags": [
+          "customers"
+        ]
+      },
       "patch": {
         "operationId": "update_customer_v1_tenant_customers__customer_id__patch",
         "parameters": [
@@ -19137,9 +19396,28 @@
     },
     "/v1/tenant/pos/sync": {
       "get": {
-        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.\nallow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.\npacks: boxes and the like. One without a sell_price costs its factor times the product's price.\ncustomers: for picking one at the till; `due` is what they owe now.",
+        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.\nallow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.\npacks: boxes and the like. One without a sell_price costs its factor times the product's price.\ncustomers: for picking one at the till; `due` is what they owe now.\nWith since (the server_time of an earlier answer), products, categories and customers hold only\nwhat changed from then on, and removed holds the ids of what the till should drop.",
         "operationId": "pos_sync_data_v1_tenant_pos_sync_get",
         "parameters": [
+          {
+            "description": "server_time of the last sync",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "server_time of the last sync",
+              "title": "Since"
+            }
+          },
           {
             "in": "header",
             "name": "x-shopper-branch",
@@ -19191,6 +19469,50 @@
     "/v1/tenant/procurement/payments": {
       "get": {
         "operationId": "list_supplier_payments_v1_tenant_procurement_payments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Part of a name or number",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or number",
+              "title": "Q"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -19205,6 +19527,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -19427,6 +19759,48 @@
               "description": "Also the opening dues, which can be paid but were never ordered",
               "title": "With Opening",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Part of a name or number",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or number",
+              "title": "Q"
             }
           }
         ],
@@ -19751,6 +20125,50 @@
     "/v1/tenant/procurement/returns": {
       "get": {
         "operationId": "list_purchase_returns_v1_tenant_procurement_returns_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Part of a name or number",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or number",
+              "title": "Q"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -19765,6 +20183,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -19781,6 +20209,112 @@
     "/v1/tenant/products": {
       "get": {
         "operationId": "list_products_v1_tenant_products_get",
+        "parameters": [
+          {
+            "description": "A whole barcode, SKU or QR code, as scanned",
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A whole barcode, SKU or QR code, as scanned",
+              "title": "Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 500,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ids"
+            }
+          },
+          {
+            "description": "Only active products with a price",
+            "in": "query",
+            "name": "sellable",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only active products with a price",
+              "title": "Sellable",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "with_packs",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "With Packs",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Part of a name or number",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or number",
+              "title": "Q"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -19795,6 +20329,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -23066,6 +23610,50 @@
     "/v1/tenant/suppliers": {
       "get": {
         "operationId": "list_suppliers_v1_tenant_suppliers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Part of a name or number",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or number",
+              "title": "Q"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -23074,6 +23662,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -23197,6 +23795,52 @@
       }
     },
     "/v1/tenant/suppliers/{supplier_id}": {
+      "get": {
+        "operationId": "get_supplier_v1_tenant_suppliers__supplier_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supplier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Supplier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Supplier",
+        "tags": [
+          "procurement"
+        ]
+      },
       "patch": {
         "operationId": "update_supplier_v1_tenant_suppliers__supplier_id__patch",
         "parameters": [

@@ -1,16 +1,18 @@
-import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { bankRef } from '../bank-accounts';
 import { BankAccountPickerComponent } from './bank-account-picker.component';
+import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
 const account = (id: string, extra = {}) => ({ id, name: id, is_default: false, is_active: true, ...extra });
 
 describe('BankAccountPickerComponent', () => {
   const make = (items: object[]) => {
     TestBed.configureTestingModule({
-      imports: [BankAccountPickerComponent, HttpClientTestingModule, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
-    });
+    imports: [BankAccountPickerComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
+    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+});
     const fixture = TestBed.createComponent(BankAccountPickerComponent);
     fixture.detectChanges();
     TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/accounts/banks')).flush({ items });

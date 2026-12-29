@@ -1,17 +1,29 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { Observable, Subject, catchError, concatMap, map, of, switchMap } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { PickerComponent } from '../../shared/components/picker.component';
 import { lineTotals } from '../../shared/line-money';
-import { Pack, Product, filterProducts, packLabel, packPrice } from '../products/product.service';
+import { PagedList, getPage } from '../../shared/paged-list';
+import { Pack, Product, packLabel, packPrice } from '../products/product.service';
 import { InvoiceRow, InvoiceService, apiError, creditRefusal, newRequestId } from './invoice.service';
 
-/** A product as `/pos/sync` sends it: with its packs, so a box barcode is found without asking again. */
+/** A product with its packs, so a box barcode adds the box. */
 type SaleProduct = Product & { packs: Pack[] };
+
+export interface SaleCustomer {
+  id: string;
+  code: string;
+  name_en: string;
+  delivery_address?: string | null;
+}
+
+const SUGGESTED = 8;
 
 export interface FormLine {
   product: SaleProduct | null;
@@ -35,11 +47,11 @@ const num = (value: unknown): number => Number(value) || 0;
 @Component({
   selector: 'app-invoice-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, PickerComponent, ShopperButtonComponent],
   templateUrl: './invoice-form.component.html',
   styles: [':host { display: block; }'],
 })
-export class InvoiceFormComponent implements OnInit {
+export class InvoiceFormComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly api = inject(InvoiceService);
   private readonly i18n = inject(TranslocoService);
@@ -51,8 +63,7 @@ export class InvoiceFormComponent implements OnInit {
   @Output() replaced = new EventEmitter<InvoiceRow>();
   @Output() closed = new EventEmitter<void>();
 
-  readonly products = signal<SaleProduct[]>([]);
-  readonly customers = signal<{ id: string; code: string; name_en: string; delivery_address?: string | null }[]>([]);
+  readonly customer = signal<SaleCustomer | null>(null);
   readonly salespeople = signal<{ id: string; name: string }[]>([]);
   readonly error = signal<string | null>(null);
   readonly saving = signal(false);
@@ -64,6 +75,17 @@ export class InvoiceFormComponent implements OnInit {
   private billDecimals = 2;
 
   query = '';
+  /** What the server offers for the words typed so far. */
+  readonly suggest = new PagedList<SaleProduct>(
+    ({ q, limit }) => (q ? this.findProducts({ q, limit, sellable: true }) : of({ items: [], total: 0 })),
+    SUGGESTED,
+  );
+  /** Codes not answered yet: a scanner can be faster than the server, and lines keep the scan order. */
+  private readonly scans = new Subject<string>();
+  private pending = 0;
+  private readonly scanning = this.scans
+    .pipe(concatMap((code) => this.lookUp(code)))
+    .subscribe((scan) => this.scanned(scan));
   lines: FormLine[] = [];
   customerId = '';
   invoiceNo = '';
@@ -77,23 +99,22 @@ export class InvoiceFormComponent implements OnInit {
   /** What the API fills in on its own: only a change from it is sent. */
   private defaultTerms = '';
 
+  readonly findCustomers = (q: string): Observable<SaleCustomer[]> =>
+    getPage<SaleCustomer>(this.http, `${this.base}/customers`, { q, limit: 20 }).pipe(map((page) => page.items));
+
+  readonly customerName = (c: SaleCustomer): string => `${c.code} · ${c.name_en}`;
+
+  private findProducts(params: object) {
+    return getPage<SaleProduct>(this.http, `${this.base}/products`, { with_packs: true, ...params });
+  }
+
   ngOnInit(): void {
-    this.http.get<any>(`${this.base}/pos/sync`).subscribe({
-      next: (data) => {
-        this.defaultVat = num(data?.default_vat_rate_pct);
-        this.lineDecimals = data?.sale_line_decimals ?? 2;
-        this.billDecimals = data?.bill_total_decimals ?? 2;
-        this.products.set(Array.isArray(data?.products) ? data.products : []);
-        if (this.replacing) this.copy(this.replacing);
-      },
-      error: (err: unknown) => this.fail(err),
-    });
-    this.http.get<any[]>(`${this.base}/customers`).subscribe({
-      next: (rows) => this.customers.set(Array.isArray(rows) ? rows : []),
-      error: () => {},
-    });
+    if (this.replacing) this.load(this.replacing);
     this.http.get<any>(`${this.base}/settings`).subscribe({
       next: (settings) => {
+        this.defaultVat = num(settings?.default_vat_rate_pct);
+        this.lineDecimals = settings?.sale_line_decimals ?? 2;
+        this.billDecimals = settings?.bill_total_decimals ?? 2;
         this.defaultTerms = settings?.invoice_terms ?? '';
         if (!this.replacing) this.terms ||= this.defaultTerms;
       },
@@ -105,9 +126,30 @@ export class InvoiceFormComponent implements OnInit {
     });
   }
 
-  /** The same lines, customer and date: the admin changes only what was wrong. */
-  private copy(old: InvoiceRow): void {
+  ngOnDestroy(): void {
+    this.suggest.destroy();
+    this.scanning.unsubscribe();
+  }
+
+  /** The products and the customer of the invoice being corrected. */
+  private load(old: InvoiceRow): void {
     this.customerId = old.customer_id ?? '';
+    if (this.customerId) {
+      this.http.get<SaleCustomer>(`${this.base}/customers/${this.customerId}`).subscribe({
+        next: (customer) => this.customer.set(customer),
+        error: () => {},
+      });
+    }
+    const ids = [...new Set((old.lines ?? []).map((l) => l.product_id).filter((id): id is string => !!id))];
+    if (!ids.length) return this.copy(old, []);
+    this.findProducts({ ids, limit: ids.length }).subscribe({
+      next: ({ items }) => this.copy(old, items),
+      error: (err: unknown) => this.fail(err),
+    });
+  }
+
+  /** The same lines, customer and date: the admin changes only what was wrong. */
+  private copy(old: InvoiceRow, products: SaleProduct[]): void {
     this.notes = old.notes ?? '';
     this.discount = num(old.discount) || null;
     this.deliveryAddress = old.delivery_address ?? '';
@@ -116,7 +158,7 @@ export class InvoiceFormComponent implements OnInit {
     this.terms = old.terms ?? '';
     this.lines = (old.lines ?? []).map((l) => {
       const product = l.product_id
-        ? this.products().find((p) => p.id === l.product_id)
+        ? products.find((p) => p.id === l.product_id)
           ?? ({ id: l.product_id, sku: '', name_en: l.description, unit: '', packs: [] } as unknown as SaleProduct)
         : null;
       const pack = product?.packs?.find((p) => p.id === l.pack_id) ?? null;
@@ -132,17 +174,29 @@ export class InvoiceFormComponent implements OnInit {
     });
   }
 
-  chooseCustomer(id: string): void {
-    this.customerId = id;
+  chooseCustomer(customer: SaleCustomer | null): void {
+    this.customer.set(customer);
+    this.customerId = customer?.id ?? '';
     this.deliveryAddress = this.customerAddress();
   }
 
   private customerAddress(): string {
-    return this.customers().find((c) => c.id === this.customerId)?.delivery_address ?? '';
+    return this.customer()?.delivery_address ?? '';
   }
 
   matches(): SaleProduct[] {
-    return this.query.trim() ? (filterProducts(this.products(), this.query) as SaleProduct[]).slice(0, 8) : [];
+    return this.query.trim() ? this.suggest.items() : [];
+  }
+
+  type(text: string): void {
+    this.query = text;
+    this.suggest.search(text);
+  }
+
+  private clearSearch(): void {
+    this.query = '';
+    this.suggest.q = '';
+    this.suggest.load(0);
   }
 
   /** A scanner types the code and presses Enter: an exact code wins over a search by words. */
@@ -150,19 +204,43 @@ export class InvoiceFormComponent implements OnInit {
     event?.preventDefault();
     const code = this.query.trim();
     if (!code) return;
-    for (const product of this.products()) {
-      const pack = product.packs?.find((p) => p.barcode === code);
-      if (pack) return this.add(product, pack);
-    }
-    const exact = this.products().find((p) => [p.barcode, p.sku, p.qr_payload].includes(code));
-    const found = this.matches();
-    const product = exact ?? (found.length === 1 ? found[0] : null);
-    if (product) return this.add(product);
-    this.error.set(this.i18n.translate('invoices.counter.notFound'));
+    this.clearSearch();
+    this.pending++;
+    this.scans.next(code);
   }
 
-  add(product: SaleProduct, pack: Pack | null = null): void {
-    this.query = '';
+  private lookUp(code: string): Observable<{ code: string; found: SaleProduct | null; error?: unknown }> {
+    return this.findProducts({ code, sellable: true, limit: 2 }).pipe(
+      switchMap((exact) => {
+        if (exact.items.length) {
+          const boxed = exact.items.find((p) => p.packs?.some((k) => k.barcode === code));
+          return of(boxed ?? exact.items[0]);
+        }
+        return this.findProducts({ q: code, sellable: true, limit: 2 }).pipe(
+          map((words) => (words.total === 1 ? words.items[0] : null)),
+        );
+      }),
+      map((found) => ({ code, found })),
+      catchError((error: unknown) => of({ code, found: null, error })),
+    );
+  }
+
+  private scanned({ code, found, error }: { code: string; found: SaleProduct | null; error?: unknown }): void {
+    this.pending--;
+    if (found) return this.put(found, found.packs?.find((p) => p.barcode === code) ?? null);
+    // Give the words back to be corrected, unless something else was typed meanwhile.
+    if (!this.query) this.type(code);
+    if (error) this.fail(error);
+    else this.error.set(this.i18n.translate('invoices.counter.notFound'));
+  }
+
+  /** Picked from the suggestions. */
+  add(product: SaleProduct): void {
+    this.clearSearch();
+    this.put(product, null);
+  }
+
+  private put(product: SaleProduct, pack: Pack | null): void {
     this.error.set(null);
     const same = this.lines.find((l) => l.product?.id === product.id && (l.pack?.id ?? null) === (pack?.id ?? null));
     if (same) {
@@ -238,7 +316,8 @@ export class InvoiceFormComponent implements OnInit {
   }
 
   submit(sell: boolean): void {
-    if (this.saving()) return;
+    // A scanned line still on its way belongs on this bill.
+    if (this.saving() || this.pending) return;
     const problem = this.problem();
     if (problem) {
       this.error.set(this.i18n.translate(`invoices.counter.${problem}`));
@@ -254,13 +333,18 @@ export class InvoiceFormComponent implements OnInit {
     this.api.create({ ...this.body(), customer_id: this.customerId || null }).subscribe({
       next: (invoice) => {
         this.saving.set(false);
-        this.created.emit({ invoice, sell });
+        this.created.emit({ invoice: this.named(invoice), sell });
       },
       error: (err: unknown) => {
         this.saving.set(false);
         this.fail(err);
       },
     });
+  }
+
+  /** The answer about one invoice has no customer name; the form knows it. */
+  private named(invoice: InvoiceRow): InvoiceRow {
+    return { ...invoice, customer_name: invoice.customer_name ?? this.customer()?.name_en };
   }
 
   /** Asks before moving money already taken, and before passing a credit limit. */
@@ -277,7 +361,7 @@ export class InvoiceFormComponent implements OnInit {
     this.api.replace(this.replacing!.id, body).subscribe({
       next: (invoice) => {
         this.saving.set(false);
-        this.replaced.emit(invoice);
+        this.replaced.emit(this.named(invoice));
       },
       error: (err: unknown) => {
         const detail = err instanceof HttpErrorResponse ? err.error?.detail : null;

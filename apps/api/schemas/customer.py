@@ -104,6 +104,10 @@ class CollectionApply(BaseModel):
     request_id: UUID
 
 class CustomerCollectionOut(BaseModel):
+    # Filled by the list only.
+    customer_code: str | None = None
+    customer_en: str | None = None
+    customer_bn: str | None = None
     voided_at: datetime | None = None
     void_reason: str | None = None
     voided_by_name: str | None = None
@@ -116,5 +120,7 @@ class CustomerCollectionOut(BaseModel):
     reference_no: str | None
     notes: str | None
     created_at: datetime
+    # Filled by the list only: what this row replaced, newest first.
+    earlier: list["CustomerCollectionOut"] = []
 
     model_config = {"from_attributes": True}

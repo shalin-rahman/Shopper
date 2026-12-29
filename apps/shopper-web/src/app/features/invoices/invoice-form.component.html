@@ -7,15 +7,8 @@
     </label>
   }
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <label class="field">
-      <span class="field__label">{{ 'invoices.cols.customer' | transloco }}</span>
-      <select class="field__control" name="customerId" [disabled]="!!replacing" [ngModel]="customerId" (ngModelChange)="chooseCustomer($event)">
-        <option value="">{{ 'invoices.walkIn' | transloco }}</option>
-        @for (c of customers(); track c.id) {
-          <option [value]="c.id">{{ c.code }} · {{ c.name_en }}</option>
-        }
-      </select>
-    </label>
+    <app-picker [heading]="'invoices.cols.customer' | transloco" [placeholder]="'invoices.walkIn' | transloco"
+      [find]="findCustomers" [show]="customerName" [value]="customer()" [disabled]="!!replacing" (picked)="chooseCustomer($event)" />
     <label class="field">
       <span class="field__label">{{ 'invoices.cols.invoiceNo' | transloco }}</span>
       <input class="field__control" name="invoiceNo" maxlength="128" [(ngModel)]="invoiceNo" [placeholder]="'invoices.counter.numberAuto' | transloco" />
@@ -26,7 +19,7 @@
     <span class="field__label">{{ 'invoices.counter.search' | transloco }}</span>
     <!-- A sale starts with the search or the scanner. -->
     <!-- eslint-disable-next-line @angular-eslint/template/no-autofocus -->
-    <input class="field__control" name="query" data-testid="product-search" autocomplete="off" autofocus [(ngModel)]="query" (keydown.enter)="enter($event)" />
+    <input class="field__control" name="query" data-testid="product-search" autocomplete="off" autofocus [ngModel]="query" (ngModelChange)="type($event)" (keydown.enter)="enter($event)" />
   </label>
   @if (matches(); as found) {
     @if (found.length) {

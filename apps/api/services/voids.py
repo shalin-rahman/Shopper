@@ -93,6 +93,29 @@ async def replacement_of(conn, table: str, old_id: UUID):
     return await conn.fetchrow(f"SELECT * FROM tenant_data.{table} WHERE replaces_id = $1", old_id)
 
 
+def current_only(table: str, alias: str) -> str:
+    """SQL that leaves out a row an edit has replaced, so that a page holds only what stands."""
+    return (f"NOT EXISTS (SELECT 1 FROM tenant_data.{table} newer"
+            f" WHERE newer.tenant_id = {alias}.tenant_id AND newer.replaces_id = {alias}.id)")
+
+
+async def with_earlier(conn, rows, select: str, alias: str) -> list[dict]:
+    """Each row with the rows it replaced as `earlier`, newest first. `select` reads rows of that kind by `alias`."""
+    listed = [dict(row) for row in rows]
+    found: dict = {}
+    wanted = [row["replaces_id"] for row in listed if row["replaces_id"]]
+    while wanted:
+        batch = await conn.fetch(f"{select} WHERE {alias}.id = ANY($1::uuid[])", wanted)
+        found.update((row["id"], dict(row)) for row in batch)
+        wanted = [row["replaces_id"] for row in batch if row["replaces_id"] and row["replaces_id"] not in found]
+    for row in listed:
+        row["earlier"], older = [], row["replaces_id"]
+        while older in found:
+            row["earlier"].append(found[older])
+            older = found[older]["replaces_id"]
+    return listed
+
+
 class Joined:
     """A tenant context inside an open transaction, so an existing save function joins it."""
 

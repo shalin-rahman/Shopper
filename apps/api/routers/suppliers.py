@@ -2,13 +2,14 @@ import json
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 import asyncpg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from schemas import OpeningDueSet, PurchaseReturnCreate, DebitNoteOut, StatementOut, SupplierCreate, SupplierOut, SupplierUpdate
 from core.clock import shop_now
+from core.paging import PageDep, fetch_page
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchDep, ManagerDep
 from services.ledger import post_purchase_return
-from services.party import SUPPLIER, parties_with_dues, party_with_dues, set_opening_due
+from services.party import SUPPLIER, dues_query, party_with_dues, set_opening_due
 from services.payment_settlement import once_per_request, request_id_used
 from services.statement_pdf import StatementDep, answer_statement
 from services.stock import lock_products, record_movement, return_items, same_qty
@@ -27,7 +28,7 @@ def _row_to_out(row: asyncpg.Record) -> dict:
 
 
 @router.get("")
-async def list_suppliers(ctx: TenantCtxDep, _auth: AccountantDep):
+async def list_suppliers(ctx: TenantCtxDep, _auth: AccountantDep, response: Response, page: PageDep):
     from core.config import get_settings
     settings = get_settings()
 
@@ -36,7 +37,11 @@ async def list_suppliers(ctx: TenantCtxDep, _auth: AccountantDep):
         return {"items": seed_suppliers(ctx.subdomain or "demo")}
 
     async with ctx.transaction() as conn:
-        rows = await parties_with_dues(conn, SUPPLIER, "name_en")
+        await conn.execute("SET LOCAL jit = off")  # compiling the dues query costs more than running it
+        rows = await fetch_page(
+            conn, response, page, dues_query(SUPPLIER), (None,),
+            search=("code", "name_en", "name_bn", "phone"), order="name_en, id",
+        )
     return {"items": [SupplierOut(**_row_to_out(r)) for r in rows]}
 
 @router.post("", response_model=SupplierOut, status_code=201)
@@ -324,3 +329,11 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
         )
 
     return DebitNoteOut(**dict(dn_row))
+
+
+# Last, so that no fixed path is taken for an id.
+@router.get("/{supplier_id}", response_model=SupplierOut)
+async def get_supplier(ctx: TenantCtxDep, supplier_id: UUID, _auth: AccountantDep):
+    async with ctx.transaction() as conn:
+        row = await party_with_dues(conn, SUPPLIER, supplier_id)
+    return _row_to_out(row)

@@ -383,7 +383,11 @@
     "actions": "কাজ",
     "noResults": "এখনো দেখানোর কিছু নেই।",
     "previous": "আগের",
-    "next": "পরের"
+    "next": "পরের",
+    "search": "খুঁজুন",
+    "pageOf": "মোট {{total}}টির মধ্যে {{from}}–{{to}}",
+    "noMatch": "কিছু পাওয়া যায়নি।",
+    "loadFailed": "তালিকা আনা যায়নি। আবার চেষ্টা করুন।"
   },
   "accounting": {
     "banks": {

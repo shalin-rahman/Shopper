@@ -5,7 +5,7 @@ from uuid import UUID
 from decimal import Decimal
 
 import asyncpg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import Field
 
 from schemas import (
@@ -20,13 +20,14 @@ from schemas import (
 )
 from schemas.customer import CounterMethod, CreditTerms, CustomerType
 from core.clock import shop_today
+from core.paging import PageDep, fetch_page
 from core.tenant_context import TenantCtxDep
 from core.dependencies import MANAGER_ROLES, AccountantDep, AdminDep, BranchDep, ManagerDep, StaffDep
 from services import voids
 from services.buyer import link_customer
 from services.ledger import RECEIVABLE, post_money
 from services.party import (
-    CUSTOMER, credit_exceeded, lock_customers, parties_with_dues, party_with_dues, set_opening_due,
+    CUSTOMER, credit_exceeded, lock_customers, dues_query, party_with_dues, set_opening_due,
 )
 from services.payment_settlement import drawer_branch, lock_invoice, request_id_used, settle_invoice, reverse_settlement
 from services.statement_pdf import StatementDep, answer_statement
@@ -35,7 +36,10 @@ router = APIRouter(prefix="/v1/tenant/customers", tags=["customers"])
 
 
 @router.get("", response_model=list[CustomerOut])
-async def list_customers(ctx: TenantCtxDep, _auth: StaffDep, customer_type: CustomerType | None = None):
+async def list_customers(
+    ctx: TenantCtxDep, _auth: StaffDep, response: Response, page: PageDep,
+    customer_type: CustomerType | None = None,
+):
     from core.config import get_settings
     settings = get_settings()
 
@@ -59,8 +63,13 @@ async def list_customers(ctx: TenantCtxDep, _auth: StaffDep, customer_type: Cust
         ]
 
     async with ctx.transaction() as conn:
-        rows = await parties_with_dues(conn, CUSTOMER, "code")
-    return [_row_to_out(r) for r in rows if customer_type in (None, r["customer_type"])]
+        await conn.execute("SET LOCAL jit = off")  # compiling the dues query costs more than running it
+        rows = await fetch_page(
+            conn, response, page,
+            f"SELECT * FROM ({dues_query(CUSTOMER)}) dues WHERE $2::text IS NULL OR customer_type = $2",
+            (None, customer_type), search=("code", "name_en", "name_bn", "phone"), order="code, id",
+        )
+    return [_row_to_out(r) for r in rows]
 
 
 def _check_may_set_terms(body: CreditTerms, auth: dict) -> None:
@@ -181,7 +190,7 @@ async def customer_statement(ctx: TenantCtxDep, customer_id: UUID, _auth: StaffD
 
 
 _COLLECTION_SQL = """
-    SELECT c.id, c.customer_id, c.amount, c.payment_method, c.reference_no, c.notes, c.created_at,
+    SELECT c.id, c.customer_id, c.amount, c.payment_method, c.reference_no, c.notes, c.created_at, c.collection_date,
            c.voided_at, c.void_reason, c.replaces_id,
            (SELECT full_name FROM tenant_data.staff WHERE id = c.voided_by) AS voided_by_name,
            CASE WHEN c.voided_at IS NOT NULL THEN 0 ELSE c.amount - COALESCE((
@@ -304,22 +313,29 @@ async def apply_collection(
 
 
 @router.get("/collections", response_model=list[CustomerCollectionOut])
-async def list_collections(ctx: TenantCtxDep, _auth: StaffDep, customer_id: UUID | None = None):
+async def list_collections(
+    ctx: TenantCtxDep, _auth: StaffDep, response: Response, page: PageDep, customer_id: UUID | None = None,
+):
     """
     Lists customer collections history.
     """
-    query = _COLLECTION_SQL + " WHERE c.tenant_id = $1"
+    query = _COLLECTION_SQL + f" WHERE c.tenant_id = $1 AND {voids.current_only('customer_collections', 'c')}"
     args: list[object] = [ctx.tenant_id]
 
     if customer_id:
         query += " AND c.customer_id = $2"
         args.append(customer_id)
 
-    query += " ORDER BY c.collection_date DESC, c.created_at DESC"
-
     async with ctx.transaction() as conn:
-        rows = await conn.fetch(query, *args)
-    return [CustomerCollectionOut(**dict(r)) for r in rows]
+        rows = await fetch_page(
+            conn, response, page,
+            f"SELECT listed_c.*, cu.code AS customer_code, cu.name_en AS customer_en, cu.name_bn AS customer_bn"
+            f" FROM ({query}) listed_c LEFT JOIN tenant_data.customers cu ON cu.id = listed_c.customer_id",
+            tuple(args), search=("reference_no", "customer_code", "customer_en", "customer_bn"),
+            order="collection_date DESC, created_at DESC, id DESC",
+        )
+        listed = await voids.with_earlier(conn, rows, _COLLECTION_SQL, "c")
+    return [CustomerCollectionOut(**r) for r in listed]
 
 
 class CollectionEdit(voids.VoidRequest):
@@ -428,3 +444,10 @@ def _row_to_out(row: asyncpg.Record) -> CustomerOut:
     if isinstance(d.get("attributes"), str):
         d["attributes"] = json.loads(d["attributes"])
     return CustomerOut(**d)
+
+# Last, so that no fixed path is taken for an id.
+@router.get("/{customer_id}", response_model=CustomerOut)
+async def get_customer(ctx: TenantCtxDep, customer_id: UUID, _auth: StaffDep):
+    async with ctx.transaction() as conn:
+        row = await party_with_dues(conn, CUSTOMER, customer_id)
+    return _row_to_out(row)

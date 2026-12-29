@@ -54,6 +54,9 @@ These add to "Rules that broke things before" in AGENTS.md.
 - Release `066` with its API, after the migrations. Release order: migrations, then the API (image rebuilt), then web and app. A push can deploy to Render by itself: push when no shop is selling.
 - The gateways send a content security policy (V9): no inline scripts, no outside images or fonts. `e2e/csp.spec.ts` opens each page under it; add a new page there.
 - The API trusts `X-Real-IP` for the sign-in limit; only the gateways may set it.
+- Web lockfile: Docker and CI use Node 20 (npm 10), which refuses a lock written by npm 11 (`npm ci`: missing from lock file). After a dependency change, run `npm install --package-lock-only --ignore-scripts` in `node:20-alpine` mounted on `apps/shopper-web`.
+- Web (Angular 21): `provideZoneChangeDetection()` in `main.ts` is needed, the app is not zoneless. `ng update` rewrites templates and `standalone` flags; revert what the upgrade does not need.
+- Web build: two identical inline `styles` strings in one file leak an esbuild context, and `ng build` writes its output but never exits. Use `host: { style: ... }` or make them differ.
 - Playwright stops with ENOSPC on a full disk. `npx ng cache clean` in `apps/shopper-web` frees the build cache.
 
 ## Not tried

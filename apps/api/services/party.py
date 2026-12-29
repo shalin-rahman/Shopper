@@ -108,6 +108,11 @@ def _dues_sql(party: Party) -> str:
 _DUES_SQL = {party: _dues_sql(party) for party in (CUSTOMER, SUPPLIER)}
 
 
+def dues_query(party: Party) -> str:
+    """Every party with its dues, to filter and page. $1 is null."""
+    return _dues_sql(party)
+
+
 async def parties_with_dues(conn, party: Party, order_by: str) -> list[asyncpg.Record]:
     return await conn.fetch(f"{_DUES_SQL[party]} ORDER BY p.{order_by}", None)
 

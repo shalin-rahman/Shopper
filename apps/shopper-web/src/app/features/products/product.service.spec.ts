@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
-import { Product, ProductService, filterProducts } from './product.service';
+import { Product, ProductService } from './product.service';
 
 function product(overrides: Partial<Product>): Product {
   return {
@@ -30,37 +30,6 @@ function product(overrides: Partial<Product>): Product {
   };
 }
 
-describe('filterProducts', () => {
-  const watch = product({ id: 'a', sku: 'PROD-001', name_en: 'Smart Watch', barcode: '8901234' });
-  const rice = product({ id: 'b', sku: 'PROD-002', name_en: 'Basmati Rice', name_bn: 'বাসমতি চাল' });
-  const all = [watch, rice];
-
-  it('returns every product for a blank query', () => {
-    expect(filterProducts(all, '')).toEqual(all);
-    expect(filterProducts(all, '   ')).toEqual(all);
-  });
-
-  it('matches sku and English name without regard to case', () => {
-    expect(filterProducts(all, 'prod-002')).toEqual([rice]);
-    expect(filterProducts(all, 'WATCH')).toEqual([watch]);
-  });
-
-  it('matches the Bangla name and the barcode', () => {
-    expect(filterProducts(all, 'চাল')).toEqual([rice]);
-    expect(filterProducts(all, '8901')).toEqual([watch]);
-  });
-
-  it('matches brand, size and colour', () => {
-    const shirt = product({ id: 'c', name_en: 'Shirt', brand: 'Aarong', size: 'XL', color: 'Maroon' });
-    expect(filterProducts([shirt], 'aarong')).toEqual([shirt]);
-    expect(filterProducts([shirt], 'maroon')).toEqual([shirt]);
-  });
-
-  it('returns nothing when no product matches', () => {
-    expect(filterProducts(all, 'laptop')).toEqual([]);
-  });
-});
-
 describe('ProductService', () => {
   let service: ProductService;
   let http: HttpTestingController;
@@ -74,6 +43,13 @@ describe('ProductService', () => {
   });
 
   afterEach(() => http.verify());
+
+  it('looks suppliers up by name, reading them out of {items}', () => {
+    let names: string[] = [];
+    service.suppliers('ke').subscribe((rows) => (names = rows.map((s) => s.name_en)));
+    http.expectOne('/api/v1/tenant/suppliers?q=ke&limit=20').flush({ items: [{ id: 's1', name_en: 'Keya' }] });
+    expect(names).toEqual(['Keya']);
+  });
 
   it('setMarketplace sends a PATCH with only the marketplace flag', () => {
     let result: Product | undefined;

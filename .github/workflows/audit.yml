@@ -30,20 +30,6 @@ env:
   # After that day the check fails again: fix the package, or look at the fault again and give a new date.
   EXCEPTIONS: |
     CVE-2026-137940 2027-03-28 Pillow has no fixed version; needs ImageMath, which the API does not use
-    GHSA-39pv-4j6c-2g6v 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
-    GHSA-jhpw-976m-542j 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
-    GHSA-q6f4-qqrg-jv6x 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
-    GHSA-rgjc-h3x7-9mwg 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
-    GHSA-62vg-58rm-qff7 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
-    GHSA-ff3f-86qr-9cv3 2027-03-28 needs Angular 19 or later; server rendering only, which the web does not use
-    GHSA-g93w-mfhg-p222 2027-03-28 needs Angular 19 or later; Angular i18n attributes, which the web does not use
-    GHSA-jj27-h5hq-8x99 2027-03-28 needs Angular 19 or later; Angular i18n attributes, which the web does not use
-    GHSA-prjf-86w9-mfqv 2027-03-28 needs Angular 19 or later; Angular i18n attributes, which the web does not use
-    GHSA-jrmj-c5cx-3cw6 2027-03-28 needs Angular 19 or later; SVG in templates, which the web does not use
-    GHSA-v4hv-rgfq-gp49 2027-03-28 needs Angular 19 or later; SVG and MathML in templates, which the web does not use
-    GHSA-48r7-hpm6-gfxm 2027-03-28 needs Angular 19 or later; the date formats are fixed in the code
-    GHSA-p3vc-36g9-x9gr 2027-03-28 needs Angular 19 or later; the number formats are fixed in the code
-    GHSA-58c5-g7wp-6w37 2027-03-28 needs Angular 19 or later; the API uses no XSRF cookie
 
 jobs:
   exceptions:

@@ -6,10 +6,11 @@ from uuid import UUID, uuid4
 
 import asyncpg
 import asyncpg.exceptions
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from core.dependencies import BranchDep, ManagerDep, SettingsDep, StaffDep
+from core.paging import PageDep, fetch_page
 from core.tenant_context import TenantCtxDep
 from schemas import (
     BrandOut,
@@ -184,7 +185,13 @@ async def list_brands(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDep)
 
 
 @router.get("", response_model=list[ProductOut])
-async def list_products(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDep):
+async def list_products(
+    ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDep, response: Response, page: PageDep,
+    code: str | None = Query(None, max_length=256, description="A whole barcode, SKU or QR code, as scanned"),
+    ids: list[UUID] | None = Query(None, max_length=500),
+    sellable: bool = Query(False, description="Only active products with a price"),
+    with_packs: bool = False,
+):
     if ctx.dedicated_db is None and settings.testing:
         from utils.seed_loader import products as seed_products
         return [
@@ -192,15 +199,45 @@ async def list_products(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDe
             for p in seed_products(ctx.subdomain or "demo")
         ]
 
-    async with ctx.transaction() as conn:
-        rows = await conn.fetch(
-            f"""
-            SELECT {_COLUMNS}
-            FROM tenant_data.products
-            ORDER BY sku
-            """
+    where, args = [], []
+    if code:
+        args.append(code)
+        where.append(
+            "(p.barcode = $1 OR p.sku = $1 OR p.qr_payload = $1 OR EXISTS (SELECT 1 FROM tenant_data.product_packs k"
+            " WHERE k.product_id = p.id AND k.is_active AND k.barcode = $1))"
         )
-    return [_for_role(_row_to_out(r), _auth) for r in rows]
+    if ids:
+        args.append(ids)
+        where.append(f"p.id = ANY(${len(args)}::uuid[])")
+    if sellable:
+        where.append("p.is_active AND p.sell_price IS NOT NULL")
+    # A box's barcode finds its product; read only when there are words to look for.
+    pack_codes = (
+        "(SELECT string_agg(k.barcode, ' ') FROM tenant_data.product_packs k"
+        " WHERE k.product_id = p.id AND k.is_active)" if page.q else "NULL"
+    )
+    async with ctx.transaction() as conn:
+        rows = await fetch_page(
+            conn, response, page,
+            f"SELECT {_COLUMNS}, {pack_codes} AS pack_codes FROM tenant_data.products p"
+            + (f" WHERE {' AND '.join(where)}" if where else ""),
+            tuple(args),
+            search=("sku", "name_en", "name_bn", "barcode", "brand", "manufacturer", "size", "color",
+                    "qr_payload", "pack_codes"),
+            order="sku, id",
+        )
+        products = [_for_role(_row_to_out(r), _auth) for r in rows]
+        if with_packs:
+            packs: dict[UUID, list] = {product.id: [] for product in products}
+            for pack in await conn.fetch(
+                f"SELECT {_PACK_COLUMNS} FROM tenant_data.product_packs"
+                " WHERE is_active AND product_id = ANY($1::uuid[]) ORDER BY factor, name_en",
+                list(packs),
+            ):
+                packs[pack["product_id"]].append(PackOut(**dict(pack)))
+            for product in products:
+                product.packs = packs[product.id]
+    return products
 
 @router.get("/{product_id}", response_model=ProductOut)
 async def get_product(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):

@@ -1,6 +1,6 @@
 # ShopperWeb
 
-Staff web app for Shopper. Angular 17 (standalone components, signals), Tailwind 3.4, Transloco (English and Bangla).
+Staff web app for Shopper. Angular 21 (standalone components, signals), Tailwind 3.4, Transloco (English and Bangla).
 
 ## Commands
 

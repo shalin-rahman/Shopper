@@ -43,16 +43,16 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | V16 | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | done | 2026-12-29; set `OPERATOR_*` on Render before the deploy; phone check not run |
 | [V3](sessions/V3.md) | VAT consultant review | user | blocked | Answers written 2026-12-29 (D44 to D48). Waits for a VAT consultant. Needed before a VAT-registered shop, not for the pilot (D37). |
 | V18 | API: checks at the start and at sign-in | U13 | done | 2026-12-29, no migration. Before the deploy: remove `CORS_ALLOW_ORIGINS=*` from the `.env` of a server with a real domain, or the API does not start. After it everyone signs in again once. |
-| [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | done | 2026-12-29, migration 075. Also edited outside Files (user agreed): tenant_context.py and the sign-in page; also conftest.py, admin-platform.service.ts and two tests. API unit 908, integration 514, web 382 unit and 115 e2e. The Compose gateway never installs lua-resty-auto-ssl (open item in tasks.md), so the certificate rule acts only once that is fixed |
+| [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | done | 2026-12-29, migration 075. Also edited outside Files (user agreed): tenant_context.py and the sign-in page; also conftest.py, admin-platform.service.ts and two tests. API unit 908, integration 514, web 382 unit and 115 e2e. The Compose gateway did not install lua-resty-auto-ssl; fixed the same day, real certificate issuance not tried (tasks.md) |
 | [V20](sessions/V20.md) | Infra: transport, gateway and Compose hardening | V13 | todo |  |
-| [V21](sessions/V21.md) | API: encrypted gateway secrets and a fixed image | V11, V13 | done |  |
+| [V21](sessions/V21.md) | API: encrypted gateway secrets and a fixed image | V11, V13 | done | 2026-12-29: gateway secrets encrypted, saved through the settings API (no web form); hashed lock file, no test packages in the images. Also added `scripts/make_keys.py`. Waits for the owner: `SECRETS_KEY` on Render, then `encrypt_secrets.py` |
 | [V22](sessions/V22.md) | Mobile: data on the phone | V10 | todo |  |
-| [V23](sessions/V23.md) | DB+API: long lists in pages, no query per row, indexes | U13, U14 | todo |  |
-| [V24](sessions/V24.md) | Web: paged lists and search on the server | V23 | todo |  |
+| V23 | DB+API: long lists in pages, no query per row, indexes | U13, U14 | done | 2026-12-29, migration 076; release with V24 and V25. |
+| V24 | Web: paged lists and search on the server | V23 | done | 2026-12-29; release with V23 and V25. |
 | [V25](sessions/V25.md) | Mobile: a shop with many products | V23, V14, V22 | todo |  |
 | [V26](sessions/V26.md) | API+infra: load check and server size | V23, V15 | todo |  |
 | [V27](sessions/V27.md) | API+web+infra: smaller audit findings | V9, V18 | todo |  |
-| [V28](sessions/V28.md) | Web: Angular 19 or later (before 2027-03-28) | V11 | todo |  |
+| V28 | Web: Angular 19 or later (before 2027-03-28) | V11 | done | 2026-12-29, Angular 21. |
 | [V29](sessions/V29.md) | API: "Mushak 6.3" only on a VAT-registered shop's papers (before the pilot) | V2 | todo |  |
 | [V30](sessions/V30.md) | DB+API+web+mobile: VAT after the bill discount (before a VAT-registered shop) | V10 | todo |  |
 | [V31](sessions/V31.md) | DB+API+web+mobile: VAT forms, 6.3 on the receipt and its address, set per shop (before a VAT-registered shop) | V29, V30 | todo |  |

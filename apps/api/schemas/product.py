@@ -160,6 +160,8 @@ class ProductOut(BaseModel):
     marketplace_enabled: bool = False
     created_at: datetime
     updated_at: datetime
+    # Only when the list is asked for them.
+    packs: list[PackOut] | None = None
 
     model_config = {"from_attributes": True}
 

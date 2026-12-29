@@ -126,6 +126,23 @@ async def test_each_kind_is_edited_by_an_admin(shop):  # noqa: F811
     await _no_difference(db, tenant_id)
 
 
+async def test_a_list_keeps_a_replaced_row_under_its_replacement_on_any_page(shop):  # noqa: F811
+    client, _, _ = shop
+    for kind in ("collection", "supplier_payment"):
+        first = await _money(shop, kind)
+        second = (await _edit(client, kind, first)).json()["id"]
+        third = (await _edit(client, kind, second, amount="70")).json()["id"]
+        other = await _money(shop, kind)
+        listed = []
+        for offset in (0, 1):
+            page = await client.get(PATHS[kind][0], params={"limit": 1, "offset": offset})
+            assert page.headers["X-Total-Count"] == "2", kind
+            listed += page.json()
+        assert {row["id"] for row in listed} == {third, other}, kind
+        edited = next(row for row in listed if row["id"] == third)
+        assert [row["id"] for row in edited["earlier"]] == [second, first], kind
+
+
 async def test_two_edits_at_once_save_one_and_a_manager_may_not_edit(shop):  # noqa: F811
     client, db, tenant_id = shop
     _, _, manager = await _staff(client, "manager")

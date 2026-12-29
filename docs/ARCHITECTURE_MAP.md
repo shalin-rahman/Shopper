@@ -9,7 +9,7 @@
 
 1. [High-Level Architecture](#1-high-level-architecture)
 2. [API Service (Python / FastAPI)](#2-api-service)
-3. [Web Frontend (Angular 17+)](#3-web-frontend)
+3. [Web Frontend (Angular 21)](#3-web-frontend)
     - [3.1 App Layout & Routing](#31-app-layout--routing)
     - [3.2 Core Services & Interceptors](#32-core-services--interceptors)
     - [3.3 Feature Components (UI Layer)](#33-feature-components-ui-layer)
@@ -64,7 +64,7 @@ graph TB
 ### Tech Stack Summary
 
 | API | Python 3.11+, FastAPI, asyncpg, Pydantic v2 | `apps/api/` |
-| Web FE | Angular 17+, TypeScript, Transloco i18n | `apps/shopper-web/` |
+| Web FE | Angular 21, TypeScript, Transloco i18n | `apps/shopper-web/` |
 | Mobile | Flutter/Dart, BLoC, Drift (SQLite), GetIt DI | `shopper-mobile/` |
 | Database | PostgreSQL 15+, RLS, uuid-ossp, citext | `database/` |
 | Cache | Redis (async, optional) | via `redis_client.py` |

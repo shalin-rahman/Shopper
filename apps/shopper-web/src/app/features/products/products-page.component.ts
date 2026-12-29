@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
@@ -10,7 +10,9 @@ import { isManager } from '../../core/nav/nav-items';
 import { LocaleService } from '../../core/i18n/locale.service';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { ProductEditComponent } from './product-edit.component';
-import { Brand, Product, ProductService, filterProducts, isLowStock } from './product.service';
+import { Brand, Product, ProductService, isLowStock } from './product.service';
+import { ListPagerComponent, ListSearchComponent } from '../../shared/components/list-controls.component';
+import { PagedList } from '../../shared/paged-list';
 
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
@@ -18,7 +20,7 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
 @Component({
   selector: 'app-products-page',
   standalone: true,
-  imports: [
+  imports: [ListSearchComponent, ListPagerComponent, 
     CommonModule, 
     FormsModule, 
     TranslocoPipe, 
@@ -29,22 +31,22 @@ import { ShopperDataGridComponent } from '../../shared/components/shopper-data-g
   ],
   templateUrl: './products-page.component.html',
 })
-export class ProductsPageComponent implements OnInit {
+export class ProductsPageComponent implements OnInit, OnDestroy {
   private readonly productsApi = inject(ProductService);
   readonly locale = inject(LocaleService);
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(TranslocoService);
 
-  readonly items = signal<Product[]>([]);
+  /** The list, a page at a time; the server does the searching. */
+  readonly list = new PagedList<Product>((query) => this.productsApi.page(query));
+  readonly items = this.list.items;
   readonly loadError = signal<string | null>(null);
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);
-  readonly query = signal('');
-  readonly visible = computed(() => filterProducts(this.items(), this.query()));
   /** Ids with a marketplace change in flight, so a second click can't race the first. */
   readonly toggling = signal<ReadonlySet<string>>(new Set());
 
-  /** Products ticked for price tags. None ticked means every product in the list. */
+  /** Products ticked for price tags. None ticked means every product on the page shown. */
   readonly selected = signal<ReadonlySet<string>>(new Set());
   readonly printing = signal(false);
   copies = 1;
@@ -84,10 +86,11 @@ export class ProductsPageComponent implements OnInit {
 
   reload(): void {
     this.loadError.set(null);
-    this.productsApi.list().subscribe({
-      next: (rows) => this.items.set(rows),
-      error: () => this.loadError.set('products.loadFailed'),
-    });
+    this.list.load();
+  }
+
+  ngOnDestroy(): void {
+    this.list.destroy();
   }
 
   labelName(p: Product): string {
@@ -107,8 +110,7 @@ export class ProductsPageComponent implements OnInit {
 
   tagIds(): string[] {
     const ticked = this.selected();
-    const rows = ticked.size ? this.items().filter((p) => ticked.has(p.id)) : this.visible();
-    return rows.map((p) => p.id);
+    return ticked.size ? [...ticked] : this.items().map((p) => p.id);
   }
 
   printTags(): void {

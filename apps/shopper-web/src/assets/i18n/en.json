@@ -383,7 +383,11 @@
     "actions": "Actions",
     "noResults": "Nothing to show yet.",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "search": "Search",
+    "pageOf": "{{from}}–{{to}} of {{total}}",
+    "noMatch": "Nothing found.",
+    "loadFailed": "Could not load the list. Try again."
   },
   "accounting": {
     "banks": {

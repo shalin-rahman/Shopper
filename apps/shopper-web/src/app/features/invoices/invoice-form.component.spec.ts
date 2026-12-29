@@ -7,11 +7,13 @@ import { of, throwError } from 'rxjs';
 import { InvoiceFormComponent } from './invoice-form.component';
 import { InvoiceService } from './invoice.service';
 
-const SYNC = {
+const SHOP = {
   default_vat_rate_pct: '5',
   sale_line_decimals: 2,
   bill_total_decimals: 0,
-  products: [
+  invoice_terms: 'No return',
+};
+const PRODUCTS = [
     {
       id: 'p1', sku: 'RICE', name_en: 'Rice', name_bn: 'চাল', unit: 'kg', sell_price: '89.90', vat_rate_pct: '7.5',
       barcode: '111', packs: [],
@@ -20,8 +22,8 @@ const SYNC = {
       id: 'p2', sku: 'SOAP', name_en: 'Soap', name_bn: 'সাবান', unit: 'pcs', sell_price: '10.00', vat_rate_pct: null,
       barcode: '222', packs: [{ id: 'k1', name_en: 'box', name_bn: 'বাক্স', factor: '24', sell_price: '230.00', barcode: '333' }],
     },
-  ],
-};
+];
+const RAHIM = { id: 'c1', code: 'C1', name_en: 'Rahim', delivery_address: 'Old bazar' };
 
 describe('InvoiceFormComponent', () => {
   let fixture: ComponentFixture<InvoiceFormComponent>;
@@ -29,9 +31,27 @@ describe('InvoiceFormComponent', () => {
   let api: jasmine.SpyObj<InvoiceService>;
   let created: { invoice: any; sell: boolean }[];
 
+  let http: HttpTestingController;
+
+  /** Answers as `/products` would, by a whole code or by words. */
+  function answer() {
+    const asked = () => http.match((r) => r.url.endsWith('/products'));
+    for (let requests = asked(); requests.length; requests = asked()) {
+      for (const one of requests) {
+        const { request } = one;
+        const code = request.params.get('code');
+        const q = request.params.get('q')?.toLowerCase() ?? '';
+        const found = PRODUCTS.filter((p) =>
+          code ? [p.barcode, p.sku, ...p.packs.map((k) => k.barcode)].includes(code) : p.name_en.toLowerCase().includes(q));
+        one.flush(found);
+      }
+    }
+  }
+
   function scan(code: string) {
     form.query = code;
     form.enter();
+    answer();
   }
 
   beforeEach(async () => {
@@ -50,16 +70,14 @@ describe('InvoiceFormComponent', () => {
     created = [];
     form.created.subscribe((e) => created.push(e));
     fixture.detectChanges();
-    const http = TestBed.inject(HttpTestingController);
-    http.expectOne((r) => r.url.endsWith('/pos/sync')).flush(SYNC);
-    http.expectOne((r) => r.url.endsWith('/customers')).flush([{ id: 'c1', code: 'C1', name_en: 'Rahim', delivery_address: 'Old bazar' }]);
-    http.expectOne((r) => r.url.endsWith('/settings')).flush({ invoice_terms: 'No return' });
+    http = TestBed.inject(HttpTestingController);
+    http.expectOne((r) => r.url.endsWith('/settings')).flush(SHOP);
     fixture.detectChanges();
   });
 
   it('shows the customer address and the shop terms, and sends only what was changed', () => {
     scan('111');
-    form.chooseCustomer('c1');
+    form.chooseCustomer(RAHIM);
     form.salespersonId = 's1';
     form.deliveredBy = ' Jamal ';
     expect([form.deliveryAddress, form.terms]).toEqual(['Old bazar', 'No return']);
@@ -94,6 +112,17 @@ describe('InvoiceFormComponent', () => {
     expect(form.error()).toBe('invoices.counter.notFound');
   });
 
+  it('keeps the scan order, and does not sell before the last scan is answered', () => {
+    for (const code of ['111', '222']) {
+      form.query = code;
+      form.enter();
+    }
+    form.submit(false);
+    expect(api.create).not.toHaveBeenCalled();
+    answer();
+    expect(form.lines.map((l) => l.description)).toEqual(['Rice', 'Soap']);
+  });
+
   it('adds up the bill like the server, with a percent discount', () => {
     scan('111');
     form.lines[0].qty = 1.5; // 134.85, VAT 10.11
@@ -108,7 +137,7 @@ describe('InvoiceFormComponent', () => {
     scan('333');
     form.addCustom();
     Object.assign(form.lines[1], { description: ' Delivery ', qty: 1, price: 50 });
-    form.chooseCustomer('c1');
+    form.chooseCustomer(RAHIM);
     form.discount = 5;
     form.submit(false);
     expect(api.create).toHaveBeenCalledOnceWith({

@@ -1,9 +1,13 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, debounceTime, forkJoin, map, Observable, of, Subject, switchMap } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { PickerComponent } from '../../shared/components/picker.component';
+import { getPage, SEARCH_WAIT_MS } from '../../shared/paged-list';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { shopToday } from '../../core/shop-date';
@@ -36,7 +40,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent, BankAccountPickerComponent, EntryActionsComponent, PriceSuggestionComponent],
+  imports: [PickerComponent, CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent, BankAccountPickerComponent, EntryActionsComponent, PriceSuggestionComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -131,13 +135,8 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
               }
               @if (paidBy === 'supplier_credit') {
                 <div>
-                  <label for="inventory-supplierId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.supplier' | transloco }}</label>
-                  <select id="inventory-supplierId" [(ngModel)]="supplierId" name="supplierId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
-                    <option value="">—</option>
-                    @for (s of suppliers(); track s.id) {
-                      <option [value]="s.id">{{ s.name_en }}</option>
-                    }
-                  </select>
+                  <app-picker [heading]="'procurement.cols.supplier' | transloco" [find]="findSuppliers" [show]="supplierLabel"
+                    [value]="supplier" (picked)="chooseSupplier($event)" />
                 </div>
               }
             }
@@ -284,9 +283,14 @@ export class InventoryPageComponent implements OnInit {
     { key: 'notes', label: 'entry.notes', type: 'text' },
   ];
   readonly inFields: EntryField[] = [...this.outFields, { key: 'unit_cost', label: 'inventory.unitCost', type: 'number' }];
+  /** What the server offers for the typed SKU, the exact match among them. */
   products = signal<any[]>([]);
+  private readonly typed = new Subject<string>();
   branches = signal<any[]>([]);
-  suppliers = signal<any[]>([]);
+  supplier: any = null;
+  readonly findSuppliers = (q: string) =>
+    getPage<any>(this.http, `${this.base}/suppliers`, { q, limit: 20 }).pipe(map((page) => page.items));
+  readonly supplierLabel = (s: any): string => s.name_en ?? '';
   loading = signal(false);
   saving = signal(false);
   formMode = signal<InventoryFormMode>('none');
@@ -338,6 +342,29 @@ export class InventoryPageComponent implements OnInit {
     return !!type && STOCK_TYPES.includes(type);
   }
 
+  constructor() {
+    this.typed.pipe(
+      debounceTime(SEARCH_WAIT_MS),
+      switchMap((sku) => this.findProducts(sku)),
+      takeUntilDestroyed(),
+    ).subscribe((found) => this.products.set(found));
+  }
+
+  private findProducts(sku: string): Observable<any[]> {
+    if (!sku) return of([]);
+    const get = (params: object) => getPage<any>(this.http, `${this.base}/products`, params).pipe(map((page) => page.items));
+    // Asked for by code too: the first page of a search may not reach the exact SKU.
+    return forkJoin([get({ code: sku }), get({ q: sku, limit: 20 })]).pipe(
+      map(([exact, found]) => [...exact, ...found.filter((p) => !exact.some((e) => e.id === p.id))]),
+      catchError(() => of([])),
+    );
+  }
+
+  chooseSupplier(supplier: any) {
+    this.supplier = supplier;
+    this.supplierId = supplier?.id ?? '';
+  }
+
   ngOnInit() {
     this.loadAll();
   }
@@ -353,14 +380,6 @@ export class InventoryPageComponent implements OnInit {
       error: () => this.loading.set(false)
     });
     this.loadStats();
-    this.http.get<any[]>(`${this.base}/products`).subscribe({
-      next: (rows) => this.products.set(Array.isArray(rows) ? rows : []),
-      error: () => {}
-    });
-    this.http.get<any>(`${this.base}/suppliers`).subscribe({
-      next: (res) => this.suppliers.set(Array.isArray(res?.items) ? res.items : []),
-      error: () => {}
-    });
     this.http.get<any[]>(`${this.base}/branches`).subscribe({
       next: (rows) => this.branches.set(Array.isArray(rows) ? rows : []),
       error: () => {}
@@ -369,6 +388,7 @@ export class InventoryPageComponent implements OnInit {
 
   /** An agreed price is only for its own product; an edit that still means that product keeps it. */
   skuChanged(): void {
+    this.typed.next(this.sku.trim());
     if (this.chosen()?.id !== this.pricedId) this.newPrice = null;
   }
 
@@ -397,7 +417,7 @@ export class InventoryPageComponent implements OnInit {
   toggleMode(mode: InventoryFormMode) {
     this.paidBy = 'owner';
     this.bankAccount = null;
-    this.supplierId = '';
+    this.chooseSupplier(null);
     this.pack = null;
     this.newPrice = null;
     this.notice.set(null);

@@ -159,16 +159,9 @@
     </section>
   }
 
-  <input
-    type="search"
-    class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
-    [ngModel]="query()"
-    (ngModelChange)="query.set($event)"
-    [placeholder]="'products.search' | transloco"
-    [attr.aria-label]="'products.search' | transloco"
-  />
+  <app-list-search [list]="list" [label]="'products.search' | transloco" />
 
-  @if (items().length && !visible().length) {
+  @if (list.q && !list.loading() && !items().length) {
     <p class="text-sm text-shopper-muted">{{ 'products.noMatch' | transloco }}</p>
   }
 
@@ -192,7 +185,7 @@
   <!-- Premium Data Grid -->
   <div class="rounded-3xl border border-shopper-border bg-shopper-bg overflow-hidden shadow-xl">
     <app-shopper-data-grid
-      [data]="visible()"
+      [data]="items()"
       [columns]="[
         { key: 'select', header: '', width: '48px' },
         { key: 'sku', header: 'products.sku' | transloco, width: '120px' },
@@ -271,4 +264,5 @@
       </ng-template>
     </app-shopper-data-grid>
   </div>
+  <app-list-pager [list]="list" />
 </div>

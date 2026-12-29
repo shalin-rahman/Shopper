@@ -78,7 +78,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
       @if (buyerOf(); as target) {
         <app-invoice-buyer
           [invoice]="target"
-          [customer]="customerOf(target)"
+          [customer]="buyerCustomer()"
           (saved)="buyerSaved($event)"
           (closed)="buyerOf.set(null)"
         />
@@ -321,7 +321,8 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
   invoices = signal<InvoiceRow[]>([]);
-  customers = signal<any[]>([]);
+  /** The customer behind `buyerOf`, for their present details. */
+  readonly buyerCustomer = signal<any>(null);
   loading = signal(false);
   saving = signal(false);
   showCreate = signal(false);
@@ -427,24 +428,14 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   loadInvoices(page = this.page()) {
-    // Invoices load at once; customer names fill in when the customer list arrives.
     this.loadPage(page);
-
-    this.http.get<any[]>(`${this.base}/customers`).subscribe({
-      next: (custs) => {
-        this.customers.set(Array.isArray(custs) ? custs : []);
-        this.invoices.update((rows) => rows.map((inv) => this.withCustomerName(inv)));
-      },
-      error: () => {}
-    });
-
   }
 
+  /** The list names the customer; an answer about one invoice may not, so the row's name stays. */
   private withCustomerName(inv: InvoiceRow): InvoiceRow {
+    const shown = this.invoices().find((r) => r.id === inv.id)?.customer_name;
     if (!inv.customer_id) return { ...inv, customer_name: inv.buyer_name_en || inv.customer_name || this.i18n.translate('invoices.walkIn') };
-    const customer = this.customers().find((c) => c.id === inv.customer_id);
-    const name = customer ? customer.name_en || customer.code : null;
-    return { ...inv, customer_name: name || inv.customer_name || '—' };
+    return { ...inv, customer_name: inv.customer_name || shown || '—' };
   }
 
   /** The form's draft. A counter sale goes on to the same issue-and-pay step as any draft. */
@@ -502,11 +493,16 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     this.money.set(null);
     this.closeReturn();
     this.notice.set(null);
-    this.buyerOf.set(row);
-  }
-
-  customerOf(row: InvoiceRow): any {
-    return this.customers().find((c) => c.id === row.customer_id) ?? null;
+    this.buyerCustomer.set(null);
+    if (!row.customer_id) return this.buyerOf.set(row);
+    this.buyerOf.set(null);
+    this.http.get<any>(`${this.base}/customers/${row.customer_id}`).subscribe({
+      next: (customer) => {
+        this.buyerCustomer.set(customer);
+        this.buyerOf.set(row);
+      },
+      error: () => this.buyerOf.set(row),
+    });
   }
 
   buyerSaved(updated: InvoiceRow) {
@@ -682,7 +678,8 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   private replaceRow(updated: InvoiceRow) {
-    this.invoices.update((rows) => rows.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
+    this.invoices.update((rows) => rows.map((r) =>
+      (r.id === updated.id ? { ...r, ...updated, customer_name: updated.customer_name || r.customer_name } : r)));
   }
 
   private setMessage(id: string, text: string | null, error: boolean) {

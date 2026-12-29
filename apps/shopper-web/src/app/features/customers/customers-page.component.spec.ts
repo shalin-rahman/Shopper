@@ -34,8 +34,8 @@ describe('CustomersPageComponent collections', () => {
     fixture = TestBed.createComponent(CustomersPageComponent);
     page = fixture.componentInstance;
     fixture.detectChanges();
-    http.expectOne(BASE).flush([{ id: 'c1', code: 'C1', name_en: 'Rahim' }, { id: 'c2', code: 'C2', name_en: 'Karim' }]);
-    http.expectOne(`${BASE}/collections`).flush([OLD, { ...OLD, id: 'k2', unapplied_amount: '0.00' }]);
+    http.expectOne((r) => r.url === BASE && r.method === 'GET').flush([{ id: 'c1', code: 'C1', name_en: 'Rahim' }, { id: 'c2', code: 'C2', name_en: 'Karim' }]);
+    http.expectOne((r) => r.url === `${BASE}/collections` && r.method === 'GET').flush([OLD, { ...OLD, id: 'k2', unapplied_amount: '0.00' }]);
     fixture.detectChanges();
   }
 
@@ -61,7 +61,7 @@ describe('CustomersPageComponent collections', () => {
     pick('i1');
     page.submitCollection();
     page.submitCollection();
-    const first = http.expectOne(`${BASE}/collections`);
+    const first = http.expectOne((r) => r.url === `${BASE}/collections` && r.method === 'POST');
     expect(first.request.body).toEqual({
       customer_id: 'c1', invoice_id: 'i1', amount: '60.00', payment_method: 'cash', reference_no: null,
       request_id: jasmine.any(String),
@@ -69,10 +69,10 @@ describe('CustomersPageComponent collections', () => {
     first.flush(null, { status: 503, statusText: 'Down' });
 
     page.submitCollection();
-    const second = http.expectOne(`${BASE}/collections`);
+    const second = http.expectOne((r) => r.url === `${BASE}/collections` && r.method === 'POST');
     expect(second.request.body.request_id).toBe(first.request.body.request_id);
     second.flush({});
-    http.expectOne(`${BASE}/collections`).flush([]);
+    http.expectOne((r) => r.url === `${BASE}/collections` && r.method === 'GET').flush([]);
     expect(page.collectionForm()).toBeNull();
   });
 
@@ -199,7 +199,7 @@ describe('CustomersPageComponent collections', () => {
     const req = http.expectOne(`${BASE}/collections/k1/apply`);
     expect(req.request.body).toEqual({ invoice_id: 'i1', amount: '50.00', request_id: jasmine.any(String) });
     req.flush({});
-    http.expectOne(`${BASE}/collections`).flush([]);
+    http.expectOne((r) => r.url === `${BASE}/collections` && r.method === 'GET').flush([]);
   });
 
   it('shows "Apply to invoice" on unapplied collections only, and not to a cashier', () => {
@@ -222,13 +222,10 @@ describe('CustomersPageComponent collections', () => {
     const sent = http.expectOne(`${BASE}/c1`).request.body;
     expect([sent.customer_type, sent.delivery_address, sent.attributes]).toEqual(['wholesale', null, { Route: 'North', Van: '7' }]);
 
-    page.customers.set([row, { id: 'c2', code: 'C2', name_en: 'Karim' }] as never);
-    const ids = () => page.shown().map((c) => c.id);
-    expect(ids()).toEqual(['c1', 'c2']);
-    page.typeFilter.set('wholesale');
-    expect(ids()).toEqual(['c1']);
-    page.typeFilter.set('retail');
-    expect(ids()).toEqual(['c2']);
+    page.filterType('wholesale');
+    const asked = http.match((r) => r.url === BASE && r.method === 'GET').pop()!;
+    expect(asked.request.params.get('customer_type')).toBe('wholesale');
+    expect(asked.request.params.get('offset')).toBe('0');
   });
 
   it('sends clean tax numbers, null for an empty one, and nothing for a wrong one', () => {

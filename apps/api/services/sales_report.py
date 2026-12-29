@@ -15,9 +15,6 @@ from uuid import UUID
 from services.party import _paper_day, CUSTOMER
 
 ZERO = Decimal(0)
-UNIT = Decimal("0.0001")
-# A journal's kind, and the kind of the stock movements made with it.
-MOVEMENTS = {"sale": "sale", "sale_cancel": "sale_cancel", "credit_note": "return"}
 FIGURES = ("net_sales", "vat", "cost", "returns")
 
 # $3 is a branch or null. Rows without a branch belong to the main one.
@@ -36,117 +33,127 @@ _EVENTS = f"""
 """
 
 
-def shares(amount: Decimal, weights: list[Decimal]) -> list[Decimal]:
-    """`amount` in parts that follow the weights and add up to it exactly."""
-    if not sum(weights):
-        weights = [Decimal(1)] * len(weights)
-    total, running, given, out = sum(weights), ZERO, ZERO, []
-    for weight in weights:
-        running += weight
-        upto = (amount * running / total).quantize(UNIT)
-        out.append(upto - given)
-        given = upto
-    return out
-
-
-async def _lines(conn, events) -> dict:
-    """The lines of each event: (kind, reference_id) to rows."""
-    sales = list({e["reference_id"] for e in events if e["kind"] != "credit_note"})
-    notes = list({e["reference_id"] for e in events if e["kind"] == "credit_note"})
-    found = defaultdict(list)
-    for row in await conn.fetch(
-        "SELECT invoice_id AS ref, product_id, qty, line_total - vat_amount AS net, vat_amount AS vat"
-        " FROM tenant_data.invoice_lines WHERE invoice_id = ANY($1::uuid[]) ORDER BY id", sales,
-    ):
-        for kind in ("sale", "sale_cancel"):
-            found[kind, row["ref"]].append(row)
-    for row in await conn.fetch(
-        "SELECT credit_note_id AS ref, product_id, qty, total_amount - vat_amount AS net, vat_amount AS vat"
-        " FROM tenant_data.credit_note_lines WHERE credit_note_id = ANY($1::uuid[]) ORDER BY id", notes,
-    ):
-        found["credit_note", row["ref"]].append(row)
-    return found
-
-
-async def _costs(conn, events) -> dict:
-    """What each product of each event cost: (movement kind, reference_id, product_id) to amount."""
-    rows = await conn.fetch(
-        "SELECT reference_type, reference_id, product_id, ABS(SUM(quantity * unit_cost)) AS cost"
-        " FROM tenant_data.stock_transactions WHERE reference_id = ANY($1::uuid[])"
-        " AND reference_type IN ('sale', 'sale_cancel', 'return') GROUP BY 1, 2, 3",
-        list({e["reference_id"] for e in events}),
+# The events of the range, each with its own number and the invoice behind it.
+_NUMBERED = f"""
+    e AS MATERIALIZED (
+        SELECT row_number() OVER () AS n, v.*, COALESCE(c.invoice_id, v.reference_id) AS invoice_id
+        FROM ({_EVENTS}) v
+        LEFT JOIN tenant_data.credit_notes c ON v.kind = 'credit_note' AND c.id = v.reference_id
     )
-    return {(r["reference_type"], r["reference_id"], r["product_id"]): r["cost"] or ZERO for r in rows}
+"""
 
-
-def _split_by_lines(event, lines, costs) -> list[dict]:
-    """One part of the event for each line, with its quantity."""
-    if not lines:
-        return [{"product_id": None, "quantity": ZERO, **_figures(event)}]
-    sold = defaultdict(Decimal)
-    for line in lines:
-        sold[line["product_id"]] += line["qty"]
-    weights = {
-        "net_sales": [line["net"] for line in lines],
-        "vat": [line["vat"] for line in lines],
-        "cost": [
-            costs.get((MOVEMENTS[event["kind"]], event["reference_id"], line["product_id"]), ZERO)
-            * line["qty"] / sold[line["product_id"]]
-            for line in lines
-        ],
-    }
-    parts = {name: shares(event[name], weights[name]) for name in weights}
-    sign = 1 if event["kind"] == "sale" else -1
-    return [
-        {
-            "product_id": line["product_id"], "quantity": sign * line["qty"],
-            **{name: parts[name][n] for name in parts},
-            "returns": -parts["net_sales"][n] if event["kind"] == "credit_note" else ZERO,
-        }
-        for n, line in enumerate(lines)
-    ]
-
-
-def _figures(event) -> dict:
-    return {
-        "net_sales": event["net_sales"], "vat": event["vat"], "cost": event["cost"],
-        "returns": -event["net_sales"] if event["kind"] == "credit_note" else ZERO,
-    }
-
-
-async def _invoice_of(conn, events) -> dict:
-    """The invoice behind each event."""
-    notes = await conn.fetch(
-        "SELECT id, invoice_id FROM tenant_data.credit_notes WHERE id = ANY($1::uuid[])",
-        [e["reference_id"] for e in events if e["kind"] == "credit_note"],
+# One part of each event for each line, weighted by the line's amount, VAT and cost.
+_BY_LINE = """
+    l AS (
+        SELECT invoice_id AS ref, false AS note, id, product_id, qty, line_total - vat_amount AS net, vat_amount AS vat
+        FROM tenant_data.invoice_lines
+        WHERE invoice_id IN (SELECT reference_id FROM e WHERE kind <> 'credit_note')
+        UNION ALL
+        SELECT credit_note_id, true, id, product_id, qty, total_amount - vat_amount, vat_amount
+        FROM tenant_data.credit_note_lines
+        WHERE credit_note_id IN (SELECT reference_id FROM e WHERE kind = 'credit_note')
+    ),
+    c AS (
+        SELECT reference_type, reference_id, product_id, ABS(SUM(quantity * unit_cost)) AS cost
+        FROM tenant_data.stock_transactions
+        WHERE reference_id IN (SELECT reference_id FROM e) AND reference_type IN ('sale', 'sale_cancel', 'return')
+        GROUP BY 1, 2, 3
+    ),
+    w AS (
+        SELECT e.n, l.id AS ord, l.product_id AS item, l.net AS w_net_sales, l.vat AS w_vat,
+               c.cost * l.qty / NULLIF(SUM(l.qty) OVER (PARTITION BY e.n, l.product_id), 0) AS w_cost,
+               CASE WHEN e.kind = 'sale' THEN l.qty ELSE -l.qty END AS quantity
+        FROM e
+        LEFT JOIN l ON l.ref = e.reference_id AND l.note = (e.kind = 'credit_note')
+        LEFT JOIN c ON c.reference_id = e.reference_id AND c.product_id = l.product_id
+            AND c.reference_type = CASE e.kind WHEN 'credit_note' THEN 'return' ELSE e.kind END
     )
-    of = {e["reference_id"]: e["reference_id"] for e in events if e["kind"] != "credit_note"}
-    of.update({n["id"]: n["invoice_id"] for n in notes})
-    return of
+"""
+
+# One part of each event for each way its invoice was paid when it was sold; the rest of it is "due".
+# Later collections are left out, so a day's figures do not move when an old due is paid.
+_BY_METHOD = """
+    paid AS (
+        SELECT invoice_id, method, SUM(amount) AS amount
+        FROM (
+            SELECT invoice_id, payment_method AS method, amount FROM tenant_data.invoice_settlements
+            WHERE invoice_id IN (SELECT invoice_id FROM e) AND source <> 'collection' AND status = 'completed'
+            UNION ALL
+            SELECT invoice_id, gateway, amount FROM tenant_data.payments
+            WHERE invoice_id IN (SELECT invoice_id FROM e) AND status = 'completed'
+        ) p
+        GROUP BY 1, 2
+    ),
+    owed AS (
+        SELECT reference_id AS invoice_id, SUM(debit - credit) AS total FROM tenant_data.ledger_entries
+        WHERE reference_type = 'sale' AND account_code = '1100'
+          AND reference_id IN (SELECT invoice_id FROM e)
+        GROUP BY 1
+    ),
+    ways AS (
+        SELECT invoice_id, method, SUM(amount) AS amount
+        FROM (
+            SELECT invoice_id, method, amount FROM paid
+            UNION ALL
+            SELECT i.invoice_id, 'due', GREATEST(COALESCE(o.total, 0) - COALESCE(s.amount, 0), 0)
+            FROM (SELECT DISTINCT invoice_id FROM e) i
+            LEFT JOIN owed o USING (invoice_id)
+            LEFT JOIN (SELECT invoice_id, SUM(amount) AS amount FROM paid GROUP BY 1) s USING (invoice_id)
+            WHERE s.invoice_id IS NULL OR COALESCE(o.total, 0) > s.amount
+        ) u
+        GROUP BY 1, 2
+    ),
+    w AS (
+        SELECT e.n, ways.method AS ord, ways.method AS item, amount AS w_net_sales, amount AS w_vat,
+               amount AS w_cost, NULL::numeric AS quantity
+        FROM e JOIN ways USING (invoice_id)
+    )
+"""
+
+_SHARED = ("net_sales", "vat", "cost")
 
 
-async def _paid_by(conn, invoice_ids) -> dict:
-    """How each invoice was paid when it was sold: invoice to {method: weight}. The rest of it is "due".
+def _sharing_query(by: str) -> str:
+    """Each event's figures shared over its parts by weight, adding up to them exactly, then added up by group.
 
-    Later collections are left out, so a day's figures do not move when an old due is paid.
+    A part gets the rounded share up to and including it, less the one before it. Parts that weigh nothing
+    together share equally.
     """
-    totals = {r["id"]: r["total"] for r in await conn.fetch(
-        "SELECT reference_id AS id, SUM(debit - credit) AS total FROM tenant_data.ledger_entries"
-        " WHERE reference_type = 'sale' AND account_code = '1100' AND reference_id = ANY($1::uuid[])"
-        " GROUP BY 1", invoice_ids)}
-    paid = defaultdict(lambda: defaultdict(Decimal))
-    for row in await conn.fetch(
-        "SELECT invoice_id, payment_method, amount FROM tenant_data.invoice_settlements"
-        " WHERE invoice_id = ANY($1::uuid[]) AND source <> 'collection' AND status = 'completed'"
-        " UNION ALL SELECT invoice_id, gateway, amount FROM tenant_data.payments"
-        " WHERE invoice_id = ANY($1::uuid[]) AND status = 'completed'", invoice_ids,
-    ):
-        paid[row["invoice_id"]][row["payment_method"]] += row["amount"]
-    for invoice in invoice_ids:
-        due = totals.get(invoice, ZERO) - sum(paid[invoice].values())
-        if due > 0 or not paid[invoice]:
-            paid[invoice]["due"] += max(due, ZERO)
-    return paid
+    totals = ", ".join(f"SUM(w_{f}) OVER (PARTITION BY n) AS t_{f}" for f in _SHARED)
+    effective = ", ".join(
+        f"CASE WHEN COALESCE(t_{f}, 0) = 0 THEN 1 ELSE COALESCE(w_{f}, 0) END AS e_{f},"
+        f" CASE WHEN COALESCE(t_{f}, 0) = 0 THEN parts ELSE t_{f} END AS d_{f}" for f in _SHARED)
+    running = ", ".join(f"SUM(e_{f}) OVER (PARTITION BY n ORDER BY ord) AS r_{f}" for f in _SHARED)
+    part = ", ".join(
+        f"ROUND(e.{f} * s.r_{f} / s.d_{f}, 4) - ROUND(e.{f} * (s.r_{f} - s.e_{f}) / s.d_{f}, 4) AS {f}"
+        for f in _SHARED)
+    key, join = _GROUPS[by]
+    return f"""
+        WITH {_NUMBERED}, {_BY_METHOD if by == "method" else _BY_LINE},
+        a AS (SELECT w.*, COUNT(*) OVER (PARTITION BY n) AS parts, {totals} FROM w),
+        b AS (SELECT n, ord, item, quantity, {effective} FROM a),
+        s AS (SELECT b.*, {running} FROM b),
+        f AS (SELECT e.kind, e.invoice_id, e.branch_id, s.item, s.quantity, {part} FROM s JOIN e USING (n))
+        SELECT {key} AS key, {"NULL" if by == "method" else "SUM(COALESCE(f.quantity, 0))"} AS quantity,
+               SUM(f.net_sales) AS net_sales, SUM(f.vat) AS vat, SUM(f.cost) AS cost,
+               SUM(CASE WHEN f.kind = 'credit_note' THEN -f.net_sales ELSE 0 END) AS returns
+        FROM f {join}
+        GROUP BY 1 ORDER BY 1
+    """
+
+
+_PRODUCT = "LEFT JOIN tenant_data.products p ON p.id = f.item"
+_INVOICE = "LEFT JOIN tenant_data.invoices i ON i.id = f.invoice_id"
+# Dimension: (the group of a part, what to join for it).
+_GROUPS = {
+    "product": ("f.item", ""),
+    "category": ("p.category_id", _PRODUCT),
+    "brand": ("NULLIF(BTRIM(p.brand), '')", _PRODUCT),
+    "cashier": ("i.created_by", _INVOICE),
+    "salesperson": ("i.salesperson_id", _INVOICE),
+    "branch": ("f.branch_id", ""),
+    "method": ("f.item", ""),
+}
 
 
 # Dimension: (key of a part, SQL that names the keys).
@@ -162,59 +169,16 @@ _NAMES = {
 }
 
 
-async def _keys(conn, by: str, parts: list[dict]) -> None:
-    """Put each part's group on it."""
-    if by == "product":
-        for part in parts:
-            part["key"] = part["product_id"]
-    elif by in ("category", "brand"):
-        column = "category_id" if by == "category" else "NULLIF(BTRIM(brand), '')"
-        of = dict(await conn.fetch(
-            f"SELECT id, {column} FROM tenant_data.products WHERE id = ANY($1::uuid[])",
-            list({p["product_id"] for p in parts if p["product_id"]})))
-        for part in parts:
-            part["key"] = of.get(part["product_id"])
-    elif by in ("cashier", "salesperson"):
-        column = "created_by" if by == "cashier" else "salesperson_id"
-        of = dict(await conn.fetch(
-            f"SELECT id, {column} FROM tenant_data.invoices WHERE id = ANY($1::uuid[])",
-            list({p["invoice_id"] for p in parts})))
-        for part in parts:
-            part["key"] = of.get(part["invoice_id"])
-    elif by == "branch":
-        for part in parts:
-            part["key"] = part["branch_id"]
-
-
 async def sales_by(conn, by: str, date_from: date, date_to: date, branch_id: UUID | None) -> tuple[list, dict]:
-    """The rows of one breakdown, biggest first, and their totals."""
-    events = await conn.fetch(_EVENTS, date_from, date_to, branch_id)
-    of = await _invoice_of(conn, events)
-    parts = []
-    if by == "method":
-        paid = await _paid_by(conn, list(set(of.values())))
-        for event in events:
-            methods = paid[of[event["reference_id"]]]
-            figures = _figures(event)
-            split = {name: shares(figures[name], list(methods.values())) for name in FIGURES}
-            parts += [
-                {"key": method, "quantity": None, **{name: split[name][n] for name in FIGURES}}
-                for n, method in enumerate(methods)
-            ]
-    else:
-        lines, costs = await _lines(conn, events), await _costs(conn, events)
-        for event in events:
-            for part in _split_by_lines(event, lines[event["kind"], event["reference_id"]], costs):
-                parts.append({**part, "invoice_id": of[event["reference_id"]], "branch_id": event["branch_id"]})
-        await _keys(conn, by, parts)
-
-    rows: dict = {}
-    for part in parts:
-        row = rows.setdefault(part["key"], {name: ZERO for name in FIGURES} | {"quantity": part["quantity"] and ZERO})
-        for name in FIGURES:
-            row[name] += part[name]
-        if part["quantity"] is not None:
-            row["quantity"] += part["quantity"]
+    """The rows of one breakdown, biggest first, and their totals. The database adds them up: a long range
+    has too many lines to share out here."""
+    async with conn.transaction():
+        # The server's default sorts a long range on disk, which takes twice as long.
+        await conn.execute("SET LOCAL work_mem = '32MB'; SET LOCAL jit = off")
+        found = await conn.fetch(_sharing_query(by), date_from, date_to, branch_id)
+    rows = {r["key"]: dict(r) for r in found}
+    for row in rows.values():
+        del row["key"]
     names = {}
     if by in _NAMES:
         names = {r["key"]: r for r in await conn.fetch(_NAMES[by], [key for key in rows if key])}
