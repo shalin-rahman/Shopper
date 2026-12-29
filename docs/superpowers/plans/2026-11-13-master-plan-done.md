@@ -3632,3 +3632,32 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 - apps/api/core/tax_numbers.py: `core/tax_numbers.py`, `HIGH_VALUE`
 
 **Done.** 2026-12-29, no migration. The limit is also in the answer of the shop's settings, because the web has no till sync. The e2e tests answer `/platform-info` with made-up details. Outside Files: `schemas/tenant.py`, `locale.service.ts`, `tenant-settings.service.ts`, `invoice-buyer.component.ts`, `lib/core/money.dart`, `till_desk.dart`. A server without `OPERATOR_*` shows no details on its legal pages. Not checked on a phone.
+
+# V18. API: checks at the start and at sign-in
+
+**Needs:** U13 (it changes `auth.py`). **Files:** `apps/api/core/config.py`, `core/dependencies.py`, `main.py`; `routers/auth.py`, `admin.py`; `services/checkout_link.py`; `.env.example`; `docs/DEPLOY.md`; new `apps/api/tests/unit/test_hardening.py`; `docker-compose.yml` and `docs/ARCHITECTURE_MAP.md` (added 2026-12-29 with the owner's OK).
+
+**Read first:** `core/config.py` (`assert_safe_for_runtime`); `core/dependencies.py` (`has_role`, the JWT decode); `services/checkout_link.py`. Test to copy: `test_config_security.py`.
+
+**Facts (2026-12-26):** `TESTING=true` alone turns on a guest with the admin role and skips every start check, and nothing refuses it on a server. A token without `exp` is accepted. An unknown user name skips bcrypt, so its answer is faster. The sign-in password has no length limit. The JSON log line is a text template that does not escape the message. No request size limit in the API. Printed checkout links are signed with the JWT secret itself.
+
+**Rules**
+1. `TESTING` is refused when `PLATFORM_ROOT_DOMAIN` is a real domain (not empty, not `localhost`).
+2. Outside tests the start also refuses: `SHOPPER_ADMIN_API_KEY` set and under 32 characters; CORS `*` or `ALLOW_TENANT_OVERRIDE` with a real root domain. First check `render.yaml` and Compose, so no working setup stops.
+3. A token must carry `exp`, `sub` and the tenant.
+4. Sign-in runs one bcrypt check also for an unknown name. Passwords and names have a length limit of 128 on both sign-ins.
+5. Log lines are written with `json.dumps`.
+6. A body over 2 MB is refused with 413 (the import keeps its 1 MB).
+7. Checkout links are signed with a key derived from the secret for this use only. Links already printed (30 days) stay valid: the old signature is accepted until they can have run out, with a dated comment.
+
+**Tests:** each refusal at the start; a token without `exp` is 401; an unknown name calls the password check once; a newline and a quote in a message give one valid JSON line; 413; an old and a new checkout link both work.
+
+## Where things are
+
+- apps/api/core/config.py: `assert_safe_for_runtime`
+- apps/api/core/dependencies.py: `has_role`
+- apps/api/routers/auth.py: `LoginBody`, `login`
+- apps/api/routers/admin.py: `PlatformLoginBody`, `platform_login`
+- apps/api/services/checkout_link.py
+
+**Done.** 2026-12-29, no migration. `CORS_ALLOW_ORIGINS` is now empty by default, in the API and in Compose: with a real root domain that allows no other site, without one it allows all. A `*` anywhere in the list is refused with a real domain. A token without `tid` is still 403, from the tenant check, not 401. The old checkout-link signature is accepted until 2028-01-31. Outside Files: `sub` in the tokens of `tests/conftest.py`, `tests/api/test_api_smoke.py` and `tests/integration/test_rls_isolation.py`, and `docs/openapi.json`.

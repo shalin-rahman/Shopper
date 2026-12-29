@@ -20,14 +20,6 @@
 - [ ] U10: Gate: a grocery and a cloth shop.
 - [ ] V13: The API, web and Render containers run as root; CI does not check the OpenResty configuration.
 - [ ] V15: server limits as settings, old owner accounts.
-- [ ] V18: checks at the start and at sign-in (TESTING on a server, token expiry, request size, link signing).
-  - [ ] `TESTING=true` gives a guest admin access on demo or localhost and skips start checks: refuse it with a real root domain.
-  - [ ] Short admin key, open CORS and tenant override are accepted at start: refuse them.
-  - [ ] A token without expiry is accepted: require expiry, user and shop.
-  - [ ] An unknown user name answers faster, and passwords have no length limit: same check for both, limit 128.
-  - [ ] Log lines do not escape the message: write real JSON.
-  - [ ] The API has no request size limit: refuse over 2 MB.
-  - [ ] Checkout links are signed with the JWT secret itself: use a separate derived key.
 - [ ] V19: limits on public sign-up, certificates and storefront; gateway call outside the transaction (D35).
   - [ ] Anyone can create unlimited shops, including `www` or `admin`: limit per address, reserve names.
   - [ ] A new shop signs in at once: optional owner approval.
@@ -88,6 +80,7 @@
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
+- 2026-12-29 (V18, no migration): API unit 893 passed, 12 skipped; integration 509 passed; ruff clean.
 - 2026-12-29 (V16, no migration): API unit 854 passed, 12 skipped; integration 509 passed, 0 skipped; web 380 unit, 115 e2e, build ok; mobile 233 passed; `ruff check`, `npm run lint` and `flutter analyze` clean. The next free migration number is 075. Next session: V13.
 
 ## Definition of done

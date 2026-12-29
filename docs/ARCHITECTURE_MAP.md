@@ -88,7 +88,7 @@ graph TB
 | `platform_root_domain` | `str \| None` | `None` | Multi-tenant domain root |
 | `storefront_public_base_url` | `str \| None` | `None` | Root of the shops' links; follows `platform_root_domain` when empty |
 | `superuser_username`, `superuser_password_hash` | `str` | `""` | Platform owner's login; required outside tests |
-| `cors_allow_origins` | `str` | `"*"` | CORS origins CSV |
+| `cors_allow_origins` | `str` | `""` | CORS origins CSV; empty is none with a real root domain, `*` without one |
 | `shopper_admin_api_key` | `str \| None` | `None` | Platform admin API key |
 | `redis_url` | `str \| None` | `"redis://redis:6379/0"` | Redis connection |
 | `redis_ipn_ttl_seconds` | `int` | `86400` | IPN replay suppression TTL |

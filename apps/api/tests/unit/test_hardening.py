@@ -36,6 +36,7 @@ def _settings(**overrides):
         "allow_tenant_override": False,
         "platform_root_domain": "",
         "shopper_admin_api_key": None,
+        "cors_allow_origins": "",
     }
     return Settings(_env_file=None, **{**values, **overrides})
 
@@ -62,6 +63,28 @@ async def test_the_start_itself_refuses_testing_on_a_real_domain(monkeypatch):
     with pytest.raises(RuntimeError, match="TESTING"):
         async with main.lifespan(main.app):
             pass
+
+
+@pytest.mark.parametrize("origins", ["*", " * ", "https://a.example, *"])
+def test_open_cors_is_refused_on_a_real_domain(origins):
+    with pytest.raises(RuntimeError, match="CORS_ALLOW_ORIGINS"):
+        _settings(cors_allow_origins=origins, platform_root_domain="shop.example").assert_safe_for_runtime()
+
+
+@pytest.mark.parametrize(
+    "origins, domain, expected",
+    [
+        ("", "shop.example", []),
+        ("https://a.example, https://b.example", "shop.example", ["https://a.example", "https://b.example"]),
+        ("", "", ["*"]),
+        ("", "localhost", ["*"]),
+        ("*", "", ["*"]),
+    ],
+)
+def test_the_sites_that_may_call_the_api(origins, domain, expected):
+    settings = _settings(cors_allow_origins=origins, platform_root_domain=domain)
+    settings.assert_safe_for_runtime()
+    assert settings.cors_origins_list() == expected
 
 
 def test_a_short_admin_key_is_refused():
@@ -104,9 +127,9 @@ def _get_products(client, **changes):
     ).status_code
 
 
-@pytest.mark.parametrize("claim", ["exp", "sub", "tid"])
-def test_a_token_without_a_needed_claim_is_401(client, claim):
-    assert _get_products(client, **{claim: None}) == 401
+@pytest.mark.parametrize("claim, status", [("exp", 401), ("sub", 401), ("tid", 403)])
+def test_a_token_without_a_needed_claim_is_refused(client, claim, status):
+    assert _get_products(client, **{claim: None}) == status
 
 
 def test_a_whole_token_is_accepted(client):

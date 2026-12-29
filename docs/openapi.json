@@ -4900,10 +4900,12 @@
       "LoginBody": {
         "properties": {
           "password": {
+            "maxLength": 128,
             "title": "Password",
             "type": "string"
           },
           "username": {
+            "maxLength": 128,
             "title": "Username",
             "type": "string"
           }
@@ -6194,10 +6196,12 @@
       "PlatformLoginBody": {
         "properties": {
           "password": {
+            "maxLength": 128,
             "title": "Password",
             "type": "string"
           },
           "username": {
+            "maxLength": 128,
             "title": "Username",
             "type": "string"
           }

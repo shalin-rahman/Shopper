@@ -38,7 +38,8 @@ class Settings(BaseSettings):
     printed_checkout_link_days: int = Field(default=30, ge=1, le=365)
     jwt_secret_key: str = DEFAULT_DEV_JWT_SECRET
     jwt_algorithm: str = "HS256"
-    cors_allow_origins: str = "*"
+    # Other sites that may call the API from a browser. Empty: none with a real domain, all without one.
+    cors_allow_origins: str = ""
     shopper_admin_api_key: str | None = None
     # The platform owner, admin in every shop. Kept in the settings, so it outlives a database wipe.
     superuser_username: str = ""
@@ -95,7 +96,7 @@ class Settings(BaseSettings):
 
     def assert_safe_for_runtime(self) -> None:
         """Refuse to serve real traffic with a secret or a login anyone can read in the repo."""
-        real_domain = (self.platform_root_domain or "").strip().lower() not in ("", "localhost")
+        real_domain = self._has_real_domain()
         if self.testing:
             # Testing makes every visitor an admin and skips the checks below.
             if real_domain:
@@ -122,12 +123,17 @@ class Settings(BaseSettings):
             raise RuntimeError(f"SHOPPER_ADMIN_API_KEY must be empty or at least {MIN_ADMIN_KEY_LENGTH} characters")
         if real_domain and self.allow_tenant_override:
             raise RuntimeError("Set ALLOW_TENANT_OVERRIDE=false on a server with a real PLATFORM_ROOT_DOMAIN")
+        if real_domain and "*" in self.cors_origins_list():
+            raise RuntimeError("CORS_ALLOW_ORIGINS cannot be * with a real PLATFORM_ROOT_DOMAIN. Leave it empty")
+
+    def _has_real_domain(self) -> bool:
+        return (self.platform_root_domain or "").strip().lower() not in ("", "localhost")
 
     def cors_origins_list(self) -> list[str]:
-        raw = self.cors_allow_origins.strip()
-        if raw == "*":
+        origins = [o.strip() for o in self.cors_allow_origins.split(",") if o.strip()]
+        if "*" in origins or (not origins and not self._has_real_domain()):
             return ["*"]
-        return [o.strip() for o in raw.split(",") if o.strip()]
+        return origins
 
     def normalize_dsn(self, dsn: str) -> str:
         if "+asyncpg" in dsn:

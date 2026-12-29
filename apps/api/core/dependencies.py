@@ -82,8 +82,9 @@ def has_role(allowed_roles: list[str]):
                 credentials.credentials,
                 settings.jwt_secret_key,
                 algorithms=[settings.jwt_algorithm],
-                options={"require": ["exp", "sub", "tid"]},
+                options={"require": ["exp", "sub"]},
             )
+            # A token without a tenant is refused here too.
             ctx = await resolve_tenant_ctx(request, settings)
             if str(payload.get("tid") or "") != str(ctx.tenant_id):
                 raise HTTPException(

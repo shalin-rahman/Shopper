@@ -42,7 +42,7 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [V15](sessions/V15.md) | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |
 | V16 | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | done | 2026-12-29; set `OPERATOR_*` on Render before the deploy; phone check not run |
 | [V3](sessions/V3.md) | VAT consultant review | user | blocked | Answers written 2026-12-29 (D44 to D48). Waits for a VAT consultant. Needed before a VAT-registered shop, not for the pilot (D37). |
-| [V18](sessions/V18.md) | API: checks at the start and at sign-in | U13 | todo |  |
+| V18 | API: checks at the start and at sign-in | U13 | done | 2026-12-29, no migration. Before the deploy: remove `CORS_ALLOW_ORIGINS=*` from the `.env` of a server with a real domain, or the API does not start. After it everyone signs in again once. |
 | [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | todo |  |
 | [V20](sessions/V20.md) | Infra: transport, gateway and Compose hardening | V13 | todo |  |
 | [V21](sessions/V21.md) | API: encrypted gateway secrets and a fixed image | V11, V13 | todo |  |

@@ -12,7 +12,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - **Read little.** Search first (`grep -n`), then read only the function you need. Never print a whole file over about 300 lines, nor long test or build output: take the end of it. Read one example test, not several. A plan session's **Read first** line names both.
 
 ## Commands
-- API: `cd apps/api && python -m pytest -q` (recorded 2026-12-29: 854 passed, 12 skipped without `tests/integration`).
+- API: `cd apps/api && python -m pytest -q` (recorded 2026-12-29: 893 passed, 12 skipped without `tests/integration`).
 - API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-29: 509 passed, 0 skipped).
 - Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-29: 380 unit tests, 115 e2e passed).
 - Lint (CI runs both): `cd apps/api && pip install -r requirements-dev.txt && ruff check .`; `cd apps/shopper-web && npm run lint`.

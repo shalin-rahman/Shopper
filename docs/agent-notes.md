@@ -20,6 +20,7 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 - Image `shopper-u1-api`: `python:3.12-slim` with the API's test packages and `uharfbuzz`. Also use it for `export_openapi.py`: mount the repository and use `--entrypoint python`.
 - Database: `postgres:16-alpine` with `POSTGRES_DB=shopper_verify`, `database/init` mounted at `/docker-entrypoint-initdb.d` and `database/migrations` at `/migrations` (init applies all migrations); create `shopper_verify_app` (NOBYPASSRLS, in role shopper_app).
 - Integration: `MIGRATE_DATABASE_URL` as the `postgres` superuser, else "permission denied for table staff"; `REDIS_URL=` empty. Tests can run twice on one database.
+- A token made in a test needs `sub`, `exp` and `tid`, or it is refused (`_make_token` in `tests/conftest.py` has them).
 - Unit: without `JWT_SECRET_KEY`, `DATABASE_URL` and `MIGRATE_DATABASE_URL`, else 33 fail with 401.
 - All integration tests in about 2.5 minutes: `bash apps/api/scripts/integ.sh` (or name files). The counts of the parts must add up to the total in AGENTS.md plus the new tests. It uses fixed container names, so check `docker ps` for `integ-db*` first. Remove a database container with `docker rm -fv`, or its volume stays.
 
