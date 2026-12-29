@@ -117,6 +117,7 @@ def test_tenant_token_cannot_be_reused_for_another_tenant(client: TestClient):
     settings = get_settings()
     token = jwt.encode(
         {
+            "sub": "staff-a",
             "uid": "staff-a",
             "tid": "11111111-1111-4111-8111-111111111111",
             "role": "admin",

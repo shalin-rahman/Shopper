@@ -977,8 +977,8 @@ abstract class AppLocalizations {
   /// No description provided for @buyerNumberBody.
   ///
   /// In en, this message translates to:
-  /// **'A sale of ৳200,000 or more needs the buyer\'s name and BIN, NID or TIN. Write them down now. The office adds the number on the web.'**
-  String get buyerNumberBody;
+  /// **'A sale of {amount} or more needs the buyer\'s name and BIN, NID or TIN. Write them down now. The office adds the number on the web.'**
+  String buyerNumberBody(String amount);
 
   /// No description provided for @syncRejected.
   ///
@@ -1507,6 +1507,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The expected cash shows after this is sent to the server.'**
   String get shiftWaiting;
+
+  /// No description provided for @pricesFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices from {time}'**
+  String pricesFrom(String time);
+
+  /// No description provided for @pricesNever.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices were never downloaded to this phone.'**
+  String get pricesNever;
+
+  /// No description provided for @pricesRefreshing.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting new prices…'**
+  String get pricesRefreshing;
+
+  /// No description provided for @pricesRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not get new prices.'**
+  String get pricesRefreshFailed;
+
+  /// No description provided for @pricesMayBeOld.
+  ///
+  /// In en, this message translates to:
+  /// **'They may have changed since. You can still sell.'**
+  String get pricesMayBeOld;
+
+  /// No description provided for @changePrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Change price'**
+  String get changePrice;
+
+  /// No description provided for @priceOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Price of 1 {unit}'**
+  String priceOf(String unit);
+
+  /// No description provided for @phoneSalesDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Last {days} days on this phone. Older sales are on the web.'**
+  String phoneSalesDays(int days);
+
+  /// No description provided for @phoneSalesIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Some of these days were already removed from this phone. See the web for full figures.'**
+  String get phoneSalesIncomplete;
+
+  /// No description provided for @olderSalesOnWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Older sales are not on this phone. Reprint or return them on the web.'**
+  String get olderSalesOnWeb;
+
+  /// No description provided for @showMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get showMore;
+
+  /// No description provided for @priceThisSaleOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'For this sale only. The product keeps its price.'**
+  String get priceThisSaleOnly;
 }
 
 class _AppLocalizationsDelegate

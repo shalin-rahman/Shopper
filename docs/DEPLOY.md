@@ -11,13 +11,14 @@
    - `MIGRATE_DATABASE_URL`: Migrator role connection.
    - `REDIS_URL`: Optional. Only the health check uses Redis today. An empty value turns Redis off.
    - `REDIS_IPN_TTL_SECONDS`: Not used yet. Keep the default, 86400.
-   - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard.
+   - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard, at least 32 characters: the API refuses to start with a shorter one. Empty turns the key off.
    - `TRIAL_DAYS`: Optional, empty by default. A number (1 to 3650) gives each newly registered shop a free trial of that many days; empty gives no end date.
    - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Required. The platform owner's name and bcrypt hash; there is no built-in login. It works in every shop and at `POST /v1/admin/login`, so use a long random password. In `.env` keep single quotes around the hash, or Docker Compose damages it (not in the Render dashboard: no quotes there). `.env.example` shows how to make one. The API refuses to start when either is missing, when the hash is not whole, or when it is for the password that this public repository once contained. To change the password, change the hash and restart: the old one stops working in every shop. Keep the name: under a new name the old owner account stays an admin in each shop where it signed in, until the shop's admin switches it off (V15).
+   - `OPERATOR_BRAND`, `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_PHONE`, `OPERATOR_SUPPORT_HOURS_EN`, `OPERATOR_SUPPORT_HOURS_BN`: Who runs this server. Everyone can read them on `/privacy` and `/terms` and at `GET /v1/platform-info`, so give only what may be public. An empty one is left out; without a name and an email the pages say that the operator has not given its details. Set them before shops register: those pages are what a shop agrees to.
    - `JWT_SECRET_KEY`: Required. The API refuses to start with an empty or weak value.
    - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`: Platform SSLCommerz keys, used when a shop has not saved its own keys in its settings. Leave empty to have no platform fallback.
    - `PRINTED_CHECKOUT_LINK_DAYS`: How many days the pay link in a printed invoice QR code works. Default 30, allowed 1 to 365.
-   - `ALLOW_TENANT_OVERRIDE`: Keep `false` in production. When `true`, any caller can pick a tenant with the `X-Shopper-Tenant` header, and localhost or a bare IP falls back to `demo`. docker-compose defaults to `false`; `.env.example` sets `true` for local dev.
+   - `ALLOW_TENANT_OVERRIDE`: Keep `false` in production. When `true`, any caller can pick a tenant with the `X-Shopper-Tenant` header, and localhost or a bare IP falls back to `demo`. docker-compose defaults to `false`; `.env.example` sets `true` for local dev. The API refuses to start with `true` and a real `PLATFORM_ROOT_DOMAIN` (not empty, not `localhost`). The same holds for `TESTING`, which is for the test suite only.
    - `PLATFORM_ROOT_DOMAIN`: the bare root domain, for example `shop.example`. The API reads the tenant from the Host: `acme.shop.example` is tenant `acme`. Do not put a scheme or path in it.
    - `STOREFRONT_PUBLIC_BASE_URL`: root URL of the tenant sites, for example `https://shop.example`. Links get the tenant in front of the host (`https://acme.shop.example`), or fill a `{subdomain}` placeholder. Use host style with no path: gateway callbacks go to `/api/...` on that host, and OpenResty serves `/api/` only at the root. Use the same root as `PLATFORM_ROOT_DOMAIN`, and make sure wildcard DNS and TLS cover it. Empty means `https://<PLATFORM_ROOT_DOMAIN>`, or `http://<tenant>.localhost` when that is empty too.
    - `SHOPPER_API_URL` (Flutter build-time `--dart-define`): the server's address for the mobile POS, for example `https://{tenant}.shop.example/api`. There is no default: an app built without it stops at the start. For local emulator dev against `ALLOW_TENANT_OVERRIDE=true`, run `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (requests send `X-Shopper-Tenant` and `X-Shopper-Branch`). The signed APK for shops: `shopper-mobile/README.md`, "Release build".
@@ -89,6 +90,7 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
 2. In Render, choose New > Blueprint and pick this repository. Render asks for:
    - `OWNER_DATABASE_URL`: the Neon connection string. It is used only to create the schema and apply migrations at start; the API itself gets the limited roles. A pooled URL is changed to the direct one.
    - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: the platform owner's name and password hash, without quotes. See the list above. The start stops without them.
+   - the seven `OPERATOR_*` values: who runs the platform, shown on the legal pages. See the list above. Render asks only when the Blueprint is created: on a service that already runs, add them under Environment.
 
    `TRIAL_DAYS` is optional: add it in the dashboard under the service's Environment to give new shops a trial.
    Render generates `JWT_SECRET_KEY`, `SHOPPER_ADMIN_API_KEY` and the two role passwords.
@@ -141,6 +143,8 @@ After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `
 
 - **Security headers**: `curl -I https://<shop>.<domain>/` must show `Strict-Transport-Security` and `Content-Security-Policy`, and `/api/docs` must answer 404. Browsers remember HSTS for a year: a domain that has sent it must keep working HTTPS.
 - **Sign-in limit**: 5 wrong passwords for one account from one address within 15 minutes make that address wait 15 minutes; 50 from all addresses within an hour make the account wait everywhere. To help a user at once, reset their password on the staff page. The API trusts the address in `X-Real-IP`, which both gateways overwrite. Compose also publishes the API on port 8000: close that port in the firewall, because a direct caller can forge the address there.
+- **Request size**: the API refuses a request body over 2 MB with 413; the product import keeps its own limit of 1 MB.
+- **After the first deploy of V18** (tokens must name their user): everyone signs in again once. Pay links printed before it keep working; the code that accepts them can be removed after 2028-01-31 (`OLD_SIGNATURE_UNTIL` in `services/checkout_link.py`).
 - **Shop logos** must be uploaded in the settings. A logo saved as an `http(s)://` address is blocked by the content security policy and does not show.
 
 ## Outside check and error reports

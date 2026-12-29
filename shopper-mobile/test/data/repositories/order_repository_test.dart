@@ -115,7 +115,7 @@ void main() {
       expect(item['vatAmount'], '0.00');
     });
 
-    test('getOrders and getLocalOrders return persisted orders with items', () async {
+    test('getOrders returns persisted orders with items', () async {
       final cartItem = cart_entity.CartItem(
         id: 'ci1',
         product: product_entity.Product(
@@ -144,10 +144,6 @@ void main() {
       expect(orders.single.amountPaid, 240.0);
       expect(orders.single.items.length, 1);
       expect(orders.single.items.single.productId, 'p1');
-
-      final localRes = await repository.getLocalOrders();
-      expect(localRes.isRight(), isTrue);
-      expect(localRes.getOrElse(() => throw AssertionError()).length, 1);
     });
 
     test('persists cart VAT, sends lowercase payment_method, and marks synced orders', () async {

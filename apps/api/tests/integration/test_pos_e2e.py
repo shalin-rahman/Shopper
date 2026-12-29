@@ -168,9 +168,12 @@ async def test_late_sale_date_and_repeated_order_number(live_settings):
                     assert punch.status_code == 200, punch.text
                     assert punch.json()["rejected"] == []
                     assert len(punch.json()["synced_local_ids"]) == 2
+                    known = punch.json()["server_ids"]
+                    assert set(known) == {o["id"] for o in batch}
 
                 rows = (await client.get("/v1/tenant/invoices", headers=auth)).json()
                 assert len(rows) == 2
+                assert set(known.values()) == {r["id"] for r in rows}
                 numbers = {r["invoice_no"] for r in rows}
                 assert len(numbers) == 2 and "ORD-123456" in numbers
                 for r in rows:

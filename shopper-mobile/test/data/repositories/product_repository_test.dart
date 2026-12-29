@@ -1,10 +1,13 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shopper_mobile/core/error/failures.dart';
 import 'package:shopper_mobile/data/repositories/product_repository_impl.dart';
 import 'package:shopper_mobile/data/sources/local/database/app_database.dart' hide Product;
-import 'package:drift/drift.dart';
+import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 
 import '../../helpers/test_database.dart';
 import 'package:shopper_mobile/domain/entities/product.dart';
@@ -335,6 +338,60 @@ void main() {
       await queue('a');
       await Future.wait([repository.syncAdjustments(), repository.getProducts()]);
       expect(calls, 1);
+    });
+  });
+
+  group('the time of the last complete download', () {
+    final before = DateTime.utc(2026, 12, 1);
+    final now = DateTime.utc(2026, 12, 29, 9);
+    late AppPreferences preferences;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      preferences = AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage());
+      await preferences.setCatalogTime(before);
+      repository = ProductRepositoryImpl(
+        apiClient: mockApiClient,
+        database: database,
+        preferences: preferences,
+        clock: () => now,
+      );
+    });
+
+    test('is kept once the products are saved', () async {
+      when(() => mockApiClient.fetchPosCatalog()).thenAnswer((_) async => Right(DemoData.sampleProducts));
+      await repository.getProducts();
+      expect(await preferences.getCatalogTime(), now);
+    });
+
+    test('stays when the download fails', () async {
+      await repository.getProducts();
+      expect(await preferences.getCatalogTime(), before);
+    });
+
+    test('stays when saving fails', () async {
+      await database.customStatement(
+        "CREATE TRIGGER full BEFORE INSERT ON products BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+      when(() => mockApiClient.fetchPosCatalog()).thenAnswer((_) async => Right(DemoData.sampleProducts));
+      expect((await repository.getProducts()).isLeft(), isTrue);
+      expect(await preferences.getCatalogTime(), before);
+    });
+
+    test('goes with a change of shop, and the hours of the shop too', () async {
+      await preferences.setTenantCode('shop-a');
+      await preferences.setCatalogTime(before);
+      await preferences.setCatalogHours(2, 48);
+      await preferences.setTenantCode('shop-a');
+      expect(await preferences.getCatalogTime(), before);
+      await preferences.setTenantCode('shop-b');
+      expect(await preferences.getCatalogTime(), isNull);
+
+      await preferences.setCatalogTime(before);
+      await preferences.clearTenantContext();
+      expect(await preferences.getCatalogTime(), isNull);
+      expect((await preferences.getCatalogNoteHours(), await preferences.getCatalogWarnHours()), (1, 24));
     });
   });
 }

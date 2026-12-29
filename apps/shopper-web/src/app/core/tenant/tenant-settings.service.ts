@@ -39,6 +39,11 @@ export interface TenantSettingsDto extends Partial<Record<ProfileField, string |
   /** What a customer without a limit of their own may owe. Null: no limit. */
   default_credit_limit?: string | null;
   cashier_discount_limit_pct?: string;
+  /** Hours after which a till shows the time of its product list, and after which it warns. */
+  catalog_note_hours?: number;
+  catalog_warn_hours?: number;
+  /** Days a sale the server has stays on the phone: 30, 90, 365, or 0 for ever. */
+  phone_sale_days?: number;
   mushak_branch_line?: boolean;
   sales_after_returns?: boolean;
   /** Decimals an amount is rounded to (0 to 2), for new papers only. Missing: 2. */
@@ -51,6 +56,8 @@ export interface TenantSettingsDto extends Partial<Record<ProfileField, string |
   default_profit_type?: ProfitType;
   default_profit_value?: string;
   module_access: Record<string, unknown>;
+  /** The law's amount, not a setting: from it on, a sale needs the buyer's BIN, NID or TIN. Read only. */
+  buyer_number_from?: string;
   /** The version of the terms this shop's admin agreed to; null before that. */
   terms_version?: string | null;
   terms_accepted_at?: string | null;
@@ -68,6 +75,9 @@ export interface TenantSettingsUpdate extends Partial<Record<ProfileField, strin
   default_vat_rate_pct?: number;
   default_credit_limit?: number | null;
   cashier_discount_limit_pct?: number;
+  catalog_note_hours?: number;
+  catalog_warn_hours?: number;
+  phone_sale_days?: number;
   mushak_branch_line?: boolean;
   sales_after_returns?: boolean;
   sale_line_decimals?: number;

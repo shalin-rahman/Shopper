@@ -4,11 +4,13 @@ import {
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 
+import { LocaleService } from '../../core/i18n/locale.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/tax-numbers.component';
 import { InvoiceRow, InvoiceService, apiError, hasBuyerNumber } from './invoice.service';
 
-/** Fills in who bought, on a sale of 200,000 or more made without a BIN, NID or TIN, or corrects a stored number. */
+/** Fills in who bought, on a sale from the law's limit on, made without a BIN, NID or TIN, or corrects a stored number. */
 @Component({
   selector: 'app-invoice-buyer',
   standalone: true,
@@ -21,7 +23,7 @@ import { InvoiceRow, InvoiceService, apiError, hasBuyerNumber } from './invoice.
         <h3 class="text-sm font-black text-shopper-text break-words">
           {{ (fixing ? 'invoices.buyerFix' : 'invoices.buyerAdd') | transloco }} · {{ invoice.invoice_no }}
         </h3>
-        <p class="text-xs text-shopper-muted">{{ (fixing ? 'invoices.buyerFixHint' : 'invoices.buyerHint') | transloco }}</p>
+        <p class="text-xs text-shopper-muted">{{ (fixing ? 'invoices.buyerFixHint' : 'invoices.buyerHint') | transloco: { amount: numberFrom() } }}</p>
       </div>
       <label class="field">
         <span class="field__label">{{ 'invoices.buyerName' | transloco }}</span>
@@ -49,6 +51,8 @@ import { InvoiceRow, InvoiceService, apiError, hasBuyerNumber } from './invoice.
 export class InvoiceBuyerComponent implements OnChanges {
   private readonly api = inject(InvoiceService);
   private readonly i18n = inject(TranslocoService);
+  private readonly locale = inject(LocaleService);
+  private readonly shop = inject(TenantSettingsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   @Input({ required: true }) invoice!: InvoiceRow;
@@ -79,6 +83,11 @@ export class InvoiceBuyerComponent implements OnChanges {
     this.error.set(null);
     // The form opens above the list, out of sight of a button further down.
     setTimeout(() => this.host.nativeElement.scrollIntoView({ block: 'center' }));
+  }
+
+  /** From this amount on, a sale needs the number. */
+  numberFrom(): string {
+    return this.locale.formatWholeTaka(Number(this.shop.settings()?.buyer_number_from ?? 200000));
   }
 
   submit() {

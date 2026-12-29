@@ -51,6 +51,9 @@ abstract class OrderRepository {
     OrderStatus? status,
     DateTime? startDate,
     DateTime? endDate,
+
+    /// Also every sale that is not sent yet, whatever its age.
+    bool withUnsent = false,
   });
 
   Future<Either<Failure, Order>> getOrderById(String id);
@@ -64,9 +67,5 @@ abstract class OrderRepository {
 
   Future<Either<Failure, SyncResult>> syncOrders({bool automatic = false});
 
-  Future<Either<Failure, List<Order>>> getLocalOrders();
-
   Future<Either<Failure, void>> cacheOrders(List<Order> orders);
-
-  Stream<List<Order>> watchLocalOrders();
 }

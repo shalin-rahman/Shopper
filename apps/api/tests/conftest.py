@@ -26,6 +26,7 @@ _JWT_ALGORITHM = "HS256"
 def _make_token(role: str = "admin") -> str:
     """Generate a valid JWT for test use."""
     payload = {
+        "sub": "00000000-0000-0000-0000-000000000000",
         "uid": "00000000-0000-0000-0000-000000000000",
         "tid": "00000000-0000-0000-0000-000000000000",
         "role": role,

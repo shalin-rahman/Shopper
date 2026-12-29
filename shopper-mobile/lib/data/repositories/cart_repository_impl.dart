@@ -144,7 +144,11 @@ class CartRepositoryImpl implements CartRepository {
     }
   }
 
-  /// Adds to the line of this product and pack, at the price of today. False when the catalog has
+  /// The price of one unit in a pack, to 4 decimals. The line's money comes from the pack price.
+  double _unitPrice(double packPrice, double factor) => (packPrice / factor * 10000).round() / 10000;
+
+  /// Adds to the line of this product and pack, at the price of today, or at the price that was
+  /// typed for that line. False when the catalog has
   /// no such product or pack.
   Future<bool> _add({
     required String productId,
@@ -166,6 +170,7 @@ class CartRepositoryImpl implements CartRepository {
 
     final id = _lineId(productId, packId);
     final existing = await database.getCartItemById(id);
+    final edited = existing != null && isEditedPrice(existing.pack);
     await database.insertCartItem(
       db.CartItemsCompanion.insert(
         id: id,
@@ -173,10 +178,12 @@ class CartRepositoryImpl implements CartRepository {
         productName: product.nameEn,
         productImageUrl: Value(product.imageUrl),
         quantity: roundQty((existing?.quantity ?? 0) + count * (pack?.factor ?? 1)),
-        unitPrice: pack == null
-            ? product.effectivePrice
-            : (pack.sellPrice! / pack.factor * 10000).round() / 10000,
-        pack: Value(packToText(pack)),
+        unitPrice: edited
+            ? existing.unitPrice
+            : pack == null
+                ? product.effectivePrice
+                : _unitPrice(pack.sellPrice!, pack.factor),
+        pack: Value(edited ? existing.pack : packToText(pack)),
         discount: Value(discount ?? existing?.discount),
         notes: Value(notes ?? existing?.notes),
         addedAt: existing?.addedAt ?? addedAt,
@@ -189,6 +196,7 @@ class CartRepositoryImpl implements CartRepository {
   Future<Either<Failure, Cart>> updateCartItem({
     required String cartItemId,
     double? quantity,
+    double? price,
     double? discount,
     String? notes,
   }) async {
@@ -203,10 +211,22 @@ class CartRepositoryImpl implements CartRepository {
         return getCart();
       }
 
-      final factor = packFromText(existing.pack)?.factor ?? 1;
+      final newPrice = price == null ? null : roundMoney(price);
+      if (newPrice != null && newPrice <= 0) {
+        return Left(ValidationFailure(const ['Price must be greater than 0']));
+      }
+
+      final pack = packFromText(existing.pack);
+      final factor = pack?.factor ?? 1;
       await database.updateCartItem(
         existing.toCompanion(false).copyWith(
           quantity: Value(quantity != null ? roundQty(quantity * factor) : existing.quantity),
+          unitPrice: Value(newPrice == null
+              ? existing.unitPrice
+              : pack == null
+                  ? newPrice
+                  : _unitPrice(newPrice, pack.factor)),
+          pack: Value(newPrice == null ? existing.pack : editedPackToText(pack, newPrice)),
           discount: discount != null ? Value(discount) : Value(existing.discount),
           notes: notes != null ? Value(notes) : Value(existing.notes),
         ),

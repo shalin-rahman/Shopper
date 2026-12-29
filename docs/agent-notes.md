@@ -5,7 +5,7 @@ What a coding agent needs beyond [AGENTS.md](../AGENTS.md), the master plan and 
 ## How the owner works
 - Commit and push only when asked; do not offer. Leave changes in the working tree and say so.
 - Update every doc a change makes out of date in the same session, editing only the changed lines. A problem found on the way gets a plan session or a "Blocked and deferred" entry, not only a mention.
-- A period, limit or rounding rule is a per-shop setting with a sensible default ("configurable" means this). Law and VAT rules stay fixed. If another meaning is possible, ask.
+- A period, limit or rounding rule is a per-shop setting with a sensible default ("configurable" means this). Law and VAT rules stay fixed; where the law leaves a choice (which VAT forms, the address on 6.3), it is a setting (D45 to D47). If another meaning is possible, ask.
 - Ask open decisions with the options explained, the recommended one first.
 - Read little: search, then read only the functions the session's **Read first** line names, about 150 lines at a time. In a merged session, finish one half before reading for the other.
 - For browser checks use the `agent-browser` CLI (skill in `.claude/skills/agent-browser`), not Playwright. `npm run e2e` stays Playwright.

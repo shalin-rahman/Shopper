@@ -1,16 +1,19 @@
-/** Who runs this platform, as given by the owner on 2026-12-24. Shown to everyone on /privacy and /terms. */
+/** Who runs the platform is not in the code: the API gives it (`GET /v1/platform-info`, from the `OPERATOR_*` settings). */
 export const LEGAL_INFO = {
   /** Date of the texts. Change it when a text changes: each shop's admin is then asked to agree again. */
   version: '2026-12-28',
-  brand: 'Shoppers',
-  name: 'Md Habibur Rahman',
-  address: 'Shripolly, Munshiganj, Bangladesh',
-  email: 'shalin.rahman@gmail.com',
-  /** Empty: the page leaves the line out. */
-  phone: '01716115454',
-  /** For example { en: 'Sat-Thu, 10:00-18:00', bn: '...' }. Empty: the page leaves the line out. */
-  supportHours: { en: '', bn: '' },
 };
+
+/** An empty detail has not been given: the pages leave it out. */
+export interface PlatformInfo {
+  brand: string;
+  name: string;
+  address: string;
+  email: string;
+  phone: string;
+  support_hours_en: string;
+  support_hours_bn: string;
+}
 
 /** The owner approved both texts on 2026-12-28. Set to true while a changed text waits for approval; the pages then say so. */
 export const LEGAL_DRAFT: boolean = false;

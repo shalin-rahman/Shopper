@@ -14,9 +14,6 @@ import '../core/bloc/orders/orders_bloc.dart';
 import '../core/bloc/printer/printer_bloc.dart';
 import '../widgets/index.dart';
 
-// From this total on, Mushak 6.10 needs the buyer's BIN, NID or TIN.
-const _buyerNumberFrom = 200000;
-
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key, this.desk = const TillDesk()});
 
@@ -168,8 +165,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final due = '৳${_due.toStringAsFixed(2)}';
       if (!await _confirm(l10n.dueConfirmTitle(due), l10n.dueConfirmBody)) return;
     }
-    if (_total >= _buyerNumberFrom) {
-      if (!mounted || !await _confirm(l10n.buyerNumberTitle, l10n.buyerNumberBody)) return;
+    final numberFrom = await widget.desk.buyerNumberFrom();
+    if (_total >= numberFrom) {
+      final body = l10n.buyerNumberBody(wholeTaka(numberFrom, l10n.localeName));
+      if (!mounted || !await _confirm(l10n.buyerNumberTitle, body)) return;
     }
     if (!mounted || _placing) return;
     final picked = _picked;
@@ -422,6 +421,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const CatalogAgeNotice(),
               _buildCustomerCard(l10n),
               const SizedBox(height: kSpacing16),
               _buildDiscountCard(l10n),

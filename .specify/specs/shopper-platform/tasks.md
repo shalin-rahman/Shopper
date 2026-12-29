@@ -18,11 +18,8 @@
 
 ## Open (in the order of the master plan Tracker)
 - [ ] U10: Gate: a grocery and a cloth shop.
-- [ ] V10: the till says when its prices are old (times set per shop); staff can change a price at the till.
 - [ ] V13: The API, web and Render containers run as root; CI does not check the OpenResty configuration.
-- [ ] V14: Sales sent to the server are never removed from the phone; a setting per shop, 30 days at first (D26).
 - [ ] V15: server limits as settings, old owner accounts.
-- [ ] V16: operator's details and the buyer-number limit from the server.
 - [ ] V18: checks at the start and at sign-in (TESTING on a server, token expiry, request size, link signing).
   - [ ] `TESTING=true` gives a guest admin access on demo or localhost and skips start checks: refuse it with a real root domain.
   - [ ] Short admin key, open CORS and tenant override are accepted at start: refuse them.
@@ -91,7 +88,7 @@
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
-- 2026-12-28 (V11, no migration): API unit 828 passed, 12 skipped; integration 506 passed, 0 skipped; web 375 unit, 115 e2e, build ok; `ruff check`, `npm run lint` and the audit clean; mobile not rerun (no change there). The next free migration number is 073. Next session: V10.
+- 2026-12-29 (V16, no migration): API unit 854 passed, 12 skipped; integration 509 passed, 0 skipped; web 380 unit, 115 e2e, build ok; mobile 233 passed; `ruff check`, `npm run lint` and `flutter analyze` clean. The next free migration number is 075. Next session: V13.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.

@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 import contextvars
 import logging
 import json
+import time
 
 import asyncio
 
@@ -33,6 +34,69 @@ class RequestContextFilter(logging.Filter):
         record.tenant_id = tenant_id_ctx.get()
         record.trace_id = trace_id_ctx.get()
         return True
+
+
+class JsonFormatter(logging.Formatter):
+    """One JSON object per line, whatever the message holds."""
+
+    converter = time.gmtime
+
+    def format(self, record):
+        line = {
+            "timestamp": self.formatTime(record, "%Y-%m-%dT%H:%M:%SZ"),
+            "level": record.levelname,
+            "message": record.getMessage(),
+            "tenant_id": record.tenant_id,
+            "trace_id": record.trace_id,
+        }
+        if record.exc_info:
+            line["exception"] = self.formatException(record.exc_info)
+        return json.dumps(line, ensure_ascii=False)
+
+
+MAX_BODY_BYTES = 2 * 1024 * 1024
+
+
+class BodyLimitMiddleware:
+    """Refuses a request body over 2 MB with 413. Routes can set a lower limit of their own."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = dict(scope["headers"])
+        too_large = JSONResponse(status_code=413, content={"detail": "The request is too large"})
+        length = headers.get(b"content-length", b"")
+        if length.isdigit() and int(length) > MAX_BODY_BYTES:
+            return await too_large(scope, receive, send)
+        if b"transfer-encoding" not in headers:
+            return await self.app(scope, receive, send)
+
+        # No length was given: read the body here, and hand it on once it is known to fit.
+        body = bytearray()
+        more = True
+        while more:
+            message = await receive()
+            if message["type"] != "http.request":
+                return  # the sender has gone
+            body += message.get("body", b"")
+            if len(body) > MAX_BODY_BYTES:
+                return await too_large(scope, receive, send)
+            more = message.get("more_body", False)
+        handed_on = False
+
+        async def replay():
+            nonlocal handed_on
+            if handed_on:
+                return await receive()
+            handed_on = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        return await self.app(scope, replay, send)
+
+
 from routers.auth import router as auth_router
 from routers.payments import router as payments_router
 from routers.pos import router as pos_router
@@ -57,6 +121,7 @@ from routers.branches import router as branches_router
 from routers.catalog import router as catalog_router
 from routers.imports import router as imports_router
 from routers.audit import router as audit_router
+from routers.platform_info import router as platform_info_router
 
 
 REDIS = None
@@ -66,13 +131,7 @@ REDIS = None
 async def lifespan(app: FastAPI):
     # Configure structured JSON logging with tenant and trace context
     handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter(json.dumps({
-        "timestamp": "%(asctime)s",
-        "level": "%(levelname)s",
-        "message": "%(message)s",
-        "tenant_id": "%(tenant_id)s",
-        "trace_id": "%(trace_id)s"
-    }), datefmt="%Y-%m-%dT%H:%M:%SZ"))
+    handler.setFormatter(JsonFormatter())
     handler.addFilter(RequestContextFilter())
 
     root_logger = logging.getLogger()
@@ -81,6 +140,7 @@ async def lifespan(app: FastAPI):
 
     settings = get_settings()
     app.state.settings = settings
+    settings.assert_safe_for_runtime()
 
     if settings.testing:
         app.state.db_pool = None
@@ -89,7 +149,6 @@ async def lifespan(app: FastAPI):
         yield
         return
 
-    settings.assert_safe_for_runtime()
     dsn = settings.normalize_dsn(settings.database_url)
     pool = await asyncpg.create_pool(dsn, min_size=1, max_size=10, command_timeout=QUERY_TIMEOUT)
     app.state.db_pool = pool
@@ -160,7 +219,7 @@ async def tenant_context(request: Request, call_next):
     )
     if not sub:
         # Allow tenant-less access to global/platform-level endpoints
-        if request.url.path == "/health" or request.url.path.startswith(("/v1/admin", "/v1/marketplace", "/v1/register", "/v1/tenant/payments/ipn/", "/docs", "/openapi.json")):
+        if request.url.path == "/health" or request.url.path.startswith(("/v1/admin", "/v1/marketplace", "/v1/register", "/v1/platform-info", "/v1/tenant/payments/ipn/", "/docs", "/openapi.json")):
             sub = "global"
         else:
             return JSONResponse(
@@ -179,6 +238,10 @@ async def tenant_context(request: Request, call_next):
     if failure:
         await error_reports.record_failure(request, failure)
     return response
+
+
+# Added last, so it runs first: a body that is too large reaches nothing else.
+app.add_middleware(BodyLimitMiddleware)
 
 
 @app.get("/health")
@@ -266,3 +329,4 @@ app.include_router(catalog_router)
 app.include_router(imports_router)
 app.include_router(audit_router)
 app.include_router(error_reports_router)
+app.include_router(platform_info_router)

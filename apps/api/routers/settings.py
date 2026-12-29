@@ -35,7 +35,8 @@ _COLUMNS = (
     "tenant_id, theme_id, default_language, logo_url, legal_title_en, legal_title_bn, "
     "bin, default_vat_rate_pct, module_access, default_credit_limit, "
     "sale_line_decimals, purchase_line_decimals, bill_total_decimals, "
-    "cashier_discount_limit_pct, mushak_branch_line, sales_after_returns, "
+    "cashier_discount_limit_pct, catalog_note_hours, catalog_warn_hours, phone_sale_days, "
+    "mushak_branch_line, sales_after_returns, "
     "vat_registered, default_profit_type, default_profit_value, "
     "terms_version, terms_accepted_at, created_at, updated_at, "
     + ", ".join(PROFILE_FIELDS)
@@ -43,7 +44,8 @@ _COLUMNS = (
 # These columns are NOT NULL in platform.tenant_settings.
 _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access",
              "sale_line_decimals", "purchase_line_decimals", "bill_total_decimals",
-             "cashier_discount_limit_pct", "mushak_branch_line",
+             "cashier_discount_limit_pct", "catalog_note_hours", "catalog_warn_hours",
+             "phone_sale_days", "mushak_branch_line",
              "sales_after_returns", "vat_registered", "default_profit_type", "default_profit_value")
 
 def _row_to_out(row: asyncpg.Record) -> TenantSettingsOut:
@@ -82,6 +84,8 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
         raise HTTPException(status_code=403, detail="Only the admin chooses how sales are shown")
     if "vat_registered" in fields and _auth.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only the admin says whether the shop is registered for VAT")
+    if fields.keys() & {"catalog_note_hours", "catalog_warn_hours"} and _auth.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Only the admin sets when a till's product list counts as old")
     if "module_access" in fields:
         fields["module_access"] = json.dumps(fields["module_access"])
 
@@ -91,12 +95,20 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
         for index, key in enumerate(fields)
     ]
     args = [*fields.values(), ctx.tenant_id]
-    async with ctx.transaction() as conn:
-        row = await conn.fetchrow(
-            f"UPDATE platform.tenant_settings SET {', '.join(set_parts)} "
-            f"WHERE tenant_id = ${len(args)} RETURNING {_COLUMNS}",
-            *args,
-        )
+    try:
+        async with ctx.transaction() as conn:
+            row = await conn.fetchrow(
+                f"UPDATE platform.tenant_settings SET {', '.join(set_parts)} "
+                f"WHERE tenant_id = ${len(args)} RETURNING {_COLUMNS}",
+                *args,
+            )
+    except asyncpg.CheckViolationError as exc:
+        # The table compares the two hours, so a request with only one of them is checked too.
+        if exc.constraint_name != "tenant_settings_catalog_hours":
+            raise
+        raise HTTPException(
+            status_code=422, detail="The time for the note must be shorter than the time for the warning"
+        ) from None
     if not row:
         raise HTTPException(status_code=404, detail="Tenant settings not provisioned")
     return _row_to_out(row)

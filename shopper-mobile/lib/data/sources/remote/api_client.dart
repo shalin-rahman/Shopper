@@ -266,12 +266,14 @@ class ApiClient {
     }
   }
 
-  /// Settings and the catalog sync both carry the shop's rounding.
+  /// Settings and the catalog sync both carry the shop's rounding and how long sales stay on the phone.
   Future<void> _keepRounding(Map data) async {
     final line = data['sale_line_decimals'];
     final total = data['bill_total_decimals'];
     if (line != null) await preferences.setSaleLineDecimals(toDouble(line).toInt());
     if (total != null) await preferences.setBillTotalDecimals(toDouble(total).toInt());
+    final days = int.tryParse('${data['phone_sale_days']}');
+    if (days != null) await preferences.setPhoneSaleDays(days);
   }
 
   // POS Catalog Sync
@@ -317,6 +319,11 @@ class ApiClient {
           if (customers is List) await preferences.setTillCustomers(customers);
           final limit = double.tryParse(data['cashier_discount_limit_pct']?.toString() ?? '');
           if (limit != null) await preferences.setDiscountLimit(limit);
+          final note = int.tryParse(data['catalog_note_hours']?.toString() ?? '');
+          final warn = int.tryParse(data['catalog_warn_hours']?.toString() ?? '');
+          if (note != null && warn != null) await preferences.setCatalogHours(note, warn);
+          final numberFrom = double.tryParse(data['buyer_number_from']?.toString() ?? '');
+          if (numberFrom != null) await preferences.setBuyerNumberFrom(numberFrom);
 
           final categoryMap = <String, String>{};
           final rawCategories = data['categories'];

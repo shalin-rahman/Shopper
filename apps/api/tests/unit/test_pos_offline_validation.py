@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 from contextlib import asynccontextmanager
 from copy import deepcopy
@@ -325,6 +326,11 @@ async def test_offline_sync_is_replay_safe_and_reduces_stock_once():
     assert first_result["status"] == "success"
     assert second_result["status"] == "success"
     assert len(connection.state["invoices"]) == 1
+    # The phone learns which invoice its sale became, also for a sale the server already had.
+    ((local_id, invoice),) = connection.state["invoices"].items()
+    assert first_result["server_ids"] == second_result["server_ids"] == {local_id: str(invoice["id"])}
+    # The phone checks its own clock against this.
+    assert datetime.fromisoformat(first_result["server_time"]).tzinfo is not None
     assert len([effect for effect in connection.state["effects"] if effect[0] == "movement"]) == 1
     assert len([effect for effect in connection.state["effects"] if effect[0] == "settlement"]) == 1
     settlement = next(effect for effect in connection.state["effects"] if effect[0] == "settlement")

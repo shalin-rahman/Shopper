@@ -1,9 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@ngneat/transloco';
 
+import { environment } from '../../../environments/environment';
 import { LocaleService } from '../../core/i18n/locale.service';
-import { LEGAL_DRAFT, LEGAL_INFO, LEGAL_SECTIONS, LegalDoc } from './legal-info';
+import { LEGAL_DRAFT, LEGAL_SECTIONS, LegalDoc, PlatformInfo } from './legal-info';
 
 @Component({
   selector: 'app-legal-page',
@@ -28,25 +30,45 @@ import { LEGAL_DRAFT, LEGAL_INFO, LEGAL_SECTIONS, LegalDoc } from './legal-info'
 
         @for (section of sections; track section) {
           <section class="space-y-2">
-            <h2 class="text-lg font-bold">{{ 'legal.' + doc + '.' + section + '.title' | transloco: info }}</h2>
-            <p class="whitespace-pre-line text-sm leading-relaxed">{{ 'legal.' + doc + '.' + section + '.body' | transloco: info }}</p>
+            <h2 class="text-lg font-bold">{{ 'legal.' + doc + '.' + section + '.title' | transloco }}</h2>
+            <p class="whitespace-pre-line text-sm leading-relaxed">{{
+              'legal.' + doc + '.' + section + '.body' | transloco: {
+                brand: info()?.brand || ('legal.thisService' | transloco),
+                name: info()?.name || ('legal.itsOperator' | transloco)
+              }
+            }}</p>
           </section>
         }
 
         <section class="space-y-2">
           <h2 class="text-lg font-bold">{{ 'legal.contact' | transloco }}</h2>
-          <address class="text-sm not-italic leading-relaxed">
-            {{ info.brand }}<br />
-            {{ info.name }} ({{ 'legal.owner' | transloco }})<br />
-            {{ info.address }}<br />
-            <a [href]="'mailto:' + info.email" class="font-bold text-shopper-primary underline">{{ info.email }}</a>
-            @if (info.phone) {
-              <br /><a [href]="'tel:' + info.phone" class="font-bold text-shopper-primary underline">{{ info.phone }}</a>
+          @if (info(); as info) {
+            @if (!info.name && !info.email) {
+              <p class="text-sm leading-relaxed">{{ 'legal.notGiven' | transloco }}</p>
             }
-            @if (supportHours(); as hours) {
-              <br />{{ 'legal.supportHours' | transloco }}: {{ hours }}
-            }
-          </address>
+            <address class="text-sm not-italic leading-relaxed">
+              @if (info.brand) {
+                <div>{{ info.brand }}</div>
+              }
+              @if (info.name) {
+                <div>{{ info.name }} ({{ 'legal.owner' | transloco }})</div>
+              }
+              @if (info.address) {
+                <div>{{ info.address }}</div>
+              }
+              @if (info.email) {
+                <div><a [href]="'mailto:' + info.email" class="font-bold text-shopper-primary underline">{{ info.email }}</a></div>
+              }
+              @if (info.phone) {
+                <div><a [href]="'tel:' + info.phone" class="font-bold text-shopper-primary underline">{{ info.phone }}</a></div>
+              }
+              @if (supportHours(info); as hours) {
+                <div>{{ 'legal.supportHours' | transloco }}: {{ hours }}</div>
+              }
+            </address>
+          } @else if (failed()) {
+            <p role="alert" class="text-sm leading-relaxed">{{ 'legal.loadFailed' | transloco }}</p>
+          }
         </section>
 
         <a [routerLink]="'/' + otherDoc" class="inline-block py-2 text-sm font-bold text-shopper-primary hover:underline">
@@ -62,10 +84,16 @@ export class LegalPageComponent {
   readonly doc: LegalDoc = inject(ActivatedRoute).snapshot.data['doc'];
   readonly otherDoc: LegalDoc = this.doc === 'privacy' ? 'terms' : 'privacy';
   readonly sections = LEGAL_SECTIONS[this.doc];
-  readonly info = LEGAL_INFO;
+  /** Null until the API answered. */
+  readonly info = signal<PlatformInfo | null>(null);
+  readonly failed = signal(false);
   readonly draft = LEGAL_DRAFT;
 
   constructor() {
+    inject(HttpClient).get<PlatformInfo>(`${environment.apiBaseUrl}/v1/platform-info`).subscribe({
+      next: (info) => this.info.set(info),
+      error: () => this.failed.set(true),
+    });
     // The link to the other page is at the bottom.
     window.scrollTo(0, 0);
   }
@@ -74,8 +102,8 @@ export class LegalPageComponent {
     return this.locale.activeLang() === 'bn' ? { lang: 'en', label: 'English' } : { lang: 'bn', label: 'বাংলা' };
   }
 
-  supportHours(): string {
-    return this.info.supportHours[this.locale.activeLang() === 'bn' ? 'bn' : 'en'];
+  supportHours(info: PlatformInfo): string {
+    return this.locale.activeLang() === 'bn' ? info.support_hours_bn : info.support_hours_en;
   }
 
   switchLanguage(): void {

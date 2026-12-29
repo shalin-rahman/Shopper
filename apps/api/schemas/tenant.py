@@ -5,6 +5,8 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+from core.tax_numbers import HIGH_VALUE
+
 class TenantSettingsOut(BaseModel):
     tenant_id: UUID
     theme_id: str
@@ -40,6 +42,12 @@ class TenantSettingsOut(BaseModel):
     purchase_line_decimals: int = 2
     bill_total_decimals: int = 2
     cashier_discount_limit_pct: Decimal = Decimal("5")
+    # A till whose product list is older than this shows its time, then warns. Never stops a sale.
+    catalog_note_hours: int = 1
+    catalog_warn_hours: int = 24
+    phone_sale_days: int = 30
+    # Read only: the law's limit from which a sale needs the buyer's number.
+    buyer_number_from: Decimal = HIGH_VALUE
     mushak_branch_line: bool = True
     sales_after_returns: bool = False
     # Input VAT is claimed back only when this is on. Off: it is part of what the goods cost.
@@ -94,6 +102,11 @@ class TenantSettingsUpdate(BaseModel):
     default_credit_limit: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     sale_line_decimals: int | None = Field(default=None, ge=0, le=2)
     cashier_discount_limit_pct: Decimal | None = Field(default=None, ge=0, le=100)
+    # Only the admin may change them; the first must be less than the second.
+    catalog_note_hours: int | None = Field(default=None, ge=1, le=719)
+    catalog_warn_hours: int | None = Field(default=None, ge=2, le=720)
+    # How long a sale the server has stays on the phone; 0 means for ever.
+    phone_sale_days: Literal[0, 30, 90, 365] | None = None
     mushak_branch_line: bool | None = None
     # Only the admin may change it.
     sales_after_returns: bool | None = None

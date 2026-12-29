@@ -104,6 +104,24 @@ void main() {
     );
   });
 
+  test('a sent sale keeps the id of its invoice; an older server gives none', () async {
+    for (final id in ['a', 'b', 'c']) {
+      await storeSale(id);
+    }
+    answer({
+      'synced_local_ids': ['a', 'b'],
+      'server_ids': {'a': 'inv-a'},
+      'rejected': <dynamic>[],
+    });
+
+    await repository.syncOrders();
+
+    expect(
+      {for (final o in await database.getAllOrders()) o.id: (o.isSynced, o.serverInvoiceId)},
+      {'a': (true, 'inv-a'), 'b': (true, null), 'c': (false, null)},
+    );
+  });
+
   test('a sale keeps its discount and customer, and sends both', () async {
     await repository.createOrder(
       cart: cart.copyWith(billDiscount: 40),
@@ -406,5 +424,38 @@ void main() {
     final numbers = {for (var i = 0; i < 1000; i++) newOrderNumber(now)};
     expect(numbers.length, 1000);
     expect(numbers.every(RegExp(r'^ORD-261203-090507-[0-9A-Z]{4}$').hasMatch), isTrue);
+  });
+
+  test('a price changed on the till reaches the server, for a piece and a pack', () async {
+    final carts = CartRepositoryImpl(database);
+    await database.insertProduct(ProductsCompanion.insert(
+      id: 'soap', nameEn: 'Soap', price: 10, stockQuantity: 100, createdAt: DateTime.now(), updatedAt: DateTime.now(),
+      packs: Value(packsToText(const [ProductPack(id: 'k1', nameEn: 'box', factor: 24, sellPrice: 130)])),
+    ));
+    await carts.addToCart(productId: 'soap', quantity: 1);
+    await carts.addToCart(productId: 'soap', quantity: 1, packId: 'k1');
+    for (final wrong in [0.0, -5.0]) {
+      expect((await carts.updateCartItem(cartItemId: 'cart_soap', price: wrong)).isLeft(), isTrue);
+    }
+    await carts.updateCartItem(cartItemId: 'cart_soap', price: 7.55);
+    await carts.updateCartItem(cartItemId: 'cart_soap_k1', price: 100);
+    // Scanning the product again does not undo the price agreed with the customer.
+    await carts.addToCart(productId: 'soap', quantity: 2);
+    await carts.addToCart(productId: 'soap', quantity: 1, packId: 'k1');
+    final cart = (await carts.getCart()).getOrElse(() => fail('cart'));
+    expect([for (final i in cart.items) i.amount], [22.65, 200]);
+    expect((await database.getProductById('soap'))!.price, 10);
+
+    expect((await repository.createOrder(cart: cart, amountPaid: 500)).isRight(), isTrue);
+    answer({'synced_local_ids': <String>[], 'rejected': <dynamic>[]});
+    await repository.syncOrders();
+    final order = sent().single;
+    expect((order['subtotal'], order['total']), ('222.65', '222.65'));
+    final [piece as Map, pack as Map] = order['items'] as List;
+    expect((piece['quantity'], piece['unitPrice'], piece.containsKey('packId')), ('3', '7.55', false));
+    expect(
+      (pack['quantity'], pack['unitPrice'], pack['packId'], pack['packQty'], pack['packPrice']),
+      ('48', '4.1667', 'k1', '2', '100.00'),
+    );
   });
 }

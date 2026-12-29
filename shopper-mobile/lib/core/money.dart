@@ -4,6 +4,8 @@ library;
 
 import 'dart:math';
 
+import 'package:intl/intl.dart';
+
 import '../domain/entities/product.dart';
 
 BigInt _scaled(double value, int factor) => BigInt.from((value * factor).round());
@@ -49,6 +51,9 @@ double? parseNumber(String text) {
 /// How much one gets for [money] with VAT, at 3 decimals. 0 when the price is 0.
 double qtyForMoney(double money, double price, double vatRatePct) =>
     price <= 0 ? 0 : roundQty(money / (price * (1 + vatRatePct / 100)));
+
+/// ৳200,000 in English, ৳২,০০,০০০ in Bangla.
+String wholeTaka(double amount, String language) => '৳${NumberFormat.decimalPattern(language).format(amount.round())}';
 
 /// What the lines of a cart and of an order have in common.
 mixin SaleLine {

@@ -9,7 +9,8 @@ from uuid import UUID
 from fastapi import APIRouter
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from core.clock import sale_time
+from core.clock import sale_time, shop_now
+from core.tax_numbers import HIGH_VALUE
 from core.tenant_context import TenantCtxDep
 from core.dependencies import MANAGER_ROLES, BranchDep, StaffDep
 from routers.shifts import mark_late
@@ -259,6 +260,12 @@ async def pos_sync_data(ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep):
         "shop": till_papers(at_branch(settings, own_branch), ctx.subdomain or ""),
         # Above this share of the bill the till asks for a manager.
         "cashier_discount_limit_pct": settings["cashier_discount_limit_pct"] if settings else 5,
+        "catalog_note_hours": settings["catalog_note_hours"] if settings else 1,
+        "catalog_warn_hours": settings["catalog_warn_hours"] if settings else 24,
+        # How long a sale the server has stays on the phone; 0 means for ever.
+        "phone_sale_days": settings["phone_sale_days"] if settings else 30,
+        # From this total on a sale needs the buyer's number. The law sets it, not the shop.
+        "buyer_number_from": HIGH_VALUE,
         "customers": [
             {"id": c["id"], "code": c["code"], "name_en": c["name_en"], "name_bn": c["name_bn"],
              "phone": c["phone"], "due": c["total_due"]}
@@ -323,6 +330,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
     """
     orders, rejected = parse_offline_punch_orders(body)
     synced_ids: list[str] = []
+    server_ids: dict[str, str] = {}
 
     async with ctx.transaction() as conn:
         branch_id = await branch.resolve(conn)
@@ -371,6 +379,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             _clash_number(order.order_number, order.order_id),
                         ):
                             raise ValueError("This local order ID was already synced with another invoice number")
+                        server_ids[order.order_id] = str(existing["id"])
                         raise _AlreadySyncedOrder
 
                     if order.customer_id and order.customer_id not in customers:
@@ -590,6 +599,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                 })
             else:
                 synced_ids.append(order.order_id)
+                server_ids[order.order_id] = str(invoice_id)
                 if shift_id:
                     sold_in.add(shift_id)
 
@@ -600,6 +610,10 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
     return {
         "synced_count": len(synced_ids),
         "synced_local_ids": synced_ids,
+        # Which invoice each sale became. A phone removes only sales it has this for.
+        "server_ids": server_ids,
+        # The phone removes nothing while its own clock is far from this.
+        "server_time": shop_now().isoformat(),
         "rejected": rejected,
         "status": status,
     }

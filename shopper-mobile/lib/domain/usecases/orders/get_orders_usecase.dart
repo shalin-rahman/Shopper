@@ -18,6 +18,7 @@ class GetOrdersUseCase implements UseCase<List<Order>, GetOrdersParams> {
       status: params.status,
       startDate: params.startDate,
       endDate: params.endDate,
+      withUnsent: params.withUnsent,
     );
   }
 }
@@ -29,14 +30,18 @@ class GetOrdersParams extends Equatable {
   final DateTime? startDate;
   final DateTime? endDate;
 
+  /// Also every sale that is not sent yet, whatever its age.
+  final bool withUnsent;
+
   const GetOrdersParams({
     this.limit,
     this.offset,
     this.status,
     this.startDate,
     this.endDate,
+    this.withUnsent = false,
   });
 
   @override
-  List<Object?> get props => [limit, offset, status, startDate, endDate];
+  List<Object?> get props => [limit, offset, status, startDate, endDate, withUnsent];
 }

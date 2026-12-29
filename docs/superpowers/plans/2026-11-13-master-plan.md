@@ -34,13 +34,13 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [U10](sessions/U10.md) | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, U13, U14, U17, U18, U19, R1, R2, R3, R4, R5, R7, R8 | todo |  |
 | V2 | Purchases with supplier invoice and input VAT | V1, T6, U13, U14 | done | 2026-12-28, migration 070 |
 | V9 | API+infra: security headers and a limit per account | U13 | done | 2026-12-28, migration 071; phone check not run |
-| [V10](sessions/V10.md) | DB+API+web+mobile: say when prices are old; change a price at the till | U5, U6 | todo |  |
+| V10 | DB+API+web+mobile: say when prices are old; change a price at the till | U5, U6 | done | 2026-12-29, migration 073; phone check not run |
 | V11 | CI: known security faults and code checks | none | done | 2026-12-28; ruff rule B904 is off (50 hits); the two workflows have not run on GitHub yet |
 | V12 | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16 | done | 2026-12-28, migration 072; legal text approved 2026-12-28 |
 | [V13](sessions/V13.md) | Infra: containers do not run as root | V9, V11 | todo |  |
-| [V14](sessions/V14.md) | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | todo |  |
+| V14 | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | done | 2026-12-29, migration 074; phone check not run |
 | [V15](sessions/V15.md) | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |
-| [V16](sessions/V16.md) | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | todo |  |
+| V16 | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | done | 2026-12-29; set `OPERATOR_*` on Render before the deploy; phone check not run |
 | [V3](sessions/V3.md) | VAT consultant review | user | blocked | Answers written 2026-12-29 (D44 to D48). Waits for a VAT consultant. Needed before a VAT-registered shop, not for the pilot (D37). |
 | [V18](sessions/V18.md) | API: checks at the start and at sign-in | U13 | todo |  |
 | [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | todo |  |

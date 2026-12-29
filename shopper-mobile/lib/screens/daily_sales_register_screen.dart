@@ -21,10 +21,21 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<OrdersBloc>().add(const OrdersLoaded());
+    context.read<OrdersBloc>().add(const OrdersLoaded(limit: kSalesPage, withUnsent: true));
   }
 
   // Sales the server refused. They are never deleted from here.
+  Widget _buildEnd(AppLocalizations l10n, {required bool more}) => Column(
+        children: [
+          if (more)
+            TextButton(
+              onPressed: () => context.read<OrdersBloc>().add(const OrdersMoreRequested()),
+              child: Text(l10n.showMore),
+            ),
+          Text(l10n.olderSalesOnWeb, style: kBodySmall, textAlign: TextAlign.center),
+        ],
+      );
+
   Widget _buildRejected(
     AppLocalizations l10n,
     List<({SyncRejection reason, Order order})> rejected,
@@ -102,7 +113,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
               return ShopperEmptyState(
                 title: l10n.noSalesTitle,
                 icon: Icons.receipt_long_outlined,
-                message: l10n.noSalesMessage,
+                message: '${l10n.noSalesMessage}\n${l10n.olderSalesOnWeb}',
               );
             }
 
@@ -118,10 +129,11 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
 
             return ListView.separated(
               padding: const EdgeInsets.all(kSpacing16),
-              itemCount: orders.length + top,
+              itemCount: orders.length + top + 1,
               separatorBuilder: (context, index) => const SizedBox(height: kSpacing12),
               itemBuilder: (context, index) {
                 if (index < top) return _buildRejected(l10n, rejected);
+                if (index == orders.length + top) return _buildEnd(l10n, more: !state.hasReachedMax);
                 final order = orders[index - top];
                 final isSynced = order.isSynced;
 

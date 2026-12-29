@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../core/error/failures.dart';
 import '../../core/money.dart';
+import '../../core/phone_sales.dart';
 import '../../domain/entities/cart.dart';
 import '../../domain/entities/order.dart' as entity;
 import '../../domain/repositories/order_repository.dart';
@@ -51,6 +52,9 @@ class OrderRepositoryImpl implements OrderRepository {
   final ApiClient remoteDataSource;
 
   final AppPreferences? preferences;
+
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
 
   OrderRepositoryImpl(this.database, this.remoteDataSource, [this.preferences]);
 
@@ -261,6 +265,7 @@ class OrderRepositoryImpl implements OrderRepository {
     entity.OrderStatus? status,
     DateTime? startDate,
     DateTime? endDate,
+    bool withUnsent = false,
   }) async {
     final rows = await database.findOrders(
       limit: limit,
@@ -269,6 +274,13 @@ class OrderRepositoryImpl implements OrderRepository {
       from: startDate,
       to: endDate,
     );
+    if (withUnsent) {
+      final listed = {for (final o in rows) o.id};
+      final unsent = database.select(database.orders)
+        ..where((t) => t.isSynced.equals(false))
+        ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
+      rows.addAll((await unsent.get()).where((o) => !listed.contains(o.id)));
+    }
     final itemsByOrder = await database.getItemsOfOrders([for (final o in rows) o.id]);
 
     final result = <entity.Order>[];
@@ -308,7 +320,7 @@ class OrderRepositoryImpl implements OrderRepository {
   }
 
   @override
-  Future<Either<Failure, List<entity.Order>>> getOrders({int? limit, int? offset, entity.OrderStatus? status, DateTime? startDate, DateTime? endDate}) async {
+  Future<Either<Failure, List<entity.Order>>> getOrders({int? limit, int? offset, entity.OrderStatus? status, DateTime? startDate, DateTime? endDate, bool withUnsent = false}) async {
     try {
       return Right(
         await _loadLocalOrders(
@@ -317,6 +329,7 @@ class OrderRepositoryImpl implements OrderRepository {
           status: status,
           startDate: startDate,
           endDate: endDate,
+          withUnsent: withUnsent,
         ),
       );
     } catch (e) {
@@ -442,9 +455,19 @@ class OrderRepositoryImpl implements OrderRepository {
       (response) async {
         final syncedIds = List<String>.from(response['synced_local_ids'] ?? []);
         if (syncedIds.isNotEmpty) {
-          await (database.update(database.orders)..where((t) => t.id.isIn(syncedIds)))
-              .write(const OrdersCompanion(isSynced: Value(true)));
+          // An older server does not give the ids of its invoices.
+          final invoices = response['server_ids'] as Map? ?? const {};
+          await database.transaction(() async {
+            for (final id in syncedIds) {
+              final invoice = invoices[id]?.toString();
+              await (database.update(database.orders)..where((t) => t.id.equals(id))).write(OrdersCompanion(
+                isSynced: const Value(true),
+                serverInvoiceId: invoice == null ? const Value.absent() : Value(invoice),
+              ));
+            }
+          });
         }
+        _serverTime = DateTime.tryParse('${response['server_time']}');
         final numbers = {for (final o in batch) o.id: o.orderNumber};
         return Right(SyncResult(
           synced: syncedIds.length,
@@ -459,6 +482,34 @@ class OrderRepositoryImpl implements OrderRepository {
         ));
       },
     );
+  }
+
+  /// The server's clock in the last answer of this sync.
+  DateTime? _serverTime;
+
+  /// Removes sales older than the shop keeps on the phone, once a day.
+  Future<void> _removeOldSales() async {
+    final preferences = this.preferences;
+    final days = preferences?.phoneSaleDays ?? 0;
+    final serverTime = _serverTime;
+    if (preferences == null || days <= 0 || serverTime == null) return;
+
+    // A phone with a wrong clock would take new sales for old ones.
+    final now = clock();
+    if (now.difference(serverTime).abs() > const Duration(days: 1)) return;
+    final day = bangladeshDay(now).toIso8601String();
+    if (preferences.saleCleanupDay == day) return;
+    final newest = await database.newestSaleTime();
+    if (newest != null && newest.isAfter(now)) return;
+
+    final before = bangladeshDay(now, daysBack: days);
+    while (await database.removeOldSales(before) > 0) {
+      final earlier = preferences.salesRemovedBefore;
+      if (earlier == null || earlier.isBefore(before)) await preferences.setSalesRemovedBefore(before);
+      // A sale being made goes first.
+      await Future<void>.delayed(Duration.zero);
+    }
+    await preferences.setSaleCleanupDay(day);
   }
 
   // Syncs run one after another, so a shift is never sent twice at once.
@@ -476,6 +527,7 @@ class OrderRepositoryImpl implements OrderRepository {
     try {
       var synced = 0;
       var batches = 0;
+      _serverTime = null;
       final rejected = <SyncRejection>[];
       final tried = <String>{};
 
@@ -528,6 +580,11 @@ class OrderRepositoryImpl implements OrderRepository {
 
       final failure = await send();
       if (failure != null) return stopped(failure);
+      try {
+        await _removeOldSales();
+      } catch (_) {
+        // The sales are sent. The next sync tries again.
+      }
       return Right(SyncResult(synced: synced, rejected: rejected));
     } catch (e) {
       return Left(DatabaseFailure('Sync failed: ${e.toString()}'));
@@ -594,15 +651,6 @@ class OrderRepositoryImpl implements OrderRepository {
   }
 
   @override
-  Future<Either<Failure, List<entity.Order>>> getLocalOrders() async {
-    try {
-      return Right(await _loadLocalOrders());
-    } catch (e) {
-      return Left(DatabaseFailure('Failed to load local orders: ${e.toString()}'));
-    }
-  }
-
-  @override
   Future<Either<Failure, void>> cacheOrders(List<entity.Order> orders) async {
     try {
       await database.transaction(() async {
@@ -658,10 +706,5 @@ class OrderRepositoryImpl implements OrderRepository {
     } catch (e) {
       return Left(DatabaseFailure('Failed to cache orders: ${e.toString()}'));
     }
-  }
-
-  @override
-  Stream<List<entity.Order>> watchLocalOrders() {
-    return database.select(database.orders).watch().asyncMap((_) => _loadLocalOrders());
   }
 }

@@ -150,4 +150,67 @@ void main() {
       ],
     );
   });
+
+  group('asking for newer products', () {
+    late Completer<Either<Failure, List<Product>>> server;
+    DateTime? catalogTime;
+    late ProductsBloc bloc;
+
+    setUp(() {
+      server = Completer();
+      catalogTime = DateTime.utc(2026, 12, 1);
+      when(() => mockGetProducts(any())).thenAnswer((_) => server.future);
+      bloc = ProductsBloc(
+        getProductsUseCase: mockGetProducts,
+        searchProductsUseCase: mockSearchProducts,
+        adjustStockUseCase: mockAdjustStock,
+        syncAdjustmentsUseCase: mockSyncAdjustments,
+        savedProducts: () async => [DemoData.sampleProduct1],
+        catalogTime: () async => catalogTime,
+      );
+    });
+
+    tearDown(() => bloc.close());
+
+    final saved = [DemoData.sampleProduct1];
+
+    test('the saved list stays usable, and new products end the progress', () async {
+      bloc.add(const ProductsLoaded());
+      await pumpEventQueue();
+      expect(bloc.state, ProductsLoadSuccess(products: saved, refreshing: true));
+      catalogTime = DateTime.utc(2026, 12, 2);
+      server.complete(Right(DemoData.sampleProducts));
+      await pumpEventQueue();
+      expect(bloc.state, ProductsLoadSuccess(products: DemoData.sampleProducts));
+    });
+
+    test('no new download says so and keeps the list', () async {
+      bloc.add(const ProductsRefreshed());
+      await pumpEventQueue();
+      server.complete(Right(saved));
+      await pumpEventQueue();
+      expect(bloc.state, ProductsLoadSuccess(products: saved, refreshFailed: true));
+    });
+
+    test('an error does not take the list away', () async {
+      bloc.add(const ProductsRefreshed());
+      await pumpEventQueue();
+      server.complete(const Left(ServerFailure('disk full')));
+      await pumpEventQueue();
+      expect(bloc.state, ProductsLoadSuccess(products: saved, refreshFailed: true));
+    });
+
+    test('a search made meanwhile shows the progress and then the failure', () async {
+      registerFallbackValue(const SearchProductsParams(''));
+      when(() => mockSearchProducts(any())).thenAnswer((_) async => Right([DemoData.sampleProduct2]));
+      bloc.add(const ProductsLoaded());
+      await pumpEventQueue();
+      bloc.add(const ProductsSearched('tea'));
+      await pumpEventQueue();
+      expect(bloc.state, ProductsLoadSuccess(products: [DemoData.sampleProduct2], refreshing: true));
+      server.complete(const Left(ServerFailure('down')));
+      await pumpEventQueue();
+      expect(bloc.state, ProductsLoadSuccess(products: [DemoData.sampleProduct2], refreshFailed: true));
+    });
+  });
 }

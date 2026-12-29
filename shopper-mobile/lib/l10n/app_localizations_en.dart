@@ -462,8 +462,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get buyerNumberTitle => 'Take the buyer\'s number';
 
   @override
-  String get buyerNumberBody =>
-      'A sale of ৳200,000 or more needs the buyer\'s name and BIN, NID or TIN. Write them down now. The office adds the number on the web.';
+  String buyerNumberBody(String amount) {
+    return 'A sale of $amount or more needs the buyer\'s name and BIN, NID or TIN. Write them down now. The office adds the number on the web.';
+  }
 
   @override
   String syncRejected(int count) {
@@ -769,4 +770,50 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get shiftWaiting =>
       'The expected cash shows after this is sent to the server.';
+
+  @override
+  String pricesFrom(String time) {
+    return 'Prices from $time';
+  }
+
+  @override
+  String get pricesNever => 'Prices were never downloaded to this phone.';
+
+  @override
+  String get pricesRefreshing => 'Getting new prices…';
+
+  @override
+  String get pricesRefreshFailed => 'Could not get new prices.';
+
+  @override
+  String get pricesMayBeOld =>
+      'They may have changed since. You can still sell.';
+
+  @override
+  String get changePrice => 'Change price';
+
+  @override
+  String priceOf(String unit) {
+    return 'Price of 1 $unit';
+  }
+
+  @override
+  String phoneSalesDays(int days) {
+    return 'Last $days days on this phone. Older sales are on the web.';
+  }
+
+  @override
+  String get phoneSalesIncomplete =>
+      'Some of these days were already removed from this phone. See the web for full figures.';
+
+  @override
+  String get olderSalesOnWeb =>
+      'Older sales are not on this phone. Reprint or return them on the web.';
+
+  @override
+  String get showMore => 'Show more';
+
+  @override
+  String get priceThisSaleOnly =>
+      'For this sale only. The product keeps its price.';
 }

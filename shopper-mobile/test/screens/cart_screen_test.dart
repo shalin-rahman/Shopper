@@ -159,4 +159,44 @@ void main() {
     expect(find.text('34.00'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a tap on the price takes a new one, but not 0', (tester) async {
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final now = DateTime(2026);
+    final soap = Product(
+      id: 'p', nameEn: 'Soap', nameBn: 'সাবান', price: 89.5, stockQuantity: 9, isActive: true, isTaxable: false,
+      unit: 'pcs', createdAt: now, updatedAt: now,
+    );
+    final bloc = _MockCartBloc();
+    when(() => bloc.state).thenReturn(CartLoadSuccess(Cart(
+      id: 'c',
+      items: [CartItem(id: 'soap', product: soap, quantity: 1, unitPrice: 89.5, vatRatePct: 0, addedAt: now)],
+      createdAt: now,
+      updatedAt: now,
+    )));
+    await tester.pumpWidget(BlocProvider<CartBloc>.value(
+      value: bloc,
+      child: const MaterialApp(
+        locale: Locale('bn'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: CartScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('line-price')));
+    await tester.pumpAndSettle();
+    TextButton confirm() => tester.widget(find.widgetWithText(TextButton, 'নিশ্চিত করুন'));
+    await tester.enterText(find.byKey(const Key('price-pad')), '0');
+    await tester.pump();
+    expect(confirm().onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('price-pad')), '৮৫.৫০');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('নিশ্চিত করুন'));
+    await tester.pumpAndSettle();
+    verify(() => bloc.add(const CartItemUpdated(cartItemId: 'soap', price: 85.5))).called(1);
+  });
 }

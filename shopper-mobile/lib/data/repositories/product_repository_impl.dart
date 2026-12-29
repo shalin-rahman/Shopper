@@ -7,6 +7,7 @@ import '../../domain/entities/product.dart';
 import '../../domain/repositories/product_repository.dart';
 import '../sources/local/database/app_database.dart' as db;
 import '../sources/local/pack_json.dart';
+import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
 
 final _random = Random.secure();
@@ -32,10 +33,14 @@ final _requestId = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 class ProductRepositoryImpl implements ProductRepository {
   final ApiClient apiClient;
   final db.AppDatabase database;
+  final AppPreferences? preferences;
+  final DateTime Function() clock;
 
   ProductRepositoryImpl({
     required this.apiClient,
     required this.database,
+    this.preferences,
+    this.clock = DateTime.now,
   });
 
   @override
@@ -73,6 +78,7 @@ class ProductRepositoryImpl implements ProductRepository {
         (products) async {
           // Cache products locally
           await cacheProducts(products);
+          await preferences?.setCatalogTime(clock());
           return Right(_filterLocal(
             products,
             limit: limit,

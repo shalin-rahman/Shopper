@@ -17,6 +17,13 @@ class AppPreferences {
   static const String _usernameKey = 'username';
   static const String _tillCustomersKey = 'till_customers';
   static const String _discountLimitKey = 'cashier_discount_limit_pct';
+  static const String _buyerNumberFromKey = 'buyer_number_from';
+  static const String _catalogTimeKey = 'catalog_time';
+  static const String _catalogNoteHoursKey = 'catalog_note_hours';
+  static const String _catalogWarnHoursKey = 'catalog_warn_hours';
+  static const String _phoneSaleDaysKey = 'phone_sale_days';
+  static const String _saleCleanupDayKey = 'sale_cleanup_day';
+  static const String _salesRemovedBeforeKey = 'sales_removed_before';
 
   static const String _themeModeKey = 'theme_mode';
   static const String _languageKey = 'language';
@@ -43,6 +50,11 @@ class AppPreferences {
 
   Future<void> setTenantCode(String tenant) async {
     final trimmed = tenant.trim();
+    // Another shop: its products were never downloaded here.
+    if (trimmed != _sharedPreferences.getString(_tenantCodeKey)) {
+      await _sharedPreferences.remove(_catalogTimeKey);
+      await _clearPhoneSales();
+    }
     if (trimmed.isEmpty) {
       await _sharedPreferences.remove(_tenantCodeKey);
     } else {
@@ -119,6 +131,57 @@ class AppPreferences {
     await _sharedPreferences.setDouble(_discountLimitKey, percent);
   }
 
+  Future<double?> getBuyerNumberFrom() async => _sharedPreferences.getDouble(_buyerNumberFromKey);
+
+  Future<void> setBuyerNumberFrom(double total) async {
+    await _sharedPreferences.setDouble(_buyerNumberFromKey, total);
+  }
+
+  /// When all products of this shop were last downloaded and saved; null when they never were.
+  Future<DateTime?> getCatalogTime() async => DateTime.tryParse(_sharedPreferences.getString(_catalogTimeKey) ?? '');
+
+  Future<void> setCatalogTime(DateTime time) async {
+    await _sharedPreferences.setString(_catalogTimeKey, time.toUtc().toIso8601String());
+  }
+
+  /// After this many hours the till shows how old its prices are.
+  Future<int> getCatalogNoteHours() async => _sharedPreferences.getInt(_catalogNoteHoursKey) ?? 1;
+
+  /// After this many hours the till warns about them.
+  Future<int> getCatalogWarnHours() async => _sharedPreferences.getInt(_catalogWarnHoursKey) ?? 24;
+
+  Future<void> setCatalogHours(int note, int warn) async {
+    await _sharedPreferences.setInt(_catalogNoteHoursKey, note);
+    await _sharedPreferences.setInt(_catalogWarnHoursKey, warn);
+  }
+
+  /// Days a sent sale stays on this phone; 0 is always, null when the shop's setting was never read.
+  int? get phoneSaleDays => _sharedPreferences.getInt(_phoneSaleDaysKey);
+
+  Future<void> setPhoneSaleDays(int days) async {
+    await _sharedPreferences.setInt(_phoneSaleDaysKey, days);
+  }
+
+  /// The day old sales were last removed, `yyyy-MM-dd`.
+  String? get saleCleanupDay => _sharedPreferences.getString(_saleCleanupDayKey);
+
+  Future<void> setSaleCleanupDay(String day) async {
+    await _sharedPreferences.setString(_saleCleanupDayKey, day);
+  }
+
+  /// Sent sales from before this moment are gone from this phone; null when none were removed.
+  DateTime? get salesRemovedBefore => DateTime.tryParse(_sharedPreferences.getString(_salesRemovedBeforeKey) ?? '');
+
+  Future<void> setSalesRemovedBefore(DateTime time) async {
+    await _sharedPreferences.setString(_salesRemovedBeforeKey, time.toUtc().toIso8601String());
+  }
+
+  Future<void> _clearPhoneSales() async {
+    await _sharedPreferences.remove(_phoneSaleDaysKey);
+    await _sharedPreferences.remove(_saleCleanupDayKey);
+    await _sharedPreferences.remove(_salesRemovedBeforeKey);
+  }
+
   Future<void> clearTenantContext() async {
     await _sharedPreferences.remove(_tenantCodeKey);
     await _sharedPreferences.remove(_branchIdKey);
@@ -128,6 +191,11 @@ class AppPreferences {
     await _sharedPreferences.remove(_shopPapersKey);
     await _sharedPreferences.remove(_tillCustomersKey);
     await _sharedPreferences.remove(_discountLimitKey);
+    await _sharedPreferences.remove(_buyerNumberFromKey);
+    await _sharedPreferences.remove(_catalogTimeKey);
+    await _sharedPreferences.remove(_catalogNoteHoursKey);
+    await _sharedPreferences.remove(_catalogWarnHoursKey);
+    await _clearPhoneSales();
   }
 
   Future<String?> getUsername() async =>

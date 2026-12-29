@@ -30,7 +30,7 @@ export interface InvoiceRow {
   buyer_bin?: string | null;
   buyer_nid?: string | null;
   buyer_tin?: string | null;
-  /** A sale of 200,000 or more without the buyer's BIN, NID or TIN. */
+  /** A sale from the law's limit on without the buyer's BIN, NID or TIN. */
   buyer_number_missing?: boolean;
   /** It left the customer owing more than their credit limit. */
   over_credit_limit?: boolean;

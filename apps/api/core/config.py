@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_DEV_JWT_SECRET = "shopper-dev-secret-change-in-prod"
 MIN_JWT_SECRET_LENGTH = 32
+MIN_ADMIN_KEY_LENGTH = 32
 # Was the built-in super user password. It stays readable in this public repository's history.
 PUBLISHED_SUPERUSER_PASSWORD = "RedNose@2020"
 _BCRYPT_HASH = re.compile(r"\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}")
@@ -42,6 +43,14 @@ class Settings(BaseSettings):
     # The platform owner, admin in every shop. Kept in the settings, so it outlives a database wipe.
     superuser_username: str = ""
     superuser_password_hash: str = ""
+    # Who runs this server, for the public legal pages. The pages leave out what is empty.
+    operator_brand: str = ""
+    operator_name: str = ""
+    operator_address: str = ""
+    operator_email: str = ""
+    operator_phone: str = ""
+    operator_support_hours_en: str = ""
+    operator_support_hours_bn: str = ""
     # Days a newly registered shop tries free. Empty: the trial has no end.
     trial_days: int | None = Field(default=None, ge=1, le=3650)
     redis_url: str | None = "redis://redis:6379/0"
@@ -67,9 +76,14 @@ class Settings(BaseSettings):
     def empty_trial_days(cls, v: object) -> object:
         return None if isinstance(v, str) and not v.strip() else v
 
-    @field_validator("superuser_username", "superuser_password_hash", mode="before")
+    @field_validator(
+        "superuser_username", "superuser_password_hash",
+        "operator_brand", "operator_name", "operator_address", "operator_email", "operator_phone",
+        "operator_support_hours_en", "operator_support_hours_bn",
+        mode="before",
+    )
     @classmethod
-    def strip_superuser(cls, v: object) -> object:
+    def strip_text(cls, v: object) -> object:
         return v.strip() if isinstance(v, str) else v
 
     @model_validator(mode="after")
@@ -81,7 +95,11 @@ class Settings(BaseSettings):
 
     def assert_safe_for_runtime(self) -> None:
         """Refuse to serve real traffic with a secret or a login anyone can read in the repo."""
+        real_domain = (self.platform_root_domain or "").strip().lower() not in ("", "localhost")
         if self.testing:
+            # Testing makes every visitor an admin and skips the checks below.
+            if real_domain:
+                raise RuntimeError("TESTING cannot be used with a real PLATFORM_ROOT_DOMAIN")
             return
         secret = self.jwt_secret_key.strip()
         if not secret or secret == DEFAULT_DEV_JWT_SECRET:
@@ -99,6 +117,11 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 "SUPERUSER_PASSWORD_HASH is for the password published in this repository. Choose another one"
             )
+        admin_key = (self.shopper_admin_api_key or "").strip()
+        if admin_key and len(admin_key) < MIN_ADMIN_KEY_LENGTH:
+            raise RuntimeError(f"SHOPPER_ADMIN_API_KEY must be empty or at least {MIN_ADMIN_KEY_LENGTH} characters")
+        if real_domain and self.allow_tenant_override:
+            raise RuntimeError("Set ALLOW_TENANT_OVERRIDE=false on a server with a real PLATFORM_ROOT_DOMAIN")
 
     def cors_origins_list(self) -> list[str]:
         raw = self.cors_allow_origins.strip()

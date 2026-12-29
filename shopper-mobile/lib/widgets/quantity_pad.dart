@@ -11,12 +11,14 @@ import '../domain/entities/product.dart';
 /// Asks how much of a weighed product: a quantity, or an amount of money that the customer wants to
 /// spend, VAT included. Null when closed without an answer.
 ///
+/// [price] is the price of a unit on this sale, where it differs from the product's.
 /// [vatRatePct] is looked up when not given. With [byMoney] false only a quantity can be given; with [whole] only a whole number,
 /// counted in [unit] (a pack's name) where that is given.
 Future<double?> askQuantity(
   BuildContext context,
   Product product, {
   double? initial,
+  double? price,
   double? vatRatePct,
   bool byMoney = true,
   bool whole = false,
@@ -34,6 +36,7 @@ Future<double?> askQuantity(
     builder: (_) => _QuantityPad(
       product: product,
       initial: initial,
+      price: price,
       vatRatePct: rate ?? 0,
       lineDecimals: lineDecimals,
       byMoney: byMoney && !whole,
@@ -47,6 +50,7 @@ class _QuantityPad extends StatefulWidget {
   const _QuantityPad({
     required this.product,
     this.initial,
+    this.price,
     required this.vatRatePct,
     required this.lineDecimals,
     required this.byMoney,
@@ -56,6 +60,7 @@ class _QuantityPad extends StatefulWidget {
 
   final Product product;
   final double? initial;
+  final double? price;
   final double vatRatePct;
   final int lineDecimals;
   final bool byMoney;
@@ -76,7 +81,7 @@ class _QuantityPadState extends State<_QuantityPad> {
     super.dispose();
   }
 
-  double get _price => widget.product.effectivePrice;
+  double get _price => widget.price ?? widget.product.effectivePrice;
 
   double get _quantity {
     final value = parseNumber(_text.text) ?? 0;
@@ -139,6 +144,77 @@ class _QuantityPadState extends State<_QuantityPad> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
         TextButton(onPressed: _quantity > 0 ? _done : null, child: Text(l10n.confirm)),
+      ],
+    );
+  }
+}
+
+/// Asks for a new price of a sale line: any price above 0. [unit] is what the price is for.
+/// Null when closed without an answer.
+Future<double?> askPrice(BuildContext context, {required String title, required String unit, required double initial}) =>
+    showDialog<double>(context: context, builder: (_) => _PricePad(title: title, unit: unit, initial: initial));
+
+class _PricePad extends StatefulWidget {
+  const _PricePad({required this.title, required this.unit, required this.initial});
+
+  final String title;
+  final String unit;
+  final double initial;
+
+  @override
+  State<_PricePad> createState() => _PricePadState();
+}
+
+class _PricePadState extends State<_PricePad> {
+  late final _text = TextEditingController(text: widget.initial.toStringAsFixed(2));
+
+  @override
+  void initState() {
+    super.initState();
+    // The first digit typed replaces the old price.
+    _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  double get _price => roundMoney(parseNumber(_text.text) ?? 0);
+
+  bool get _valid => _price > 0 && _price <= 999999.99;
+
+  void _done() {
+    if (_valid) Navigator.pop(context, _price);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(widget.title),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const Key('price-pad'),
+            controller: _text,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: l10n.priceOf(widget.unit), prefixText: '৳ '),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _done(),
+          ),
+          const SizedBox(height: kSpacing12),
+          Text(l10n.priceThisSaleOnly, style: kBodySmall),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        TextButton(onPressed: _valid ? _done : null, child: Text(l10n.confirm)),
       ],
     );
   }

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import secrets
+
 import jwt
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
@@ -16,13 +18,16 @@ from services import login_limit
 
 router = APIRouter(prefix="/v1/tenant/auth", tags=["auth"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# The hash of a random password nobody has, at the cost new passwords get. An unknown name is
+# checked against it, so its answer takes as long as a wrong password.
+_NO_SUCH_USER_HASH = pwd_context.hash(secrets.token_urlsafe(32))
 
 # One shop day. Safe because every request checks the staff row (core.dependencies.has_role).
 STAFF_TOKEN_LIFETIME = timedelta(hours=12)
 
 class LoginBody(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=128)
+    password: str = Field(max_length=128)
 
 class TokenResponse(BaseModel):
     access_token: str
@@ -32,6 +37,8 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     from core.config import get_settings
     settings = get_settings()
     to_encode = data.copy()
+    if "uid" in data:
+        to_encode.setdefault("sub", str(data["uid"]))
     now = datetime.now(timezone.utc)
     to_encode["exp"] = now + (expires_delta or timedelta(minutes=60))
     # With the fraction: a sign-in in the same second as a password reset must count as later.
@@ -82,7 +89,9 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
         )
         issued_at = datetime.now(timezone.utc).timestamp()
 
-        if not row or not await run_in_threadpool(pwd_context.verify, body.password, row["password_hash"]):
+        password_hash = row["password_hash"] if row else _NO_SUCH_USER_HASH
+        password_ok = await run_in_threadpool(pwd_context.verify, body.password, password_hash)
+        if not row or not password_ok:
             raise HTTPException(status_code=401, detail="Invalid username or password")
 
     await attempt.succeeded()

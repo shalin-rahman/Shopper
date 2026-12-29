@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 
 from core.clock import shop_today
+from core.tax_numbers import HIGH_VALUE
 from tests.integration.test_invoice_money import INVOICES, _collect, _customer
 from tests.integration.test_party_credit import T, _open, _terms
 from tests.integration.test_pos_e2e import live_settings  # noqa: F401
@@ -65,6 +66,48 @@ async def test_the_till_gets_the_customers_and_the_discount_limit(shop):  # noqa
     assert changed.status_code == 200, changed.text
     assert D(str((await client.get(f"{T}/pos/sync")).json()["cashier_discount_limit_pct"])) == D("12.5")
     assert (await client.patch(f"{T}/settings", json={"cashier_discount_limit_pct": "101"})).status_code == 422
+
+
+async def test_the_till_gets_when_its_product_list_counts_as_old(shop):  # noqa: F811
+    client, _db, _tenant = shop
+
+    async def hours():
+        got = (await client.get(f"{T}/pos/sync")).json()
+        return got["catalog_note_hours"], got["catalog_warn_hours"]
+
+    assert await hours() == (1, 24)
+    changed = await client.patch(f"{T}/settings", json={"catalog_note_hours": 2, "catalog_warn_hours": 48})
+    assert changed.status_code == 200, changed.text
+    assert await hours() == (2, 48)
+    # The first is less than the second, also when only one of them is sent.
+    for bad in ({"catalog_note_hours": 48}, {"catalog_warn_hours": 2}, {"catalog_note_hours": 0},
+                {"catalog_warn_hours": 721}, {"catalog_note_hours": 5, "catalog_warn_hours": 5},
+                {"catalog_note_hours": None}):
+        refused = await client.patch(f"{T}/settings", json=bad)
+        assert refused.status_code == 422, bad
+    assert await hours() == (2, 48)
+
+
+async def test_the_shop_sets_how_long_sales_stay_on_the_phone(shop):  # noqa: F811
+    client, _db, _tenant = shop
+
+    async def days():
+        got = (await client.get(f"{T}/pos/sync")).json()["phone_sale_days"]
+        assert (await client.get(f"{T}/settings")).json()["phone_sale_days"] == got
+        return got
+
+    assert await days() == 30
+    _id, _name, manager = await _staff(client, "manager")
+    for choice in (0, 90, 365, 30):
+        changed = await client.patch(f"{T}/settings", json={"phone_sale_days": choice}, headers=manager)
+        assert changed.status_code == 200, changed.text
+        assert await days() == choice
+    for bad in (7, -1, None):
+        assert (await client.patch(f"{T}/settings", json={"phone_sale_days": bad})).status_code == 422, bad
+    _id, _name, cashier = await _staff(client, "cashier")
+    refused = await client.patch(f"{T}/settings", json={"phone_sale_days": 90}, headers=cashier)
+    assert refused.status_code == 403
+    assert await days() == 30
 
 
 async def test_a_low_price_or_a_large_discount_is_kept_and_flagged(shop):  # noqa: F811
@@ -151,3 +194,9 @@ async def test_a_customer_added_at_the_till_is_saved_once(shop):  # noqa: F811
     await sell(third, None, "Karim")
     await sell(third, None, "Karim")
     assert len(await customers()) == 2
+
+
+async def test_the_till_and_the_web_get_the_limit_for_the_buyers_number(shop):  # noqa: F811
+    client, _db, _tenant = shop
+    for page in ("pos/sync", "settings"):
+        assert Decimal(str((await client.get(f"{T}/{page}")).json()["buyer_number_from"])) == HIGH_VALUE

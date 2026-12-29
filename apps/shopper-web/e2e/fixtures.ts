@@ -235,6 +235,15 @@ export const test = base.extend<Fixtures>({
       route.fulfill({ json: { status: 'ok', services: { api: 'up', database: 'up', redis: 'up' } } }),
     );
 
+    await page.route('**/api/v1/platform-info', (route) =>
+      route.fulfill({
+        json: {
+          brand: 'Test Shops', name: 'Test Owner', address: 'Test Road, Dhaka, Bangladesh', email: 'owner@example.com',
+          phone: '01700000000', support_hours_en: 'Sat-Thu, 10:00-18:00', support_hours_bn: 'শনি-বৃহস্পতি, ১০:০০-১৮:০০',
+        },
+      }),
+    );
+
     await page.route('**/api/v1/tenant/**', async (route) => {
       const req = route.request();
       const pathname = new URL(req.url()).pathname;

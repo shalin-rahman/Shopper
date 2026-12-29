@@ -23,6 +23,7 @@ class Branch:
 class Conn:
     settings = {"default_vat_rate_pct": Decimal("7.5"), "legal_title_en": "Rahim Store", "address_en": "12 Road",
                 "bin": "000123456-0101", "cashier_discount_limit_pct": Decimal("5"),
+                "catalog_note_hours": 2, "catalog_warn_hours": 48, "phone_sale_days": 90,
                 "pay_bkash_no": "01700", "invoice_footer_bn": "ধন্যবাদ"}
 
     def __init__(self):
@@ -111,3 +112,19 @@ async def test_sync_sends_what_the_till_prints_about_the_shop():
     out = await pos_sync_data(Ctx(conn), None, Branch())
     assert out["default_vat_rate_pct"] is None
     assert out["shop"]["en"] == {"name": "rahim", "header": [], "payment": [], "footer": ""}
+
+
+@pytest.mark.asyncio
+async def test_sync_sends_when_the_product_list_counts_as_old():
+    out = await pos_sync_data(Ctx(Conn()), None, Branch())
+    assert (out["catalog_note_hours"], out["catalog_warn_hours"]) == (2, 48)
+
+
+@pytest.mark.asyncio
+async def test_sync_sends_how_long_sales_stay_on_the_phone():
+    assert (await pos_sync_data(Ctx(Conn()), None, Branch()))["phone_sale_days"] == 90
+
+
+@pytest.mark.asyncio
+async def test_the_till_gets_the_limit_for_the_buyers_number():
+    assert (await pos_sync_data(Ctx(Conn()), None, Branch()))["buyer_number_from"] == Decimal("200000")

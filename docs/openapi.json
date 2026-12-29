@@ -6147,6 +6147,50 @@
         "title": "PaymentReviewResolve",
         "type": "object"
       },
+      "PlatformInfoOut": {
+        "description": "Who runs this server, for the legal pages. Anyone can read it: add nothing private. Empty means not given.",
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "brand": {
+            "title": "Brand",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "support_hours_bn": {
+            "title": "Support Hours Bn",
+            "type": "string"
+          },
+          "support_hours_en": {
+            "title": "Support Hours En",
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand",
+          "name",
+          "address",
+          "email",
+          "phone",
+          "support_hours_en",
+          "support_hours_bn"
+        ],
+        "title": "PlatformInfoOut",
+        "type": "object"
+      },
       "PlatformLoginBody": {
         "properties": {
           "password": {
@@ -10659,10 +10703,25 @@
             ],
             "title": "Bin"
           },
+          "buyer_number_from": {
+            "default": "200000",
+            "title": "Buyer Number From",
+            "type": "string"
+          },
           "cashier_discount_limit_pct": {
             "default": "5",
             "title": "Cashier Discount Limit Pct",
             "type": "string"
+          },
+          "catalog_note_hours": {
+            "default": 1,
+            "title": "Catalog Note Hours",
+            "type": "integer"
+          },
+          "catalog_warn_hours": {
+            "default": 24,
+            "title": "Catalog Warn Hours",
+            "type": "integer"
           },
           "created_at": {
             "format": "date-time",
@@ -10833,6 +10892,11 @@
               }
             ],
             "title": "Phone"
+          },
+          "phone_sale_days": {
+            "default": 30,
+            "title": "Phone Sale Days",
+            "type": "integer"
           },
           "purchase_line_decimals": {
             "default": 2,
@@ -11068,6 +11132,32 @@
             ],
             "title": "Cashier Discount Limit Pct"
           },
+          "catalog_note_hours": {
+            "anyOf": [
+              {
+                "maximum": 719.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Note Hours"
+          },
+          "catalog_warn_hours": {
+            "anyOf": [
+              {
+                "maximum": 720.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Warn Hours"
+          },
           "default_credit_limit": {
             "anyOf": [
               {
@@ -11299,6 +11389,23 @@
               }
             ],
             "title": "Phone"
+          },
+          "phone_sale_days": {
+            "anyOf": [
+              {
+                "enum": [
+                  0,
+                  30,
+                  90,
+                  365
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Sale Days"
           },
           "purchase_line_decimals": {
             "anyOf": [
@@ -13125,6 +13232,28 @@
         "summary": "Global Product Search",
         "tags": [
           "marketplace"
+        ]
+      }
+    },
+    "/v1/platform-info": {
+      "get": {
+        "description": "The operator's details from the OPERATOR_* settings, without signing in.",
+        "operationId": "platform_info_v1_platform_info_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInfoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Platform Info",
+        "tags": [
+          "platform"
         ]
       }
     },

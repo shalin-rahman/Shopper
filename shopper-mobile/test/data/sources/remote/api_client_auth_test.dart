@@ -612,6 +612,10 @@ void main() {
               'default_vat_rate_pct': '7.50',
               'sale_line_decimals': 1,
               'bill_total_decimals': 0,
+              'buyer_number_from': '300000.00',
+              'catalog_note_hours': 2,
+              'catalog_warn_hours': 48,
+              'phone_sale_days': 90,
               'shop': {
                 'bn': {'name': 'রহিম স্টোর'},
               },
@@ -665,6 +669,9 @@ void main() {
       expect(await preferences.getBranchId(), 'branch-99');
       expect(await preferences.getDefaultVatRate(), 7.5);
       expect((await preferences.getSaleLineDecimals(), await preferences.getBillTotalDecimals()), (1, 0));
+      expect((await preferences.getCatalogNoteHours(), await preferences.getCatalogWarnHours()), (2, 48));
+      expect(preferences.phoneSaleDays, 90);
+      expect(await preferences.getBuyerNumberFrom(), 300000);
       expect(await preferences.getShopPapers(), {
         'bn': {'name': 'রহিম স্টোর'},
       });

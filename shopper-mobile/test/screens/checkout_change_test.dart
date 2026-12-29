@@ -1,12 +1,16 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
 import 'package:shopper_mobile/core/bloc/orders/orders_bloc.dart';
 import 'package:shopper_mobile/core/bloc/printer/printer_bloc.dart';
+import 'package:shopper_mobile/core/di/injection.dart';
 import 'package:shopper_mobile/core/receipt.dart';
+import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
 import 'package:shopper_mobile/domain/entities/cart.dart';
 import 'package:shopper_mobile/domain/entities/order.dart';
 import 'package:shopper_mobile/domain/repositories/order_repository.dart';
@@ -194,7 +198,7 @@ void main() {
     await nameBuyer(tester);
     await tester.tap(find.text(l10n.placeOrder));
     await tester.pumpAndSettle();
-    expect(find.text(l10n.buyerNumberBody), findsOneWidget);
+    expect(find.text(l10n.buyerNumberBody('৳২,০০,০০০')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text(l10n.cancel));
     await tester.pumpAndSettle();
@@ -205,6 +209,19 @@ void main() {
     await tester.tap(find.text(l10n.confirm));
     await tester.pump(const Duration(seconds: 1));
     expect(placed().single.cart.total, 200000);
+  });
+
+  testWidgets('a limit from the server counts, also offline after a restart', (tester) async {
+    SharedPreferences.setMockInitialValues({'buyer_number_from': 500.0});
+    getIt.registerSingleton<AppPreferences>(
+      AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage()),
+    );
+    addTearDown(() => getIt.unregister<AppPreferences>());
+    final l10n = await pump(tester, const CheckoutScreen());
+    await tester.tap(find.text(l10n.placeOrder));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.buyerNumberBody('৳500')), findsOneWidget);
+    verifyNever(() => orders.add(any()));
   });
 
   testWidgets('credit does not ask and collects 0', (tester) async {

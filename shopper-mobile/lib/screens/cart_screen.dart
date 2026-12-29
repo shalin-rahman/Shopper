@@ -136,7 +136,8 @@ class _CartLine extends StatelessWidget {
 
   Future<void> _askQuantity(BuildContext context) async {
     final quantity =
-        await askQuantity(context, item.product, initial: item.quantity, vatRatePct: item.vatRatePct);
+        await askQuantity(context, item.product,
+            initial: item.quantity, price: item.unitPrice, vatRatePct: item.vatRatePct);
     if (quantity != null && context.mounted) _setCount(context, quantity);
   }
 
@@ -147,6 +148,21 @@ class _CartLine extends StatelessWidget {
         whole: true,
         unit: item.pack == null ? null : packLabel(AppLocalizations.of(context)!, item.pack!, item.product.unit));
     if (count != null && context.mounted) _setCount(context, count);
+  }
+
+  Future<void> _askPrice(BuildContext context) async {
+    final l10n = AppLocalizations.of(context)!;
+    final price = await askPrice(
+      context,
+      title: productName(l10n, item.product),
+      unit: item.pack == null
+          ? item.product.unit ?? l10n.unitPiece
+          : packLabel(l10n, item.pack!, item.product.unit),
+      initial: item.countPrice,
+    );
+    if (price != null && context.mounted) {
+      context.read<CartBloc>().add(CartItemUpdated(cartItemId: item.id, price: price));
+    }
   }
 
   @override
@@ -171,7 +187,23 @@ class _CartLine extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(productName(l10n, product), style: kBodyLarge.copyWith(fontWeight: FontWeight.bold)),
-                  Text('${l10n.pricePrefix} ${item.countPrice.toStringAsFixed(2)}', style: kBodySmall),
+                  InkWell(
+                    key: const Key('line-price'),
+                    onTap: () => _askPrice(context),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: kSpacing12),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text('${l10n.pricePrefix} ${item.countPrice.toStringAsFixed(2)}', style: kBodySmall),
+                          ),
+                          const SizedBox(width: kSpacing4),
+                          Icon(Icons.edit_outlined, size: 14, semanticLabel: l10n.changePrice),
+                        ],
+                      ),
+                    ),
+                  ),
                   Text('= ৳${item.amount.toStringAsFixed(2)}', style: kBodySmall),
                 ],
               ),

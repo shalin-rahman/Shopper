@@ -21,7 +21,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
   void initState() {
     super.initState();
     // Always: after a sale or a sync the state holds no list.
-    context.read<OrdersBloc>().add(const OrdersLoaded());
+    context.read<OrdersBloc>().add(OrdersLoaded(startDate: phoneSales().from));
   }
 
   @override
@@ -68,7 +68,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
               return ShopperEmptyState(
                 title: l10n.noData,
                 icon: Icons.account_balance_outlined,
-                message: l10n.noSalesMessage,
+                message: '${l10n.noSalesMessage}\n${phoneSalesText(l10n, phoneSales())}',
               );
             }
 
@@ -86,6 +86,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
             return ListView(
               padding: const EdgeInsets.all(kSpacing16),
               children: [
+                const PhoneSalesNote(),
                 ShopperCard(
                   padding: const EdgeInsets.all(kSpacing16),
                   child: Column(

@@ -115,6 +115,7 @@ class _ScanScreenState extends State<ScanScreen> {
       body: ListView(
         padding: const EdgeInsets.all(kSpacing16),
         children: [
+          const CatalogAgeNotice(),
           Text(l10n.scanHint, style: kBodySmall),
           const SizedBox(height: kSpacing12),
           if (widget.camera) ...[

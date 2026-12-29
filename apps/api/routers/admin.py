@@ -13,7 +13,7 @@ import asyncpg
 import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from core.clock import SHOP_TZ
@@ -60,7 +60,12 @@ def _require_admin(x_shopper_admin_key: str | None, settings: Settings) -> None:
 
 def _is_superuser_token(token: str, settings: Settings) -> bool:
     try:
-        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            options={"require": ["exp", "sub"]},
+        )
     except jwt.PyJWTError:
         return False
     return payload.get("role") == SUPERUSER_ROLE and payload.get("scope") == "platform"
@@ -94,8 +99,8 @@ PlatformOwnerDep = Annotated[str, Depends(require_platform_owner)]
 
 
 class PlatformLoginBody(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=128)
+    password: str = Field(max_length=128)
 
 
 @router.post("/login")

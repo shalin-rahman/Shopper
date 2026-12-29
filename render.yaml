@@ -21,6 +21,21 @@ services:
         sync: false
       - key: SUPERUSER_PASSWORD_HASH
         sync: false
+      # Who runs the platform, shown to everyone on /privacy and /terms.
+      - key: OPERATOR_BRAND
+        sync: false
+      - key: OPERATOR_NAME
+        sync: false
+      - key: OPERATOR_ADDRESS
+        sync: false
+      - key: OPERATOR_EMAIL
+        sync: false
+      - key: OPERATOR_PHONE
+        sync: false
+      - key: OPERATOR_SUPPORT_HOURS_EN
+        sync: false
+      - key: OPERATOR_SUPPORT_HOURS_BN
+        sync: false
       - key: SHOPPER_APP_PASSWORD
         generateValue: true
       - key: SHOPPER_MIGRATE_PASSWORD

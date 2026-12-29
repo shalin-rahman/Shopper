@@ -93,6 +93,40 @@
           </div>
         </section>
 
+        @if (isAdmin()) {
+          <section aria-labelledby="settings-catalog">
+            <h3 id="settings-catalog" class="section-title">{{ 'settings.sections.catalog' | transloco }}</h3>
+            <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.catalogHint' | transloco }}</p>
+            <div class="mt-5 grid gap-5 sm:grid-cols-2">
+              <label class="field">
+                <span class="field__label">{{ 'settings.catalogNoteHours' | transloco }}</span>
+                <input name="catalog_note_hours" type="number" min="1" max="719" step="1"
+                  [(ngModel)]="f.catalog_note_hours" class="field__control field__control--figures" />
+              </label>
+              <label class="field">
+                <span class="field__label">{{ 'settings.catalogWarnHours' | transloco }}</span>
+                <input name="catalog_warn_hours" type="number" min="2" max="720" step="1"
+                  [(ngModel)]="f.catalog_warn_hours" class="field__control field__control--figures" />
+              </label>
+            </div>
+          </section>
+        }
+
+        <section aria-labelledby="settings-phone-sales">
+          <h3 id="settings-phone-sales" class="section-title">{{ 'settings.sections.phoneSales' | transloco }}</h3>
+          <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.phoneSalesHint' | transloco }}</p>
+          <div class="mt-5 grid gap-5 sm:grid-cols-2">
+            <label class="field">
+              <span class="field__label">{{ 'settings.phoneSaleDays' | transloco }}</span>
+              <select name="phone_sale_days" [(ngModel)]="f.phone_sale_days" class="field__control">
+                @for (n of [30, 90, 365, 0]; track n) {
+                  <option [ngValue]="n">{{ 'settings.phoneSaleChoices.d' + n | transloco }}</option>
+                }
+              </select>
+            </label>
+          </div>
+        </section>
+
         <section aria-labelledby="settings-profit">
           <h3 id="settings-profit" class="section-title">{{ 'settings.sections.profit' | transloco }}</h3>
           <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.profitHint' | transloco }}</p>

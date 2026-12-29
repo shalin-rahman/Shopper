@@ -1,18 +1,27 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
 import bn from '../../../assets/i18n/bn.json';
 import en from '../../../assets/i18n/en.json';
-import { LEGAL_DRAFT, LEGAL_INFO, LEGAL_SECTIONS, LegalDoc } from './legal-info';
+import { LEGAL_DRAFT, LEGAL_SECTIONS, LegalDoc, PlatformInfo } from './legal-info';
 import { LegalPageComponent } from './legal-page.component';
+
+const details: PlatformInfo = {
+  brand: 'Test Shops', name: 'Test Owner', address: 'Test Road, Dhaka', email: 'owner@example.com', phone: '01700000000',
+  support_hours_en: 'Sat-Thu', support_hours_bn: 'শনি-বৃহস্পতি',
+};
+const none: PlatformInfo = { brand: '', name: '', address: '', email: '', phone: '', support_hours_en: '', support_hours_bn: '' };
 
 describe('LegalPageComponent', () => {
   let saved: string | null;
   beforeEach(() => (saved = localStorage.getItem('shopper.lang')));
   afterEach(() => (saved === null ? localStorage.removeItem('shopper.lang') : localStorage.setItem('shopper.lang', saved)));
 
-  function open(doc: LegalDoc) {
+  /** Null: the API does not answer. */
+  function open(doc: LegalDoc, info: PlatformInfo | null = details) {
     TestBed.configureTestingModule({
       imports: [
         LegalPageComponent,
@@ -22,9 +31,14 @@ describe('LegalPageComponent', () => {
           preloadLangs: true,
         }),
       ],
-      providers: [provideRouter([]), { provide: ActivatedRoute, useValue: { snapshot: { data: { doc } } } }],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: ActivatedRoute, useValue: { snapshot: { data: { doc } } } }],
     });
     const fixture = TestBed.createComponent(LegalPageComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain(en.legal.notGiven);
+    const request = TestBed.inject(HttpTestingController).expectOne('/api/v1/platform-info');
+    if (info) request.flush(info);
+    else request.error(new ProgressEvent('error'));
     fixture.detectChanges();
     return fixture;
   }
@@ -45,29 +59,44 @@ describe('LegalPageComponent', () => {
     });
   }
 
-  it('shows the owner, and says it is a draft until approved', () => {
-    const el: HTMLElement = open('privacy').nativeElement;
-    expect(el.querySelector('address')!.textContent).toContain(LEGAL_INFO.name);
-    expect(el.querySelector('a[href^="mailto:"]')!.getAttribute('href')).toBe(`mailto:${LEGAL_INFO.email}`);
-    expect(el.querySelector('a[href^="tel:"]')!.getAttribute('href')).toBe(`tel:${LEGAL_INFO.phone}`);
+  it('shows every detail given, with the hours in the language of the page', () => {
+    const fixture = open('privacy');
+    const el: HTMLElement = fixture.nativeElement;
+    const address = el.querySelector('address')!;
+    for (const text of ['Test Shops', 'Test Owner', 'Test Road, Dhaka', 'Sat-Thu']) expect(address.textContent).toContain(text);
+    expect(el.querySelector('a[href^="mailto:"]')!.getAttribute('href')).toBe('mailto:owner@example.com');
+    expect(el.querySelector('a[href^="tel:"]')!.getAttribute('href')).toBe('tel:01700000000');
+    expect(el.querySelector('section p')!.textContent).toContain('Test Shops is shop software run by Test Owner,');
     expect(!!el.querySelector('[role=note]')).toBe(LEGAL_DRAFT);
+    el.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('address')!.textContent).toContain('শনি-বৃহস্পতি');
   });
 
-  it('shows support hours only when they are set', () => {
-    const before = LEGAL_INFO.supportHours;
-    const label = new RegExp(`${en.legal.supportHours}|${bn.legal.supportHours}`);
-    try {
-      LEGAL_INFO.supportHours = { en: '', bn: '' };
-      const fixture = open('terms');
-      const address = fixture.nativeElement.querySelector('address')!;
-      expect(address.textContent).not.toMatch(label);
-      LEGAL_INFO.supportHours = { en: 'Test hours', bn: 'Test hours' };
-      fixture.nativeElement.querySelector('button')!.click();
+  it('leaves out a phone and support hours that are not given', () => {
+    const el: HTMLElement = open('terms', { ...details, phone: '', support_hours_en: '' }).nativeElement;
+    expect(el.querySelector('a[href^="tel:"]')).toBeNull();
+    expect(el.querySelector('address')!.textContent).not.toContain(en.legal.supportHours);
+    expect(el.querySelectorAll('address div').length).toBe(4);
+    expect(el.textContent).not.toContain(en.legal.notGiven);
+  });
+
+  it('says that the operator gave no details, in both languages', () => {
+    const fixture = open('privacy', none);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('address div').length).toBe(0);
+    for (const texts of [en, bn]) {
+      expect(el.textContent).toContain(texts.legal.notGiven);
+      expect(el.querySelector('section p')!.textContent).toContain(texts.legal.thisService);
+      expect(el.querySelector('section p')!.textContent).toContain(texts.legal.itsOperator);
+      el.querySelector('button')!.click();
       fixture.detectChanges();
-      expect(address.textContent).toMatch(label);
-      expect(address.textContent).toContain('Test hours');
-    } finally {
-      LEGAL_INFO.supportHours = before;
     }
+  });
+
+  it('does not say so when the details could not be loaded', () => {
+    const el: HTMLElement = open('privacy', null).nativeElement;
+    expect(el.querySelector('[role=alert]')!.textContent).toContain(en.legal.loadFailed);
+    expect(el.textContent).not.toContain(en.legal.notGiven);
   });
 });

@@ -244,6 +244,7 @@ def _tenant_auth_headers(subdomain: str, tenant_id: uuid.UUID) -> dict[str, str]
     settings = get_settings()
     token = jwt.encode(
         {
+            "sub": str(tenant_id),
             "uid": str(tenant_id),
             "tid": str(tenant_id),
             "role": "admin",

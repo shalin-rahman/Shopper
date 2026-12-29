@@ -17,10 +17,12 @@ abstract class CartRepository {
   /// Counts the line in another pack, or in units when [packId] is null.
   Future<Either<Failure, Cart>> changePack({required String cartItemId, String? packId});
 
-  /// [quantity] counts what the line counts: packs or units.
+  /// [quantity] counts what the line counts: packs or units. [price] is for one of them, above 0;
+  /// it is for this sale only and leaves the product as it is.
   Future<Either<Failure, Cart>> updateCartItem({
     required String cartItemId,
     double? quantity,
+    double? price,
     double? discount,
     String? notes,
   });

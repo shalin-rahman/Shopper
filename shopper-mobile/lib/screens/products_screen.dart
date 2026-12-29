@@ -77,6 +77,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ),
 
           const RefusedAdjustmentsNotice(),
+          const CatalogAgeNotice(),
 
           // Product List/Grid
           Expanded(

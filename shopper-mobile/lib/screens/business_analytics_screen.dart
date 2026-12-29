@@ -22,10 +22,8 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
   @override
   void initState() {
     super.initState();
-    final ordersBloc = context.read<OrdersBloc>();
-    if (ordersBloc.state is OrdersInitial) {
-      ordersBloc.add(const OrdersLoaded());
-    }
+    // Always: the state may hold one page of the sales list.
+    context.read<OrdersBloc>().add(OrdersLoaded(startDate: phoneSales().from));
     final productsBloc = context.read<ProductsBloc>();
     if (productsBloc.state is ProductsInitial) {
       productsBloc.add(const ProductsLoaded());
@@ -77,7 +75,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                 return ShopperEmptyState(
                   title: l10n.noData,
                   icon: Icons.insights_outlined,
-                  message: l10n.analyticsEmpty,
+                  message: '${l10n.analyticsEmpty}\n${phoneSalesText(l10n, phoneSales())}',
                 );
               }
 
@@ -122,6 +120,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
               return ListView(
                 padding: const EdgeInsets.all(kSpacing16),
                 children: [
+                  const PhoneSalesNote(),
                   GridView.count(
                     crossAxisCount: 2,
                     shrinkWrap: true,

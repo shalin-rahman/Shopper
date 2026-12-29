@@ -84,6 +84,7 @@ Future<void> setupDependencyInjection() async {
     () => ProductRepositoryImpl(
       apiClient: getIt<ApiClient>(),
       database: getIt<AppDatabase>(),
+      preferences: getIt<AppPreferences>(),
     ),
   );
 
@@ -192,6 +193,7 @@ Future<void> setupDependencyInjection() async {
       syncAdjustmentsUseCase: getIt<SyncAdjustmentsUseCase>(),
       savedProducts: () async =>
           (await getIt<ProductRepository>().getLocalProducts()).getOrElse(() => const []),
+      catalogTime: () => getIt<AppPreferences>().getCatalogTime(),
     ),
   );
 

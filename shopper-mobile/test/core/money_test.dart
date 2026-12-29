@@ -17,6 +17,12 @@ void main() {
     }
   });
 
+  test('an amount in a text has the digits and commas of the language', () {
+    expect(wholeTaka(200000, 'en'), '৳200,000');
+    expect(wholeTaka(200000, 'bn'), '৳২,০০,০০০');
+    expect(wholeTaka(1500000, 'bn'), '৳১৫,০০,০০০');
+  });
+
   test('a bill is rounded half up to the decimals of the shop, and tells by how much', () {
     expect(roundBill(34.27, 0), (total: 34, rounding: -0.27));
     expect(roundBill(34.27, 1), (total: 34.3, rounding: 0.03));

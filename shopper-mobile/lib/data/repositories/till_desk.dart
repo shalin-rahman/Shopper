@@ -65,6 +65,9 @@ class TillDesk {
   /// The discount, in percent, a cashier may give without a manager.
   Future<double> discountLimit() async => await _preferences?.getDiscountLimit() ?? 5;
 
+  /// From this total on, Mushak 6.10 needs the buyer's BIN, NID or TIN. The law's amount until the server gave one.
+  Future<double> buyerNumberFrom() async => await _preferences?.getBuyerNumberFrom() ?? 200000;
+
   Future<bool> isManager() async {
     final preferences = _preferences;
     return preferences != null && mayAdjustStock(await signedInRole(preferences));

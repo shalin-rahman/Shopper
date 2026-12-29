@@ -464,8 +464,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get buyerNumberTitle => 'ক্রেতার নম্বর নিন';
 
   @override
-  String get buyerNumberBody =>
-      '৳২,০০,০০০ বা তার বেশি বিক্রিতে ক্রেতার নাম এবং বিআইএন, এনআইডি বা টিআইএন লাগে। এখনই লিখে রাখুন। অফিস থেকে ওয়েবে নম্বরটি যোগ করা হবে।';
+  String buyerNumberBody(String amount) {
+    return '$amount বা তার বেশি বিক্রিতে ক্রেতার নাম এবং বিআইএন, এনআইডি বা টিআইএন লাগে। এখনই লিখে রাখুন। অফিস থেকে ওয়েবে নম্বরটি যোগ করা হবে।';
+  }
 
   @override
   String syncRejected(int count) {
@@ -768,4 +769,50 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get shiftWaiting => 'সার্ভারে পাঠানোর পর কত থাকার কথা তা দেখা যাবে।';
+
+  @override
+  String pricesFrom(String time) {
+    return '$time সময়ের দাম';
+  }
+
+  @override
+  String get pricesNever => 'এই ফোনে এখনো দাম নামানো হয়নি।';
+
+  @override
+  String get pricesRefreshing => 'নতুন দাম আনা হচ্ছে…';
+
+  @override
+  String get pricesRefreshFailed => 'নতুন দাম আনা যায়নি।';
+
+  @override
+  String get pricesMayBeOld =>
+      'এর মধ্যে দাম বদলে থাকতে পারে। বিক্রি করতে পারবেন।';
+
+  @override
+  String get changePrice => 'দাম বদলান';
+
+  @override
+  String priceOf(String unit) {
+    return '১ $unit-এর দাম';
+  }
+
+  @override
+  String phoneSalesDays(int days) {
+    return 'এই ফোনে শেষ $days দিনের বিক্রি। পুরোনো বিক্রি ওয়েবে আছে।';
+  }
+
+  @override
+  String get phoneSalesIncomplete =>
+      'এর কিছু দিনের বিক্রি আগেই এই ফোন থেকে মুছে গেছে। পুরো হিসাব ওয়েবে দেখুন।';
+
+  @override
+  String get olderSalesOnWeb =>
+      'পুরোনো বিক্রি এই ফোনে নেই। ওয়েব থেকে আবার প্রিন্ট বা ফেরত করুন।';
+
+  @override
+  String get showMore => 'আরও দেখুন';
+
+  @override
+  String get priceThisSaleOnly =>
+      'শুধু এই বিক্রির জন্য। পণ্যের দাম আগের মতোই থাকবে।';
 }

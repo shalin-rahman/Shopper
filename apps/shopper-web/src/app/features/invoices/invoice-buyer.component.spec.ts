@@ -1,7 +1,10 @@
+import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { of } from 'rxjs';
 
+import { TenantSettingsDto } from '../../core/tenant/tenant-settings.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { InvoiceBuyerComponent } from './invoice-buyer.component';
 import { InvoiceRow, InvoiceService } from './invoice.service';
 
@@ -14,14 +17,18 @@ describe('InvoiceBuyerComponent', () => {
   function make(customer: object | null = null, invoice = sale) {
     const api = jasmine.createSpyObj<InvoiceService>('InvoiceService', ['setBuyer']);
     TestBed.configureTestingModule({
-      imports: [InvoiceBuyerComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
-      providers: [{ provide: InvoiceService, useValue: api }],
+      imports: [InvoiceBuyerComponent, TranslocoTestingModule.forRoot({
+        langs: { en: { invoices: { buyerHint: 'from {{amount}}' } } },
+        translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+        preloadLangs: true,
+      })],
+      providers: [provideHttpClient(), { provide: InvoiceService, useValue: api }],
     });
     const fixture = TestBed.createComponent(InvoiceBuyerComponent);
     fixture.componentRef.setInput('invoice', invoice);
     fixture.componentRef.setInput('customer', customer);
     fixture.detectChanges();
-    return { api, form: fixture.componentInstance };
+    return { api, fixture, form: fixture.componentInstance };
   }
 
   it('offers the name the till took down, and needs a number', () => {
@@ -43,6 +50,15 @@ describe('InvoiceBuyerComponent', () => {
       name: 'Rahim', address: null, bin: null, nid: '1234567890', tin: null,
     });
     expect(saved).toHaveBeenCalledOnceWith(done);
+  });
+
+  it('names the amount the server gives, and the present one without it', () => {
+    const { fixture } = make();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('from ৳200,000');
+    TestBed.inject(TenantSettingsStore).settings.set({ buyer_number_from: '300000.00' } as TenantSettingsDto);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('from ৳300,000');
   });
 
   it('offers the details of the customer of the invoice', () => {

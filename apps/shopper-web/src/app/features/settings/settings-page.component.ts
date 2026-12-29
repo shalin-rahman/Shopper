@@ -36,6 +36,9 @@ interface SettingsForm extends Record<ProfileField, string>, Record<RoundingFiel
   /** Null: no limit. */
   default_credit_limit: number | null;
   cashier_discount_limit_pct: number | null;
+  catalog_note_hours: number | null;
+  catalog_warn_hours: number | null;
+  phone_sale_days: number;
   mushak_branch_line: boolean;
   sales_after_returns: boolean;
   vat_registered: boolean;
@@ -62,6 +65,9 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     default_vat_rate_pct: Number(s.default_vat_rate_pct),
     default_credit_limit: s.default_credit_limit == null ? null : Number(s.default_credit_limit),
     cashier_discount_limit_pct: Number(s.cashier_discount_limit_pct ?? 5),
+    catalog_note_hours: s.catalog_note_hours ?? 1,
+    catalog_warn_hours: s.catalog_warn_hours ?? 24,
+    phone_sale_days: s.phone_sale_days ?? 30,
     sale_line_decimals: s.sale_line_decimals ?? 2,
     purchase_line_decimals: s.purchase_line_decimals ?? 2,
     bill_total_decimals: s.bill_total_decimals ?? 2,
@@ -288,6 +294,11 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     if (f.default_credit_limit !== o.default_credit_limit) out.default_credit_limit = f.default_credit_limit;
     const limit = f.cashier_discount_limit_pct;
     if (limit !== o.cashier_discount_limit_pct && limit !== null) out.cashier_discount_limit_pct = limit;
+    for (const key of ['catalog_note_hours', 'catalog_warn_hours'] as const) {
+      const hours = f[key];
+      if (hours !== o[key] && hours !== null) out[key] = hours;
+    }
+    if (f.phone_sale_days !== o.phone_sale_days) out.phone_sale_days = f.phone_sale_days;
     if (f.mushak_branch_line !== o.mushak_branch_line) out.mushak_branch_line = f.mushak_branch_line;
     if (f.sales_after_returns !== o.sales_after_returns) out.sales_after_returns = f.sales_after_returns;
     if (f.vat_registered !== o.vat_registered) out.vat_registered = f.vat_registered;
@@ -320,6 +331,11 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     const discount = f.cashier_discount_limit_pct;
     if (discount === null || !(discount >= 0 && discount <= 100)) {
       this.message.set({ key: 'settings.discountRange', error: true });
+      return;
+    }
+    const [note, warn] = [f.catalog_note_hours, f.catalog_warn_hours];
+    if (!Number.isInteger(note) || !Number.isInteger(warn) || note! < 1 || note! >= warn! || warn! > 720) {
+      this.message.set({ key: 'settings.catalogRange', error: true });
       return;
     }
     if (!((f.default_profit_value ?? 0) >= 0)) {

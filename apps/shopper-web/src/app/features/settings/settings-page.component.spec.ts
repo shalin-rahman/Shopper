@@ -268,6 +268,30 @@ describe('SettingsPageComponent', () => {
     expect(page.message()?.key).toBe('settings.discountRange');
   });
 
+  it('sets when a till\'s product list counts as old, the note before the warning', () => {
+    const page = create();
+    expect([page.form!.catalog_note_hours, page.form!.catalog_warn_hours]).toEqual([1, 24]);
+    page.form!.catalog_warn_hours = 48;
+    expect(page.changes()).toEqual({ catalog_warn_hours: 48 });
+    for (const [note, warn] of [[48, 48], [0, 48], [1.5, 48], [null, 48], [1, 721]]) {
+      page.form!.catalog_note_hours = note;
+      page.form!.catalog_warn_hours = warn;
+      page.message.set(null);
+      page.save();
+      expect(page.message()?.key).toBe('settings.catalogRange');
+    }
+  });
+
+  it('sets how long a sent sale stays on the phone, for a manager too', () => {
+    const page = create();
+    expect(page.form!.phone_sale_days).toBe(30);
+    expect(page.changes()).toEqual({});
+    page.form!.phone_sale_days = 0;
+    expect(page.changes()).toEqual({ phone_sale_days: 0 });
+    page.form!.phone_sale_days = 365;
+    expect(page.changes()).toEqual({ phone_sale_days: 365 });
+  });
+
   it('rounds to 2 decimals until told otherwise, and sends only the changed rounding', () => {
     const page = create();
     expect([page.form!.sale_line_decimals, page.form!.purchase_line_decimals, page.form!.bill_total_decimals]).toEqual([2, 2, 2]);

@@ -9,6 +9,9 @@ import '../../../domain/usecases/orders/get_orders_usecase.dart';
 import '../../../domain/usecases/orders/sync_orders_usecase.dart';
 
 import '../../../core/error/failures.dart';
+import '../../phone_sales.dart';
+
+export '../../phone_sales.dart' show kSalesPage;
 
 // Events
 abstract class OrdersEvent extends Equatable {
@@ -25,16 +28,30 @@ class OrdersLoaded extends OrdersEvent {
   final DateTime? startDate;
   final DateTime? endDate;
 
+  /// Also every sale that is not sent yet, whatever its age.
+  final bool withUnsent;
+
   const OrdersLoaded({
     this.limit,
     this.offset,
     this.status,
     this.startDate,
     this.endDate,
+    this.withUnsent = false,
   });
 
   @override
-  List<Object?> get props => [limit, offset, status, startDate, endDate];
+  List<Object?> get props => [limit, offset, status, startDate, endDate, withUnsent];
+}
+
+/// Reads [count] sales more than the screen asked for so far.
+class OrdersMoreRequested extends OrdersEvent {
+  final int count;
+
+  const OrdersMoreRequested([this.count = kSalesPage]);
+
+  @override
+  List<Object?> get props => [count];
 }
 
 class OrderCreated extends OrdersEvent {
@@ -155,6 +172,7 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     required this.syncOrdersUseCase,
   }) : super(OrdersInitial()) {
     on<OrdersLoaded>(_onOrdersLoaded);
+    on<OrdersMoreRequested>(_onMoreRequested);
     on<OrderCreated>(_onOrderCreated);
     on<OrdersRefreshed>(_onOrdersRefreshed);
     on<OrdersSyncRequested>(_onOrdersSyncRequested);
@@ -163,6 +181,9 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
   final CreateOrderUseCase createOrderUseCase;
   final GetOrdersUseCase getOrdersUseCase;
   final SyncOrdersUseCase syncOrdersUseCase;
+
+  /// What the screen last asked for: a refresh reads the same, never all sales.
+  GetOrdersParams _params = const GetOrdersParams(limit: kSalesPage, withUnsent: true);
 
   bool _syncing = false;
   bool _quiet = false;
@@ -175,15 +196,15 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
   ) async {
     emit(OrdersLoading());
 
-    final result = await getOrdersUseCase(
-      GetOrdersParams(
-        limit: event.limit,
-        offset: event.offset,
-        status: event.status,
-        startDate: event.startDate,
-        endDate: event.endDate,
-      ),
+    _params = GetOrdersParams(
+      limit: event.limit,
+      offset: event.offset,
+      status: event.status,
+      startDate: event.startDate,
+      endDate: event.endDate,
+      withUnsent: event.withUnsent,
     );
+    final result = await getOrdersUseCase(_params);
 
     result.fold(
       (failure) {
@@ -193,11 +214,32 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
           emit(OrdersError(failure.message));
         }
       },
-      (orders) => emit(OrdersLoadSuccess(
-        orders: (orders as List).cast<Order>(),
-        rejected: _rejected,
-      )),
+      (orders) => emit(_loaded(orders)),
     );
+  }
+
+  OrdersLoadSuccess _loaded(List<Order> orders) {
+    final limit = _params.limit;
+    return OrdersLoadSuccess(
+      orders: orders,
+      hasReachedMax: limit == null || orders.length < limit,
+      rejected: _rejected,
+    );
+  }
+
+  /// The list stays on the screen meanwhile.
+  Future<void> _onMoreRequested(OrdersMoreRequested event, Emitter<OrdersState> emit) async {
+    final last = _params;
+    _params = GetOrdersParams(
+      limit: last.limit == null ? null : last.limit! + event.count,
+      offset: last.offset,
+      status: last.status,
+      startDate: last.startDate,
+      endDate: last.endDate,
+      withUnsent: last.withUnsent,
+    );
+    final result = await getOrdersUseCase(_params);
+    result.fold((failure) => emit(OrdersError(failure.message)), (orders) => emit(_loaded(orders)));
   }
 
   Future<void> _onOrderCreated(
@@ -244,9 +286,7 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
   ) async {
     if (event is! _QuietRefresh) emit(OrdersLoading());
 
-    final result = await getOrdersUseCase(
-      const GetOrdersParams(),
-    );
+    final result = await getOrdersUseCase(_params);
 
     result.fold(
       (failure) {
@@ -257,10 +297,7 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
           emit(OrdersError(failure.message));
         }
       },
-      (orders) => emit(OrdersLoadSuccess(
-        orders: (orders as List).cast<Order>(),
-        rejected: _rejected,
-      )),
+      (orders) => emit(_loaded(orders)),
     );
   }
 

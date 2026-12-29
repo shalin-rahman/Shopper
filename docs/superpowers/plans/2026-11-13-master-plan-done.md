@@ -3525,3 +3525,110 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 - .github/workflows/ci.yml: `ci.yml`
 
 **Done.** 2026-12-28: `ruff check` and `npm run lint` in `ci.yml`; `audit.yml` with `pip-audit`, `npm audit` and a Trivy scan of the `shopper-render` image. Switched off: B904 (50 hits). F401 had 26 hits but was fixed, not switched off, because the unused-import test needs it. 15 faults are on the exception list until 2027-03-28: one in Pillow without a fix, 14 in Angular that need version 19 or later (V28). Outside Files: small lint fixes in API routers, services, schemas and tests, and labels in five web pages and components. An old package, an unused import, an input without a label and an expired or too long exception each failed locally; the workflows themselves have not run on GitHub.
+
+# V10. DB+API+web+mobile: say when prices are old; change a price at the till (D23, D42, D43)
+
+**Needs:** U5, U6 (they change the same screens). **Files:** `shopper-mobile/lib/data/sources/local/preferences/app_preferences.dart`; `lib/data/repositories/product_repository_impl.dart`; `lib/core/bloc/products/products_bloc.dart`; `lib/screens/products_screen.dart`, `scan_screen.dart`, `checkout_screen.dart`; new `lib/widgets/catalog_age_notice.dart` and its test; `.arb` files and generated files; `test/core/bloc/products_bloc_test.dart`.
+
+**Read first:** mobile `app_preferences.dart`, `products_bloc.dart`, `scan_screen.dart`; in `product_repository_impl.dart` only the sync part. Tests to copy: `shopper-mobile/test/core/bloc/products_bloc_test.dart`, `shopper-mobile/test/screens/scan_screen_test.dart`.
+
+**Facts (2026-12-24):** saved products are shown first, then the server is asked. When it does not answer, `getProducts` returns the saved list as a normal success, so the cashier cannot see that prices and stock may be old.
+
+**Rules**
+1. The time of the last complete catalog download is stored per shop, only after the products are saved. Signing out or changing shop clears it.
+2. Older than 1 hour: a quiet line, "Prices from <time>". Older than 24 hours, or never: a warning with a Refresh button. It appears on products, scan and checkout.
+3. A sale is never blocked. Selling offline stays possible.
+4. While the server is asked, the saved list stays usable and a small progress line shows. When it fails, the line says so and the list stays.
+5. The time is shown in Bangladesh time and, under `bn`, in Bangla digits. Check at 360 px in Bangla.
+
+**Tests:** fresh, 2 hours, 2 days and never (time injected); a failed download keeps the old time; a download that fails while saving keeps the old time; the warning does not disable the pay button; change of shop clears it.
+
+**Added (D42, D43), with a migration `<MIG>`:**
+6. The 1 hour and 24 hours of rule 2 are shop settings (admin, web settings page), with those defaults; the first must be less than the second. The till gets them with its settings and keeps the last ones when offline.
+7. On the till cart any staff may change a line's price (piece or pack) to any price above 0; no limit. Totals go through `lib/core/money.dart`. The product's price does not change. The server already marks such a sale `price_below_list`; keep that mark, never refuse. The web counter sale already allows it. The bill discount limit stays.
+Also in Files: settings router and schema, `routers/pos.py`, web settings page, `en.json`, `bn.json`, `screens/cart_screen.dart` and the cart use cases. Tests: own times are used and kept offline; an edited price reaches the synced sale with the right totals, for a piece and a pack.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- shopper-mobile/lib/data/repositories/product_repository_impl.dart: `lib/data/repositories/product_repository_impl.dart`, `product_repository_impl.dart`
+- shopper-mobile/lib/core/bloc/products/products_bloc.dart: `lib/core/bloc/products/products_bloc.dart`, `products_bloc.dart`
+- shopper-mobile/lib/screens/products_screen.dart: `lib/screens/products_screen.dart`
+- shopper-mobile/lib/screens/scan_screen.dart: `scan_screen.dart`
+- shopper-mobile/lib/screens/checkout_screen.dart: `checkout_screen.dart`
+- shopper-mobile/test/core/bloc/products_bloc_test.dart: `test/core/bloc/products_bloc_test.dart`
+- shopper-mobile/lib/data/sources/local/preferences/app_preferences.dart: `app_preferences.dart`
+- shopper-mobile/lib/data/repositories/product_repository_impl.dart, shopper-mobile/lib/domain/repositories/product_repository.dart: `getProducts`
+
+**Done.** 2026-12-29: migration 073 (`catalog_note_hours`, `catalog_warn_hours`; 1 to 720, the first below the second). An edited price stays when the same product is added again, and it is kept with the saved cart. A price of 0 or less is refused. Outside Files: `api_client.dart`, `injection.dart`, `quantity_pad.dart`, `pack_json.dart`. The tests were written before the code but not run to see them fail. The notice is tested at 360 px in Bangla by a widget test; not checked on a phone.
+
+# V14. DB+API+web+mobile: how long sent sales stay on the phone, set per shop (D26)
+
+**Needs:** U3, U5, U6 and V10 (they change the same database and screens). **Files:** new `database/migrations/<MIG>_phone_sale_days.sql` and its static test; `apps/api/routers/settings.py` and the settings schema; `apps/api/routers/pos.py` and its sync test (rule 1); `services/migration_service.py` if it names the columns; web `features/settings/settings-page.component.*`; `en.json`, `bn.json`; `docs/openapi.json`; `shopper-mobile/lib/data/sources/remote/api_client.dart`; `lib/data/sources/local/preferences/app_preferences.dart`; `lib/data/sources/local/database/app_database.dart`; `lib/data/repositories/order_repository_impl.dart`; `lib/domain/repositories/order_repository.dart`; `lib/core/bloc/orders/orders_bloc.dart`; `lib/screens/business_analytics_screen.dart` and the VAT report screen; `.arb` files and generated files; `test/data/order_sync_test.dart` and a new test of the clean-up.
+
+**Read first:** `routers/settings.py` (`_row_to_out`, `update_tenant_settings`); mobile `app_preferences.dart`, `app_database.dart` (the upgrade steps); in `order_repository_impl.dart` only what the rules below name. Tests to copy: `test_tenant_settings_router.py`, `shopper-mobile/test/data/order_sync_test.dart`.
+
+**Facts (2026-12-24):** a sale gets `isSynced` when the server has it, and stays in the phone's database for ever. `watchLocalOrders` loads all sales again after every change. The server keeps every sale, so nothing is lost by removing a copy. The phone already reads `GET /tenant/settings`. No sale on the phone has a server id today: the answer of `/pos/sync` is only `synced_local_ids`, `rejected` and `status`, and nothing sets `serverInvoiceId` (2026-12-26).
+
+**Rules**
+0. `platform.tenant_settings.phone_sale_days INTEGER NOT NULL DEFAULT 30`, one of 30, 90, 365 or 0 (0 means never remove), with a CHECK; any other value is 422. A manager or admin sets it on the settings page, with a line that says what it does. The phone stores the last value it read, per shop. Before it has read one it removes nothing. A shorter time takes effect at the next clean-up; a longer one does not bring removed sales back.
+1. A sale is removed with its items, in one transaction, only when all three hold: `isSynced`, it has the server's invoice id, and it is older than the shop's setting by its sale date in Bangladesh. The sync answer therefore also gives `server_ids` (phone id to invoice id, for sales it had already received too), and the phone stores them. A sale sent before this change has none and is kept.
+2. Never removed: an unsent or refused sale, whatever its age, and a sale of a shift that is still open or not yet sent (U6).
+3. It runs after a sync without errors, at most once a day, 500 sales at a time, and never while a sale is being saved. When the phone's clock is behind the newest sale, or more than a day away from the server's time, it does nothing.
+4. Screens load sales by date range or page, never all of them. Reports on the phone say "Last N days on this phone" with the shop's number and point to the web for older ones; a range that starts earlier says it is incomplete.
+5. An older sale is reprinted or returned on the web. The phone says so when a search finds nothing.
+
+**Tests:** each setting, and 7 refused; 0 removes nothing; a phone that never read the setting removes nothing; a cashier cannot change it; one day before, on and after the limit; an unsent and a refused sale of 60 days stay; a sent sale without a server id stays; a stop halfway leaves no items without a sale; a wrong phone clock removes nothing; the totals of the days that are kept are the same before and after; 20,000 sales are cleaned up without blocking a sale.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/services/migration_service.py: `services/migration_service.py`
+- apps/shopper-web/src/assets/i18n/en.json: `en.json`
+- apps/shopper-web/src/assets/i18n/bn.json: `bn.json`
+- shopper-mobile/lib/data/sources/local/preferences/app_preferences.dart: `lib/data/sources/local/preferences/app_preferences.dart`, `app_preferences.dart`
+- shopper-mobile/lib/data/sources/local/database/app_database.dart: `lib/data/sources/local/database/app_database.dart`, `app_database.dart`
+- shopper-mobile/lib/data/repositories/order_repository_impl.dart: `lib/data/repositories/order_repository_impl.dart`, `order_repository_impl.dart`
+- shopper-mobile/lib/domain/repositories/order_repository.dart: `lib/domain/repositories/order_repository.dart`
+- shopper-mobile/lib/core/bloc/orders/orders_bloc.dart: `lib/core/bloc/orders/orders_bloc.dart`
+- shopper-mobile/lib/screens/business_analytics_screen.dart: `lib/screens/business_analytics_screen.dart`
+- shopper-mobile/test/data/order_sync_test.dart: `test/data/order_sync_test.dart`
+- apps/api/routers/settings.py: `routers/settings.py`, `update_tenant_settings`
+- apps/api/tests/unit/test_tenant_settings_router.py: `test_tenant_settings_router.py`
+
+**Done.** 2026-12-29: migration 074. A refused sale is not a sync error: the clean-up still runs then, but not when the sync itself stopped. The app has no sales search, so rule 5 is a text at the end of the sales list and in the empty list. With "never remove", reports on the phone read at most 365 days. `getLocalOrders` and `watchLocalOrders` had no callers and are removed. Outside Files: `daily_sales_register_screen.dart`, `get_orders_usecase.dart`, new `core/phone_sales.dart` and `widgets/phone_sales_note.dart`, `widgets/index.dart`, `tenant-settings.service.ts`, `api_client_auth_test.dart`, `order_repository_test.dart`, new `phone_sales_text_test.dart`. The clean-up tests were seen failing first; the integration and screen tests were first run after the code. Not checked on a phone.
+
+# V16. API+web+mobile: operator's details and the buyer-number limit from the server (D27)
+
+**Needs:** V12 (the legal pages and the user's final details) and U5 (it changes the checkout screen). **Files:** `apps/api/core/config.py`; new `apps/api/routers/platform_info.py` and its schema; `main.py`; `routers/pos.py`; web `features/legal/legal-info.ts`, `legal-page.component.ts` and specs; `e2e/legal.spec.ts`, `fixtures.ts`; mobile `lib/screens/checkout_screen.dart`, `lib/data/sources/remote/api_client.dart`, `lib/data/sources/local/preferences/app_preferences.dart`, `.arb` files and tests; `render.yaml`; `docker-compose.yml`; `.env.example`; `docs/DEPLOY.md`; `docs/openapi.json`.
+
+**Read first:** `core/config.py` (`Settings`); `core/tax_numbers.py` (`HIGH_VALUE`); `routers/pos.py` (`pos_sync_data`); web `legal-info.ts`, `legal-page.component.ts`. Tests to copy: `apps/shopper-web/e2e/legal.spec.ts`, `shopper-mobile/test/screens/checkout_change_test.dart`.
+
+**Facts (2026-12-24):** `legal-info.ts` holds the owner's name, address and e-mail, so another operator of this MIT-licensed code would show them as its own, and a change needs a new build. The limit of 200,000 taka is `HIGH_VALUE` in `core/tax_numbers.py`, and once more in the app (`_buyerNumberFrom` in `checkout_screen.dart`) and in the texts of the web and the app.
+
+**Rules**
+1. Settings `OPERATOR_BRAND`, `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_PHONE`, `OPERATOR_SUPPORT_HOURS_EN`, `OPERATOR_SUPPORT_HOURS_BN` (the user wants the hours configurable), given by `GET /v1/platform-info` without signing in. Nothing else is in that answer. The legal pages read them from there; an empty one is left out, and without name and e-mail the page says that the operator has not given its details.
+2. `LEGAL_DRAFT` stays in the code: approval belongs to one version of the text.
+3. The buyer-number limit is law, not a setting: it stays one constant in the API. `GET /tenant/pos/sync` gives it as `buyer_number_from`; the phone stores it and uses 200,000 until it has read one. Texts take the amount as a parameter, with Bangla digits in Bangla.
+
+**Tests:** the legal pages with all details, without a phone and without any; the answer holds only the seven fields; 360 px in Bangla; a phone with a changed limit asks from the new amount, also offline after a restart; the OpenAPI file is current.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/api/main.py: `main.py`
+- apps/api/routers/pos.py: `routers/pos.py`, `pos_sync_data`
+- apps/shopper-web/src/app/features/legal/legal-info.ts: `features/legal/legal-info.ts`, `legal-info.ts`
+- apps/shopper-web/src/app/features/legal/legal-page.component.ts: `legal-page.component.ts`
+- apps/shopper-web/e2e/legal.spec.ts: `e2e/legal.spec.ts`
+- apps/shopper-web/e2e/fixtures.ts: `fixtures.ts`
+- shopper-mobile/lib/screens/checkout_screen.dart: `lib/screens/checkout_screen.dart`, `checkout_screen.dart`
+- shopper-mobile/lib/data/sources/remote/api_client.dart: `lib/data/sources/remote/api_client.dart`
+- shopper-mobile/lib/data/sources/local/preferences/app_preferences.dart: `lib/data/sources/local/preferences/app_preferences.dart`
+- apps/api/core/config.py: `core/config.py`
+- apps/api/core/tax_numbers.py: `core/tax_numbers.py`, `HIGH_VALUE`
+
+**Done.** 2026-12-29, no migration. The limit is also in the answer of the shop's settings, because the web has no till sync. The e2e tests answer `/platform-info` with made-up details. Outside Files: `schemas/tenant.py`, `locale.service.ts`, `tenant-settings.service.ts`, `invoice-buyer.component.ts`, `lib/core/money.dart`, `till_desk.dart`. A server without `OPERATOR_*` shows no details on its legal pages. Not checked on a phone.

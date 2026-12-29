@@ -8,8 +8,9 @@ from uuid import UUID
 import pytest
 from fastapi import HTTPException
 
+from core.tax_numbers import HIGH_VALUE
 from routers.settings import get_tenant_settings, update_tenant_settings
-from schemas import TenantSettingsUpdate
+from schemas import TenantSettingsOut, TenantSettingsUpdate
 
 TENANT = UUID(int=9)
 
@@ -165,6 +166,53 @@ async def test_patch_with_empty_body_returns_current_settings():
 def test_patch_schema_rejects_bad_values(body):
     with pytest.raises(ValueError):
         TenantSettingsUpdate(**body)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["catalog_note_hours", "catalog_warn_hours"])
+async def test_only_the_admin_changes_when_the_product_list_is_old(field):
+    conn = Conn(_row())
+    body = TenantSettingsUpdate(**{field: 12})
+
+    with pytest.raises(HTTPException) as exc:
+        await update_tenant_settings(Ctx(conn), body, {"role": "manager"}, Settings())
+    assert exc.value.status_code == 403
+    assert conn.calls == []
+
+    await update_tenant_settings(Ctx(conn), body, {"role": "admin"}, Settings())
+    assert field in conn.calls[0][0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("days", [0, 30, 90, 365])
+async def test_a_manager_sets_how_long_sales_stay_on_the_phone(days):
+    conn = Conn(_row())
+
+    await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(phone_sale_days=days), {"role": "manager"}, Settings())
+
+    ((sql, args),) = conn.calls
+    assert "phone_sale_days = $1" in sql
+    assert args == (days, TENANT)
+
+
+def test_the_buyer_number_limit_can_be_read_but_not_set():
+    assert TenantSettingsOut.model_fields["buyer_number_from"].default == HIGH_VALUE
+    assert "buyer_number_from" not in TenantSettingsUpdate.model_fields
+
+
+@pytest.mark.parametrize("days", [7, 1, -30, 366])
+def test_other_days_for_the_phone_are_refused(days):
+    with pytest.raises(ValueError):
+        TenantSettingsUpdate(phone_sale_days=days)
+
+
+@pytest.mark.asyncio
+async def test_the_days_for_the_phone_cannot_be_emptied():
+    with pytest.raises(HTTPException) as exc:
+        await update_tenant_settings(
+            Ctx(Conn(_row())), TenantSettingsUpdate(phone_sale_days=None), {"role": "admin"}, Settings()
+        )
+    assert exc.value.status_code == 422
 
 
 @pytest.mark.asyncio

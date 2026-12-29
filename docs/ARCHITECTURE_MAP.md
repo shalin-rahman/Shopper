@@ -213,8 +213,8 @@ graph TB
 | Router | Endpoint | Function | Notes |
 |--------|----------|----------|-------|
 | `/v1/tenant/auth` | `POST /login` | `login` | `{username, password}` → JWT |
-| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, `cashier_discount_limit_pct`, `customers`, categories, products (with brand, manufacturer, unit, `allow_decimal` and `packs`) |
-| `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice; takes `customerId` or `newCustomer`; records `review_flags` |
+| `/v1/tenant/pos` | `GET /sync` | `pos_sync_data` | `branch_id`, `default_vat_rate_pct`, `cashier_discount_limit_pct`, `catalog_note_hours`, `catalog_warn_hours`, `phone_sale_days`, `buyer_number_from`, `customers`, categories, products (with brand, manufacturer, unit, `allow_decimal` and `packs`) |
+| `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice; takes `customerId` or `newCustomer`; records `review_flags`; answers `server_ids` (phone id to invoice id) and `server_time` |
 | `/v1/marketplace` | `GET /search` | `search_marketplace` | Lists active, trialing, past_due |
 
 #### `storefront_router.py` — prefix `/v1/storefront`
@@ -449,6 +449,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `routers/platform_reports.py` | platform reports | `GET /v1/admin/reports/shops`, `billing`, `activity`, `changes` (admin key, read only) |
 | `services/login_limit.py` | sign-in limit | Counts wrong sign-ins per account and address outside the request's transaction; used by shop and platform sign-in, cleared by a password reset |
 | `services/error_reports.py`, `routers/error_reports.py` | error cleaning and storing | `POST /v1/tenant/errors` (`StaffDep`), `GET /v1/admin/errors`, `POST /v1/admin/errors/{id}/done` |
+| `routers/platform_info.py`, `schemas/platform_info.py` | `platform_info` | `GET /v1/platform-info`, without signing in: the seven `OPERATOR_*` settings and nothing else. The web's legal pages show them |
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
 | `services/voids.py` | the `/void` and edit routes use it | Cancel or replace a saved money entry: reversed journal, `replaces_id`, one request counted once |
 | `services/sales_report.py` | `shares`, `sales_by`, `daily_income`, `due_ages` | Sales in groups from the ledger's amounts, and customer dues by age |
@@ -613,7 +614,9 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `screens/home_screen.dart` | `HomeScreen` | Activity dashboard & quick actions; stock adjustment only for a manager or admin; `RefusedAdjustmentsNotice` |
 | `screens/products_screen.dart`| `ProductsScreen`| Product catalog with the manufacturer on each tile, searchable by name, code, brand or manufacturer |
 | `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details with brand and manufacturer, choice of pack, add to cart |
-| `widgets/quantity_pad.dart` | `askQuantity` | Quantity of weighed goods, or the money to spend |
+| `widgets/quantity_pad.dart` | `askQuantity`, `askPrice` | Quantity of weighed goods, or the money to spend; another price for one cart line |
+| `widgets/catalog_age_notice.dart` | `CatalogAgeNotice` | How old the prices are, on products, scan and checkout; Refresh when they are too old |
+| `widgets/phone_sales_note.dart` | `PhoneSalesNote`, `phoneSales`, `phoneSalesText` | How many days of sales are on this phone, and that older ones are on the web (`core/phone_sales.dart`) |
 | `core/money.dart` | `lineMoney`, `vatOf`, `roundBill`, `qtyForMoney`, `SaleLine` | Exact line money and bill rounding, by the value table shared with the API |
 | `core/receipt.dart` | `buildReceipt`, `receiptText`, `receiptImages` | The till's receipt for 58 and 80 mm paper, used by checkout and the sales register ("Copy") |
 | `screens/cart_screen.dart` | `CartScreen` | Subtotal & adjustment view |
@@ -920,7 +923,7 @@ Methods: `copyWith(...)`, `validate()`
 | `AuthRepository` | `login({tenant, username, password})`, `logout()`, `getCurrentUser()`, `refreshToken(token)`, `isLoggedIn()`, `authStateChanges` (Stream) |
 | `ProductRepository` | `getProducts(...)`, `getProductById(id)`, `searchProducts(query)`, `getCategories()`, `syncProducts()`, `getLocalProducts()`, `cacheProducts(list)`, `watchLocalProducts()` (Stream) |
 | `CartRepository` | `getCart()`, `addToCart(...)`, `updateCartItem(...)`, `removeFromCart(id)`, `clearCart()`, `watchCart()` (Stream), `getCartItemCount()` |
-| `OrderRepository` | `createOrder(cart, ...)`, `getOrders(...)`, `getOrderById(id)`, `updateOrderStatus(id, status)`, `getOrderSummary(date)`, `syncOrders()` (returns `SyncResult`: synced and rejected sales), `getLocalOrders()`, `cacheOrders(list)`, `watchLocalOrders()` (Stream) |
+| `OrderRepository` | `createOrder(cart, ...)`, `getOrders(...)`, `getOrderById(id)`, `updateOrderStatus(id, status)`, `getOrderSummary(date)`, `syncOrders()` (returns `SyncResult`: synced and rejected sales), `cacheOrders(list)`. A sync without errors also removes old sent sales, at most once a day |
 | `SettingsRepository` | `getSettings()`, `updateSettings(settings)`, `resetSettings()`, `watchSettings()` (Stream) |
 
 ---
@@ -1017,7 +1020,7 @@ Methods: `copyWith(...)`, `validate()`
 |--------|--------|--------------|
 | `OrdersLoaded(limit?, offset?, status?, startDate?, endDate?)` | `OrdersInitial` / `OrdersLoading` | `CreateOrderUseCase` |
 | `OrderCreated(cart, customerName?, customerPhone?, notes?)` | `OrdersLoaded(orders, hasReachedMax)` | `GetOrdersUseCase` |
-| `OrdersRefreshed` | `OrderCreatedSuccess(order)` / `OrdersError(message)` | |
+| `OrdersRefreshed`, `OrdersMoreRequested(count?)` (the next page) | `OrderCreatedSuccess(order)` / `OrdersError(message)` | |
 
 #### `SettingsBloc`
 | Events | States | Dependencies |
@@ -1063,6 +1066,9 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 | `getBranchId()` / `setBranchId(id)` | Stored POS catalog branch ID (`branch_id`) |
 | `getSaleLineDecimals()`, `getBillTotalDecimals()` and their setters | The shop's rounding, 2 when unknown |
 | `getTillCustomers()`, `getDiscountLimit()` and their setters | Customers and the cashier discount limit from the last sync, for offline sales |
+| `getCatalogTime()`, `getCatalogNoteHours()`, `getCatalogWarnHours()` and their setters | Time of the last complete catalog download, and the shop's two ages for old prices (1 and 24 hours until read) |
+| `phone_sale_days` | How long sent sales stay on the phone. Nothing is removed until it has been read |
+| `buyer_number_from` | From this amount a sale needs the buyer's number. 200,000 until it has been read |
 | `saveSettings(settings)` | SharedPreferences |
 | `getSettings()` | Read all settings keys |
 | `clearAll()` | Wipe everything |
@@ -1290,6 +1296,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `070_purchase_vat.sql` | `vat_registered`, `default_profit_type`, `default_profit_value` on `tenant_settings`; `purchase_receipts`, `purchase_receipt_lines`; `received_qty` on `po_lines`; status `partially_received` |
 | `071_login_attempts.sql` | wrong sign-ins per account and address, for the sign-in limit |
 | `072_terms_accepted.sql` | the accepted terms version and its time on the shop |
+| `073_catalog_age.sql` | the two ages, in hours, at which the till calls prices old |
+| `074_phone_sale_days.sql` | how long sent sales stay on the phone: 30, 90 or 365 days, 0 for ever |
 
 ### 5.4 RLS Policies
 

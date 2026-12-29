@@ -93,13 +93,21 @@ class ProductsLoadSuccess extends ProductsState {
   final List<Product> products;
   final bool hasReachedMax;
 
+  /// The server is being asked for newer products.
+  final bool refreshing;
+
+  /// The last try to get newer products failed, so these are the saved ones.
+  final bool refreshFailed;
+
   const ProductsLoadSuccess({
     required this.products,
     this.hasReachedMax = false,
+    this.refreshing = false,
+    this.refreshFailed = false,
   });
 
   @override
-  List<Object?> get props => [products, hasReachedMax];
+  List<Object?> get props => [products, hasReachedMax, refreshing, refreshFailed];
 }
 
 class ProductsError extends ProductsState {
@@ -121,9 +129,19 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
   /// The products on this phone, shown while the server is asked for newer ones.
   final Future<List<Product>> Function()? savedProducts;
 
+  /// When the products were last downloaded. It stays the same when the server did not answer
+  /// and [getProductsUseCase] gave the saved products instead.
+  final Future<DateTime?> Function()? catalogTime;
+
   // A slow answer must not replace what a later search or refresh shows.
   int _latest = 0;
   String _query = '';
+  int _loads = 0;
+  bool _refreshing = false;
+  bool _refreshFailed = false;
+
+  /// The search now shown; empty when there is none.
+  String get query => _query;
 
   ProductsBloc({
     required this.getProductsUseCase,
@@ -131,6 +149,7 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
     required this.adjustStockUseCase,
     required this.syncAdjustmentsUseCase,
     this.savedProducts,
+    this.catalogTime,
   }) : super(ProductsInitial()) {
     on<ProductsLoaded>(_onProductsLoaded);
     on<ProductsSearched>(_onProductsSearched);
@@ -171,20 +190,37 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
 
   Future<void> _load(Emitter<ProductsState> emit, GetProductsParams params, {required bool savedFirst}) async {
     final request = ++_latest;
-    emit(ProductsLoading());
+    final load = ++_loads;
+    _refreshing = true;
+    _refreshFailed = false;
+    final shown = state;
+    // A refresh of a search keeps its list on the screen.
+    emit(!savedFirst && _query.isNotEmpty && shown is ProductsLoadSuccess ? _list(shown.products) : ProductsLoading());
 
     if (savedFirst) {
       final saved = await _saved();
-      if (request == _latest && saved.isNotEmpty) emit(ProductsLoadSuccess(products: saved));
+      if (request == _latest && saved.isNotEmpty) emit(_list(saved));
     }
 
+    final before = await catalogTime?.call();
     final result = await getProductsUseCase(params);
+    final after = await catalogTime?.call();
+    if (load == _loads) {
+      _refreshing = false;
+      _refreshFailed = result.isLeft() || (catalogTime != null && after == before);
+    }
+    final now = state;
     if (_query.isNotEmpty && result.isRight()) {
       add(_SearchRepeated());
+    } else if (result.isLeft() && now is ProductsLoadSuccess) {
+      emit(_list(now.products));
     } else if (request == _latest) {
       _show(result, emit);
     }
   }
+
+  ProductsLoadSuccess _list(List<Product> products) =>
+      ProductsLoadSuccess(products: products, refreshing: _refreshing, refreshFailed: _refreshFailed);
 
   // An unreadable database is no reason to stop: the server may still answer.
   Future<List<Product>> _saved() async {
@@ -207,7 +243,7 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
       (failure) => emit(ProductsError(
         failure is ValidationFailure && failure.errors?.isNotEmpty == true ? failure.errors!.first : failure.message,
       )),
-      (products) => emit(ProductsLoadSuccess(products: products)),
+      (products) => emit(_list(products)),
     );
   }
 

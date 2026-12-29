@@ -400,6 +400,32 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  Future<DateTime?> newestSaleTime() async => (await findOrders(limit: 1)).firstOrNull?.createdAt;
+
+  /// Removes at most [limit] sales from before [before], with their items, and returns how many.
+  /// Only a sale the server has as an invoice, and not one of a shift that is open or not yet sent.
+  Future<int> removeOldSales(DateTime before, {int limit = 500}) => transaction(() async {
+        final unfinished = selectOnly(tillShifts)
+          ..addColumns([tillShifts.id])
+          ..where(tillShifts.closedAt.isNull() |
+              tillShifts.openSynced.equals(false) |
+              tillShifts.closeSynced.equals(false));
+        final old = await (select(orders)
+              ..where((t) =>
+                  t.isSynced.equals(true) &
+                  t.serverInvoiceId.isNotNull() &
+                  t.serverInvoiceId.equals('').not() &
+                  t.createdAt.isSmallerThanValue(before) &
+                  (t.shiftId.isNull() | t.shiftId.isNotInQuery(unfinished)))
+              ..limit(limit))
+            .get();
+        final ids = [for (final o in old) o.id];
+        if (ids.isEmpty) return 0;
+        await (delete(orderItems)..where((t) => t.orderId.isIn(ids))).go();
+        await (delete(orders)..where((t) => t.id.isIn(ids))).go();
+        return ids.length;
+      });
+
   // Shifts
   SimpleSelectStatement<$TillShiftsTable, TillShift> _pendingShifts() => select(tillShifts)
     ..where((t) => t.openSynced.equals(false) | (t.closedAt.isNotNull() & t.closeSynced.equals(false)))

@@ -2,11 +2,15 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
 import 'package:shopper_mobile/core/bloc/orders/orders_bloc.dart';
 import 'package:shopper_mobile/core/bloc/printer/printer_bloc.dart';
+import 'package:shopper_mobile/core/di/injection.dart';
 import 'package:shopper_mobile/data/repositories/till_desk.dart';
+import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
 import 'package:shopper_mobile/domain/entities/cart.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import 'package:shopper_mobile/screens/checkout_screen.dart';
@@ -219,5 +223,20 @@ void main() {
     final order = placed().single;
     expect(order.customerId, isNull);
     expect(order.newCustomer, isFalse);
+  });
+
+  testWidgets('old prices are named, and the sale still goes through', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    final preferences = AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage());
+    await preferences.setCatalogTime(DateTime.now().subtract(const Duration(days: 9)));
+    getIt.registerSingleton<AppPreferences>(preferences);
+    addTearDown(() => getIt.unregister<AppPreferences>());
+
+    await pump(tester, _Desk());
+    await tester.pump();
+    expect(find.textContaining(l10n.pricesMayBeOld), findsOneWidget);
+    await place(tester);
+    expect(placed(), hasLength(1));
   });
 }

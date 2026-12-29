@@ -41,18 +41,22 @@ class ItemAddedToCart extends CartEvent {
 class CartItemUpdated extends CartEvent {
   final String cartItemId;
   final double? quantity;
+
+  /// A new price for what the line counts: a unit or a pack.
+  final double? price;
   final double? discount;
   final String? notes;
 
   const CartItemUpdated({
     required this.cartItemId,
     this.quantity,
+    this.price,
     this.discount,
     this.notes,
   });
 
   @override
-  List<Object?> get props => [cartItemId, quantity, discount, notes];
+  List<Object?> get props => [cartItemId, quantity, price, discount, notes];
 }
 
 /// Counts a line in another pack, or in units when [packId] is null.
@@ -190,6 +194,7 @@ class CartBloc extends Bloc<CartEvent, CartState> {
       UpdateCartItemParams(
         cartItemId: event.cartItemId,
         quantity: event.quantity,
+        price: event.price,
         discount: event.discount,
         notes: event.notes,
       ),
