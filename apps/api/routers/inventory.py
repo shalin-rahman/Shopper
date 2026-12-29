@@ -438,6 +438,14 @@ async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: AccountantDe
     
     return Response(content=buf.getvalue(), media_type="application/pdf")
 
+_HISTORY = """
+    SELECT tx.*, p.sku, p.name_en, p.name_bn, v.full_name AS voided_by_name
+    FROM tenant_data.stock_transactions tx
+    JOIN tenant_data.products p ON tx.product_id = p.id
+    LEFT JOIN tenant_data.staff v ON v.id = tx.voided_by
+"""
+
+
 @router.get("/history", status_code=200)
 async def get_inventory_history(ctx: TenantCtxDep, _auth: AccountantDep):
     """
@@ -445,16 +453,8 @@ async def get_inventory_history(ctx: TenantCtxDep, _auth: AccountantDep):
     """
     async with ctx.transaction() as conn:
         rows = await conn.fetch(
-            """
-            SELECT tx.*, p.sku, p.name_en, p.name_bn, v.full_name AS voided_by_name
-            FROM tenant_data.stock_transactions tx
-            JOIN tenant_data.products p ON tx.product_id = p.id
-            LEFT JOIN tenant_data.staff v ON v.id = tx.voided_by
-            ORDER BY tx.created_at DESC
-            LIMIT 100
-            """
-        )
-        return [dict(r) for r in rows]
+            f"{_HISTORY} WHERE {voids.current_only('stock_transactions', 'tx')} ORDER BY tx.created_at DESC LIMIT 100")
+        return await voids.with_earlier(conn, rows, _HISTORY, "tx")
 
 
 class StockChangeEdit(voids.VoidRequest):

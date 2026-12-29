@@ -430,7 +430,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | Method | Path | Does |
 |---|---|---|
 | `POST` | `/{expenses, customers/collections, invoices/payments, procurement/payments}/{id}/void` | cancel a money entry (manager or admin; salary payment admin) |
-| `PATCH` | the same paths without `/void` | admin edit: the old entry is cancelled and a new one replaces it |
+| `PATCH` | the same paths without `/void` | admin edit: the old entry is cancelled and a new one replaces it. The expense, collection, supplier payment and transfer lists and the stock history return only the new one, with the old ones in `earlier` |
 | `GET`, `PATCH` | `/accounts/transfers`, `/accounts/transfers/{id}` | list and edit transfers |
 | `PATCH` | `/inventory/changes/{tx_id}` | admin edit of a hand stock change |
 | `POST` | `/invoices/{id}/replace` | admin correction of an issued invoice |

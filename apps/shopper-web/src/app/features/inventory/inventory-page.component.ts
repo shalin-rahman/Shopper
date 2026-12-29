@@ -18,7 +18,7 @@ import { newRequestId } from '../invoices/invoice.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
-import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
+import { EntryActionsComponent, EntryField } from '../../shared/components/entry-actions.component';
 import { ExpiryPanelComponent } from './expiry-panel.component';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
 import { PriceSuggestionComponent } from '../../shared/components/price-suggestion.component';
@@ -226,7 +226,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
           </div>
         } @else {
           <app-shopper-data-grid
-            [data]="rows()"
+            [data]="history()"
             [columns]="columns"
           >
             <ng-template #cell let-row="row" let-col="col">
@@ -276,8 +276,6 @@ export class InventoryPageComponent implements OnInit {
   readonly canManage = computed(() => isManager(this.auth.role()));
 
   history = signal<any[]>([]);
-  /** A corrected change sits under the one that replaced it. */
-  readonly rows = computed(() => foldEdited(this.history()));
   readonly outFields: EntryField[] = [
     { key: 'qty', from: 'quantity', label: 'inventory.cols.qty', type: 'number' },
     { key: 'notes', label: 'entry.notes', type: 'text' },

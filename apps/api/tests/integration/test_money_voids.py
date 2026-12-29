@@ -34,7 +34,9 @@ async def _money(shop, kind) -> str:  # noqa: F811
     client, db, tenant_id = shop
     if kind == "expense":
         return (await _made(client, "/expenses", {
-            "category_id": await _category(db, tenant_id), "amount": "100", "request_id": str(uuid4())}))["id"]
+            "category_id": await db.fetchval(
+                "SELECT id::text FROM tenant_data.expense_categories WHERE tenant_id = $1 AND name_en = 'Rent'",
+                tenant_id) or await _category(db, tenant_id), "amount": "100", "request_id": str(uuid4())}))["id"]
     if kind == "collection":
         customer = await _customer(client, f"C-{uuid4().hex[:6]}")
         invoice = await _invoice(client, await _product(client, f"P-{uuid4().hex[:6]}"), customer=customer)
@@ -128,7 +130,7 @@ async def test_each_kind_is_edited_by_an_admin(shop):  # noqa: F811
 
 async def test_a_list_keeps_a_replaced_row_under_its_replacement_on_any_page(shop):  # noqa: F811
     client, _, _ = shop
-    for kind in ("collection", "supplier_payment"):
+    for kind in ("collection", "supplier_payment", "expense", "transfer"):
         first = await _money(shop, kind)
         second = (await _edit(client, kind, first)).json()["id"]
         third = (await _edit(client, kind, second, amount="70")).json()["id"]
@@ -136,8 +138,13 @@ async def test_a_list_keeps_a_replaced_row_under_its_replacement_on_any_page(sho
         listed = []
         for offset in (0, 1):
             page = await client.get(PATHS[kind][0], params={"limit": 1, "offset": offset})
-            assert page.headers["X-Total-Count"] == "2", kind
-            listed += page.json()
+            if kind == "transfer":  # not paged: the whole list comes each time
+                listed = page.json()["items"]
+            elif kind == "expense":  # no count header: the page itself holds only what stands
+                listed += page.json()["items"]
+            else:
+                assert page.headers["X-Total-Count"] == "2", kind
+                listed += page.json()
         assert {row["id"] for row in listed} == {third, other}, kind
         edited = next(row for row in listed if row["id"] == third)
         assert [row["id"] for row in edited["earlier"]] == [second, first], kind
@@ -349,4 +356,8 @@ async def test_a_stock_change_is_edited_by_an_admin(shop):  # noqa: F811
     for _ in range(2):
         edited = await client.patch(url, json=body)
         assert edited.status_code == 201, edited.text
+    listed = [row for row in (await client.get(f"{T}/inventory/history")).json() if row["product_id"] == product]
+    shown = next(row for row in listed if row["earlier"])
+    assert [row["id"] for row in shown["earlier"]] == [str(change)]
+    assert str(change) not in [row["id"] for row in listed]
     await _no_difference(db, tenant_id)

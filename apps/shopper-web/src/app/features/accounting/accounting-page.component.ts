@@ -10,7 +10,7 @@ import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { newRequestId } from '../invoices/invoice.service';
-import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
+import { EntryActionsComponent, EntryField } from '../../shared/components/entry-actions.component';
 import { BankAccountsComponent } from './bank-accounts.component';
 
 @Component({
@@ -254,7 +254,7 @@ export class AccountingPageComponent implements OnInit {
 
   private loadTransfers() {
     this.http.get<any>(`${this.base}/accounts/transfers`).subscribe({
-      next: (res) => this.transfers.set(foldEdited(Array.isArray(res?.items) ? res.items : [])),
+      next: (res) => this.transfers.set(Array.isArray(res?.items) ? res.items : []),
       error: () => this.transfers.set([]),
     });
   }

@@ -15,7 +15,7 @@ import { ExpenseTemplatesComponent } from './expense-templates.component';
 import { receiptPhoto } from './receipt-photo';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
-import { EntryActionsComponent, EntryField, foldEdited } from '../../shared/components/entry-actions.component';
+import { EntryActionsComponent, EntryField } from '../../shared/components/entry-actions.component';
 import { ExpenseCategoriesComponent } from './expense-categories.component';
 
 interface CategoryTotal {
@@ -325,7 +325,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
 
     const items = Array.isArray(res?.items) ? res.items : [];
     // Only the admin's answer names which staff member was paid.
-    this.expenses.set(foldEdited<any>(items.slice(0, EXPENSE_PAGE)).map((row) => this.label({
+    this.expenses.set(items.slice(0, EXPENSE_PAGE).map((row: any) => this.label({
       ...row,
       details: [row.description, row.paid_staff_name, row.payee, row.reference_no].filter(Boolean).join(' · '),
     })));

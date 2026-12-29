@@ -34,14 +34,17 @@ class ExpenseEdit(voids.VoidRequest):
     payee: str | None = Field(default=None, max_length=120)
     reference_no: str | None = Field(default=None, max_length=60)
 
-_ADMIN_ROWS = f"""
+_EACH_ROW = f"""
     SELECT e.*, c.name_en AS category_name, COALESCE(s.full_name, s.username) AS paid_staff_name,
            {_VOIDED_BY} AS voided_by_name,
            EXISTS (SELECT 1 FROM tenant_data.expense_receipts r WHERE r.expense_id = e.id) AS has_receipt
     FROM tenant_data.expenses e
     JOIN tenant_data.expense_categories c ON e.category_id = c.id
     LEFT JOIN tenant_data.staff s ON s.id = e.paid_staff_id
-    WHERE {{in_range}}
+"""
+
+_ADMIN_ROWS = f"""{_EACH_ROW}
+    WHERE {{in_range}} AND {voids.current_only('expenses', 'e')}
     ORDER BY e.expense_date DESC, e.created_at DESC, e.id
     LIMIT $3 OFFSET $4
 """
@@ -53,7 +56,7 @@ _STAFF_ROWS = f"""
                EXISTS (SELECT 1 FROM tenant_data.expense_receipts r WHERE r.expense_id = e.id) AS has_receipt
         FROM tenant_data.expenses e
         JOIN tenant_data.expense_categories c ON e.category_id = c.id
-        WHERE e.paid_staff_id IS NULL AND {{in_range}}
+        WHERE e.paid_staff_id IS NULL AND {{in_range}} AND {voids.current_only('expenses', 'e')}
         UNION ALL
         SELECT (jsonb_populate_record(NULL::tenant_data.expenses, jsonb_build_object(
                     'id', min(e.id::text), 'tenant_id', min(e.tenant_id::text), 'category_id', e.category_id,
@@ -113,6 +116,8 @@ async def list_expenses(
             (_ADMIN_ROWS if auth["role"] == "admin" else _STAFF_ROWS).format(in_range=in_range),
             date_from, date_to, limit, offset,
         )
+        # A staff line that sums a day's pay replaces nothing, so only the admin sees the old versions of pay.
+        rows = await voids.with_earlier(conn, rows, _EACH_ROW, "e")
         by_category = await conn.fetch(
             f"""
             SELECT c.id AS category_id, c.name_en, c.name_bn, SUM(e.amount) AS total
@@ -126,7 +131,7 @@ async def list_expenses(
         )
     return {
         # Encoded here, so an amount stays the JSON number it was before the sums were added.
-        "items": jsonable_encoder([dict(r) for r in rows]),
+        "items": jsonable_encoder(rows),
         "total": sum((r["total"] for r in by_category), Decimal(0)),
         "by_category": [dict(r) for r in by_category],
     }

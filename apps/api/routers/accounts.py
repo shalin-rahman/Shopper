@@ -101,8 +101,10 @@ _TRANSFERS = """
 @router.get("/transfers")
 async def list_transfers(ctx: TenantCtxDep, _auth: AccountantDep):
     async with ctx.transaction() as conn:
-        rows = await conn.fetch(_TRANSFERS + " ORDER BY t.created_at DESC LIMIT 100")
-    return {"items": [dict(r) for r in rows]}
+        rows = await conn.fetch(
+            f"{_TRANSFERS} WHERE {voids.current_only('account_transfers', 't')} ORDER BY t.created_at DESC LIMIT 100")
+        rows = await voids.with_earlier(conn, rows, _TRANSFERS, "t")
+    return {"items": rows}
 
 
 @router.patch("/transfers/{transfer_id}", status_code=201)
