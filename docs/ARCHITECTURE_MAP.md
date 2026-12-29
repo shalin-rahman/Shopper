@@ -106,7 +106,7 @@ graph TB
 
 ---
 
-### 2.2 Pydantic Schemas (`schemas.py`)
+### 2.2 Pydantic Schemas (`schemas/`)
 
 | Schema | Extends | Key Fields | Used By |
 |--------|---------|------------|---------|
@@ -140,7 +140,7 @@ graph TB
 
 ### 2.3 Routers (API Endpoints)
 
-#### `products_router.py` — prefix `/v1/tenant/products`
+#### `products.py` — prefix `/v1/tenant/products`
 | Method | Path | Function | Deps |
 |--------|------|----------|------|
 | `GET` | `` | `list_products` | `tenant`, `schemas` |
@@ -174,7 +174,7 @@ graph TB
 | `GET` | `/template` | the Excel template (`services/excel_import.py`) | `ManagerDep` |
 | `POST` | `` | check an `.xlsx` of at most 1 MB (`dry_run`, the default), or save it all or nothing | `ManagerDep` |
 
-#### `customers_router.py` — prefix `/v1/tenant/customers`
+#### `customers.py` — prefix `/v1/tenant/customers`
 | Method | Path | Function |
 |--------|------|----------|
 | `GET` | `` | `list_customers`; `?customer_type=retail` or `wholesale` |
@@ -186,7 +186,7 @@ graph TB
 | `POST` | `/collections` | `create_collection` on one chosen invoice (`invoice_id`, `request_id` required); lowers its due and links a till sale without a customer. Posts the money account against AR `1100` |
 | `POST` | `/collections/{collection_id}/apply` | `apply_collection`: tie an old collection to an invoice (`AccountantDep`) |
 
-#### `payments_router.py` — prefix `/v1/tenant/payments`
+#### `payments.py` — prefix `/v1/tenant/payments`
 | Method | Path | Function | Notes |
 |--------|------|----------|-------|
 | `POST` | `` | `create_payment` | initiate gateway + insert pending |
@@ -202,7 +202,7 @@ graph TB
 
 **Helpers:** `_get_gateway()`, `_decimal_or_none()`, `_ipn_payload_dict()`, `_ipn_refs()`
 
-#### `settings_router.py` — prefix `/v1/tenant/settings`
+#### `settings.py` — prefix `/v1/tenant/settings`
 | Method | Path | Function | Auth |
 |--------|------|----------|------|
 | `GET` | `` | `get_tenant_settings` | `StaffDep` |
@@ -217,7 +217,7 @@ graph TB
 | `/v1/tenant/pos` | `POST /offline-punch` | `pos_offline_punch` | Stores `branch_id` on invoice; takes `customerId` or `newCustomer`; records `review_flags`; answers `server_ids` (phone id to invoice id) and `server_time` |
 | `/v1/marketplace` | `GET /search` | `search_marketplace` | Lists active, trialing, past_due |
 
-#### `storefront_router.py` — prefix `/v1/storefront`
+#### `storefront.py` — prefix `/v1/storefront`
 | Method | Path | Function | Query Params |
 |--------|------|----------|------|
 | `GET` | `/products` | `storefront_products` | `q`, `limit`, `offset` |
@@ -232,7 +232,7 @@ graph TB
 | `POST` | `` | `create_branch` | `AdminDep` |
 | `PATCH` | `/{branch_id}` | `update_branch` | `AdminDep` |
 
-#### `reports_router.py` — prefix `/v1/tenant/reports`
+#### `reports.py` — prefix `/v1/tenant/reports`
 | Method | Path | Function |
 |--------|------|----------|
 | `GET` | `/inventory-aging` | `inventory_aging_report` |
@@ -247,7 +247,7 @@ graph TB
 | `GET` | `/mushak-6-10` | `mushak_6_10_report` |
 | `GET` | `/mushak-6-1` | `mushak_6_1_report` |
 
-#### `books_router.py` — prefix `/v1/tenant/books`
+#### `books.py` — prefix `/v1/tenant/books`
 All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `date_to`, optional `branch_id`, `format=xlsx` for Excel.
 | Method | Path | Function |
 |--------|------|----------|
@@ -256,7 +256,7 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `GET` | `/balance-sheet` | `balance_sheet` (at the end of `date_to`; profit before and in the dates under equity) |
 | `GET` | `/ledger` | `ledger_view` (`account`, default `1000`: the cash book; `limit`, `offset`; at most 366 days) |
 
-#### `inventory_router.py` — prefix `/v1/tenant/inventory`
+#### `inventory.py` — prefix `/v1/tenant/inventory`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `POST` | `/receive` | `stock_receive` | Increase stock (gift/purchase) |
@@ -273,7 +273,7 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `GET` | `/history` | `get_inventory_history` | Audit trail of all movements |
 | `GET` | `/transfer/{tx_id}/mushak-6-5` | `get_mushak_6_5_pdf` | Mushak 6.5 Stock Transfer PDF |
 
-#### `procurement_router.py` — prefix `/v1/tenant/procurement`
+#### `procurement.py` — prefix `/v1/tenant/procurement`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `POST` | `/po` | `create_purchase_order` | Draft PO |
@@ -282,7 +282,7 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `POST` | `/payments` | `record_supplier_payment` | AP Tracking; optional `request_id`, compared with every field including `payment_no` and `ref_no` |
 | `POST` | `/returns` | `create_purchase_return` | Mushak 6.8 (Debit Note); optional `request_id`, compared with order, items and branch |
 
-#### `admin_router.py` — prefix `/v1/admin`
+#### `admin.py` — prefix `/v1/admin`
 | Method | Path | Function | Auth |
 |--------|------|----------|------|
 | `GET` | `/tenants` | `list_tenants` | `X-Shopper-Admin-Key` |
@@ -295,12 +295,12 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `POST` | `/tenants/{id}/payments` | record a payment (`request_id`); `/{payment_id}/cancel` cancels it | `X-Shopper-Admin-Key` |
 | `GET` | `/reports/shops`, `/billing`, `/activity`, `/changes` | platform reports, `format=json\|xlsx` (`routers/platform_reports.py`) | `X-Shopper-Admin-Key` |
 
-#### `registration_router.py` — prefix `/v1/register`
+#### `registration.py` — prefix `/v1/register`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `POST` | `` | `register_tenant` | Self-service onboarding |
 
-#### `suppliers_router.py` — prefix `/v1/tenant/suppliers`
+#### `suppliers.py` — prefix `/v1/tenant/suppliers`
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `` | `list_suppliers` |
@@ -309,7 +309,7 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `POST` | `/{supplier_id}/opening-due` | set or correct what was owed before Shopper (`ManagerDep`, `request_id`) |
 | `GET` | `/{supplier_id}/statement` | `supplier_statement` (as the customer's; `AccountantDep`) |
 
-#### `staff_router.py` — prefix `/v1/tenant/staff`
+#### `staff.py` — prefix `/v1/tenant/staff`
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `` | `list_staff` |
@@ -318,7 +318,7 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `GET` | `/pay` | `staff_pay` (admin only: salary, paid and left for a `month`) |
 | `POST` | `/{staff_id}/payments` | `pay_staff` (admin only: salary or advance, posted as an expense; `request_id`) |
 
-#### `expenses_router.py` — prefix `/v1/tenant/expenses`
+#### `expenses.py` — prefix `/v1/tenant/expenses`
 | Method | Path | Function |
 |--------|------|----------|
 | `GET`  | `/categories` | `list_categories` |
@@ -329,14 +329,14 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 | `POST`, `PUT` | `/templates`, `/templates/{template_id}` | create or change one (`ManagerDep`) |
 | `POST` | `/templates/{template_id}/record` | record this month's, amount open to change; once a month |
 
-#### `accounts_router.py` — prefix `/v1/tenant/accounts`
+#### `accounts.py` — prefix `/v1/tenant/accounts`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `GET`  | `` | `list_accounts` | COA View |
 | `POST` | `/transfer` | `transfer_funds` | Double-entry journal; optional `request_id`, so a repeat returns the first transfer |
 | `POST` | `/opening` | `set_opening_money` | Admin only: cash, bank and wallet at the end of a day; posts the difference to `3000` |
 
-#### `maintenance_router.py` — prefix `/v1/tenant/maintenance`
+#### `maintenance.py` — prefix `/v1/tenant/maintenance`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
 | `POST` | `/ledger-reconcile` | `reconcile_ledger_balances` | Self-healing account balances |
@@ -378,7 +378,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 
 `list_invoices` filters: `customer_id`, `no_customer`, `unpaid`, `q` (number, buyer or customer name, phone), `status`, `review` (till sales marked for checking), `date_from`, `date_to` (Bangladesh days); newest first, then by id. `POST /returns` takes an optional `refund` that gives back the whole `refund_due` in the same transaction. Money requests carry a `request_id`; a repeat returns the first result.
 
-#### `receipt_router.py` — prefix `/v1/tenant/receipts`
+#### `receipts.py` — prefix `/v1/tenant/receipts`
 | Method | Path | Function | Notes |
 |--------|------|----------|-------|
 | `GET` | `/{id}` | `get_thermal_receipt` | Text receipt: shop header, cashier, lines, discount, VAT, total, received, due |
@@ -392,11 +392,11 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 
 ### 2.4 Core Modules
 
-#### `tenant.py`
+#### `tenant_context.py`
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `subdomain_from_request` | `(Request) -> str \| None` | Reads `X-Shopper-Tenant` header or host |
-| `resolve_tenant_id` | `(Pool, str) -> UUID` | SQL lookup `platform.tenants` |
+| `resolve_tenant_id` | `(Pool, str) -> dict` | SQL lookup `platform.tenants` |
 | `tenant_transaction` | `(Pool, UUID) -> AsyncContextManager[Connection]` | Sets `app.tenant_id` GUC |
 
 #### `host_tenant.py`
@@ -404,18 +404,18 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 |----------|-----------|
 | `subdomain_from_host` | `(host, platform_root_domain) -> str \| None` |
 
-#### `codes.py`
+#### `utils/codes.py`
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `barcode_for_sku` | `(sku) -> str` | Code128-friendly barcode |
 | `qr_payload_for_product` | `(base, subdomain, sku) -> str` | Storefront URL |
 
-#### `deps.py`
+#### `dependencies.py`
 | Type | Name |
 |------|------|
 | `SettingsDep` | `Annotated[Settings, Depends(configure_settings)]` |
 
-#### `redis_client.py`
+#### `redis_client.py` (in `apps/api/`)
 | Function | Description |
 |----------|-------------|
 | `build_ipn_idempotency_key` | Generates `shopper:ipn:v1:{sub}:{gw}:{ref}` |
@@ -1318,14 +1318,14 @@ Dependencies: `ApiClient`, `AppPreferences`
 
 | File | Tests | Type |
 |------|-------|------|
-| `test_api.py` | `test_health`, `test_products_no_db_returns_503`, `test_tenant_settings_no_db_returns_503`, `test_storefront_products_requires_tenant`, `test_storefront_products_no_db_returns_503`, `test_inventory_aging_no_db_returns_503`, `test_admin_disabled_without_configured_key`, `test_admin_unauthorized_when_key_set`, `test_ipn_requires_tenant_query`, `test_ipn_no_db_returns_503`, `test_ipn_accepts_form_urlencoded_without_db`, `test_sslcommerz_ipn_rejects_wrong_store_when_configured` | Unit |
+| `api/test_api_smoke.py` | Health and route smoke tests with no database | API |
 | `test_codes.py` | Barcode/QR payload generation | Unit |
 | `test_host_tenant.py` | Host-based subdomain resolution | Unit |
 | `test_redis_client.py` | IPN idempotency key building | Unit |
 | `test_billing.py` | VAT and Invoice math validation | Unit |
 | `test_pos_e2e.py` | Full transaction sync lifecycle; weighed goods sold, printed and returned; the unit rule on every route with a quantity | E2E |
 | `test_isolation.py` | Cross-tenant data leakage prevention | Integration |
-| `test_integration_rls.py` | `test_tenant_a_cannot_see_tenant_b_products`, `test_tenant_product_fetch_isolation` | Integration (needs real DB) |
+| `test_rls_isolation.py` | `test_tenant_a_cannot_see_tenant_b_products` and other row-level security checks | Integration (needs real DB) |
 | `test_openapi_current.py` | OpenAPI JSON freshness vs FastAPI app | Unit |
 | `test_migration_031`..`037` | Static SQL migration safety & RLS assertions | Unit |
 | `test_role_matrix.py` | Every role on every row of the role table; fails when a new write route has no rule | Integration |
@@ -1367,10 +1367,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `data/sources/remote/api_client_auth_test.dart` | Login payload & endpoint | Verifies `MockClient` POST `/v1/tenant/auth/login` with `{username, password}` |
 | `data/repositories/product_repository_test.dart` | Catalog sync mapping | Verifies `/pos/sync` numeric/string prices & `branch_id` storage |
 | `core/receipt_test.dart` | Till receipt | Lines without VAT, totals, widths, Bangla as image, "Copy" |
-| `validation_test.dart` | **Entity Validation:** User, AuthToken, Cart, Order, Settings | All entity `validate()` methods |
-| | **UseCase Validation:** LoginParams, AddToCartParams, GetProductsParams | Params validation |
-| | **ValidationFailure:** multiple/single errors | Error aggregation |
-| | **ValidationUtils Comprehensive:** required, email, phone, lengthRange, price, percentage, dates, barcode | All 15+ static validators |
+| `domain/entities/product_validation_test.dart` | `Product.validate()` | Entity rules |
+| `domain/usecases/auth/login_usecase_test.dart` | `LoginUseCase` | Params checks and result |
 
 ### 6.3 Web Tests (`apps/shopper-web/`)
 | File | Tests |

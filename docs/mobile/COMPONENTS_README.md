@@ -9,14 +9,16 @@ This document outlines all the reusable UI components available in the Shopper M
 - `ShopperSecondaryButton` - Secondary action button with outline style
 - `ShopperGhostButton` - Minimal button for less prominent actions
 - `ShopperLoadingIndicator` - Reusable loading spinner
+- `ShopperInputField` - Text input with label and validator
+- `ShopperCard` - Basic card container with optional tap and elevation
+- `ShopperBottomSheet` - Modal bottom sheet with handle
 
 ### Common Components (`widgets/common.dart`)
 - `ShopperAppBar` - Consistent app bar with design system styling
 - `ShopperScreen` - Base screen scaffold with padding and app bar
-- `ShopperCard` - Basic card container with optional tap and elevation
-- `ShopperBottomSheet` - Modal bottom sheet with handle
 - `ShopperFieldLabel` - Form field label with optional required indicator
 - `ShopperErrorText` - Error message display
+- `ShopperThemeSwitcher` - Theme picker used on the settings screen
 - `ShopperProductCard` - Product display card with image, name, price
 - `ShopperQuantitySelector` - +/- quantity controls
 - `ShopperEmptyState` - Empty state display with icon and action
@@ -168,4 +170,4 @@ Most components accept customization parameters:
 
 ##  Demo Screen
 
-Navigate to the Components Demo screen from the home page to see all components in action with interactive examples.
+The route `/components-demo` (`navigation/app_router.dart`) shows the components. No screen links to it.

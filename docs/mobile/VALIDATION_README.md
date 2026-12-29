@@ -36,65 +36,20 @@ Display        Display        Display        Display      Display
 
 ## Entity Validation
 
-All domain entities implement a `validate()` method that returns a `ValidationResult`.
+These entities have `validate()`, which returns a `ValidationResult`; the rules are in `lib/domain/entities/`.
 
-### User Entity
-- **Required Fields**: id, email, name, role
-- **Email Validation**: RFC-compliant email format
-- **Role Validation**: Must be one of [admin, manager, cashier, staff]
-- **Date Validation**: Created/updated dates cannot be in future or too old
-
-### AuthToken Entity
-- **Required Fields**: accessToken, refreshToken, expiresAt, tokenType
-- **Token Format**: JWT-like format validation
-- **Token Type**: Must be one of [Bearer, Basic, Digest]
-- **Expiry Validation**: Cannot be expired or in past
-
-### Product Entity
-- **Required Fields**: id, name, price, category
-- **Price Validation**: Must be positive, max 999,999.99
-- **Stock Validation**: Non-negative integers
-- **Tax Validation**: 0-100% range
-- **URL Validation**: Valid HTTP/HTTPS URLs for images
-
-### Cart/CartItem Entities
-- **Quantity Validation**: 1-9999 range
-- **Price Validation**: Positive values, max 999,999.99
-- **Discount Validation**: Cannot exceed unit price
-- **Business Rules**: Bulk discounts require manager approval
-
-### Order/OrderItem Entities
-- **Order Number**: Must follow ORD-XXXXXX format
-- **Status Validation**: Business logic for status transitions
-- **Total Validation**: Cannot exceed 999,999.99
-- **Item Limits**: Max 999 total items per order
-
-### Settings Entity
-- **Sync Interval**: 5-1440 minutes
-- **Backup Interval**: 1-365 days
-- **Printer Address**: Valid IP/hostname format
-- **Currency Symbol**: 1-5 characters
-- **Decimal Places**: 0-4 range
+- **User:** id, name and role required; role is one of admin, manager, accountant, cashier, staff; email and phone are checked when given.
+- **Product:** id, English name and price required; optional fields are checked when given.
+- **CartItem, Cart:** quantity above 0 (up to 9999, or 999999 for goods sold by weight without a pack), price and discount limits, at most 999 items.
+- **OrderSummary:** counts and revenue not negative and consistent.
+- **AppSettings:** sync every 5 to 1440 minutes, backup every 1 to 365 days, printer address and type, currency symbol of 1 to 5 characters, 0 to 4 decimal places.
 
 ## Use Case Validation
 
-All use case parameter classes implement validation:
-
-### Auth Use Cases
-- **LoginParams**: Email format, password length (6-128 chars)
-
-### Cart Use Cases
-- **AddToCartParams**: Product ID, quantity, discount, notes validation
-
-### Order Use Cases
-- **CreateOrderParams**: Cart validation, customer info validation
-
-### Product Use Cases
-- **GetProductsParams**: Pagination limits, search query validation
-- **SearchProductsParams**: Query length validation
-
-### Settings Use Cases
-- **UpdateSettingsParams**: Full settings object validation
+- **LoginParams:** shop code (letters, digits, hyphens), username and password required; password at most 128 characters.
+- **AddToCartParams:** product id, quantity above 0 and at most 999999, discount, notes.
+- **CreateOrderParams:** a valid, non-empty cart; customer name, phone and notes when given.
+- **GetProductsParams:** limit 1 to 1000, offset, category, search text.
 
 ## BLoC Layer Integration
 
@@ -140,7 +95,7 @@ Comprehensive test suite covers:
 
 Run tests with:
 ```bash
-flutter test test/validation_test.dart
+flutter test test/domain
 ```
 
 ## Usage Examples
@@ -157,7 +112,7 @@ if (!result.isValid) {
 
 ### Use Case Validation
 ```dart
-final params = LoginParams(email: 'user@example.com', password: 'pass123');
+final params = LoginParams(tenant: 'demo', username: 'owner', password: 'secret');
 final result = params.validate();
 if (!result.isValid) {
   return Left(ValidationFailure(result.errors));
