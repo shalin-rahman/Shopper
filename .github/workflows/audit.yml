@@ -68,7 +68,7 @@ jobs:
       - name: pip-audit
         run: |
           mapfile -t ignore < <(awk -v today="$(date -u +%F)" 'NF && $2 >= today { print "--ignore-vuln=" $1 }' <<< "$EXCEPTIONS")
-          pip-audit -r requirements.txt "${ignore[@]}"
+          pip-audit --require-hashes -r requirements.lock "${ignore[@]}"
 
   web:
     runs-on: ubuntu-latest

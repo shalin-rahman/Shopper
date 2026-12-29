@@ -6,6 +6,7 @@ import { environment } from '../../../environments/environment';
 
 export type TenantLifecycleStatus =
   | 'pending'
+  | 'refused'
   | 'active'
   | 'trialing'
   | 'past_due'

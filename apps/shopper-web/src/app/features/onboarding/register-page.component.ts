@@ -91,7 +91,7 @@ import { LEGAL_INFO } from '../legal/legal-info';
         }
         @if (createdSubdomain()) {
           <p role="status" class="text-sm font-semibold text-shopper-success">
-            {{ 'register.created' | transloco: { subdomain: createdSubdomain() } }}
+            {{ (pending() ? 'register.pending' : 'register.created') | transloco: { subdomain: createdSubdomain() } }}
           </p>
         }
 
@@ -122,6 +122,7 @@ export class RegisterPageComponent {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly createdSubdomain = signal<string | null>(null);
+  readonly pending = signal(false);
 
   submit(): void {
     const sub = this.subdomain.trim().toLowerCase();
@@ -142,7 +143,7 @@ export class RegisterPageComponent {
     this.busy.set(true);
     this.error.set(null);
     this.http
-      .post<{ subdomain: string }>(`${environment.apiBaseUrl}/v1/register`, {
+      .post<{ subdomain: string; status?: string }>(`${environment.apiBaseUrl}/v1/register`, {
         subdomain: sub,
         company_name_en: this.companyNameEn.trim(),
         company_name_bn: this.companyNameBn.trim(),
@@ -153,12 +154,23 @@ export class RegisterPageComponent {
       .subscribe({
         next: (res) => {
           this.busy.set(false);
+          this.pending.set(res.status === 'pending');
           this.createdSubdomain.set(res.subdomain || sub);
-          setTimeout(() => void this.router.navigate(['/login']), 1200);
+          // A shop that waits for approval cannot sign in yet, so its message stays.
+          if (!this.pending()) {
+            setTimeout(() => void this.router.navigate(['/login']), 1200);
+          }
         },
         error: (err: unknown) => {
           this.busy.set(false);
-          const detail = err instanceof HttpErrorResponse ? err.error?.detail : null;
+          const res = err instanceof HttpErrorResponse ? err : null;
+          const detail = res?.error?.detail;
+          const key =
+            res?.status === 429 ? 'register.tooMany' : detail === 'This name is reserved' ? 'register.reservedName' : null;
+          if (key) {
+            this.error.set(this.i18n.translate(key));
+            return;
+          }
           this.error.set(typeof detail === 'string' ? detail : this.i18n.translate('register.failed'));
         },
       });

@@ -61,6 +61,21 @@ describe('LoginPageComponent', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith('/');
   }));
 
+  it('says that a new shop is still waiting for approval', () => {
+    const page = make(null);
+    const refused = (detail: string) => throwError(() => new HttpErrorResponse({ status: 403, error: { detail } }));
+    page.username = 'rina';
+    page.password = 'pw';
+    auth.login.and.returnValue(refused('This shop is waiting for approval'));
+    page.submit();
+    expect(page.error()).toBe('login.pendingShop');
+    page.username = 'rina';
+    page.password = 'pw';
+    auth.login.and.returnValue(refused('Forbidden'));
+    page.submit();
+    expect(page.error()).toBe('login.badCredentials');
+  });
+
   it('says how long to wait after too many wrong tries', () => {
     const page = make(null);
     const tooMany = (headers: HttpHeaders) => throwError(() => new HttpErrorResponse({ status: 429, headers }));

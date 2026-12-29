@@ -35,6 +35,11 @@ class TenantSettingsOut(BaseModel):
     pay_bkash_no: str | None = None
     pay_nagad_no: str | None = None
     pay_rocket_no: str | None = None
+    # The gateway secrets are never sent back, only whether each is saved.
+    sslcommerz_store_password_set: bool = False
+    bkash_app_secret_set: bool = False
+    bkash_password_set: bool = False
+    nagad_private_key_set: bool = False
     # What a customer without a limit of their own may owe. Null: no limit.
     default_credit_limit: Decimal | None = None
     # How many decimals a line and a bill total keep. VAT always keeps 2.
@@ -115,6 +120,16 @@ class TenantSettingsUpdate(BaseModel):
     default_profit_value: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     purchase_line_decimals: int | None = Field(default=None, ge=0, le=2)
     bill_total_decimals: int | None = Field(default=None, ge=0, le=2)
+    # The shop's own payment gateway accounts. Only the admin; an empty value removes one.
+    sslcommerz_store_id: str | None = Field(default=None, max_length=200)
+    sslcommerz_store_password: str | None = Field(default=None, max_length=200)
+    bkash_app_key: str | None = Field(default=None, max_length=200)
+    bkash_app_secret: str | None = Field(default=None, max_length=200)
+    bkash_username: str | None = Field(default=None, max_length=200)
+    bkash_password: str | None = Field(default=None, max_length=200)
+    nagad_merchant_id: str | None = Field(default=None, max_length=200)
+    nagad_public_key: str | None = Field(default=None, max_length=4000)
+    nagad_private_key: str | None = Field(default=None, max_length=4000)
 
     @field_validator("logo_url")
     @classmethod

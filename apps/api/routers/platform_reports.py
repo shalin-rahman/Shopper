@@ -41,7 +41,7 @@ _BN = {
     "not agreed": "সম্মতি নেই",
     "From": "আগে", "To": "পরে", "By": "যিনি করেছেন",
     "pending": "অপেক্ষমাণ", "active": "সক্রিয়", "trialing": "ট্রায়ালে", "past_due": "বকেয়া",
-    "suspended": "স্থগিত", "canceled": "বাতিল", "deleted": "মুছে ফেলা",
+    "suspended": "স্থগিত", "canceled": "বাতিল", "refused": "প্রত্যাখ্যাত", "deleted": "মুছে ফেলা",
 }
 
 _MONTHS_SQL = """

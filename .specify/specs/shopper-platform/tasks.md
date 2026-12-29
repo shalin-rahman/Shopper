@@ -18,21 +18,14 @@
 
 ## Open (in the order of the master plan Tracker)
 - [ ] U10: Gate: a grocery and a cloth shop.
-- [ ] V13: The API, web and Render containers run as root; CI does not check the OpenResty configuration.
 - [ ] V15: server limits as settings, old owner accounts.
-- [ ] V19: limits on public sign-up, certificates and storefront; gateway call outside the transaction (D35).
-  - [ ] Anyone can create unlimited shops, including `www` or `admin`: limit per address, reserve names.
-  - [ ] A new shop signs in at once: optional owner approval.
-  - [ ] A certificate is requested for any subdomain, so the Let's Encrypt limit can be used up: only existing shops.
-  - [ ] The payment gateway is called inside a transaction, so a slow gateway can stall the API: call it outside.
-  - [ ] Storefront and marketplace search have loose limits: escape, cap length, offset and shops searched.
-  - [ ] The public checkout returns the whole invoice record: list the fields.
+- [ ] Gateway certificates: the Compose gateway now installs `lua-resty-auto-ssl` and starts, but getting a real certificate on a public domain has not been tried (start with `LETSENCRYPT_STAGING=1`). CI runs only `openresty -t`, which does not catch a start failure in `init_by_lua`.
 - [ ] V20: HTTPS redirect, gateway settings, Compose ports and passwords.
   - [ ] OpenResty serves sign-in over plain HTTP, shows its version and sets no TLS versions: redirect, hide, TLS 1.2 and 1.3.
   - [ ] Access logs keep checkout link signatures: log the path only.
   - [ ] Render takes the visitor address from a header that may be forged: trust only a safe one.
   - [ ] Compose opens database, Redis (no password) and API ports to all, with default passwords: bind to localhost, require passwords.
-- [ ] V21: gateway passwords encrypted, fixed dependencies, clean image (D36).
+- [ ] Gateway accounts have no web form (V21): a shop's admin can save them only with `PATCH /v1/tenant/settings`.
   - [ ] Gateway passwords and private keys are plain text, also in backups: encrypt them, existing rows too, and never return them.
   - [ ] Dependencies are not locked, test packages are in the image, a local `.env` can be copied into it: lock, split, add `.dockerignore`.
 - [ ] V22: phone backup of app data, customers in plain storage, HTTPS only.
@@ -80,6 +73,7 @@
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
+- 2026-12-29 (V19 migration 075, V13): API unit 915 passed, 12 skipped; integration 514 passed; web 382 unit, 115 e2e, build ok; ruff and lint clean; Compose stack and Render smoke run as non-root. The next free migration number is 076.
 - 2026-12-29 (V18, no migration): API unit 893 passed, 12 skipped; integration 509 passed; ruff clean.
 - 2026-12-29 (V16, no migration): API unit 854 passed, 12 skipped; integration 509 passed, 0 skipped; web 380 unit, 115 e2e, build ok; mobile 233 passed; `ruff check`, `npm run lint` and `flutter analyze` clean. The next free migration number is 075. Next session: V13.
 

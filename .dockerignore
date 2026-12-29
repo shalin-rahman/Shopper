@@ -12,5 +12,6 @@
 **/playwright-report
 **/__pycache__
 **/.pytest_cache
-**/.env
-**/.env.*
+**/.env*
+apps/api/tests
+**/.ruff_cache

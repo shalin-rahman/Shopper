@@ -35,6 +35,10 @@ docker exec $id-db psql -q -v ON_ERROR_STOP=1 -U postgres \
     -c "CREATE DATABASE shopper OWNER neondb_owner"
 
 start_app
+# No process of the container runs as root, and it cannot change its own code.
+[ -z "$(docker exec $id-app sh -c 'grep -l "^Uid:[[:space:]]*0[[:space:]]" /proc/[0-9]*/status' 2>/dev/null)" ] \
+    || fail "a process runs as root"
+docker exec $id-app sh -c 'touch /srv/apps/api/x /srv/web/x /srv/render/x' 2>/dev/null && fail "the code can be changed"
 curl -fs -H "Host: $host" "$base/" | grep -q '<app-root' || fail "web app"
 curl -fs -H "Host: $host" "$base/api/health" | grep -q '"database":"up"' || fail "API health"
 curl -fs -H "Host: $host" -H 'Content-Type: application/json' "$base/api/v1/register" -o /dev/null \

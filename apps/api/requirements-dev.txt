@@ -1,3 +1,6 @@
 # Tools for the checks in CI. The app does not need them.
 ruff==0.17.8
 pip-audit==2.10.1
+# Run the tests.
+pytest>=8.0.0
+pytest-asyncio>=0.23.0

@@ -34,7 +34,7 @@ _DB_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 
 
 class TenantStatusBody(BaseModel):
-    status: Literal["pending", "active", "suspended", "deleted", "trialing", "past_due", "canceled"]
+    status: Literal["pending", "active", "suspended", "deleted", "trialing", "past_due", "canceled", "refused"]
 
 
 class ProvisionDedicatedDBBody(BaseModel):
@@ -299,6 +299,9 @@ async def set_tenant_status(
             """
             UPDATE platform.tenants
             SET status = $2, updated_at = now(),
+                -- A shop approved after registration starts its trial now.
+                trial_ends_at = CASE WHEN status = 'pending' AND $2 = 'trialing'
+                    THEN now() + make_interval(days => $3::int) ELSE trial_ends_at END,
                 closed_at = CASE WHEN $2 IN ('canceled', 'deleted') THEN coalesce(closed_at, now()) END,
                 last_payment_failed_at = CASE
                     WHEN $2 <> 'past_due' THEN last_payment_failed_at
@@ -311,6 +314,7 @@ async def set_tenant_status(
             """,
             tenant_id,
             body.status,
+            settings.trial_days,
         )
         await conn.execute(
             """
@@ -332,7 +336,7 @@ class DeleteTenantBody(BaseModel):
 
 
 # A live shop must be stopped first, so tills and users are already locked out.
-DELETABLE_STATUSES = frozenset({"pending", "suspended", "deleted", "canceled"})
+DELETABLE_STATUSES = frozenset({"pending", "refused", "suspended", "deleted", "canceled"})
 
 
 @router.delete("/tenants/{tenant_id}")

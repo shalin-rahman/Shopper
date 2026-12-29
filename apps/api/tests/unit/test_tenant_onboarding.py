@@ -45,6 +45,16 @@ def _request(migrate_pool):
     return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(migrate_pool=migrate_pool)))
 
 
+@pytest.fixture(autouse=True)
+def no_registration_limit(monkeypatch):
+    # The limit needs a database; tests/integration/test_public_limits.py covers it.
+    async def _count(*_args):
+        return 1
+
+    monkeypatch.setattr("routers.registration._count_try", _count)
+    monkeypatch.setattr("routers.registration.client_address", lambda _request: "test")
+
+
 def _body():
     return RegisterTenantBody(
         subdomain="acme",

@@ -1,11 +1,13 @@
-FROM openresty/openresty:1.25.3.1-3-alpine
+# The -fat image has luarocks, which lua-resty-auto-ssl comes from (opm does not have it).
+FROM openresty/openresty:1.25.3.1-3-alpine-fat
 
 RUN apk add --no-cache openssl curl bash bind-tools
 
-# Install lua-resty-auto-ssl via opm (with perl, which opm requires)
-# Fall back gracefully if OPM registry is unavailable
-RUN apk add --no-cache perl \
-    && /usr/local/openresty/bin/opm get ftnt/lua-resty-auto-ssl || true
+# A failed install fails the build: without it the gateway serves only the self-signed certificate.
+# By direct address: LuaJIT cannot load the whole luarocks.org index.
+RUN for rock in pintsized/lua-resty-http-0.17.1-0 gui/shell-games-1.1.0-1 gui/lua-resty-auto-ssl-0.13.1-1; do \
+        /usr/local/openresty/luajit/bin/luarocks install --deps-mode=none "https://luarocks.org/manifests/$rock.src.rock" || exit 1; \
+    done
 
 # Fallback self-signed cert (always needed for HTTPS listener to start)
 RUN openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 \

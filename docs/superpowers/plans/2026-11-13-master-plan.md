@@ -37,15 +37,15 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | V10 | DB+API+web+mobile: say when prices are old; change a price at the till | U5, U6 | done | 2026-12-29, migration 073; phone check not run |
 | V11 | CI: known security faults and code checks | none | done | 2026-12-28; ruff rule B904 is off (50 hits); the two workflows have not run on GitHub yet |
 | V12 | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16 | done | 2026-12-28, migration 072; legal text approved 2026-12-28 |
-| [V13](sessions/V13.md) | Infra: containers do not run as root | V9, V11 | todo |  |
+| [V13](sessions/V13.md) | Infra: containers do not run as root | V9, V11 | done | 2026-12-29: API and Render images uid 10001, web image uid 101 on 8080; the Compose stack started, signed in and sold once, smoke.sh passed, openresty -t passed. openresty Dockerfile unchanged. CI jobs not run on GitHub |
 | V14 | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | done | 2026-12-29, migration 074; phone check not run |
 | [V15](sessions/V15.md) | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |
 | V16 | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | done | 2026-12-29; set `OPERATOR_*` on Render before the deploy; phone check not run |
 | [V3](sessions/V3.md) | VAT consultant review | user | blocked | Answers written 2026-12-29 (D44 to D48). Waits for a VAT consultant. Needed before a VAT-registered shop, not for the pilot (D37). |
 | V18 | API: checks at the start and at sign-in | U13 | done | 2026-12-29, no migration. Before the deploy: remove `CORS_ALLOW_ORIGINS=*` from the `.env` of a server with a real domain, or the API does not start. After it everyone signs in again once. |
-| [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | todo |  |
+| [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | done | 2026-12-29, migration 075. Also edited outside Files (user agreed): tenant_context.py and the sign-in page; also conftest.py, admin-platform.service.ts and two tests. API unit 908, integration 514, web 382 unit and 115 e2e. The Compose gateway never installs lua-resty-auto-ssl (open item in tasks.md), so the certificate rule acts only once that is fixed |
 | [V20](sessions/V20.md) | Infra: transport, gateway and Compose hardening | V13 | todo |  |
-| [V21](sessions/V21.md) | API: encrypted gateway secrets and a fixed image | V11, V13 | todo |  |
+| [V21](sessions/V21.md) | API: encrypted gateway secrets and a fixed image | V11, V13 | done |  |
 | [V22](sessions/V22.md) | Mobile: data on the phone | V10 | todo |  |
 | [V23](sessions/V23.md) | DB+API: long lists in pages, no query per row, indexes | U13, U14 | todo |  |
 | [V24](sessions/V24.md) | Web: paged lists and search on the server | V23 | todo |  |

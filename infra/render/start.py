@@ -135,7 +135,7 @@ def main() -> int:
 
     children = [
         subprocess.Popen(["uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000"], env=child_env),
-        subprocess.Popen(["nginx", "-c", str(conf), "-g", "daemon off;"], env={"PATH": env.get("PATH", "")}),
+        subprocess.Popen(["nginx", "-e", "/dev/stderr", "-c", str(conf), "-g", "daemon off;"], env={"PATH": env.get("PATH", "")}),
     ]
     stopping = False
 

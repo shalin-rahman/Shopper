@@ -44,6 +44,9 @@ services:
         generateValue: true
       - key: SHOPPER_ADMIN_API_KEY
         generateValue: true
+      # Encrypts shops' gateway secrets. Made by hand (docs/DEPLOY.md), not generated: it is not a Fernet key otherwise.
+      - key: SECRETS_KEY
+        sync: false
       - key: REDIS_URL
         fromService:
           type: keyvalue

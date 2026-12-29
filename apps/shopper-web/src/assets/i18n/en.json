@@ -330,6 +330,7 @@
     "loadFailed": "Could not load tenants. Check the admin key and that MIGRATE_DATABASE_URL is set on the API.",
     "saveFailed": "Could not update tenant status.",
     "statusPending": "Pending",
+    "statusRefused": "Refused",
     "statusActive": "Active",
     "statusSuspended": "Suspended",
     "statusDeleted": "Deleted",
@@ -704,6 +705,7 @@
     "failed": "Could not sign in. Try again.",
     "waitMinutes": "Too many wrong tries. Wait {{minutes}} min, then try again.",
     "wait": "Too many tries. Wait a little, then try again.",
+    "pendingShop": "This shop is waiting for approval.",
     "owner": "I am the platform owner (no shop)",
     "logout": "Sign out"
   },
@@ -815,6 +817,9 @@
     "validation": "Fill in subdomain, company name, username (min 3 chars) and password (min 8 chars).",
     "failed": "Could not register shop.",
     "created": "Shop {{subdomain}} created. You can now sign in.",
+    "pending": "Shop {{subdomain}} is registered and waits for approval. You can sign in once it is approved.",
+    "reservedName": "This name is reserved. Choose another.",
+    "tooMany": "Too many tries. Wait a while, then try again.",
     "agree": "I have read and agree to the terms and the privacy page.",
     "mustAgree": "Tick the box to agree to the terms and the privacy page."
   },

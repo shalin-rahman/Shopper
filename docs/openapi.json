@@ -1329,6 +1329,139 @@
         "title": "ChangesReport",
         "type": "object"
       },
+      "CheckoutInvoiceOut": {
+        "properties": {
+          "amount_paid": {
+            "title": "Amount Paid",
+            "type": "string"
+          },
+          "balance_due": {
+            "title": "Balance Due",
+            "type": "string"
+          },
+          "discount": {
+            "title": "Discount",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_no": {
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CheckoutLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "rounding": {
+            "title": "Rounding",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "string"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "string"
+          },
+          "total_vat": {
+            "title": "Total Vat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_no",
+          "subtotal",
+          "discount",
+          "total_vat",
+          "rounding",
+          "total_amount",
+          "amount_paid",
+          "balance_due",
+          "status",
+          "lines"
+        ],
+        "title": "CheckoutInvoiceOut",
+        "type": "object"
+      },
+      "CheckoutLineOut": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line_total": {
+            "title": "Line Total",
+            "type": "string"
+          },
+          "pack_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Factor"
+          },
+          "pack_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Qty"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "string"
+          },
+          "vat_amount": {
+            "title": "Vat Amount",
+            "type": "string"
+          },
+          "vat_rate_pct": {
+            "title": "Vat Rate Pct",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "qty",
+          "unit_price",
+          "vat_rate_pct",
+          "vat_amount",
+          "line_total"
+        ],
+        "title": "CheckoutLineOut",
+        "type": "object"
+      },
       "CheckoutLinkOut": {
         "properties": {
           "expires": {
@@ -10707,6 +10840,16 @@
             ],
             "title": "Bin"
           },
+          "bkash_app_secret_set": {
+            "default": false,
+            "title": "Bkash App Secret Set",
+            "type": "boolean"
+          },
+          "bkash_password_set": {
+            "default": false,
+            "title": "Bkash Password Set",
+            "type": "boolean"
+          },
           "buyer_number_from": {
             "default": "200000",
             "title": "Buyer Number From",
@@ -10853,6 +10996,11 @@
             "title": "Mushak Branch Line",
             "type": "boolean"
           },
+          "nagad_private_key_set": {
+            "default": false,
+            "title": "Nagad Private Key Set",
+            "type": "boolean"
+          },
           "pay_bkash_no": {
             "anyOf": [
               {
@@ -10915,6 +11063,11 @@
           "sales_after_returns": {
             "default": false,
             "title": "Sales After Returns",
+            "type": "boolean"
+          },
+          "sslcommerz_store_password_set": {
+            "default": false,
+            "title": "Sslcommerz Store Password Set",
             "type": "boolean"
           },
           "tenant_id": {
@@ -11119,6 +11272,54 @@
               }
             ],
             "title": "Bin"
+          },
+          "bkash_app_key": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bkash App Key"
+          },
+          "bkash_app_secret": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bkash App Secret"
+          },
+          "bkash_password": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bkash Password"
+          },
+          "bkash_username": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bkash Username"
           },
           "cashier_discount_limit_pct": {
             "anyOf": [
@@ -11346,6 +11547,42 @@
             ],
             "title": "Mushak Branch Line"
           },
+          "nagad_merchant_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nagad Merchant Id"
+          },
+          "nagad_private_key": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nagad Private Key"
+          },
+          "nagad_public_key": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nagad Public Key"
+          },
           "pay_bkash_no": {
             "anyOf": [
               {
@@ -11448,6 +11685,30 @@
             ],
             "title": "Sales After Returns"
           },
+          "sslcommerz_store_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sslcommerz Store Id"
+          },
+          "sslcommerz_store_password": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sslcommerz Store Password"
+          },
           "theme_id": {
             "anyOf": [
               {
@@ -11522,7 +11783,8 @@
               "deleted",
               "trialing",
               "past_due",
-              "canceled"
+              "canceled",
+              "refused"
             ],
             "title": "Status",
             "type": "string"
@@ -13175,7 +13437,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 128,
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -13301,6 +13563,48 @@
         ]
       }
     },
+    "/v1/register/certificate-allowed": {
+      "get": {
+        "description": "Asked by the gateway before it gets a certificate: is this the name of a shop?",
+        "operationId": "certificate_allowed_v1_register_certificate_allowed_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "maxLength": 253,
+              "title": "Domain",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Certificate Allowed",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
     "/v1/storefront/checkout/{invoice_id}": {
       "get": {
         "description": "Public view of an invoice, reached through a signed checkout link.",
@@ -13354,7 +13658,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvoiceOut"
+                  "$ref": "#/components/schemas/CheckoutInvoiceOut"
                 }
               }
             },
@@ -13476,7 +13780,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 128,
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -13505,7 +13809,7 @@
             "required": false,
             "schema": {
               "default": 0,
-              "maximum": 50000,
+              "maximum": 5000,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"

@@ -54,22 +54,38 @@ class Settings(BaseSettings):
     operator_support_hours_bn: str = ""
     # Days a newly registered shop tries free. Empty: the trial has no end.
     trial_days: int | None = Field(default=None, ge=1, le=3650)
+    # New shops one address may make in a day, and the seconds between two tries.
+    registration_daily_limit: int = Field(default=3, ge=1)
+    registration_min_seconds: int = Field(default=10, ge=0, le=86_400)
+    # A new shop waits until the platform admin approves it.
+    registration_approval: bool = False
     redis_url: str | None = "redis://redis:6379/0"
     redis_ipn_ttl_seconds: int = 86_400  # IPN replay suppression key TTL (seconds); <= 0 falls back to 86400
     sslcommerz_store_id: str | None = None
     sslcommerz_store_password: str | None = None
+    # Fernet key for the shops' own gateway secrets. Without it they cannot be saved or read.
+    secrets_key: str | None = None
 
     @field_validator(
         "migrate_database_url",
         "storefront_public_base_url",
         "shopper_admin_api_key",
         "redis_url",
+        "secrets_key",
         mode="before",
     )
     @classmethod
     def empty_str_to_none(cls, v: object) -> object:
         if v == "":
             return None
+        return v
+
+    @field_validator("registration_daily_limit", "registration_min_seconds", "registration_approval", mode="before")
+    @classmethod
+    def empty_registration_setting(cls, v: object, info) -> object:
+        # Compose passes an unset variable as an empty string.
+        if isinstance(v, str) and not v.strip():
+            return cls.model_fields[info.field_name].default
         return v
 
     @field_validator("trial_days", mode="before")

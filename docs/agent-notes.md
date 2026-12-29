@@ -17,7 +17,7 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 **Two sessions in one folder:** look at `git status` before editing and before believing a failure. To test your own change alone, copy `git archive HEAD` to a temporary folder, add your changed files and mount that.
 
 **API**
-- Image `shopper-u1-api`: `python:3.12-slim` with the API's test packages and `uharfbuzz`. Also use it for `export_openapi.py`: mount the repository and use `--entrypoint python`.
+- Image `shopper-u1-api`: `python:3.12-slim` with `requirements.txt`, `requirements-dev.txt` and `uharfbuzz` (the `apps/api` image has no pytest). `requirements.txt` says how to regenerate `requirements.lock`. Also use it for `export_openapi.py`: mount the repository and use `--entrypoint python`.
 - Database: `postgres:16-alpine` with `POSTGRES_DB=shopper_verify`, `database/init` mounted at `/docker-entrypoint-initdb.d` and `database/migrations` at `/migrations` (init applies all migrations); create `shopper_verify_app` (NOBYPASSRLS, in role shopper_app).
 - Integration: `MIGRATE_DATABASE_URL` as the `postgres` superuser, else "permission denied for table staff"; `REDIS_URL=` empty. Tests can run twice on one database.
 - A token made in a test needs `sub`, `exp` and `tid`, or it is refused (`_make_token` in `tests/conftest.py` has them).
@@ -33,6 +33,8 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 **Mobile**
 - Image `ghcr.io/cirruslabs/flutter:3.41.5` (3.50.4 does not resolve): `flutter pub get && flutter analyze && flutter test` on a copy of the tracked files, with `docs/openapi.json` and `apps/api/tests/unit/line_money.json`.
 - A release APK there takes 7 to 15 minutes and 14 GB of Docker disk: `GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx3g"`, 3 Gradle workers. To install over an earlier APK, first copy its debug key to `/root/.android/`: each container makes its own.
+
+**Whole Compose stack:** use a throwaway project (`-p`), an `--env-file` and an override that moves the ports (`!override`); set `SHOPPER_POSTGRES_DB=shopper_verify`, both database URLs (registration needs `SHOPPER_MIGRATE_DATABASE_URL`) and `down -v` after. The API can start before the first database init ends: start it again.
 
 **Other:** backups, `bash infra/backup/test.sh <image>`. Render image, `infra/render/smoke.sh` in Git Bash **without** `MSYS_NO_PATHCONV`, else "the app did not start". CI results: the public GitHub REST API (job logs need sign-in).
 

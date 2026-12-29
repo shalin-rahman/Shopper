@@ -23,6 +23,8 @@ def subdomain_from_request(request: Request) -> str | None:
 # Tenants in these states may sign in and transact. Trial and past-due tenants
 # keep access; suspended, canceled, deleted and pending ones do not.
 TRANSACTING_TENANT_STATUSES: tuple[str, ...] = ("active", "trialing", "past_due")
+# The web sign-in page shows its own text for this one.
+PENDING_SHOP_DETAIL = "This shop is waiting for approval"
 
 
 async def resolve_tenant_id(pool: asyncpg.Pool, subdomain: str) -> dict[str, Any]:
@@ -34,6 +36,12 @@ async def resolve_tenant_id(pool: asyncpg.Pool, subdomain: str) -> dict[str, Any
             list(TRANSACTING_TENANT_STATUSES),
         )
     if not row:
+        async with pool.acquire() as conn:
+            waiting = await conn.fetchrow(
+                "SELECT 1 FROM platform.tenants WHERE subdomain = $1 AND status = 'pending'", subdomain
+            )
+        if waiting:
+            raise HTTPException(status_code=403, detail=PENDING_SHOP_DETAIL)
         raise HTTPException(status_code=404, detail="Unknown or inactive tenant")
     return dict(row)
 

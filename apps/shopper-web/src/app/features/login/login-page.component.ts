@@ -120,6 +120,10 @@ export class LoginPageComponent {
       this.error.set(this.minutes() ? 'login.waitMinutes' : 'login.wait');
       return;
     }
+    if (err instanceof HttpErrorResponse && err.error?.detail === 'This shop is waiting for approval') {
+      this.error.set('login.pendingShop');
+      return;
+    }
     const bad = err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403);
     this.error.set(bad ? 'login.badCredentials' : 'login.failed');
   }

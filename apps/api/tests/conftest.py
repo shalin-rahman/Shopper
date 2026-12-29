@@ -2,6 +2,9 @@ import os
 import pytest
 # Ensure app lifespan skips DB before `main` is imported by test modules.
 os.environ["TESTING"] = "1"
+# Many tests register shops from one address; the limit tests set their own values.
+os.environ.setdefault("REGISTRATION_DAILY_LIMIT", "1000")
+os.environ.setdefault("REGISTRATION_MIN_SECONDS", "0")
 os.environ["ALLOW_TENANT_OVERRIDE"] = "1"
 
 import bcrypt

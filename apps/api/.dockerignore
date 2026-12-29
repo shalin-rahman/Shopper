@@ -1,0 +1,6 @@
+# Left out of the image: secrets, tests and caches.
+**/.env*
+tests
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache

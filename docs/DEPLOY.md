@@ -2,7 +2,7 @@
 
 ## DNS Configuration
 - Set `A`/`AAAA` records for `platform.yourdomain.com` and a wildcard `*.platform.yourdomain.com` to your VPS public IP.
-- OpenResty handles automatic SSL via Let's Encrypt for all resolved subdomains.
+- OpenResty gets Let's Encrypt certificates only for the root domain and for shops that exist and are not refused (it asks the API, and remembers the answer for a few minutes). Any other host, also `www.<root>`, needs to be listed in `ALLOW_ACME_EXTRA_DOMAINS`.
 
 ## Environment Setup
 1. Copy `.env.example` to `.env`.
@@ -13,10 +13,13 @@
    - `REDIS_IPN_TTL_SECONDS`: Not used yet. Keep the default, 86400.
    - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard, at least 32 characters: the API refuses to start with a shorter one. Empty turns the key off.
    - `TRIAL_DAYS`: Optional, empty by default. A number (1 to 3650) gives each newly registered shop a free trial of that many days; empty gives no end date.
+   - `REGISTRATION_DAILY_LIMIT`, `REGISTRATION_MIN_SECONDS`: Optional. New shops one address may register in a day (default 3) and the seconds it waits between two tries (default 10). Above them `/register` answers 429.
+   - `REGISTRATION_APPROVAL`: Optional, default `false`. `true`: a new shop is `pending` and cannot sign in until the platform owner sets it to Trialing (approve) or Refused on the platform admin page.
    - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Required. The platform owner's name and bcrypt hash; there is no built-in login. It works in every shop and at `POST /v1/admin/login`, so use a long random password. In `.env` keep single quotes around the hash, or Docker Compose damages it (not in the Render dashboard: no quotes there). `.env.example` shows how to make one. The API refuses to start when either is missing, when the hash is not whole, or when it is for the password that this public repository once contained. To change the password, change the hash and restart: the old one stops working in every shop. Keep the name: under a new name the old owner account stays an admin in each shop where it signed in, until the shop's admin switches it off (V15).
    - `OPERATOR_BRAND`, `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_PHONE`, `OPERATOR_SUPPORT_HOURS_EN`, `OPERATOR_SUPPORT_HOURS_BN`: Who runs this server. Everyone can read them on `/privacy` and `/terms` and at `GET /v1/platform-info`, so give only what may be public. An empty one is left out; without a name and an email the pages say that the operator has not given its details. Set them before shops register: those pages are what a shop agrees to.
    - `JWT_SECRET_KEY`: Required. The API refuses to start with an empty or weak value.
    - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`: Platform SSLCommerz keys, used when a shop has not saved its own keys in its settings. Leave empty to have no platform fallback.
+   - `SECRETS_KEY`: Encrypts the payment gateway passwords and keys that shops save. See "Payment & Webhook Configuration".
    - `PRINTED_CHECKOUT_LINK_DAYS`: How many days the pay link in a printed invoice QR code works. Default 30, allowed 1 to 365.
    - `ALLOW_TENANT_OVERRIDE`: Keep `false` in production. When `true`, any caller can pick a tenant with the `X-Shopper-Tenant` header, and localhost or a bare IP falls back to `demo`. docker-compose defaults to `false`; `.env.example` sets `true` for local dev. The API refuses to start with `true` and a real `PLATFORM_ROOT_DOMAIN` (not empty, not `localhost`). The same holds for `TESTING`, which is for the test suite only.
    - `CORS_ALLOW_ORIGINS`: Other sites that may call the API from a browser, separated by commas, for example `https://partner.example`. Leave it empty: the shops' pages and the mobile app do not need it. The API refuses to start with `*` and a real `PLATFORM_ROOT_DOMAIN`, so remove `CORS_ALLOW_ORIGINS=*` from an older `.env` before the update.
@@ -25,6 +28,13 @@
    - `SHOPPER_API_URL` (Flutter build-time `--dart-define`): the server's address for the mobile POS, for example `https://{tenant}.shop.example/api`. There is no default: an app built without it stops at the start. For local emulator dev against `ALLOW_TENANT_OVERRIDE=true`, run `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (requests send `X-Shopper-Tenant` and `X-Shopper-Branch`). The signed APK for shops: `shopper-mobile/README.md`, "Release build".
    - `LETSENCRYPT_EMAIL`: for automated TLS.
    - `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_PASSPHRASE`: Optional. They send an encrypted copy of each backup to S3-compatible storage. See "Backup and restore".
+
+## Making keys
+
+`python apps/api/scripts/make_keys.py` prints new values for `JWT_SECRET_KEY`, `SHOPPER_ADMIN_API_KEY` and `SECRETS_KEY`. It needs only Python and writes no file. `python apps/api/scripts/make_keys.py --password` asks for the superuser password and prints `SUPERUSER_PASSWORD_HASH` (needs `pip install "bcrypt<5"`).
+
+- Use different values for each server. On Render, only `SECRETS_KEY` and the password hash are yours to make; Render generates the other two.
+- Change `SECRETS_KEY` only if you must: every shop then has to enter its gateway secrets again. A new `JWT_SECRET_KEY` signs everyone out.
 
 ## Deployment Steps
 1. **Build and Start**:
@@ -93,12 +103,12 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
    - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: the platform owner's name and password hash, without quotes. See the list above. The start stops without them.
    - the seven `OPERATOR_*` values: who runs the platform, shown on the legal pages. See the list above. Render asks only when the Blueprint is created: on a service that already runs, add them under Environment.
 
-   `TRIAL_DAYS` is optional: add it in the dashboard under the service's Environment to give new shops a trial.
+   `TRIAL_DAYS` is optional: add it in the dashboard under the service's Environment to give new shops a trial. The `REGISTRATION_*` settings above are added the same way.
    Render generates `JWT_SECRET_KEY`, `SHOPPER_ADMIN_API_KEY` and the two role passwords.
 3. Every start applies new migrations before the API takes requests. If one fails, the deploy fails and the old version keeps running. Take a Neon branch or backup before a release that rewrites data.
 4. **Own domain** (needed for more than one shop): in the Render service add the root domain and `*.<root>` as custom domains, then set `PLATFORM_ROOT_DOMAIN=<root>`. `STOREFRONT_PUBLIC_BASE_URL` follows from it. Render requires the root domain to point to it as well.
    **Without a domain** exactly one shop works: register it with the first part of the Render address as its subdomain (`my-shop` for `my-shop.onrender.com`), at `/register`. A shop with another code, such as the built-in `demo`, is listed on the platform admin page but cannot be opened there. The pilot runs this way, with one shop under the code `shopper-ksuo` (D37); check the live deploy (master plan X4) before adding a second shop.
-5. Optional settings from the list above (`SSLCOMMERZ_*`, `PRINTED_CHECKOUT_LINK_DAYS`) are added in the Render dashboard. Keep a filled-in copy of the settings in `.env.preprod` in the project root if you want one; git ignores every `.env.*` file except `.env.example`.
+5. Optional settings from the list above (`SSLCOMMERZ_*`, `SECRETS_KEY`, `PRINTED_CHECKOUT_LINK_DAYS`) are added in the Render dashboard. Keep a filled-in copy of the settings in `.env.preprod` in the project root if you want one; git ignores every `.env.*` file except `.env.example`.
 
 - If a deploy fails with `failed to read dockerfile: open Dockerfile`, the service is probably not using `render.yaml` (made with New > Web Service instead of Blueprint): there is no Dockerfile in the project root. Create it as a Blueprint, or set Root Directory empty, Dockerfile Path `./infra/render/Dockerfile` and Docker Build Context `.` in the service settings, and add the settings from `render.yaml` and a Redis yourself.
 - If a deploy stops with `Set <NAME> in the Render dashboard`, that setting is missing in the service: add it under Environment and deploy again. Render does not read `.env.preprod`.
@@ -113,6 +123,10 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
 - Render checks `/healthz`, which runs no query so that Neon can sleep. For the database status open `/api/health` on a shop's address.
 - Giving a shop its own database (admin) does not work here: `shopper_migrate` may not create databases.
 - `infra/render/smoke.sh <image>` tests the image against a throwaway PostgreSQL whose owner is not a superuser, like Neon's. CI runs it on every push. It has not yet been run on Render and Neon themselves.
+
+## Users inside the containers
+- The API and Render images run as user `shopper` (uid 10001), the web image as `nginx` (uid 101, port 8080). Neither can change its own code. Compose also drops all capabilities of `api` and `web` and sets `no-new-privileges`.
+- The gateway (OpenResty) keeps a root master process, to open ports 80 and 443; its workers run as `nobody`. The certificate folder `/var/openresty-auto-ssl` (volume `openresty_acme`) must stay writable by `nobody`.
 
 ## Time limits and caching
 - Nothing waits without an end. A query of the API stops after 30 seconds (`QUERY_TIMEOUT` in `apps/api/core/db.py`), as does waiting for a lock in registration and platform admin; the answer is then 503. The gateway waits 100 seconds for the API on Render (nginx's default of 60 on the VPS stack), the web app 60 seconds for a page's data and 120 for a save, the phone 75 for sign-in, products and sending sales and 20 for the rest.
@@ -188,6 +202,15 @@ A shop with its own database cannot be deleted from the page. As the database ow
   A base with a path (`https://shop.example/stores`) breaks these URLs, because OpenResty serves `/api/` only at the root. Before taking live payments, run one sandbox payment end to end (master plan X4).
 - bKash and Nagad fail closed and Rocket returns 501 until provider contracts arrive.
 - Ensure `HMAC` secrets and `Store ID` credentials match your gateway dashboards.
+
+**A shop's own gateway accounts** are saved by its admin with `PATCH /v1/tenant/settings` (there is no web form yet). The SSLCommerz store password, bKash app secret and password, and Nagad private key are encrypted with `SECRETS_KEY` and never sent back.
+
+- Make the key once: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Set it in `.env`, or on Render under Environment.
+- **Keep a copy of the key apart from the database backups.** Whoever has both can read the secrets. A lost key means every shop enters its secrets again.
+- Without the key, or with another one, saving a secret is refused and online payment is switched off for shops with a saved one. The rest works.
+- Secrets saved before the key existed still work. Encrypt them once; running it again changes nothing:
+  - Compose: `docker compose exec -e MIGRATE_DATABASE_URL=<owner URL, as in "Apply Migrations"> api python scripts/encrypt_secrets.py`
+  - Render, in the service's Shell: `MIGRATE_DATABASE_URL=$(python -c "import os, sys; sys.path.insert(0, '/srv/render'); import start; print(start.api_env(dict(os.environ))['MIGRATE_DATABASE_URL'])") python scripts/encrypt_secrets.py`
 
 ## Backup and restore
 The `backup` service in Compose backs up the main database and every shop's own database each night after 02:00 (Bangladesh time) with `pg_dump -Fc`. If the server was off or a backup failed, it tries again within the hour. It keeps the copies of the last 7 days and the first copy of each of the last 4 weeks, in the volume `backup_data`: `/backups/<database>/daily` and `/backups/<database>/weekly`. It does not run on Render; there, use Neon's own backups.

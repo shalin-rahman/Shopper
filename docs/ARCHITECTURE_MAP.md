@@ -94,6 +94,7 @@ graph TB
 | `redis_ipn_ttl_seconds` | `int` | `86400` | IPN replay suppression TTL |
 | `sslcommerz_store_id` | `str \| None` | `None` | SSLCommerz store ID |
 | `sslcommerz_store_password` | `str \| None` | `None` | SSLCommerz password |
+| `secrets_key` | `str \| None` | `None` | Fernet key for shops' own gateway secrets |
 
 **Methods:**
 - `empty_str_to_none(v)` — field validator
@@ -298,7 +299,8 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 #### `registration.py` — prefix `/v1/register`
 | Method | Path | Function | Description |
 |--------|------|----------|-------------|
-| `POST` | `` | `register_tenant` | Self-service onboarding |
+| `POST` | `` | `register_tenant` | Self-service onboarding: limited per address, reserved names refused, `pending` when `REGISTRATION_APPROVAL` |
+| `GET` | `/certificate-allowed?domain=` | `certificate_allowed` | OpenResty asks before it gets a certificate |
 
 #### `suppliers.py` — prefix `/v1/tenant/suppliers`
 | Method | Path | Function |

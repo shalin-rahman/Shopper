@@ -8,6 +8,8 @@ from fastapi import APIRouter, HTTPException
 from schemas import TenantSettingsOut, TenantSettingsUpdate, TermsAccept
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AdminDep, ManagerDep, SettingsDep, StaffDep
+from services import secrets_box
+from services.secrets_box import SECRET_COLUMNS
 
 router = APIRouter(prefix="/v1/tenant/settings", tags=["settings"])
 
@@ -40,6 +42,11 @@ _COLUMNS = (
     "vat_registered, default_profit_type, default_profit_value, "
     "terms_version, terms_accepted_at, created_at, updated_at, "
     + ", ".join(PROFILE_FIELDS)
+    + "".join(f", COALESCE({column}, '') <> '' AS {column}_set" for column in SECRET_COLUMNS)
+)
+GATEWAY_FIELDS = (
+    "sslcommerz_store_id", "bkash_app_key", "bkash_username", "nagad_merchant_id", "nagad_public_key",
+    *SECRET_COLUMNS,
 )
 # These columns are NOT NULL in platform.tenant_settings.
 _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access",
@@ -56,6 +63,18 @@ def _row_to_out(row: asyncpg.Record) -> TenantSettingsOut:
     if isinstance(d.get("module_access"), str):
         d["module_access"] = json.loads(d["module_access"])
     return TenantSettingsOut(**d)
+
+def _prepare_gateway_fields(fields: dict, key: str | None) -> None:
+    for name in fields.keys() & set(GATEWAY_FIELDS):
+        fields[name] = (fields[name] or "").strip() or None
+        if name in SECRET_COLUMNS and fields[name]:
+            try:
+                fields[name] = secrets_box.seal(fields[name], key)
+            except secrets_box.SecretUnreadable:
+                raise HTTPException(
+                    status_code=503,
+                    detail="This server cannot store gateway secrets yet: SECRETS_KEY is not set or is not a key",
+                ) from None
 
 @router.get("", response_model=TenantSettingsOut)
 async def get_tenant_settings(ctx: TenantCtxDep, _auth: StaffDep, settings: SettingsDep):
@@ -86,6 +105,10 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
         raise HTTPException(status_code=403, detail="Only the admin says whether the shop is registered for VAT")
     if fields.keys() & {"catalog_note_hours", "catalog_warn_hours"} and _auth.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only the admin sets when a till's product list counts as old")
+    if fields.keys() & set(GATEWAY_FIELDS):
+        if _auth.get("role") != "admin":
+            raise HTTPException(status_code=403, detail="Only the admin sets the payment gateway accounts")
+        _prepare_gateway_fields(fields, settings.secrets_key)
     if "module_access" in fields:
         fields["module_access"] = json.dumps(fields["module_access"])
 

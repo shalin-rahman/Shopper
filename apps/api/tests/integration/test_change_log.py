@@ -107,7 +107,7 @@ async def test_no_secret_is_stored_or_sent(shop):  # noqa: F811
     staff_id, _, _ = await _staff(client, "cashier")
     reset = await client.patch(f"/v1/tenant/staff/{staff_id}", json={"password": "password-second"})
     assert reset.status_code == 200, reset.text
-    # No route sets a gateway secret: written straight, as whoever provisions the shop does.
+    # Written straight, not sealed: the worst a row can hold.
     await db.execute(
         "UPDATE platform.tenant_settings SET sslcommerz_store_password = $2 WHERE tenant_id = $1", tenant, SECRET
     )

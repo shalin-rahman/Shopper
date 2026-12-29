@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json
+import logging
 from abc import ABC, abstractmethod
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -11,6 +12,9 @@ from core.config import Settings
 from core.storefront_url import tenant_storefront_url
 from schemas import PaymentCreate, PaymentGateway, PaymentOut, TenantSettingsInternalOut
 from core.tenant_context import tenant_transaction
+from services import secrets_box
+
+logger = logging.getLogger(__name__)
 
 class PaymentGatewayInterface(ABC):
     @abstractmethod
@@ -35,13 +39,28 @@ class PaymentGatewayInterface(ABC):
     def ipn_payment_status(self, ipn_data: dict[str, Any]) -> str:
         return "pending"
 
+def own_store_password(shop: TenantSettingsInternalOut, settings: Settings) -> str | None:
+    """The shop's own SSLCommerz password opened, else the platform's. One that cannot be read is not replaced."""
+    if not shop.sslcommerz_store_password:
+        return settings.sslcommerz_store_password
+    if not shop.sslcommerz_store_password.startswith(secrets_box.PREFIX):
+        return shop.sslcommerz_store_password  # saved before SECRETS_KEY
+    try:
+        return secrets_box.reveal(shop.sslcommerz_store_password, settings.secrets_key)
+    except secrets_box.SecretUnreadable:
+        logger.error("SSLCommerz is off for shop %s: check SECRETS_KEY", shop.tenant_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Online payment is switched off for this shop: its saved gateway password cannot be read",
+        ) from None
+
 class SSLCommerzGateway(PaymentGatewayInterface):
     def __init__(self, settings: Settings):
         self.settings = settings
 
     async def initiate_payment(self, payment: PaymentCreate, tenant_subdomain: str, settings: Settings, tenant_settings: TenantSettingsInternalOut) -> dict[str, Any]:
         store_id = tenant_settings.sslcommerz_store_id or settings.sslcommerz_store_id
-        store_pass = tenant_settings.sslcommerz_store_password or settings.sslcommerz_store_password
+        store_pass = own_store_password(tenant_settings, settings)
         if not store_id or not store_pass:
             raise HTTPException(status_code=400, detail=f"SSLCommerz credentials not configured for tenant {tenant_subdomain}")
         is_sandbox = str(store_id).lower().startswith("test")
@@ -76,7 +95,7 @@ class SSLCommerzGateway(PaymentGatewayInterface):
         tenant_settings: TenantSettingsInternalOut,
     ) -> dict[str, Any] | None:
         store_id = tenant_settings.sslcommerz_store_id or settings.sslcommerz_store_id
-        store_pass = tenant_settings.sslcommerz_store_password or settings.sslcommerz_store_password
+        store_pass = own_store_password(tenant_settings, settings)
         if not store_id or not store_pass:
             return None
         if str(ipn_data.get("store_id") or "").strip() != str(store_id).strip():

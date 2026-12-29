@@ -32,4 +32,26 @@ describe('RegisterPageComponent', () => {
     expect(sent.body.terms_version).toBe(LEGAL_INFO.version);
     fixture.destroy();
   });
+
+  it('keeps a shop that waits for approval on the page, and translates refusals', () => {
+    TestBed.configureTestingModule({
+      imports: [RegisterPageComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const page = TestBed.createComponent(RegisterPageComponent).componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    Object.assign(page, { subdomain: 'karim', companyNameEn: 'Karim', companyNameBn: 'করিম', adminPassword: 'secret-pass', agreed: true });
+    const answer = (body: object, status = 201) => {
+      page.submit();
+      http.expectOne((r) => r.url.endsWith('/v1/register')).flush(body, { status, statusText: 'x' });
+    };
+
+    answer({ detail: 'This name is reserved' }, 400);
+    expect(page.error()).toContain('register.reservedName');
+    answer({ detail: 'Too many new shops from this address. Try again later.' }, 429);
+    expect(page.error()).toContain('register.tooMany');
+    answer({ status: 'pending', subdomain: 'karim' });
+    expect(page.pending()).toBeTrue();
+    expect(page.createdSubdomain()).toBe('karim');
+  });
 });

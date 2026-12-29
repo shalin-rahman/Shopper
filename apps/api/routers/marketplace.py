@@ -1,15 +1,21 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from decimal import Decimal
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from core.tenant_context import TRANSACTING_TENANT_STATUSES, tenant_transaction
+from routers.storefront import MAX_SEARCH_LENGTH, like_pattern
 from schemas import StorefrontProductListResponse, StorefrontProductOut
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/marketplace", tags=["marketplace"])
+
+# Shops with their own database are asked one by one, so a search asks only so many.
+MAX_OWN_DATABASE_SHOPS = 20
+OWN_DATABASE_AT_ONCE = 5
 
 def _pool(request: Request) -> asyncpg.Pool:
     pool = getattr(request.app.state, "db_pool", None)
@@ -46,13 +52,13 @@ async def _search_own_database(
 @router.get("/search", response_model=StorefrontProductListResponse)
 async def global_product_search(
     request: Request,
-    q: str | None = Query(default=None, max_length=128, description="Filter by SKU or name across all stores"),
+    q: str | None = Query(default=None, max_length=MAX_SEARCH_LENGTH, description="Filter by SKU or name across all stores"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0, le=50_000),
 ):
     """Search only explicitly opted-in products through the restricted database function."""
     pool = _pool(request)
-    pattern = f"%{q}%" if q and q.strip() else None
+    pattern = like_pattern(q) if q and q.strip() else None
 
     async with pool.acquire() as conn:
         # These shops left their old rows in the shared database; only their own is current.
@@ -89,15 +95,19 @@ async def global_product_search(
 
     if moved:
         rows = list(rows)
-        for shop in moved:
-            if not shop["open"]:
-                continue
-            try:
-                count, found = await _search_own_database(request, shop, pattern, offset + limit)
-            except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError):
-                # One shop's database must not stop the search for all the others.
-                logger.exception("Marketplace search skipped shop %s", shop["subdomain"])
-                continue
+        gate = asyncio.Semaphore(OWN_DATABASE_AT_ONCE)
+
+        async def ask(shop: asyncpg.Record) -> tuple[int, list[asyncpg.Record]]:
+            async with gate:
+                try:
+                    return await _search_own_database(request, shop, pattern, offset + limit)
+                except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError):
+                    # One shop's database must not stop the search for all the others.
+                    logger.exception("Marketplace search skipped shop %s", shop["subdomain"])
+                    return 0, []
+
+        open_shops = [s for s in moved if s["open"]][:MAX_OWN_DATABASE_SHOPS]
+        for count, found in await asyncio.gather(*(ask(shop) for shop in open_shops)):
             total += count
             rows.extend(found)
         rows.sort(key=lambda r: (r["sku"], r["id"]))

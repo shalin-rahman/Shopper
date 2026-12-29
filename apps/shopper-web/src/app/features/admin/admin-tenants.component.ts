@@ -19,7 +19,7 @@ import { AdminBillingComponent } from './admin-billing.component';
 import { AdminClosedShopsComponent } from './admin-closed-shops.component';
 import { AdminErrorsComponent } from './admin-errors.component';
 
-const DELETABLE: readonly string[] = ['pending', 'suspended', 'deleted', 'canceled'];
+const DELETABLE: readonly string[] = ['pending', 'refused', 'suspended', 'deleted', 'canceled'];
 
 /** Same rule as the API: only the platform owner, and only a stopped shop. */
 export function canDeleteShop(status: string, owner: boolean): boolean {
@@ -163,12 +163,13 @@ export class AdminTenantsComponent implements OnInit {
   }
 
   statuses(): TenantLifecycleStatus[] {
-    return ['pending', 'trialing', 'active', 'past_due', 'suspended', 'canceled', 'deleted'];
+    return ['pending', 'refused', 'trialing', 'active', 'past_due', 'suspended', 'canceled', 'deleted'];
   }
 
   statusLabelKey(s: TenantLifecycleStatus): string {
     const map: Record<TenantLifecycleStatus, string> = {
       pending: 'admin.statusPending',
+      refused: 'admin.statusRefused',
       trialing: 'admin.statusTrialing',
       active: 'admin.statusActive',
       past_due: 'admin.statusPastDue',

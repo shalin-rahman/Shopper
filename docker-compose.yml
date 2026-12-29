@@ -25,6 +25,8 @@ services:
   api:
     build:
       context: ./apps/api
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     environment:
       DATABASE_URL: ${SHOPPER_DATABASE_URL:-postgresql+asyncpg://shopper_app:shopper_app_change_me@postgres:5432/shopper}
       PLATFORM_ROOT_DOMAIN: ${PLATFORM_ROOT_DOMAIN:-}
@@ -43,6 +45,9 @@ services:
       OPERATOR_SUPPORT_HOURS_EN: ${OPERATOR_SUPPORT_HOURS_EN:-}
       OPERATOR_SUPPORT_HOURS_BN: ${OPERATOR_SUPPORT_HOURS_BN:-}
       TRIAL_DAYS: ${TRIAL_DAYS:-}
+      REGISTRATION_DAILY_LIMIT: ${REGISTRATION_DAILY_LIMIT:-}
+      REGISTRATION_MIN_SECONDS: ${REGISTRATION_MIN_SECONDS:-}
+      REGISTRATION_APPROVAL: ${REGISTRATION_APPROVAL:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
       # No colon: an empty value turns Redis off, a missing one uses the redis service below.
       REDIS_URL: ${REDIS_URL-redis://redis:6379/0}
@@ -50,6 +55,7 @@ services:
       PRINTED_CHECKOUT_LINK_DAYS: ${PRINTED_CHECKOUT_LINK_DAYS:-30}
       SSLCOMMERZ_STORE_ID: ${SSLCOMMERZ_STORE_ID:-}
       SSLCOMMERZ_STORE_PASSWORD: ${SSLCOMMERZ_STORE_PASSWORD:-}
+      SECRETS_KEY: ${SECRETS_KEY:-}
     ports:
       - "8000:8000"
     volumes:
@@ -63,8 +69,10 @@ services:
   web:
     build:
       context: ./apps/shopper-web
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     expose:
-      - "80"
+      - "8080"
     depends_on:
       - api
 

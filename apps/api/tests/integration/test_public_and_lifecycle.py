@@ -148,9 +148,13 @@ async def test_blocked_tenant_statuses_cannot_log_in_or_list(live_settings):
                     json={"username": shop_a["username"], "password": shop_a["password"]},
                 )
                 catalog = await client.get("/v1/storefront/products")
-            assert login.status_code == 404, (status, login.text)
-            assert login.json()["detail"] == "Unknown or inactive tenant"
-            assert catalog.status_code == 404, (status, catalog.text)
+            # A shop waiting for approval is told so; the others look unknown.
+            code, detail = (
+                (403, "This shop is waiting for approval") if status == "pending"
+                else (404, "Unknown or inactive tenant")
+            )
+            assert (login.status_code, login.json()["detail"]) == (code, detail), status
+            assert catalog.status_code == code, (status, catalog.text)
 
             body = await _search(app, word)
             assert [p["id"] for p in body["products"]] == [shop_b["listed"]], status
