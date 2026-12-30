@@ -105,6 +105,8 @@ Acceptance criteria:
 - Stock is counted in the product's own unit only; a purchase or sale line may be given in packs, such as 2 boxes of 24 (U2, migration 053, `test_product_packs.py`, tested on PostgreSQL 2026-12-25).
 - Rounding is a setting of each shop: 0, 1 or 2 decimals for sale lines, purchase lines and the bill total; the difference on a bill is part of sales income (U18, migrations 054 and 055, `test_rounding.py`, tested on PostgreSQL 2026-12-25). The till rounds the same way, and a sale keeps the rounding it was made with, also when it is sent later (U19, `money_test.dart`, `order_sync_test.dart`).
 - A customer is retail or wholesale (a label and filter, no price change) and may have a delivery address; a supplier may have a trade licence number, bank account and mobile wallet, shown on the payment form; both may have up to 20 custom fields (R1, R2, migration 056, `test_party_details.py`, tested on PostgreSQL 2026-12-26).
+- Data on the phone (V22): no Android backup or device transfer; a release build accepts only `https`; till customers are in the local database, emptied at sign-out, while unsent sales stay.
+- A shop with many products (V25): the phone has no product limit, searches its own database, and downloads only what changed since the last sync.
 - POS sync rejects aggregate demand greater than locked, available stock.
 - Stock-in can record a batch number and expiry date; dated stock is used first-expiry-first, and stock near expiry can be listed.
 

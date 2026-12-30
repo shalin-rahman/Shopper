@@ -347,7 +347,7 @@ All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `d
 
 ### 🕒 Mobile Synchronization Architecture
 The mobile app operates on an **Offline-First** principle with an **ACK-First** sync pattern.
-- **Local DB**: Drift (SQLite) with schema version 9 (6 adds the product's manufacturer; 7 decimal quantities, packs and the seller of a sale; 8 the order's rounding; 9 its customer).
+- **Local DB**: Drift (SQLite) with schema version 14 (6 adds the product's manufacturer; 7 decimal quantities, packs and the seller of a sale; 8 the order's rounding; 9 its customer; 13 till customers; 14 catalog categories and indexes on product name, barcode and SKU). Product search, barcode and paging are local queries (`AppDatabase.queryProducts`). The catalog sync asks only for changes since the last one; a full download happens on first use, for another shop or branch, and on "refresh all".
 - **Sync Model**:
   - **Orders**: Atomic local stock deduction followed by `offline-punch` API call.
   - **Stock Adjustments**: Unsynced changes in `stock_adjustments` table are batch-processed via `SyncAdjustmentsUseCase`.
@@ -925,7 +925,7 @@ Methods: `copyWith(...)`, `validate()`
 | Repository | Methods |
 |------------|---------|
 | `AuthRepository` | `login({tenant, username, password})`, `logout()`, `getCurrentUser()`, `refreshToken(token)`, `isLoggedIn()`, `authStateChanges` (Stream) |
-| `ProductRepository` | `getProducts(...)`, `getProductById(id)`, `searchProducts(query)`, `getCategories()`, `syncProducts()`, `getLocalProducts()`, `cacheProducts(list)`, `watchLocalProducts()` (Stream) |
+| `ProductRepository` | `getProducts(..., refreshAll)`, `getProductById(id)`, `searchProducts(query)`, `getCategories()`, `syncProducts()`, `getLocalProducts()`, `cacheProducts(list)`, `watchLocalProducts()` (Stream) |
 | `CartRepository` | `getCart()`, `addToCart(...)`, `updateCartItem(...)`, `removeFromCart(id)`, `clearCart()`, `watchCart()` (Stream), `getCartItemCount()` |
 | `OrderRepository` | `createOrder(cart, ...)`, `getOrders(...)`, `getOrderById(id)`, `updateOrderStatus(id, status)`, `getOrderSummary(date)`, `syncOrders()` (returns `SyncResult`: synced and rejected sales), `cacheOrders(list)`. A sync without errors also removes old sent sales, at most once a day |
 | `SettingsRepository` | `getSettings()`, `updateSettings(settings)`, `resetSettings()`, `watchSettings()` (Stream) |
@@ -1051,12 +1051,14 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 **Drift Tables:**
 | Table | Columns |
 |-------|---------|
-| `Products` | `id`(PK), `name`, `description?`, `barcode?`, `sku?`, `price`, `costPrice?`, `sellPrice?`, `category?`, `brand?`, `manufacturer?`, `imageUrl?`, `images?`(JSON), `stockQuantity`, `minStockLevel?`, `isActive`, `isTaxable`, `taxRate?`, `unit?`, `color?`, `size?`, `attributes?`(JSON), `specifications?`(JSON), `variants?`(JSON), `createdAt`, `updatedAt` |
+| `Products` | Indexed on name, barcode, SKU. `id`(PK), `name`, `description?`, `barcode?`, `sku?`, `price`, `costPrice?`, `sellPrice?`, `category?`, `categoryId?`, `brand?`, `manufacturer?`, `imageUrl?`, `images?`(JSON), `stockQuantity`, `minStockLevel?`, `isActive`, `isTaxable`, `taxRate?`, `unit?`, `color?`, `size?`, `attributes?`(JSON), `specifications?`(JSON), `variants?`(JSON), `createdAt`, `updatedAt` |
 | `CartItems` | `id`(PK), `productId`, `productName`, `productImageUrl?`, `quantity`, `unitPrice`, `pack?`, `discount?`, `notes?`, `addedAt` |
 | `Orders` | `id`(PK), `orderNumber`, `subtotal`, `discount?`, `taxAmount?`, `total`, `status`, `paymentStatus`, `customerId?`, `newCustomer`, `customerName?`, `customerPhone?`, `notes?`, `createdAt`, `updatedAt`, `lineDecimals`, `totalDecimals`, `rounding` |
 | `OrderItems` | `id`(PK), `orderId`(FK->Orders), `productId`, `productName`, `quantity`, `unitPrice`, `pack?`, `discount?`, `taxAmount?`, `notes?` |
+| `TillCustomers` | Customers from the last sync; emptied at sign-out |
+| `CatalogCategories` | `id`(PK), `name` |
 
-**Schema version:** 8  
+**Schema version:** 14  
 **Methods:** CRUD for products, cart items, orders, order items (get, insert, update, delete, clear, batch)
 
 #### `data/sources/local/preferences/app_preferences.dart` — `AppPreferences`
@@ -1069,7 +1071,8 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 | `getTenantCode()` / `setTenantCode(code)` | Stored tenant shop code (`tenant_code`) |
 | `getBranchId()` / `setBranchId(id)` | Stored POS catalog branch ID (`branch_id`) |
 | `getSaleLineDecimals()`, `getBillTotalDecimals()` and their setters | The shop's rounding, 2 when unknown |
-| `getTillCustomers()`, `getDiscountLimit()` and their setters | Customers and the cashier discount limit from the last sync, for offline sales |
+| `getDiscountLimit()` and its setter | The cashier discount limit from the last sync, for offline sales. Till customers are in the local database (`TillCustomers`); `moveTillCustomers` moves an older app's list there once |
+| `catalogSince`, `setCatalogSince(since, branch)` | Where the next catalog sync starts; cleared with the shop |
 | `getCatalogTime()`, `getCatalogNoteHours()`, `getCatalogWarnHours()` and their setters | Time of the last complete catalog download, and the shop's two ages for old prices (1 and 24 hours until read) |
 | `phone_sale_days` | How long sent sales stay on the phone. Nothing is removed until it has been read |
 | `buyer_number_from` | From this amount a sale needs the buyer's number. 200,000 until it has been read |
@@ -1373,6 +1376,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `core/config/api_config_test.dart` | URL template & headers | Verifies `ApiConfig.baseFor` and tenant/branch headers |
 | `data/sources/remote/api_client_auth_test.dart` | Login payload & endpoint | Verifies `MockClient` POST `/v1/tenant/auth/login` with `{username, password}` |
 | `data/repositories/product_repository_test.dart` | Catalog sync mapping | Verifies `/pos/sync` numeric/string prices & `branch_id` storage |
+| `data/repositories/product_catalog_test.dart` | Many products | 5,000 products found, barcode, literal search, changes and removals, full download |
 | `core/receipt_test.dart` | Till receipt | Lines without VAT, totals, widths, Bangla as image, "Copy" |
 | `domain/entities/product_validation_test.dart` | `Product.validate()` | Entity rules |
 | `domain/usecases/auth/login_usecase_test.dart` | `LoginUseCase` | Params checks and result |

@@ -26,11 +26,7 @@
   - [ ] Render takes the visitor address from a header that may be forged: trust only a safe one.
   - [ ] Compose opens database, Redis (no password) and API ports to all, with default passwords: bind to localhost, require passwords.
   - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
-- [ ] V22: phone backup of app data, customers in plain storage, HTTPS only.
-  - [ ] Android can back up the app's data off the phone: switch it off.
-  - [ ] Nothing forces HTTPS in a release build: refuse `http`.
-  - [ ] Till customers (names, phones, dues) are in plain storage: move them to the local database.
-  - [ ] Release builds are not obfuscated: obfuscate.
+- [ ] V22: data on the phone. Code and tests are done (no Android backup, `https` only in release, till customers in the local database, obfuscated builds); left: one release APK build with a throwaway key.
 - [ ] V26: load check, workers and connection pools.
   - [ ] One API worker, 10 connections, own-database pools never closed: make them limits and settings.
   - [ ] No load check exists: run one at 1, 10 and 50 users.
@@ -57,9 +53,7 @@
 - Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
-- 2026-12-29 (V19 migration 075, V13): API unit 915 passed, 12 skipped; integration 514 passed; web 382 unit, 115 e2e, build ok; ruff and lint clean; Compose stack and Render smoke run as non-root. The next free migration number is 076.
-- 2026-12-29 (V18, no migration): API unit 893 passed, 12 skipped; integration 509 passed; ruff clean.
-- 2026-12-29 (V16, no migration): API unit 854 passed, 12 skipped; integration 509 passed, 0 skipped; web 380 unit, 115 e2e, build ok; mobile 233 passed; `ruff check`, `npm run lint` and `flutter analyze` clean. The next free migration number is 075. Next session: V13.
+- 2026-12-30 (V25, no server migration; till schema 14): mobile 248 passed, `flutter analyze` clean. Other suites as recorded in `AGENTS.md`: API unit 975 passed, 12 skipped; integration 529 passed; web 401 unit, 116 e2e. The next free migration number is 079.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.
