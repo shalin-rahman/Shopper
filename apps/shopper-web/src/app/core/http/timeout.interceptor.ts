@@ -1,6 +1,7 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { throwError, timeout } from 'rxjs';
 
+// Fixed here, but set with the gateway's 100 seconds in mind (infra/render/nginx.conf): change them together.
 export const READ_TIMEOUT_MS = 60_000;
 /** Longer than the gateway's own limit (100 s), so a save that did go through is not called failed. */
 export const WRITE_TIMEOUT_MS = 120_000;

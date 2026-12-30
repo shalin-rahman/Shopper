@@ -54,3 +54,5 @@ The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If t
 | D46 | (user, 2026-12-29) Which address Mushak 6.3 shows when a branch sells is a setting of the shop. | V31 |
 | D47 | (user, 2026-12-29) A till receipt may stand as Mushak 6.3 only for a VAT-registered shop and only with every particular. Such a shop has a setting: receipt as 6.3 (default), or 6.3 on A4 only. | V29, V31 |
 | D48 | (user, 2026-12-29) A VAT-registered shop owes VAT when it takes an advance for named goods; the later invoice charges the rest. Built after the consultant answers on money with no sale named. | V32 |
+| D49 | (user, 2026-12-30) The API's own access log is off: it printed checkout link signatures. The gateways log requests. | V20 |
+| D50 | (user, 2026-12-30) To meet the load target, V26 may change `routers/auth.py` (the platform owner's password is checked only for the owner's name, so a sign-in costs one bcrypt check) and `routers/pos.py` (a till sync works out dues only for the changed customers). | V26 |

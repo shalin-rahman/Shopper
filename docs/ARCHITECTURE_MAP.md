@@ -46,7 +46,7 @@ graph TB
     end
     subgraph "API Layer"
         API["FastAPI (apps/api)"]
-        REDIS["Redis (IPN cache)"]
+        REDIS["Redis (optional, health check only)"]
     end
     subgraph "Data Layer"
         PG["PostgreSQL"]
@@ -88,10 +88,15 @@ graph TB
 | `platform_root_domain` | `str \| None` | `None` | Multi-tenant domain root |
 | `storefront_public_base_url` | `str \| None` | `None` | Root of the shops' links; follows `platform_root_domain` when empty |
 | `superuser_username`, `superuser_password_hash` | `str` | `""` | Platform owner's login; required outside tests |
+| `staff_session_hours` | `int` | `12` | How long a staff sign-in lasts (1 to 24) |
+| `db_pool_size` | `int` | `10` | Connections of each database pool (2 to 50) |
+| `web_concurrency` | `int` | `1` | API worker processes (1 to 16) |
+| `db_own_pool_limit` | `int` | `10` | Shops' own database pools open at once per worker (1 to 100) |
+| `db_query_timeout_seconds` | `int` | `30` | Longest one query may take (5 to 90) |
+| `payment_hold_minutes` | `int` | `30` | How long an online payment holds its invoice (15 to 120) |
 | `cors_allow_origins` | `str` | `""` | CORS origins CSV; empty is none with a real root domain, `*` without one |
 | `shopper_admin_api_key` | `str \| None` | `None` | Platform admin API key |
-| `redis_url` | `str \| None` | `"redis://redis:6379/0"` | Redis connection |
-| `redis_ipn_ttl_seconds` | `int` | `86400` | IPN replay suppression TTL |
+| `redis_url` | `str \| None` | `None` | Redis connection (health check only) |
 | `sslcommerz_store_id` | `str \| None` | `None` | SSLCommerz store ID |
 | `sslcommerz_store_password` | `str \| None` | `None` | SSLCommerz password |
 | `secrets_key` | `str \| None` | `None` | Fernet key for shops' own gateway secrets |
@@ -444,7 +449,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | Module | Symbols | Description |
 |--------|---------|-------------|
 | `core/dependencies.py` | `StaffDep`, `AccountantDep`, `ManagerDep`, `AdminDep`, `BranchDep` | Role & branch enforcement (`X-Shopper-Branch`) |
-| `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
+| `core/db.py` | `init_pools`, `close_pools`, `OwnPool` | App/migrate pools reset to `None` on shutdown; shops' own database pools are capped per worker (`db_own_pool_limit`, idle ones closed) |
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
 | `services/invoice_lines.py` | `_calculate_invoice_totals`, `share_discount`, `line_discounts`, `_split_discount`, `_write_sales_vat_lines`, `_restock_at_sale_cost`, `_insert_refund`, `_read_invoice`, `_row_to_out` | Invoice line sums, VAT lines, restock, refunds and answers shared by the three invoice routers |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
@@ -470,6 +475,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 |--------|-------------|
 | `tenant_storefront_url` | Builds host-style tenant storefront/gateway return URLs |
 | `export_openapi.py` | Exports FastAPI OpenAPI schema to `docs/openapi.json` |
+| `load_check.py` | Load check at 1, 10 and 50 users (median, p95, errors), local server on `shopper_verify` only; how to run in DEPLOY "Load check" |
 | `check_books.py` | `check_shop` compares a shop's ledger with its records; run as a script it checks every shop, read only (exit 0, 1 or 2); `--line-rounding` sets the rounding allowed on `1200` |
 
 #### `core/superuser.py`
@@ -478,7 +484,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `is_superuser_login` | `(username, password, settings) -> bool` | Checks the super user's name and password hash from the settings; the hash check always runs |
 | `is_reserved_username` | `(username, settings) -> bool` | The super user's name in any letter case; shop sign-in never checks its stored staff row |
 | `reject_reserved_username` | `(username, settings) -> None` | 400 when a normal user would take the super user's name |
-| `ensure_superuser_staff` | `async (conn, tenant_id, settings) -> UUID` | Creates or repairs the super user's admin staff row in a shop |
+| `ensure_superuser_staff` | `async (conn, tenant_id, settings) -> UUID` | Creates or repairs the super user's admin staff row in a shop; switches off a former owner's row |
 
 #### `services/shop_print.py`, `core/clock.py`
 Shop header, footer, payment lines and logo for printed papers (receipts and Mushak 6.3); Bangladesh dates and sale time.
@@ -1307,6 +1313,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `074_phone_sale_days.sql` | how long sent sales stay on the phone: 30, 90 or 365 days, 0 for ever |
 | `077_discount_share.sql` | the bill discount shared over sale lines, for VAT after the discount |
 | `078_vat_forms.sql` | the VAT forms a shop uses, the address on Mushak 6.3, 6.3 on the till receipt |
+| `079_owner_staff.sql` | only the current platform owner's staff row stays active in a shop |
 
 ### 5.4 RLS Policies
 
@@ -1330,7 +1337,6 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `api/test_api_smoke.py` | Health and route smoke tests with no database | API |
 | `test_codes.py` | Barcode/QR payload generation | Unit |
 | `test_host_tenant.py` | Host-based subdomain resolution | Unit |
-| `test_redis_client.py` | IPN idempotency key building | Unit |
 | `test_billing.py` | VAT and Invoice math validation | Unit |
 | `test_pos_e2e.py` | Full transaction sync lifecycle; weighed goods sold, printed and returned; the unit rule on every route with a quantity | E2E |
 | `test_isolation.py` | Cross-tenant data leakage prevention | Integration |

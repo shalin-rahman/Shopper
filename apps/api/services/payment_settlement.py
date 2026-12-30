@@ -7,11 +7,14 @@ from uuid import UUID
 import asyncpg
 from fastapi import HTTPException
 
+from core.config import get_settings
+
 T = TypeVar("T")
 
 # A pending gateway payment holds its share of the invoice balance only this
 # long. After that an abandoned checkout no longer blocks a new payment.
-PENDING_PAYMENT_HOLD = timedelta(minutes=30)
+def payment_hold() -> timedelta:
+    return timedelta(minutes=get_settings().payment_hold_minutes)
 
 
 def _money(value) -> Decimal:
@@ -83,7 +86,7 @@ async def reserve_invoice_payment(
             ), 0)
         """,
         invoice_id,
-        PENDING_PAYMENT_HOLD,
+        payment_hold(),
     )
     available = _money(Decimal(str(invoice["total_amount"])) - Decimal(str(reserved)))
     if available <= 0:

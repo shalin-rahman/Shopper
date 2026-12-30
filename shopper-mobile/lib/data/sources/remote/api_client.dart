@@ -14,6 +14,8 @@ import '../local/database/app_database.dart' show AppDatabase;
 import 'pos_catalog.dart';
 import '../local/preferences/app_preferences.dart';
 
+// Fixed here, but set with the gateway's 100 seconds in mind (infra/render/nginx.conf): change them together.
+
 /// A request without an answer fails after this long, so no screen waits forever.
 const kRequestTimeout = Duration(seconds: 20);
 

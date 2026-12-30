@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
-# Render Blueprint: one web service (web app and API) and Redis. The database is on Neon.
+# Render Blueprint: one web service (web app and API). The database is on Neon.
 # Steps and settings: docs/DEPLOY.md, "Render and Neon".
 services:
   - type: web
@@ -47,15 +47,3 @@ services:
       # Encrypts shops' gateway secrets. Made by hand (docs/DEPLOY.md), not generated: it is not a Fernet key otherwise.
       - key: SECRETS_KEY
         sync: false
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: shopper-redis
-          property: connectionString
-
-  - type: keyvalue
-    name: shopper-redis
-    plan: free
-    region: singapore
-    # No access from outside Render.
-    ipAllowList: []

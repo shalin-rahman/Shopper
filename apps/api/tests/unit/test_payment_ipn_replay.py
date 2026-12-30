@@ -1,27 +1,17 @@
-from types import SimpleNamespace
+from datetime import timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from redis_client import build_ipn_idempotency_key, ipn_already_processed, ipn_record_processed
+from core.config import clear_settings_cache, get_settings
 from routers.payments import _ipn_refs, _pool
 from schemas.payment import PaymentGateway
 from schemas.payment import PaymentCreate
 from services.payment_gateway import BKashGateway, NagadGateway, SSLCommerzGateway
-from services.payment_settlement import PENDING_PAYMENT_HOLD, late_settlement_problem, reserve_invoice_payment
-
-
-def test_build_ipn_idempotency_key_is_stable_and_unique():
-    key = build_ipn_idempotency_key("demo", "sslcommerz", "order-123", "txn-abc")
-    assert key == "shopper:ipn:v1:demo:sslcommerz:txn-abc"
-
-    fallback = build_ipn_idempotency_key("demo", "sslcommerz", "order-123", "")
-    assert fallback == "shopper:ipn:v1:demo:sslcommerz:order-123"
-
-    with pytest.raises(ValueError):
-        build_ipn_idempotency_key("demo", "sslcommerz", "", "")
+from services.payment_settlement import late_settlement_problem, reserve_invoice_payment
 
 
 def test_pool_helper_uses_request_app_state_pool():
@@ -41,26 +31,6 @@ def test_ipn_refs_extract_gateway_order_and_transaction_identifiers():
         {"orderId": "invoice-2", "payment_ref_id": "payment-2"},
     ) == ("invoice-2", "payment-2")
     assert _ipn_refs(PaymentGateway.bkash, {}) == ("", "")
-
-
-@pytest.mark.asyncio
-async def test_ipn_dedupe_round_trip():
-    class FakeRedis:
-        def __init__(self):
-            self.store = {}
-
-        async def get(self, key):
-            return self.store.get(key)
-
-        async def set(self, key, value, ex=None):
-            self.store[key] = value
-
-    client = FakeRedis()
-    key = build_ipn_idempotency_key("demo", "bkash", "order-77", "txn-77")
-
-    assert await ipn_already_processed(client, key) is False
-    await ipn_record_processed(client, key, 60)
-    assert await ipn_already_processed(client, key) is True
 
 
 def test_payment_create_requires_a_positive_bounded_amount():
@@ -208,7 +178,7 @@ class _InvoicePaymentConnection:
         # Refunds are taken off, or a fully refunded invoice could never be paid again.
         assert "FROM tenant_data.payment_refunds" in query
         assert "FROM tenant_data.invoice_refunds" in query
-        assert hold == PENDING_PAYMENT_HOLD
+        assert hold == timedelta(minutes=get_settings().payment_hold_minutes)
         return self.reserved
 
 
@@ -290,3 +260,15 @@ async def test_late_settlement_flags_cancelled_and_overpaid_invoices(status, tot
     conn = _LateSettlementConnection(status, total, paid)
 
     assert await late_settlement_problem(conn, "invoice-id", Decimal(amount)) == expected
+
+
+def test_the_payment_hold_is_the_setting(monkeypatch):
+    from services.payment_settlement import payment_hold
+
+    monkeypatch.setenv("PAYMENT_HOLD_MINUTES", "45")
+    clear_settings_cache()
+    try:
+        assert payment_hold() == timedelta(minutes=45)
+    finally:
+        monkeypatch.undo()
+        clear_settings_cache()

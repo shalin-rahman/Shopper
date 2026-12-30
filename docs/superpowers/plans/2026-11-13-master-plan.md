@@ -39,18 +39,18 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | V12 | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16 | done | 2026-12-28, migration 072; legal text approved 2026-12-28 |
 | [V13](sessions/V13.md) | Infra: containers do not run as root | V9, V11 | done | 2026-12-29: API and Render images uid 10001, web image uid 101 on 8080; the Compose stack started, signed in and sold once, smoke.sh passed, openresty -t passed. openresty Dockerfile unchanged. CI jobs not run on GitHub |
 | V14 | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | done | 2026-12-29, migration 074; phone check not run |
-| [V15](sessions/V15.md) | API+infra: server limits as settings, old owner accounts | V9, V13 | todo |  |
+| V15 | API+infra: server limits as settings, old owner accounts | V9, V13 | done | 2026-12-30, migration 079 |
 | V16 | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | done | 2026-12-29; set `OPERATOR_*` on Render before the deploy; phone check not run |
 | [V3](sessions/V3.md) | VAT consultant review | user | blocked | Answers written 2026-12-29 (D44 to D48). Waits for a VAT consultant. Needed before a VAT-registered shop, not for the pilot (D37). |
 | V18 | API: checks at the start and at sign-in | U13 | done | 2026-12-29, no migration. Before the deploy: remove `CORS_ALLOW_ORIGINS=*` from the `.env` of a server with a real domain, or the API does not start. After it everyone signs in again once. |
 | [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | done | 2026-12-29, migration 075. Also edited outside Files (user agreed): tenant_context.py and the sign-in page; also conftest.py, admin-platform.service.ts and two tests. API unit 908, integration 514, web 382 unit and 115 e2e. The Compose gateway did not install lua-resty-auto-ssl; fixed the same day, real certificate issuance not tried (tasks.md) |
-| [V20](sessions/V20.md) | Infra: transport, gateway and Compose hardening | V13 | todo |  |
+| V20 | Infra: transport, gateway and Compose hardening | V13 | done | 2026-12-30. What Render sends: not checked live |
 | [V21](sessions/V21.md) | API: encrypted gateway secrets and a fixed image | V11, V13 | done | 2026-12-29: gateway secrets encrypted, saved through the settings API (no web form); hashed lock file, no test packages in the images. Also added `scripts/make_keys.py`. Waits for the owner: `SECRETS_KEY` on Render, then `encrypt_secrets.py` |
 | [V22](sessions/V22.md) | Mobile: data on the phone | V10 | todo | 2026-12-30: code and tests done; left: the release APK build with a throwaway key. |
 | V23 | DB+API: long lists in pages, no query per row, indexes | U13, U14 | done | 2026-12-29, migration 076; release with V24 and V25. |
 | V24 | Web: paged lists and search on the server | V23 | done | 2026-12-29; release with V23 and V25. |
 | [V25](sessions/V25.md) | Mobile: a shop with many products | V23, V14, V22 | done | 2026-12-30; release with V23 and V24. A sale the server refuses leaves local stock reduced until "refresh all". |
-| [V26](sessions/V26.md) | API+infra: load check and server size | V23, V15 | todo |  |
+| V26 | API+infra: load check and server size | V23, V15 | done | 2026-12-30. 10 users: all under 1 s |
 | [V27](sessions/V27.md) | API+web+infra: smaller audit findings | V9, V18 | todo |  |
 | V28 | Web: Angular 19 or later (before 2027-03-28) | V11 | done | 2026-12-29, Angular 21. |
 | V29 | API: "Mushak 6.3" only on a VAT-registered shop's papers (before the pilot) | V2 | done | 2026-12-30, only a registered shop's A4 invoice is Mushak 6.3. |

@@ -62,12 +62,28 @@ def test_admin_list_shows_the_configured_address():
     assert row == {"subdomain": "acme", "status": "active", "storefront_url": "https://acme.shop.example"}
 
 
-def test_compose_passes_the_super_user_and_an_empty_redis_url():
+def test_compose_passes_the_super_user_and_runs_no_redis():
     compose = (Path(__file__).resolve().parents[4] / "docker-compose.yml").read_text(encoding="utf-8")
     assert "SUPERUSER_USERNAME: ${SUPERUSER_USERNAME:-}" in compose
     assert "SUPERUSER_PASSWORD_HASH: ${SUPERUSER_PASSWORD_HASH:-}" in compose
-    # ":-" would put the default back when the value is empty.
-    assert "REDIS_URL: ${REDIS_URL-redis://" in compose
+    assert "REDIS_URL: ${REDIS_URL:-}" in compose
+    assert "redis:" not in compose
+
+
+def test_no_redis_is_deployed_or_assumed(monkeypatch):
+    root = Path(__file__).resolve().parents[4]
+    assert "redis" not in (root / "render.yaml").read_text(encoding="utf-8").lower()
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    assert _settings().redis_url is None
+
+
+@pytest.mark.parametrize("gateway", ["infra/openresty/nginx.conf", "infra/render/nginx.conf"])
+def test_gateway_error_log_keeps_signatures_out(gateway):
+    conf = (Path(__file__).resolve().parents[4] / gateway).read_text(encoding="utf-8")
+    assert "limit_req_log_level info;" in conf
+    assert "location ~ ^/api/.*(checkout|/payments/ipn/)" in conf
+    assert "error_log /dev/stderr crit;" in conf
+    assert "strict-origin-when-cross-origin" not in conf
 
 
 def test_testing_mode_allows_default():
@@ -88,3 +104,40 @@ def test_require_admin_rejects_missing_key():
 
 def test_require_admin_accepts_right_key():
     _require_admin("right-key", _settings(shopper_admin_api_key="right-key"))
+
+
+LIMITS = [
+    ("staff_session_hours", 12, 1, 24),
+    ("db_pool_size", 10, 2, 50),
+    ("db_query_timeout_seconds", 30, 5, 90),
+    ("payment_hold_minutes", 30, 15, 120),
+]
+
+
+@pytest.mark.parametrize("name, default, low, high", LIMITS)
+def test_a_server_limit_has_a_default_and_a_range(monkeypatch, name, default, low, high):
+    monkeypatch.delenv(name.upper(), raising=False)
+    assert getattr(_settings(), name) == default
+    # Compose passes an unset setting as an empty string.
+    assert getattr(_settings(**{name: " "}), name) == default
+    assert getattr(_settings(**{name: str(low)}), name) == low
+    assert getattr(_settings(**{name: str(high)}), name) == high
+    for wrong in (low - 1, high + 1, "many"):
+        with pytest.raises(ValueError, match=name):
+            _settings(**{name: wrong})
+
+
+def test_every_setting_is_in_compose_the_example_and_the_deploy_notes():
+    import re
+
+    root = Path(__file__).resolve().parents[4]
+    compose, example, deploy = (
+        (root / p).read_text(encoding="utf-8") for p in ("docker-compose.yml", ".env.example", "docs/DEPLOY.md")
+    )
+    internal = {"testing", "integration_test", "jwt_algorithm", "tenant_isolation_mode"}
+    names = [n.upper() for n in Settings.model_fields if n not in internal]
+    # The two request rates are the gateway's, not the API's.
+    for name in names + ["API_RATE_PER_SECOND", "LOGIN_RATE_PER_MINUTE"]:
+        assert re.search(rf"^\s+{name}: ", compose, re.M), f"{name} is not in docker-compose.yml"
+        assert re.search(rf"^(# )?{name}=", example, re.M), f"{name} is not in .env.example"
+        assert re.search(rf"\b{name}\b", deploy), f"{name} is not in docs/DEPLOY.md"

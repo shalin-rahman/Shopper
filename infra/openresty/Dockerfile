@@ -18,9 +18,11 @@ RUN openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 \
 # Create storage dir for auto-ssl
 RUN mkdir -p /var/openresty-auto-ssl && chown nobody:nobody /var/openresty-auto-ssl
 
-COPY nginx.conf /usr/local/openresty/nginx/conf/nginx.conf
+COPY nginx.conf /usr/local/openresty/nginx/conf/nginx.conf.template
+COPY start.sh /usr/local/bin/start.sh
+RUN sh /usr/local/bin/start.sh fill
 COPY lua/ /usr/local/openresty/nginx/lua/
 
 EXPOSE 80 443
 
-CMD ["/usr/local/openresty/bin/openresty", "-g", "daemon off;"]
+CMD ["/bin/sh", "/usr/local/bin/start.sh"]

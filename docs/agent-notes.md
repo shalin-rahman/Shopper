@@ -35,7 +35,7 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 - Image `ghcr.io/cirruslabs/flutter:3.41.5` (3.50.4 does not resolve): `flutter pub get && flutter analyze && flutter test` on a copy of the tracked files, with `docs/openapi.json`, `apps/api/tests/unit/line_money.json` and `discount_vat.json`. `app_database.g.dart` is tracked: after a table change run `dart run build_runner build --delete-conflicting-outputs` in that container and copy it back.
 - A release APK there takes 7 to 15 minutes and 14 GB of Docker disk: `GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx3g"`, 3 Gradle workers. To install over an earlier APK, first copy its debug key to `/root/.android/`: each container makes its own.
 
-**Whole Compose stack:** use a throwaway project (`-p`), an `--env-file` and an override that moves the ports (`!override`); set `SHOPPER_POSTGRES_DB=shopper_verify`, both database URLs (registration needs `SHOPPER_MIGRATE_DATABASE_URL`) and `down -v` after. The API can start before the first database init ends: start it again.
+**Whole Compose stack:** use a throwaway project (`-p`), an `--env-file` and an override that moves the ports (`!override`); set `SHOPPER_POSTGRES_DB=shopper_verify`, both database URLs (registration needs `SHOPPER_MIGRATE_DATABASE_URL`) and `down -v` after.
 
 **Other:** backups, `bash infra/backup/test.sh <image>`. Render image, `infra/render/smoke.sh` in Git Bash **without** `MSYS_NO_PATHCONV`, else "the app did not start". CI results: the public GitHub REST API (job logs need sign-in).
 
@@ -59,6 +59,9 @@ These add to "Rules that broke things before" in AGENTS.md.
 - Web (Angular 21): `provideZoneChangeDetection()` in `main.ts` is needed, the app is not zoneless. `ng update` rewrites templates and `standalone` flags; revert what the upgrade does not need.
 - Web build: two identical inline `styles` strings in one file leak an esbuild context, and `ng build` writes its output but never exits. Use `host: { style: ... }` or make them differ.
 - Playwright stops with ENOSPC on a full disk. `npx ng cache clean` in `apps/shopper-web` frees the build cache.
+
+- Every staff sign-in costs one bcrypt check; the platform owner's hash is checked only for that username. A till sync computes dues only for changed customers. Keep both (D50, `scripts/load_check.py`).
+- The nginx error log cannot be reformatted and prints the request line and referrer: signed links have their own `location` with `error_log ... crit`, refused requests log at `info`, and `Referrer-Policy` stays `strict-origin`. A new signed path goes into those locations and the access-log map.
 
 ## Not tried
 Besides the phone checks (X7 in `tasks.md`): receipts on a real printer (Bangla image slices of at most 360 px, 80 mm), backups with a real S3 provider, the link check on GitHub. Before merging `drift_flutter` 0.3 (it moves to `sqlite3` 3), update over the old version on a phone and check saved data, an offline sale and sync.

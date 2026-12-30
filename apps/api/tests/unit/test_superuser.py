@@ -237,7 +237,18 @@ async def test_shop_login_checks_passwords_off_the_event_loop(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         await login(FakeCtx(conn), LoginBody(username="someone", password="wrong"))
     assert exc.value.status_code == 401
-    assert seen == ["is_superuser_login", "verify"]
+    assert seen == ["verify"]  # one check, as for the platform admin's name
+
+
+async def test_platform_admin_name_is_checked_only_against_the_settings(monkeypatch):
+    import routers.auth as auth_module
+
+    seen = []
+    monkeypatch.setattr(auth_module, "run_in_threadpool", _spy(seen))
+    with pytest.raises(HTTPException) as exc:
+        await login(FakeCtx(FakeConn()), LoginBody(username=" TestOwner ", password="wrong"))
+    assert exc.value.status_code == 401
+    assert seen == ["is_superuser_login"]
 
 
 def test_platform_login_checks_the_password_off_the_event_loop(client, monkeypatch):
@@ -255,7 +266,7 @@ def test_nginx_limits_sign_in_in_both_servers():
     conf = (Path(__file__).resolve().parents[4] / "infra" / "openresty" / "nginx.conf").read_text(
         encoding="utf-8"
     )
-    assert "limit_req_zone $binary_remote_addr zone=shopper_login:10m rate=10r/m;" in conf
+    assert "limit_req_zone $binary_remote_addr zone=shopper_login:10m rate=__LOGIN_RATE__r/m;" in conf
     assert "limit_req_status 429;" in conf
     assert conf.count("location ~ ^/api/v1/(admin/login|tenant/auth/(login|password))$ {") == 2
     assert conf.count("limit_req zone=shopper_login burst=5 nodelay;") == 2

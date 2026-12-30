@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     # Dev only: honour X-Shopper-Tenant and map localhost hosts to a tenant.
     allow_tenant_override: bool = False
     storefront_public_base_url: str | None = None
+    # Server limits. A change needs a restart.
+    staff_session_hours: int = Field(default=12, ge=1, le=24)  # one shop day
+    db_pool_size: int = Field(default=10, ge=2, le=50)  # connections of each database pool
+    web_concurrency: int = Field(default=1, ge=1, le=16)  # API worker processes
+    db_own_pool_limit: int = Field(default=10, ge=1, le=100)  # shops' own database pools, per worker
+    db_query_timeout_seconds: int = Field(default=30, ge=5, le=90)  # under the gateway's 100 s
+    # How long an unfinished online payment holds its share of an invoice.
+    payment_hold_minutes: int = Field(default=30, ge=15, le=120)
     # Days a printed invoice's QR pay link stays valid. Screen links stay at 24h.
     printed_checkout_link_days: int = Field(default=30, ge=1, le=365)
     jwt_secret_key: str = DEFAULT_DEV_JWT_SECRET
@@ -59,8 +67,7 @@ class Settings(BaseSettings):
     registration_min_seconds: int = Field(default=10, ge=0, le=86_400)
     # A new shop waits until the platform admin approves it.
     registration_approval: bool = False
-    redis_url: str | None = "redis://redis:6379/0"
-    redis_ipn_ttl_seconds: int = 86_400  # IPN replay suppression key TTL (seconds); <= 0 falls back to 86400
+    redis_url: str | None = None
     sslcommerz_store_id: str | None = None
     sslcommerz_store_password: str | None = None
     # Fernet key for the shops' own gateway secrets. Without it they cannot be saved or read.
@@ -80,9 +87,13 @@ class Settings(BaseSettings):
             return None
         return v
 
-    @field_validator("registration_daily_limit", "registration_min_seconds", "registration_approval", mode="before")
+    @field_validator(
+        "registration_daily_limit", "registration_min_seconds", "registration_approval",
+        "staff_session_hours", "db_pool_size", "web_concurrency", "db_own_pool_limit", "db_query_timeout_seconds", "payment_hold_minutes",
+        mode="before",
+    )
     @classmethod
-    def empty_registration_setting(cls, v: object, info) -> object:
+    def empty_means_default(cls, v: object, info) -> object:
         # Compose passes an unset variable as an empty string.
         if isinstance(v, str) and not v.strip():
             return cls.model_fields[info.field_name].default

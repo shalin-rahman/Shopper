@@ -40,17 +40,28 @@ def reject_reserved_username(username: str, settings: Settings) -> None:
 
 
 async def ensure_superuser_staff(conn, tenant_id: UUID, settings: Settings) -> UUID:
-    """Create or repair the super user's admin staff row in this shop and return its id."""
+    """Create or repair the super user's admin staff row in this shop and return its id.
+
+    A row of an owner of before (another name) is switched off.
+    """
     return await conn.fetchval(
         """
-        INSERT INTO tenant_data.staff (tenant_id, username, password_hash, full_name, role, is_active)
-        VALUES ($1, $2, $3, $4, 'admin', true)
-        ON CONFLICT (tenant_id, username) DO UPDATE
-        SET password_hash = EXCLUDED.password_hash,
-            role = 'admin',
-            is_active = true,
-            updated_at = now()
-        RETURNING id
+        WITH owner AS (
+            INSERT INTO tenant_data.staff
+                (tenant_id, username, password_hash, full_name, role, is_active, is_platform_owner)
+            VALUES ($1, $2, $3, $4, 'admin', true, true)
+            ON CONFLICT (tenant_id, username) DO UPDATE
+            SET password_hash = EXCLUDED.password_hash,
+                role = 'admin',
+                is_active = true,
+                is_platform_owner = true,
+                updated_at = now()
+            RETURNING id
+        ), former AS (
+            UPDATE tenant_data.staff SET is_active = false, updated_at = now()
+            WHERE tenant_id = $1 AND is_platform_owner AND is_active AND id <> (SELECT id FROM owner)
+        )
+        SELECT id FROM owner
         """,
         tenant_id,
         settings.superuser_username.strip().lower(),

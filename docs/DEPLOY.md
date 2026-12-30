@@ -10,12 +10,14 @@
    - `DATABASE_URL`: Main connection pool.
    - `MIGRATE_DATABASE_URL`: Migrator role connection.
    - `REDIS_URL`: Optional. Only the health check uses Redis today. An empty value turns Redis off.
-   - `REDIS_IPN_TTL_SECONDS`: Not used yet. Keep the default, 86400.
+   - `STAFF_SESSION_HOURS`, `DB_POOL_SIZE`, `DB_QUERY_TIMEOUT_SECONDS`, `PAYMENT_HOLD_MINUTES`: Optional limits; empty uses the default. Hours a staff sign-in lasts (default 12, 1 to 24); database connections of one API process (default 10, 2 to 50); seconds one query may take (default 30, 5 to 90); minutes an online payment holds its invoice against counter payments and returns (default 30, 15 to 120). The API refuses to start with a value outside these.
+   - `WEB_CONCURRENCY`, `DB_OWN_POOL_LIMIT`: Optional. API processes (default 1, 1 to 16) and, in each, the shops with their own database that may have connections open at once (default 10, 1 to 100). See "Workers and connections".
+   - `API_RATE_PER_SECOND`, `LOGIN_RATE_PER_MINUTE`: Optional gateway limits for one visitor's address: API requests a second (default 30) and sign-ins a minute (default 10). A value that is not a whole number above 0 stops the gateway's start and is named.
    - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard, at least 32 characters: the API refuses to start with a shorter one. Empty turns the key off.
    - `TRIAL_DAYS`: Optional, empty by default. A number (1 to 3650) gives each newly registered shop a free trial of that many days; empty gives no end date.
    - `REGISTRATION_DAILY_LIMIT`, `REGISTRATION_MIN_SECONDS`: Optional. New shops one address may register in a day (default 3) and the seconds it waits between two tries (default 10). Above them `/register` answers 429.
    - `REGISTRATION_APPROVAL`: Optional, default `false`. `true`: a new shop is `pending` and cannot sign in until the platform owner sets it to Trialing (approve) or Refused on the platform admin page.
-   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Required. The platform owner's name and bcrypt hash; there is no built-in login. It works in every shop and at `POST /v1/admin/login`, so use a long random password. In `.env` keep single quotes around the hash, or Docker Compose damages it (not in the Render dashboard: no quotes there). `.env.example` shows how to make one. The API refuses to start when either is missing, when the hash is not whole, or when it is for the password that this public repository once contained. To change the password, change the hash and restart: the old one stops working in every shop. Keep the name: under a new name the old owner account stays an admin in each shop where it signed in, until the shop's admin switches it off (V15).
+   - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: Required. The platform owner's name and bcrypt hash; there is no built-in login. It works in every shop and at `POST /v1/admin/login`, so use a long random password. In `.env` keep single quotes around the hash, or Docker Compose damages it (not in the Render dashboard: no quotes there). `.env.example` shows how to make one. The API refuses to start when either is missing, when the hash is not whole, or when it is for the password that this public repository once contained. To change the password, change the hash and restart: the old one stops working in every shop. After a change of the name, the owner's next sign-in in a shop switches the old name's account off there.
    - `OPERATOR_BRAND`, `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_PHONE`, `OPERATOR_SUPPORT_HOURS_EN`, `OPERATOR_SUPPORT_HOURS_BN`: Who runs this server. Everyone can read them on `/privacy` and `/terms` and at `GET /v1/platform-info`, so give only what may be public. An empty one is left out; without a name and an email the pages say that the operator has not given its details. Set them before shops register: those pages are what a shop agrees to.
    - `JWT_SECRET_KEY`: Required. The API refuses to start with an empty or weak value.
    - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`: Platform SSLCommerz keys, used when a shop has not saved its own keys in its settings. Leave empty to have no platform fallback.
@@ -41,11 +43,15 @@
    ```bash
    docker compose up -d --build
    ```
+   - **With a real `PLATFORM_ROOT_DOMAIN`** (its last part is a public name such as `.com` or `.shop`, not `localhost`, `.local`, `.test` or an IP address) the start stops until `SHOPPER_POSTGRES_PASSWORD`, `SHOPPER_APP_PASSWORD`, `SHOPPER_MIGRATE_PASSWORD` and `SHOPPER_DATABASE_URL` are set and none contains `change_me`. On a database that exists already, change the passwords in PostgreSQL first (`ALTER ROLE ... PASSWORD`): `.env` alone does not change them.
+   - **Port 80** then only answers certificate checks and redirects to HTTPS. A local setup without a real domain keeps serving on port 80.
+   - **Ports** 5432 and 8000 listen on `127.0.0.1` only; from another machine use an SSH tunnel. Compose runs no Redis: set `REDIS_URL` to one of your own to have `/api/health` check it.
 2. **Apply Migrations** (01 to 058). Apply them before the new API version takes requests: without 041 every new sale fails (`invoices.created_by`), without 042 every signed-in staff request fails (`staff.sessions_valid_from`), and without 043 every payment, collection and refund on an invoice fails, online payments included (`invoice_refunds`).
    - **Deploy the web app together with the API that needs 043.** Collections now name an invoice. A web build from before session S4 does not send one, so its collection form is refused (422).
    - 076 and its API return long lists in pages. Release them together with the web and till builds that page (plan sessions V23 to V25); older ones show only the first 100 rows of a list.
    - 077 and its API work out VAT after the bill discount. Release the web and till builds with them; an older till keeps the old rule and its sales are still accepted.
    - 078 adds the VAT form, 6.3 address and till-receipt settings; apply it before the new API. An older till keeps printing a plain receipt.
+   - 079 switches off the staff rows of earlier platform owner names.
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.
    - 033 fixes stock-in. Since 013, every stock-in failed on a real database. 033 also gives each product that has stock but no cost layer one layer at its average or buy price, so its sales are no longer costed at 0.
@@ -98,7 +104,7 @@
    **A shop with its own database** (admin, `POST /v1/admin/tenants/provision-db`) needs a role that may create databases. `shopper_migrate` may not, and the API then answers 503. In Compose, set `SHOPPER_MIGRATE_DATABASE_URL` to the database owner's URL while doing this. Suspend the shop first; the API refuses a shop that can still sell (409). One call creates the database, applies the migrations, copies every row, compares the counts and only then switches the shop. If it fails, the shop stays on the shared database. Set the shop active again afterwards. The old rows stay in the shared database, unused. `run_migrations.py`, run as above with the database owner, updates the shared database first and then every shop's own database.
 
 ## Render and Neon
-An alternative to the VPS stack. `render.yaml` describes one web service (the web app and the API in one container, `infra/render/Dockerfile`) and a small Redis. The database is on Neon. Render provides TLS, so OpenResty is not used.
+An alternative to the VPS stack. `render.yaml` describes one web service (the web app and the API in one container, `infra/render/Dockerfile`). The database is on Neon. Render provides TLS, so OpenResty is not used.
 
 1. In Neon, create a **new, empty** project in Singapore (`aws-ap-southeast-1`), next to the Render region. Use its default database, or add one owned by `neondb_owner` (for example `shopper_preprod`); the start does not create it. Copy the connection string of the owner (`neondb_owner`) for that database. Do not add `shopper_app` or `shopper_migrate` in the Neon console: roles made there get extra rights, and the start refuses them.
 2. In Render, choose New > Blueprint and pick this repository. Render asks for:
@@ -106,23 +112,25 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
    - `SUPERUSER_USERNAME`, `SUPERUSER_PASSWORD_HASH`: the platform owner's name and password hash, without quotes. See the list above. The start stops without them.
    - the seven `OPERATOR_*` values: who runs the platform, shown on the legal pages. See the list above. Render asks only when the Blueprint is created: on a service that already runs, add them under Environment.
 
-   `TRIAL_DAYS` is optional: add it in the dashboard under the service's Environment to give new shops a trial. The `REGISTRATION_*` settings above are added the same way.
+   `TRIAL_DAYS` is optional: add it in the dashboard under the service's Environment to give new shops a trial. The `REGISTRATION_*` settings and the limits above are added the same way.
    Render generates `JWT_SECRET_KEY`, `SHOPPER_ADMIN_API_KEY` and the two role passwords.
 3. Every start applies new migrations before the API takes requests. If one fails, the deploy fails and the old version keeps running. Take a Neon branch or backup before a release that rewrites data.
 4. **Own domain** (needed for more than one shop): in the Render service add the root domain and `*.<root>` as custom domains, then set `PLATFORM_ROOT_DOMAIN=<root>`. `STOREFRONT_PUBLIC_BASE_URL` follows from it. Render requires the root domain to point to it as well.
    **Without a domain** exactly one shop works: register it with the first part of the Render address as its subdomain (`my-shop` for `my-shop.onrender.com`), at `/register`. A shop with another code, such as the built-in `demo`, is listed on the platform admin page but cannot be opened there. The pilot runs this way, with one shop under the code `shopper-ksuo` (D37); check the live deploy (master plan X4) before adding a second shop.
 5. Optional settings from the list above (`SSLCOMMERZ_*`, `SECRETS_KEY`, `PRINTED_CHECKOUT_LINK_DAYS`) are added in the Render dashboard. Keep a filled-in copy of the settings in `.env.preprod` in the project root if you want one; git ignores every `.env.*` file except `.env.example`.
 
-- If a deploy fails with `failed to read dockerfile: open Dockerfile`, the service is probably not using `render.yaml` (made with New > Web Service instead of Blueprint): there is no Dockerfile in the project root. Create it as a Blueprint, or set Root Directory empty, Dockerfile Path `./infra/render/Dockerfile` and Docker Build Context `.` in the service settings, and add the settings from `render.yaml` and a Redis yourself.
+- If a deploy fails with `failed to read dockerfile: open Dockerfile`, the service is probably not using `render.yaml` (made with New > Web Service instead of Blueprint): there is no Dockerfile in the project root. Create it as a Blueprint, or set Root Directory empty, Dockerfile Path `./infra/render/Dockerfile` and Docker Build Context `.` in the service settings, and add the settings from `render.yaml` yourself.
 - If a deploy stops with `Set <NAME> in the Render dashboard`, that setting is missing in the service: add it under Environment and deploy again. Render does not read `.env.preprod`.
-- **Redis** (optional) is a free Render Key Value instance. The Blueprint creates it as `shopper-redis` and fills in `REDIS_URL`. For a service made by hand:
-  1. Choose New > Key Value, name `shopper-redis`, the same region as the web service (Singapore), plan Free.
-  2. Copy its **internal** URL (`redis://red-xxxx:6379`) and add it to the web service as `REDIS_URL`. The internal URL works only inside Render, in the same region. Do not open external access.
-  3. Deploy, then open `/api/health` on a shop's address: `redis` must be `up`.
+- **Redis** is not used on Render; leave `REDIS_URL` unset (`/api/health` shows `redis: not_configured`). A service made from an earlier `render.yaml` still has one, and a new Blueprint sync does not remove it: delete the `REDIS_URL` variable of the web service first, deploy, then delete the `shopper-redis` Key Value instance. A `REDIS_URL` that points to a deleted instance makes `/api/health` fail.
+- **After a deploy, check that a visitor cannot choose their own address** (the sign-in limit counts by `CF-Connecting-IP`). From your own computer, send 10 quick sign-ins with a different made-up header each:
 
-  Only the health check uses Redis today. Repeated payment notifications (IPN) are handled in the database, not in Redis. To run without Redis, set `REDIS_URL` to an empty value: `/api/health` then shows `redis: not_configured`. If the setting is missing, the API tries `redis://redis:6379/0` (the Docker Compose address), logs `Redis unavailable` and continues.
+  ```bash
+  for i in $(seq 1 10); do curl -s -o /dev/null -w "%{http_code}\n" -X POST https://<service>.onrender.com/api/v1/tenant/auth/login -H "CF-Connecting-IP: 203.0.113.$i" -H "Content-Type: application/json" -d "{}"; done
+  ```
+
+  Some `429` answers (or Cloudflare refusing the requests) means the header cannot be forged. If none is `429`, the header is trusted: do not rely on the sign-in limit until that is fixed.
 - Render deploys the `dev` branch after its GitHub checks pass (`autoDeployTrigger: checksPass`).
-- The free plan sleeps after 15 minutes without visitors and takes about a minute to wake, which includes payment callbacks. Use a paid plan for a real shop. It also has little memory (512 MB; not yet tried with this image) and allows one free Redis (Key Value) per workspace.
+- The free plan sleeps after 15 minutes without visitors and takes about a minute to wake, which includes payment callbacks. Use a paid plan for a real shop. It also has little memory (512 MB; not yet tried with this image).
 - Render checks `/healthz`, which runs no query so that Neon can sleep. For the database status open `/api/health` on a shop's address.
 - Giving a shop its own database (admin) does not work here: `shopper_migrate` may not create databases.
 - `infra/render/smoke.sh <image>` tests the image against a throwaway PostgreSQL whose owner is not a superuser, like Neon's. CI runs it on every push. It has not yet been run on Render and Neon themselves.
@@ -132,9 +140,40 @@ An alternative to the VPS stack. `render.yaml` describes one web service (the we
 - The gateway (OpenResty) keeps a root master process, to open ports 80 and 443; its workers run as `nobody`. The certificate folder `/var/openresty-auto-ssl` (volume `openresty_acme`) must stay writable by `nobody`.
 
 ## Time limits and caching
-- Nothing waits without an end. A query of the API stops after 30 seconds (`QUERY_TIMEOUT` in `apps/api/core/db.py`), as does waiting for a lock in registration and platform admin; the answer is then 503. The gateway waits 100 seconds for the API on Render (nginx's default of 60 on the VPS stack), the web app 60 seconds for a page's data and 120 for a save, the phone 75 for sign-in, products and sending sales and 20 for the rest.
+- Nothing waits without an end. A query of the API stops after 30 seconds (`DB_QUERY_TIMEOUT_SECONDS`), as does waiting for a lock in registration and platform admin; the answer is then 503. The gateway waits 100 seconds for the API on Render (nginx's default of 60 on the VPS stack), the web app 60 seconds for a page's data and 120 for a save, the phone 75 for sign-in, products and sending sales and 20 for the rest.
 - The phone sends waiting sales 50 at a time and marks each batch as sent, so a lost connection continues where it stopped.
 - Browsers keep built files (hash in the name) for a year and check the page and the texts in `/assets/` on every visit, so a new version shows at once.
+
+## Workers and connections
+
+Each API process (`WEB_CONCURRENCY` of them) opens its own connections:
+
+- up to `DB_POOL_SIZE` (default 10) to the main database,
+- up to 5 more with `MIGRATE_DATABASE_URL`,
+- for shops with their own database, up to `DB_OWN_POOL_LIMIT` pools of `DB_POOL_SIZE` each. A pool unused for 10 minutes is closed at the next request for such a shop. When all are busy, one more shop gets 503 and may try again.
+
+`WEB_CONCURRENCY` times this total must fit the connections the database allows (PostgreSQL's default is 100), with some left for migrations and backups. With the defaults and no own databases that is 15 a process.
+
+### Load check
+
+`apps/api/scripts/load_check.py` times sign-in, product search, a sale, till sync and day end with 1, 10 and 50 users. It runs only against a local API on the scratch database `shopper_verify`, and adds staff and sales to the shop. Make the shop with `scripts/seed_large.py`, then in `apps/api`:
+
+```bash
+DATABASE_URL=postgresql://.../shopper_verify python scripts/load_check.py --shop <subdomain>
+```
+
+The target is a p95 under 1 s at 10 users. On 2026-12-30, on a development PC (API and database in Docker, 8 CPUs, 1 worker, pool 10; shop with 20,000 products, 5,000 customers and 100,000 bills), seconds, median / p95:
+
+| Operation | 1 user | 10 users | 50 users |
+|---|---|---|---|
+| Sign-in | 0.32 / 0.33 | 0.47 / 0.75 | 1.44 / 3.44 |
+| Product search | 0.09 / 0.09 | 0.20 / 0.26 | 0.86 / 4.44 |
+| Sale: draft | 0.03 / 0.04 | 0.07 / 0.22 | 0.56 / 3.57 |
+| Sale: issue | 0.03 / 0.06 | 0.09 / 0.22 | 0.86 / 4.66 |
+| Till sync (changes only) | 0.15 / 0.18 | 0.37 / 0.48 | 1.17 / 6.24 |
+| Day end | 0.07 / 0.19 | 0.21 / 0.33 | 0.55 / 3.87 |
+
+A phone's first sync, the whole shop, took 1.2 s with nobody else working. No request failed.
 
 ## Published images
 After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `shopper-web`, `shopper-openresty` and `shopper-render` to `ghcr.io/shalin-rahman/`, tagged `latest` and with the commit. No secrets are needed. New packages are private until made public in the GitHub package settings.
@@ -157,11 +196,11 @@ After all tests pass on `dev`, `main` or `master`, CI publishes `shopper-api`, `
   - Exit 0: all equal. Exit 1: a difference was found. Exit 2: something could not be checked (a missing setting, a database that does not open, a role that row-level security filters, an unknown shop); the other shops are still checked.
   - On exit 1, change nothing by hand. Keep the output, look for the first journal of the day the difference began (Accounting, or `ledger_entries` by `created_at`), and report both. A shop that took an online payment in another currency before 049 shows a difference on `1100` or `2300`, because such money is not in the books.
 
-- **Bangla receipts**: the Mushak 6.3 and receipt PDFs (`?lang=bn`) use Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels. Customer and supplier statements use the same font, and `uharfbuzz` to join the letters.
-
+- **Bangla receipts**: the Mushak 6.3 and receipt PDFs (`?lang=bn`) use Noto Sans Bengali from the `fonts-noto-core` package in the API image. On a host without that font the PDF falls back to English labels. Customer and supplier statements use the same font, and `uharfbuzz` to join the letters. The error log does not show requests the limit refused (the access log has their 429), nor upstream errors of checkout and payment notification addresses: it cannot be reformatted, so it would keep the signature.
 - **Security headers**: `curl -I https://<shop>.<domain>/` must show `Strict-Transport-Security` and `Content-Security-Policy`, and `/api/docs` must answer 404. Browsers remember HSTS for a year: a domain that has sent it must keep working HTTPS.
 - **Sign-in limit**: 5 wrong passwords for one account from one address within 15 minutes make that address wait 15 minutes; 50 from all addresses within an hour make the account wait everywhere. To help a user at once, reset their password on the staff page. The API trusts the address in `X-Real-IP`, which both gateways overwrite. Compose also publishes the API on port 8000: close that port in the firewall, because a direct caller can forge the address there.
-- **Request size**: the API refuses a request body over 2 MB with 413; the product import keeps its own limit of 1 MB.
+- **Gateway**: `curl -I http://<shop>.<domain>/` must answer 308 to HTTPS, with no version in `Server`. TLS 1.2 and 1.3 only. The access logs leave out the query of checkout and payment notification addresses, and of referring pages; the API writes no access log of its own. A gateway line about a refused or failed request (`limiting requests`, `upstream`) can still show the whole address.
+- **Request size**: the gateway and the API refuse a request body over 2 MB with 413; the product import keeps its own limit of 1 MB.
 - **After the first deploy of V18** (tokens must name their user): everyone signs in again once. Pay links printed before it keep working; the code that accepts them can be removed after 2028-01-31 (`OLD_SIGNATURE_UNTIL` in `services/checkout_link.py`).
 - **Shop logos** must be uploaded in the settings. A logo saved as an `http(s)://` address is blocked by the content security policy and does not show.
 

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import os
+from pathlib import Path
 from uuid import uuid4
 
 import jwt
 import pytest
 
 from conftest import SUPERUSER_NAME, SUPERUSER_PASSWORD
+from core.config import clear_settings_cache
 from tests.integration.seed import drop_tenant, seed_demo
 from tests.integration.test_pos_e2e import _migrate_dsn, live_settings  # noqa: F401
 from tests.integration.test_sale_integrity import _product, shop  # noqa: F401
@@ -197,3 +199,79 @@ async def test_change_log_names_the_staff_member(shop):  # noqa: F811
                 "UPDATE tenant_data.products SET updated_at = now() WHERE id = $1::uuid", product_id
             )
         assert await last_name() == "system"
+
+
+@pytest.fixture
+def changed_limits(live_settings, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("STAFF_SESSION_HOURS", "2")
+    monkeypatch.setenv("DB_POOL_SIZE", "2")
+    clear_settings_cache()
+
+
+async def test_a_session_ends_after_the_set_hours_and_a_small_pool_serves(changed_limits, shop):  # noqa: F811
+    client, _, _ = shop
+    _, _, headers = await _staff(client, "manager")
+    token = headers["Authorization"].split()[1]
+    claims = jwt.decode(token, options={"verify_signature": False})
+    assert abs(claims["exp"] - claims["iat"] - 2 * 3600) < 60
+
+    from main import app
+
+    assert app.state.db_pool.get_max_size() == 2
+    answers = await asyncio.gather(*(_status(client, headers) for _ in range(20)))
+    assert answers == [200] * 20
+
+
+async def _rows(db, tenant):
+    return {
+        r["username"]: (r["is_platform_owner"], r["is_active"])
+        for r in await db.fetch(
+            "SELECT username, is_platform_owner, is_active FROM tenant_data.staff WHERE tenant_id = $1",
+            tenant,
+        )
+    }
+
+
+async def test_the_old_owner_name_is_out_after_a_change(shop, monkeypatch):  # noqa: F811
+    client, db, tenant = shop
+    old = _auth(await _login(client, **OWNER))
+    made = await client.post(
+        "/v1/tenant/staff",
+        json={"username": "lookalike", "password": PASSWORD, "role": "admin",
+              "full_name": "Platform Super User"},
+    )
+    assert made.status_code == 201, made.text
+
+    monkeypatch.setenv("SUPERUSER_USERNAME", "newowner")
+    clear_settings_cache()
+    # Refused before the new name has signed in here, and after.
+    assert (await _login(client, **OWNER)).status_code == 401
+    new = _auth(await _login(client, "newowner", SUPERUSER_PASSWORD))
+    assert (await _login(client, **OWNER)).status_code == 401
+    assert await _status(client, old) == 401
+    assert await _status(client, new) == 200
+    assert (await _login(client, "lookalike")).status_code == 200
+    rows = await _rows(db, tenant)
+    assert rows[SUPERUSER_NAME] == (True, False)
+    assert rows["newowner"] == (True, True)
+    assert rows["lookalike"] == (False, True)
+
+
+async def test_the_migration_marks_only_rows_no_staff_member_made(shop):  # noqa: F811
+    client, db, tenant = shop
+    made = await client.post(
+        "/v1/tenant/staff",
+        json={"username": "typed", "password": PASSWORD, "role": "admin",
+              "full_name": "Platform Super User"},
+    )
+    assert made.status_code == 201, made.text
+    await db.execute(
+        "INSERT INTO tenant_data.staff (tenant_id, username, password_hash, full_name, role)"
+        " VALUES ($1, 'formerowner', 'x', 'Platform Super User', 'admin')",
+        tenant,
+    )
+    sql = (Path(__file__).resolve().parents[4] / "database" / "migrations" / "079_owner_staff.sql")
+    await db.execute(sql.read_text(encoding="utf-8"))
+    rows = await _rows(db, tenant)
+    assert rows["formerowner"][0] is True
+    assert rows["typed"][0] is False

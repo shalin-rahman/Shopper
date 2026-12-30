@@ -58,10 +58,13 @@ async def test_a_shops_own_pool_has_the_query_limit(monkeypatch):
     monkeypatch.setattr(db, "DEDICATED_POOLS", {})
     monkeypatch.setattr(
         db, "get_settings",
-        lambda: SimpleNamespace(normalize_dsn=lambda dsn: dsn, database_url="postgresql://u:p@h/main"),
+        lambda: SimpleNamespace(
+            normalize_dsn=lambda dsn: dsn, database_url="postgresql://u:p@h/main",
+            db_pool_size=7, db_query_timeout_seconds=12, db_own_pool_limit=10,
+        ),
     )
     await db.get_tenant_pool(None, "shop_db")
-    assert seen["command_timeout"] == db.QUERY_TIMEOUT
+    assert (seen["max_size"], seen["command_timeout"]) == (7, 12)
 
 
 @pytest.mark.parametrize(

@@ -18,18 +18,10 @@
 
 ## Open (in the order of the master plan Tracker)
 - [ ] U10: Gate: a grocery and a cloth shop.
-- [ ] V15: server limits as settings, old owner accounts.
 - [ ] Gateway certificates: the Compose gateway now installs `lua-resty-auto-ssl` and starts, but getting a real certificate on a public domain has not been tried (start with `LETSENCRYPT_STAGING=1`). CI runs only `openresty -t`, which does not catch a start failure in `init_by_lua`.
-- [ ] V20: HTTPS redirect, gateway settings, Compose ports and passwords.
-  - [ ] OpenResty serves sign-in over plain HTTP, shows its version and sets no TLS versions: redirect, hide, TLS 1.2 and 1.3.
-  - [ ] Access logs keep checkout link signatures: log the path only.
-  - [ ] Render takes the visitor address from a header that may be forged: trust only a safe one.
-  - [ ] Compose opens database, Redis (no password) and API ports to all, with default passwords: bind to localhost, require passwords.
-  - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
+- [ ] V20 follow-up: check on Render that a visitor cannot set `CF-Connecting-IP` (`docs/DEPLOY.md`, "Render and Neon").
+- [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
 - [ ] V22: data on the phone. Code and tests are done (no Android backup, `https` only in release, till customers in the local database, obfuscated builds); left: one release APK build with a throwaway key.
-- [ ] V26: load check, workers and connection pools.
-  - [ ] One API worker, 10 connections, own-database pools never closed: make them limits and settings.
-  - [ ] No load check exists: run one at 1, 10 and 50 users.
 - [ ] V27: smaller audit findings.
   - [ ] Staff passwords need only 8 characters; common ones are accepted.
   - [ ] The admin API key has no attempt limit.

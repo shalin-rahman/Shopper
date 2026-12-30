@@ -118,9 +118,35 @@ async def prepare_database(owner_url: str, app_password: str, migrate_password: 
         await conn.close()
 
 
+def nginx_conf(template: str, env: dict[str, str]) -> str:
+    """The gateway's configuration with the port and the request limits filled in."""
+    rates = {}
+    for name, default in (("API_RATE_PER_SECOND", "30"), ("LOGIN_RATE_PER_MINUTE", "10")):
+        value = (env.get(name) or "").strip() or default
+        if not (value.isascii() and value.isdigit() and int(value) > 0):
+            raise SystemExit(f"{name} must be a whole number above 0, not {value!r}")
+        rates[name] = value
+    return (
+        template.replace("__PORT__", str(int(env.get("PORT") or 10000)))
+        .replace("__API_RATE__", rates["API_RATE_PER_SECOND"])
+        .replace("__LOGIN_RATE__", rates["LOGIN_RATE_PER_MINUTE"])
+    )
+
+
+def workers(env: dict[str, str]) -> str:
+    """How many API processes to run. DEPLOY.md: workers times pool must fit the database."""
+    value = (env.get("WEB_CONCURRENCY") or "").strip() or "1"
+    if not (value.isascii() and value.isdigit() and 1 <= int(value) <= 16):
+        raise SystemExit(f"WEB_CONCURRENCY must be a whole number from 1 to 16, not {value!r}")
+    return str(int(value))
+
+
 def main() -> int:
     env = dict(os.environ)
     child_env = api_env(env)
+    # Before the migrations, so a bad limit stops the start at once.
+    gateway = nginx_conf(NGINX_TEMPLATE.read_text(encoding="utf-8"), env)
+    count = workers(env)
     asyncio.run(
         prepare_database(
             direct_url(env["OWNER_DATABASE_URL"]),
@@ -129,12 +155,11 @@ def main() -> int:
         )
     )
 
-    port = int(env.get("PORT") or 10000)
     conf = Path("/tmp/nginx.conf")
-    conf.write_text(NGINX_TEMPLATE.read_text(encoding="utf-8").replace("__PORT__", str(port)), encoding="utf-8")
+    conf.write_text(gateway, encoding="utf-8")
 
     children = [
-        subprocess.Popen(["uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000"], env=child_env),
+        subprocess.Popen(["uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000", "--no-access-log", "--workers", count], env=child_env),
         subprocess.Popen(["nginx", "-e", "/dev/stderr", "-c", str(conf), "-g", "daemon off;"], env={"PATH": env.get("PATH", "")}),
     ]
     stopping = False

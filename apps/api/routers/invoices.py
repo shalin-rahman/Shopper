@@ -47,7 +47,7 @@ from services.ledger import RECEIVABLE, post_money, post_sale
 from services.packs import find_pack, piece_price, require_active
 from services.party import credit_exceeded, lock_customers
 from services.payment_settlement import (
-    PENDING_PAYMENT_HOLD,
+    payment_hold,
     drawer_branch,
     lock_invoice,
     request_id_used,
@@ -622,7 +622,7 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
                 WHERE invoice_id = $1 AND status = 'pending' AND created_at > now() - $2::interval
                 """,
                 id,
-                PENDING_PAYMENT_HOLD,
+                payment_hold(),
             )
             if pending:
                 raise HTTPException(status_code=409, detail="A payment for this invoice is still in progress")
@@ -681,7 +681,7 @@ async def _refuse_replace(conn, invoice) -> None:
     if await conn.fetchval(
         "SELECT 1 FROM tenant_data.payments WHERE invoice_id = $1 AND (status = 'completed'"
         " OR (status = 'pending' AND created_at > now() - $2::interval)) LIMIT 1",
-        invoice["id"], PENDING_PAYMENT_HOLD,
+        invoice["id"], payment_hold(),
     ):
         raise HTTPException(status_code=409, detail="An invoice paid online cannot be edited")
 

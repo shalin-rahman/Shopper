@@ -51,3 +51,36 @@ def test_a_missing_setting_stops_the_start(missing):
 def test_the_api_role_cannot_be_the_owner():
     with pytest.raises(SystemExit, match="owner"):
         start.api_env({**ENV, "OWNER_DATABASE_URL": NEON.replace("neondb_owner", "shopper_app")})
+
+
+TEMPLATE = (ROOT / "infra" / "render" / "nginx.conf").read_text(encoding="utf-8")
+
+
+def test_the_gateway_gets_the_port_and_the_default_rates():
+    conf = start.nginx_conf(TEMPLATE, {"PORT": "1234", "API_RATE_PER_SECOND": ""})
+    assert "listen 1234" in conf
+    assert "rate=30r/s;" in conf and "zone=shopper_login:10m rate=10r/m;" in conf
+    assert "__" not in conf
+
+
+def test_the_gateway_gets_changed_rates():
+    conf = start.nginx_conf(TEMPLATE, {"API_RATE_PER_SECOND": "50", "LOGIN_RATE_PER_MINUTE": "3"})
+    assert "rate=50r/s;" in conf and "zone=shopper_login:10m rate=3r/m;" in conf
+
+
+@pytest.mark.parametrize("name", ["API_RATE_PER_SECOND", "LOGIN_RATE_PER_MINUTE"])
+@pytest.mark.parametrize("wrong", ["0", "-1", "1.5", "ten"])
+def test_a_wrong_rate_stops_the_start(name, wrong):
+    with pytest.raises(SystemExit, match=name):
+        start.nginx_conf(TEMPLATE, {name: wrong})
+
+
+def test_one_worker_unless_asked_for_more():
+    assert start.workers({}) == start.workers({"WEB_CONCURRENCY": " "}) == "1"
+    assert start.workers({"WEB_CONCURRENCY": "4"}) == "4"
+
+
+@pytest.mark.parametrize("wrong", ["0", "17", "two", "-1", "1.5"])
+def test_a_bad_worker_count_stops_the_start(wrong):
+    with pytest.raises(SystemExit, match="WEB_CONCURRENCY"):
+        start.workers({"WEB_CONCURRENCY": wrong})

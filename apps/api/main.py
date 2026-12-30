@@ -17,7 +17,6 @@ from routers.platform_billing import router as platform_billing_router
 from routers.platform_reports import router as platform_reports_router
 from services import error_reports
 from core.config import get_settings
-from core.db import QUERY_TIMEOUT
 from redis_client import close_redis, connect_redis
 from routers.customers import router as customers_router
 from core.host_tenant import subdomain_from_host as host_subdomain
@@ -150,7 +149,9 @@ async def lifespan(app: FastAPI):
         return
 
     dsn = settings.normalize_dsn(settings.database_url)
-    pool = await asyncpg.create_pool(dsn, min_size=1, max_size=10, command_timeout=QUERY_TIMEOUT)
+    # No single query of a request may run or wait for a lock longer than this.
+    limit = settings.db_query_timeout_seconds
+    pool = await asyncpg.create_pool(dsn, min_size=1, max_size=settings.db_pool_size, command_timeout=limit)
     app.state.db_pool = pool
 
     mig = settings.migrate_database_url
@@ -160,7 +161,7 @@ async def lifespan(app: FastAPI):
             settings.normalize_dsn(mig),
             min_size=1,
             max_size=5,
-            server_settings={"lock_timeout": f"{QUERY_TIMEOUT}s"},
+            server_settings={"lock_timeout": f"{limit}s"},
         )
         app.state.migrate_pool = migrate_pool
     else:

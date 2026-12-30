@@ -19,7 +19,7 @@ from services.buyer import link_customer
 from services.invoice_lines import _split_discount, share_discount
 from services.ledger import RECEIVABLE, post_money, post_sale
 from services.packs import check_count, piece_price
-from services.party import CUSTOMER, credit_exceeded, lock_customers, parties_with_dues
+from services.party import CUSTOMER, credit_exceeded, lock_customers, parties_with_dues, party_with_dues
 from services.shop_print import till_papers
 from services.stock import lock_levels, lock_products, record_movement
 from services.units import QTY_LIMIT, allows_decimal, check_qty, line_money, round_bill, shop_rounding
@@ -247,6 +247,21 @@ _CHANGED_CUSTOMERS = """
 """
 
 
+# Above this many, one query for every customer's dues is quicker than one for each.
+_DUES_ONE_BY_ONE = 30
+
+
+async def _sync_customers(conn, since: datetime | None) -> list:
+    """All customers, or with since the changed ones. Dues take long to work out, so only for those sent."""
+    if since is None:
+        return await parties_with_dues(conn, CUSTOMER, "code")
+    changed = {r["id"] for r in await conn.fetch(_CHANGED_CUSTOMERS, since)} - {None}  # None: a walk-in bill
+    if len(changed) <= _DUES_ONE_BY_ONE:
+        rows = [await party_with_dues(conn, CUSTOMER, i) for i in changed]
+        return sorted(rows, key=lambda c: c["code"])
+    return [c for c in await parties_with_dues(conn, CUSTOMER, "code") if c["id"] in changed]
+
+
 @router.get("/sync")
 async def pos_sync_data(
     ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep,
@@ -301,10 +316,8 @@ async def sync_payload(ctx, branch, since: datetime | None = None) -> dict:
         settings = await conn.fetchrow("SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id)
         own_branch = await conn.fetchrow("SELECT * FROM tenant_data.branches WHERE id = $1", branch_id)
         decimals = await shop_rounding(conn, ctx.tenant_id)
-        customers = await parties_with_dues(conn, CUSTOMER, "code")
+        customers = await _sync_customers(conn, since)
         if since is not None:
-            changed = {r["id"] for r in await conn.fetch(_CHANGED_CUSTOMERS, since)}
-            customers = [c for c in customers if c["id"] in changed]
             removed = {
                 "products": [r["id"] for r in await conn.fetch(
                     f"SELECT p.id FROM tenant_data.products p LEFT JOIN tenant_data.stock_levels sl"

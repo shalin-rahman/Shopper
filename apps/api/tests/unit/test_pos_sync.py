@@ -134,3 +134,26 @@ async def test_sync_sends_how_long_sales_stay_on_the_phone():
 @pytest.mark.asyncio
 async def test_the_till_gets_the_limit_for_the_buyers_number():
     assert (await sync_payload(Ctx(Conn()), Branch()))["buyer_number_from"] == Decimal("200000")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed, asked", [([None], []), ([UUID(int=2), None, UUID(int=1)], [1, 2])])
+async def test_sync_works_out_dues_only_for_changed_customers(monkeypatch, changed, asked):
+    import routers.pos as pos
+
+    async def one(conn, party, party_id):
+        return {"id": party_id, "code": f"C{party_id.int}"}
+
+    async def everyone(conn, party, order_by):
+        raise AssertionError("dues of every customer were worked out")
+
+    class Changed:
+        async def fetch(self, sql, *args):
+            return [{"id": i} for i in changed]
+
+    monkeypatch.setattr(pos, "party_with_dues", one)
+    monkeypatch.setattr(pos, "parties_with_dues", everyone)
+
+    rows = await pos._sync_customers(Changed(), "2026-12-30")
+
+    assert [r["id"].int for r in rows] == asked

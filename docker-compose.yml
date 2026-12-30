@@ -1,7 +1,31 @@
-# Stack layout: Postgres (init + /migrations), API, Angular (web), OpenResty, Redis.
+# Stack layout: Postgres (init + /migrations), API, Angular (web), OpenResty, backups.
 # After schema or webhook changes: run migrations (see docs/DEPLOY.md) and update docs/tests.
 
 services:
+  # With a real PLATFORM_ROOT_DOMAIN the database has no default passwords: this stops the start.
+  guard:
+    image: postgres:16-alpine
+    environment:
+      PLATFORM_ROOT_DOMAIN: ${PLATFORM_ROOT_DOMAIN:-}
+      SHOPPER_POSTGRES_PASSWORD: ${SHOPPER_POSTGRES_PASSWORD:-}
+      SHOPPER_APP_PASSWORD: ${SHOPPER_APP_PASSWORD:-}
+      SHOPPER_MIGRATE_PASSWORD: ${SHOPPER_MIGRATE_PASSWORD:-}
+      SHOPPER_DATABASE_URL: ${SHOPPER_DATABASE_URL:-}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        # The same test of "real" as infra/openresty/nginx.conf.
+        root=$$(printf %s "$$PLATFORM_ROOT_DOMAIN" | tr A-Z a-z)
+        case "$${root##*.}" in localhost|local|test|[!a-z]*|'') exit 0 ;; esac
+        case "$$root" in *.*) ;; *) exit 0 ;; esac
+        bad=0
+        for name in SHOPPER_POSTGRES_PASSWORD SHOPPER_APP_PASSWORD SHOPPER_MIGRATE_PASSWORD SHOPPER_DATABASE_URL; do
+          eval "value=\$$$$name"
+          case "$$value" in ''|*change_me*) echo "Set $$name: there is no default with a real PLATFORM_ROOT_DOMAIN." >&2; bad=1 ;; esac
+        done
+        exit $$bad
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -11,13 +35,17 @@ services:
       SHOPPER_APP_PASSWORD: ${SHOPPER_APP_PASSWORD:-shopper_app_change_me}
       SHOPPER_MIGRATE_PASSWORD: ${SHOPPER_MIGRATE_PASSWORD:-shopper_migrate_change_me}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init:/docker-entrypoint-initdb.d:ro
       - ./database/migrations:/migrations:ro
+    depends_on:
+      guard:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U shopper -d shopper"]
+      # Over TCP: during the first init a temporary server answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -49,22 +77,25 @@ services:
       REGISTRATION_MIN_SECONDS: ${REGISTRATION_MIN_SECONDS:-}
       REGISTRATION_APPROVAL: ${REGISTRATION_APPROVAL:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
-      # No colon: an empty value turns Redis off, a missing one uses the redis service below.
-      REDIS_URL: ${REDIS_URL-redis://redis:6379/0}
-      REDIS_IPN_TTL_SECONDS: ${REDIS_IPN_TTL_SECONDS:-86400}
+      STAFF_SESSION_HOURS: ${STAFF_SESSION_HOURS:-}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      DB_OWN_POOL_LIMIT: ${DB_OWN_POOL_LIMIT:-}
+      DB_QUERY_TIMEOUT_SECONDS: ${DB_QUERY_TIMEOUT_SECONDS:-}
+      PAYMENT_HOLD_MINUTES: ${PAYMENT_HOLD_MINUTES:-}
+      # Empty: no Redis. Only the health check would use one.
+      REDIS_URL: ${REDIS_URL:-}
       PRINTED_CHECKOUT_LINK_DAYS: ${PRINTED_CHECKOUT_LINK_DAYS:-30}
       SSLCOMMERZ_STORE_ID: ${SSLCOMMERZ_STORE_ID:-}
       SSLCOMMERZ_STORE_PASSWORD: ${SSLCOMMERZ_STORE_PASSWORD:-}
       SECRETS_KEY: ${SECRETS_KEY:-}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./database:/app/database:ro
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_started
 
   web:
     build:
@@ -88,19 +119,13 @@ services:
       PLATFORM_ROOT_DOMAIN: ${PLATFORM_ROOT_DOMAIN:-}
       ALLOW_ACME_EXTRA_DOMAINS: ${ALLOW_ACME_EXTRA_DOMAINS:-}
       AUTO_SSL_STORAGE_DIR: /var/openresty-auto-ssl
+      API_RATE_PER_SECOND: ${API_RATE_PER_SECOND:-}
+      LOGIN_RATE_PER_MINUTE: ${LOGIN_RATE_PER_MINUTE:-}
     volumes:
       - openresty_acme:/var/openresty-auto-ssl
     depends_on:
       - api
       - web
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    command: redis-server --appendonly yes
 
   # Nightly backups; see "Backup and restore" in docs/DEPLOY.md.
   backup:
@@ -131,5 +156,4 @@ services:
 volumes:
   postgres_data:
   openresty_acme:
-  redis_data:
   backup_data:

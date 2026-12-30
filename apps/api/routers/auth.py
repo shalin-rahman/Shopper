@@ -11,6 +11,7 @@ from passlib.context import CryptContext
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from core.config import get_settings
 from core.dependencies import StaffDep
 from core.superuser import ensure_superuser_staff, is_reserved_username, is_superuser_login
 from core.tenant_context import TenantCtxDep
@@ -22,8 +23,9 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 # checked against it, so its answer takes as long as a wrong password.
 _NO_SUCH_USER_HASH = pwd_context.hash(secrets.token_urlsafe(32))
 
-# One shop day. Safe because every request checks the staff row (core.dependencies.has_role).
-STAFF_TOKEN_LIFETIME = timedelta(hours=12)
+def _session_lifetime() -> timedelta:
+    # One shop day by default. Safe because every request checks the staff row (core.dependencies.has_role).
+    return timedelta(hours=get_settings().staff_session_hours)
 
 class LoginBody(BaseModel):
     username: str = Field(max_length=128)
@@ -34,7 +36,6 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
-    from core.config import get_settings
     settings = get_settings()
     to_encode = data.copy()
     if "uid" in data:
@@ -47,7 +48,6 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
 
 @router.post("/login", response_model=TokenResponse)
 async def login(ctx: TenantCtxDep, body: LoginBody):
-    from core.config import get_settings
     settings = get_settings()
 
     if ctx.dedicated_db is None and settings.testing:
@@ -63,7 +63,8 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
     reserved = is_reserved_username(body.username, settings)
     attempt = await login_limit.start(ctx.request, None if reserved else ctx.tenant_id, body.username)
 
-    if await run_in_threadpool(is_superuser_login, body.username, body.password, settings):
+    # Only for that name: any sign-in then costs one password check, so timing does not tell which name it is.
+    if reserved and await run_in_threadpool(is_superuser_login, body.username, body.password, settings):
         await attempt.succeeded()
         async with ctx.transaction() as conn:
             uid = await ensure_superuser_staff(conn, ctx.tenant_id, settings)
@@ -72,7 +73,7 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
             "tid": str(ctx.tenant_id),
             "role": "admin",
             "su": True,
-        }, STAFF_TOKEN_LIFETIME)
+        }, _session_lifetime())
         return {"access_token": token, "token_type": "bearer"}
 
     # The super user's staff row in a shop can still hold the hash of an old password.
@@ -84,7 +85,8 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
         # old password always gets an earlier time than the reset and is ended by it.
         row = await conn.fetchrow(
             "SELECT id, username, password_hash, role FROM tenant_data.staff "
-            "WHERE username = $1 AND is_active = true FOR SHARE",
+            # The owner signs in through the settings only, so a former owner's row opens nothing.
+            "WHERE username = $1 AND is_active = true AND NOT is_platform_owner FOR SHARE",
             body.username
         )
         issued_at = datetime.now(timezone.utc).timestamp()
@@ -100,7 +102,7 @@ async def login(ctx: TenantCtxDep, body: LoginBody):
         "tid": str(ctx.tenant_id),
         "role": row["role"],
         "iat": issued_at,
-    }, STAFF_TOKEN_LIFETIME)
+    }, _session_lifetime())
     
     return {"access_token": token, "token_type": "bearer"}
 
@@ -113,7 +115,6 @@ class PasswordChange(BaseModel):
 @router.post("/password", response_model=TokenResponse)
 async def change_password(ctx: TenantCtxDep, body: PasswordChange, auth: StaffDep):
     """Change your own password. Every older session ends; the answer is the new one."""
-    from core.config import get_settings
     async with ctx.transaction() as conn:
         row = await conn.fetchrow(
             "SELECT username, password_hash FROM tenant_data.staff WHERE id = $1 FOR NO KEY UPDATE",
@@ -136,5 +137,5 @@ async def change_password(ctx: TenantCtxDep, body: PasswordChange, auth: StaffDe
         "tid": str(ctx.tenant_id),
         "role": auth["role"],
         "iat": changed.timestamp(),
-    }, STAFF_TOKEN_LIFETIME)
+    }, _session_lifetime())
     return {"access_token": token, "token_type": "bearer"}
