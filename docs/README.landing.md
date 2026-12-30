@@ -55,19 +55,19 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoice_payments.py`, `invoice_returns.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
 | Customer and supplier statements (PDF in English and Bangla), credit limits, opening dues | `apps/api/services/party.py`, `statement_pdf.py`; web `features/customers`, `features/suppliers` | Done |
 | Accounts | `apps/api/routers`; web `features/accounting`, `features/reports` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; profit and loss, balance sheet, trial balance and cash book with Excel and PDF; `scripts/check_books.py` checks that the books match the records |
-| Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day, product, category, brand, cashier, branch and payment method, and dues by age, purchases, expenses, stock movements and losses, collections, VAT registers, stock value, aging and monthly totals, with Excel and PDF; platform admin reports are planned (master plan U16) |
+| Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day, product, category, brand, cashier, branch and payment method, and dues by age, purchases, expenses, stock movements and losses, collections, VAT registers, stock value, aging and monthly totals, with Excel and PDF; platform admin reports over all shops |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Shifts and day-end report | `apps/api/routers/shifts.py`; web `features/shifts`; till `shift_screen.dart` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
-| Web back office (English and Bangla) | `apps/shopper-web` | Done, 375 unit tests and 115 Playwright checks passed |
+| Web back office (English and Bangla) | `apps/shopper-web` | Done, 402 unit tests and 118 Playwright checks passed |
 | Flutter POS with offline sync | `shopper-mobile` | Done, 248 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
-| GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on 8b3e9e2 (2026-12-23) |
-| Published Docker images | GitHub Packages, from `.github/workflows/ci.yml` | Set up, not yet run |
-| Deployment to Render with a Neon database | `render.yaml`, `infra/render` | Set up, not yet run there |
+| GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on c6ef4e0 (2026-12-30) |
+| Published Docker images | GitHub Packages, from `.github/workflows/ci.yml` | Published by the CI run of 2026-12-30 |
+| Deployment to Render with a Neon database | `render.yaml`, `infra/render` | A test deployment runs; live checks of an own domain, gateway and QR are open |
 | Nightly backups with a restore check | `infra/backup` | Done for Docker Compose; the optional S3 copy is not yet tried with a real provider |
 | Tagged release | none | Planned |
 
-The API publishes 79 paths, listed in [openapi.json](openapi.json). Remaining work and its order: the [master plan](superpowers/plans/2026-11-13-master-plan.md).
+The API publishes 158 paths, listed in [openapi.json](openapi.json). Remaining work and its order: the [master plan](superpowers/plans/2026-11-13-master-plan.md).
 
 ## Limits
 

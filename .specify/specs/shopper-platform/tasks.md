@@ -17,14 +17,12 @@
 - [x] REQ-NFR-002 — Auditability (audit triggers; platform status change checked on PostgreSQL)
 
 ## Open (in the order of the master plan Tracker)
-- [ ] U10: Gate: a grocery and a cloth shop.
 - [ ] Gateway certificates: the Compose gateway now installs `lua-resty-auto-ssl` and starts, but getting a real certificate on a public domain has not been tried (start with `LETSENCRYPT_STAGING=1`). CI runs only `openresty -t`, which does not catch a start failure in `init_by_lua`.
 - [ ] V20 follow-up: check on Render that a visitor cannot set `CF-Connecting-IP` (`docs/DEPLOY.md`, "Render and Neon").
 - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
 - [ ] V6: Gate: pilot shop.
 
 ### Waits for something outside
-- [ ] V7: The user must make the real signing key and keep two copies.
 - [ ] V3: VAT consultant review, before the first VAT-registered shop (not the pilot, D37). The answers of 2026-12-29 and the forms to print are in [V3](../../../docs/superpowers/plans/sessions/V3.md).
 - [ ] V32: VAT when an advance is received (D48); waits for the consultant.
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.

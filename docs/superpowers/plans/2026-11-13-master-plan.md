@@ -19,7 +19,7 @@ Status: `todo`, `doing`, `done`, `blocked`.
 
 | ID | Session | Needs | Status | Result |
 |---|---|---|---|---|
-| [V7](sessions/V7.md) | Android app signed with the user's own key | none | blocked | 2026-12-24, committed in da4d5bb: built in a Flutter 3.41.5 container. Without a key the release build stops; with a throwaway key `build_release.sh` made an APK signed by that key (`apksigner`), application id unchanged; the debug key is used only with `SHOPPER_DEBUG_SIGNING=1` and no key file. Mobile 121 passed (8 new), analyze clean. Also refreshed `pubspec.lock` (it still listed removed packages, so every build dirtied the tree). **Waits for the user:** make the real key and keep two copies outside the computer (README, "Release build"). Not installed on a phone. |
+| V7 | Android app signed with the user's own key | none | done | 2026-12-30: the owner's key made and backed up; signed APK 1.0.0+1 built. Not run on a phone. |
 | U8 | Low stock, stock count, cost rules | T6, U2 | done | Decided here (2026-12-26): low is a tracked product with a reorder level above 0 and at most that much at the branch; suggested quantity is twice the level less what is there; a count is one open per branch, over the goods the branch has a stock row for; movements after a line is entered are allowed for by comparing with the stock at entry; approving needs a manager; one journal per count, so check_books.py is unchanged |
 | U9 | Sales reports | T6, U5 | done | 2026-12-26: sales by product, category, brand, cashier, branch and payment method, cost and profit by day, dues by age, branch and Excel; API unit 760, integration 388, web 314 unit and 79 e2e |
 | R7 | Expenses: payee, reference, receipt photo, repeating | U6 | done | 2026-12-27: migration 063, receipt and monthly-expense routes |
@@ -31,7 +31,7 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | U15 | DB+API+web: platform billing: trial end and subscription payments | S9, V8 | done | 2026-12-28, with V17 (D34); migration 069 |
 | V17 | DB+API+web: reminder to delete a closed shop's data | V8, with U15 | done | 2026-12-28, with U15 (D34) |
 | U16 | API+web: platform admin reports | U14, U15 | done | 2026-12-28: `/admin/reports` |
-| [U10](sessions/U10.md) | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, U13, U14, U17, U18, U19, R1, R2, R3, R4, R5, R7, R8 | todo |  |
+| U10 | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, U13, U14, U17, U18, U19, R1, R2, R3, R4, R5, R7, R8 | done | 2026-12-30: a grocery and a cloth shop day, through the API with a check of the books and through the web on a stubbed API; no product fault found. Phone check not run. |
 | V2 | Purchases with supplier invoice and input VAT | V1, T6, U13, U14 | done | 2026-12-28, migration 070 |
 | V9 | API+infra: security headers and a limit per account | U13 | done | 2026-12-28, migration 071; phone check not run |
 | V10 | DB+API+web+mobile: say when prices are old; change a price at the till | U5, U6 | done | 2026-12-29, migration 073; phone check not run |
@@ -57,9 +57,9 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | V30 | DB+API+web+mobile: VAT after the bill discount (before a VAT-registered shop) | V10 | done | 2026-12-30, the discount is shared over the lines before VAT; migration 077. |
 | V31 | DB+API+web+mobile: VAT forms, 6.3 on the receipt and its address, set per shop (before a VAT-registered shop) | V29, V30 | done | 2026-12-30, three shop settings and the 6.2.1 book; migration 078. |
 | [V32](sessions/V32.md) | DB+API+web: VAT when an advance is received (before a VAT-registered shop) | V3, V30, V31 | blocked | Decided (D48); waits for the consultant. |
-| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V29, X7 | todo |  |
+| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V29, X7 | blocked | Desk parts done 2026-12-30: status table in `README.landing.md` updated; `infra/backup/test.sh` backed up and restored scratch databases (no real shop's data). Waits for X7 (phone checks), then the owner's two weeks in the shop. |
 
-**Done** (notes in the finished sessions file): P0, A1, A2, A3, A4, B1, B2, B3, B4, B5, B6, B7, C1, C2, D1, D2, D3, E1, E2, E3, E4, F1, F2, G1, G2, F3, H3, I0, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6, K1, S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, R1, R2, U4, K2.
+**Done** (notes in the finished sessions file): P0, A1, A2, A3, A4, B1, B2, B3, B4, B5, B6, B7, C1, C2, D1, D2, D3, E1, E2, E3, E4, F1, F2, G1, G2, F3, H3, I0, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6, K1, S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V7, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, R1, R2, U4, K2.
 
 ## Blocked and deferred
 

@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
@@ -529,6 +531,15 @@ class AppDatabase extends _$AppDatabase {
   Future<List<TillCustomerRow>> customers() => select(tillCustomers).get();
 
   /// [sent] is the whole list as the server sends it, or only the changed ones when [whole] is false.
+  /// Marks the sales the server has cancelled. In parts, since SQLite limits the values in one query.
+  Future<void> cancelSales(List<String> invoiceIds) => transaction(() async {
+        for (var start = 0; start < invoiceIds.length; start += 500) {
+          final part = invoiceIds.sublist(start, min(start + 500, invoiceIds.length));
+          await (update(orders)..where((t) => t.serverInvoiceId.isIn(part)))
+              .write(const OrdersCompanion(status: Value('cancelled')));
+        }
+      });
+
   Future<void> replaceCustomers(List<dynamic> sent, {bool whole = true}) async {
     String text(Map<dynamic, dynamic> row, String key) => row[key]?.toString() ?? '';
     await transaction(() async {

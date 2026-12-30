@@ -389,3 +389,33 @@ async def test_a_sale_belongs_to_the_one_who_made_it(live_settings):
         await conn.close()
         await drop_tenant(dsn, seeded["tenant_id"])
         await drop_tenant(dsn, other["tenant_id"])
+
+
+async def test_sync_reports_cancelled_till_sales(live_settings):
+    """A till learns that a sale it sent was cancelled, from a whole download and from a delta."""
+    from main import app
+
+    dsn = _migrate_dsn()
+    seeded = await seed_demo(dsn)
+    try:
+        async with app.router.lifespan_context(app):
+            async with _signed_in(app, seeded) as client:
+                product = await _new_product(client, "VOID", "piece", 10)
+                customer = (await _ok(await client.post("/v1/tenant/customers", json={"code": "CR", "name_en": "Credit", "name_bn": "Credit"})))["id"]
+                order = {
+                    "id": str(uuid4()), "orderNumber": "VOID-1", "customerId": customer,
+                    "subtotal": "10.00", "total": "10.00", "amount_paid": "0",
+                    "items": [{"productId": product, "productName": "x", "quantity": 1, "unitPrice": "10.00"}],
+                }
+                punch = await _ok(await client.post("/v1/tenant/pos/offline-punch", json=[order]))
+                invoice = punch["server_ids"][order["id"]]
+                before = await _ok(await client.get("/v1/tenant/pos/sync"))
+                assert before["cancelled_invoices"] == []
+
+                await _ok(await client.post(f"/v1/tenant/invoices/{invoice}/cancel"))
+
+                for params in ({}, {"since": before["server_time"]}):
+                    after = await _ok(await client.get("/v1/tenant/pos/sync", params=params))
+                    assert after["cancelled_invoices"] == [invoice]
+    finally:
+        await drop_tenant(dsn, seeded["tenant_id"])

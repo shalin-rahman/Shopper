@@ -19781,7 +19781,7 @@
     },
     "/v1/tenant/pos/sync": {
       "get": {
-        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.\nallow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.\npacks: boxes and the like. One without a sell_price costs its factor times the product's price.\ncustomers: for picking one at the till; `due` is what they owe now.\nWith since (the server_time of an earlier answer), products, categories and customers hold only\nwhat changed from then on, and removed holds the ids of what the till should drop.",
+        "description": "Returns a consolidated payload of products and categories for local mobile caching.\nstock_quantity is what the till's branch holds, 0 when it has no row.\nallow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.\npacks: boxes and the like. One without a sell_price costs its factor times the product's price.\ncustomers: for picking one at the till; `due` is what they owe now.\ncancelled_invoices: ids of cancelled till sales, so the till stops counting them.\nWith since (the server_time of an earlier answer), products, categories and customers hold only\nwhat changed from then on, and removed holds the ids of what the till should drop.",
         "operationId": "pos_sync_data_v1_tenant_pos_sync_get",
         "parameters": [
           {

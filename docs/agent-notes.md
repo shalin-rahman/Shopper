@@ -17,7 +17,7 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 **Two sessions in one folder:** look at `git status` before editing and before believing a failure. To test your own change alone, copy `git archive HEAD` to a temporary folder, add your changed files and mount that.
 
 **API**
-- Image `shopper-u1-api`: `python:3.12-slim` with `requirements.txt`, `requirements-dev.txt` and `uharfbuzz` (the `apps/api` image has no pytest). `requirements.txt` says how to regenerate `requirements.lock`. Also use it for `export_openapi.py`: mount the repository and use `--entrypoint python`.
+- Image `shopper-u1-api`: `python:3.12-slim` with `fonts-noto-core` (without it the Bangla PDF tests fail or skip), `requirements.txt`, `requirements-dev.txt` and `uharfbuzz` (the `apps/api` image has no pytest). Run `ruff check .` in it too. `requirements.txt` says how to regenerate `requirements.lock`. Also use it for `export_openapi.py`: mount the repository and use `--entrypoint python`.
 - Database: `postgres:16-alpine` with `POSTGRES_DB=shopper_verify`, `database/init` mounted at `/docker-entrypoint-initdb.d` and `database/migrations` at `/migrations` (init applies all migrations); create `shopper_verify_app` (NOBYPASSRLS, in role shopper_app).
 - Integration: `MIGRATE_DATABASE_URL` as the `postgres` superuser, else "permission denied for table staff"; `REDIS_URL=` empty. Tests can run twice on one database.
 - A token made in a test needs `sub`, `exp` and `tid`, or it is refused (`_make_token` in `tests/conftest.py` has them).
@@ -38,6 +38,7 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 **Whole Compose stack:** use a throwaway project (`-p`), an `--env-file` and an override that moves the ports (`!override`); set `SHOPPER_POSTGRES_DB=shopper_verify`, both database URLs (registration needs `SHOPPER_MIGRATE_DATABASE_URL`) and `down -v` after.
 
 **Other:** backups, `bash infra/backup/test.sh <image>`. Render image, `infra/render/smoke.sh` in Git Bash **without** `MSYS_NO_PATHCONV`, else "the app did not start". CI results: the public GitHub REST API (job logs need sign-in).
+- **Till in a browser** (desk check, no phone): `flutter build web --profile --no-web-resources-cdn --dart-define=SHOPPER_API_URL=<local API>` (release needs https; API on the scratch DB with `ALLOW_TENANT_OVERRIDE=true` and CORS for the page). In agent-browser, `document.querySelector('flt-semantics-placeholder')?.click()` gives refs. Sync runs on a connectivity change (`set offline on`/`off`) or "Sync now"; restarting the API does not trigger it. Camera, printer and app close need a phone.
 
 ## Traps in the code
 These add to "Rules that broke things before" in AGENTS.md.

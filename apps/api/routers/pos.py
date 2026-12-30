@@ -273,6 +273,7 @@ async def pos_sync_data(
     allow_decimal: sold in parts, up to 3 decimals; all others are sold in whole numbers.
     packs: boxes and the like. One without a sell_price costs its factor times the product's price.
     customers: for picking one at the till; `due` is what they owe now.
+    cancelled_invoices: ids of cancelled till sales, so the till stops counting them.
     With since (the server_time of an earlier answer), products, categories and customers hold only
     what changed from then on, and removed holds the ids of what the till should drop.
     """
@@ -317,6 +318,11 @@ async def sync_payload(ctx, branch, since: datetime | None = None) -> dict:
         own_branch = await conn.fetchrow("SELECT * FROM tenant_data.branches WHERE id = $1", branch_id)
         decimals = await shop_rounding(conn, ctx.tenant_id)
         customers = await _sync_customers(conn, since)
+        # Till sales only. With no since all of them: a whole download must not lose an earlier cancellation.
+        cancelled = await conn.fetch(
+            "SELECT id FROM tenant_data.invoices WHERE status = 'cancelled' AND source_order_id IS NOT NULL"
+            + ("" if since is None else " AND updated_at >= $1"), *args
+        )
         if since is not None:
             removed = {
                 "products": [r["id"] for r in await conn.fetch(
@@ -347,6 +353,7 @@ async def sync_payload(ctx, branch, since: datetime | None = None) -> dict:
         "phone_sale_days": settings["phone_sale_days"] if settings else 30,
         # From this total on a sale needs the buyer's number. The law sets it, not the shop.
         "buyer_number_from": HIGH_VALUE,
+        "cancelled_invoices": [r["id"] for r in cancelled],
         "customers": [
             {"id": c["id"], "code": c["code"], "name_en": c["name_en"], "name_bn": c["name_bn"],
              "phone": c["phone"], "due": c["total_due"]}

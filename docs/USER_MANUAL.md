@@ -97,7 +97,7 @@ To stop selling a product, **Deactivate** it.
 | Take goods back | **Return**: choose product, quantity and reason |
 | Give money back | **Refund** |
 | Fix a wrong invoice | Correct it and **Save correction**. The old one is cancelled and a new number is made. |
-| Stop an invoice | **Cancel invoice** |
+| Stop an invoice | **Cancel invoice**. A till sale stops counting on the phone at its next product refresh. |
 | Send a pay link | **Copy pay link** or the QR code |
 
 You can print the invoice (Mushak 6.3 for VAT shops) and a delivery challan. A large sale may need the buyer's BIN, NID or TIN: **Add buyer number**.

@@ -327,6 +327,8 @@ class ApiClient {
           final full = since == null || removed is! Map;
           final customers = data['customers'];
           if (customers is List) await database?.replaceCustomers(customers, whole: full);
+          final cancelled = data['cancelled_invoices'];
+          if (cancelled is List) await database?.cancelSales([for (final id in cancelled) id.toString()]);
           final limit = double.tryParse(data['cashier_discount_limit_pct']?.toString() ?? '');
           if (limit != null) await preferences.setDiscountLimit(limit);
           final note = int.tryParse(data['catalog_note_hours']?.toString() ?? '');

@@ -268,3 +268,171 @@ async def _check_summary(client, first_day):
     assert {m["payment_method"]: (D(m["received"]), D(m["refunded"])) for m in summary["collected"]} == {
         "cash": (D("619.86"), D("96.64")), "bkash": (D("286.64"), D("96.55"))}
     assert D(summary["stock_value"]) == 44 * 50 + 6 * 60 + 8 * 120
+
+
+async def _open_shift(client, headers, shift, cash):
+    await _ok(client.post(f"{T}/shifts", headers=headers, json={"id": shift, "opening_cash": cash}))
+
+
+async def _made(client, headers, path, body):
+    return await _ok(client.post(f"{T}{path}", headers=headers, json=body), 201)
+
+
+async def _item(client, headers, sku, sell, **extra) -> str:
+    return (await _made(client, headers, "/products", {
+        "sku": sku, "name_en": sku, "name_bn": sku, "sell_price": sell, "vat_rate_pct": "0", **extra}))["id"]
+
+
+def _sale(shift, lines, total, tax="0", discount="0", method="cash", paid=None, **extra):
+    """A till sale of this shift. A line is (product, qty, price, VAT), plus a dict for a pack."""
+    return {
+        "id": str(uuid4()), "orderNumber": uuid4().hex[:12], "shiftId": shift, "paymentMethod": method,
+        "discount": discount, "subtotal": str(D(total) + D(discount) - D(tax)), "taxAmount": tax,
+        "total": total, "amountPaid": total if paid is None else paid,
+        "items": [{"productId": product, "productName": "x", "quantity": qty, "unitPrice": price,
+                   "vatAmount": vat, "vatRatePct": "7.5" if D(vat) else "0", **(pack[0] if pack else {})}
+                  for product, qty, price, vat, *pack in lines],
+        **extra,
+    }
+
+
+async def _till(client, headers, *orders):
+    answer = await _punch(client, headers, *orders)
+    assert (answer["synced_count"], answer["rejected"]) == (len(orders), []), answer
+
+
+async def _closed_even(client, headers, shift, cash):
+    """The drawer holds what the hand-worked sum says: the shift closes with no difference."""
+    current = (await _ok(client.get(f"{T}/shifts/current", headers=headers)))["shift"]
+    assert D(current["expected_cash"]) == D(cash), current["cash"]
+    closed = await _ok(client.post(f"{T}/shifts/{shift}/close", headers=headers, json={"counted_cash": cash}))
+    assert (D(closed["expected_cash"]), D(closed["difference"])) == (D(cash), 0)
+
+
+async def _held(db, goods) -> dict:
+    return {name: await db.fetchval("SELECT stock_quantity FROM tenant_data.products WHERE id = $1", UUID(product))
+            for name, product in goods.items()}
+
+
+async def test_a_grocery_day(shop):  # noqa: F811
+    """Weighed goods, a box, milk with expiry dates and a sale on credit."""
+    client, db, tenant = shop
+    _id, _name, manager = await _staff(client, "manager")
+    _id, _name, cashier = await _staff(client, "cashier")
+    rice = await _item(client, manager, "RICE", "72.50", unit="kg")
+    soap = await _item(client, manager, "SOAP", "50")
+    milk = await _item(client, manager, "MILK", "95")
+    box = (await _made(client, manager, f"/products/{soap}/packs",
+                       {"name_en": "box", "factor": 24, "sell_price": "1100"}))["id"]
+
+    supplier = await _supplier(client)
+    po = await _made(client, manager, "/procurement/po", {"supplier_id": supplier, "po_no": "PO-G", "lines": [
+        {"product_id": rice, "qty": "50", "unit_cost": "60"},
+        {"product_id": soap, "pack_id": box, "pack_qty": 2, "pack_cost": "960"}]})
+    await _ok(client.post(f"{T}/procurement/po/{po['id']}/receive", headers=manager, json={}))
+    await _made(client, manager, "/procurement/payments", {
+        "supplier_id": supplier, "po_id": po["id"], "payment_no": "SP-G", "amount": "2000", "payment_method": "bank"})
+    # The milk that expires later comes first: the sales must still use the other one first.
+    for batch, days, qty in (("LATE", 60, "10"), ("SOON", 10, "5")):
+        await _made(client, manager, "/inventory/receive", {
+            "sku": "MILK", "qty": qty, "unit_cost": "80", "batch_no": batch,
+            "expiry_date": str(shop_today() + timedelta(days=days))})
+
+    shift = str(uuid4())
+    await _open_shift(client, cashier, shift, "1000")
+    boxed = {"packId": box, "packQty": 1, "packPrice": "1100"}
+    credit = _sale(shift, [(rice, "10", "72.50", "0"), (soap, "4", "50", "0")], "925", method="credit", paid="0",
+                   customerId=str(uuid4()), newCustomer=True, customerName="Karim", customerPhone="01700000009")
+    await _till(
+        client, cashier,
+        _sale(shift, [(rice, "2.500", "72.50", "0"), (milk, "3", "95", "0")], "466.25"),
+        _sale(shift, [(soap, "24", "45.83", "0", boxed)], "1100"),
+        _sale(shift, [(rice, "1.250", "72.50", "0")], "90.63"),   # 90.625 as a sale line
+        credit,
+        _sale(shift, [(milk, "4", "95", "0")], "380", method="bkash"),
+    )
+
+    due = await db.fetchrow(
+        "SELECT id, customer_id FROM tenant_data.invoices WHERE tenant_id = $1 AND source_order_id = $2",
+        tenant, credit["id"])
+    await _made(client, cashier, "/customers/collections", {
+        "customer_id": str(due["customer_id"]), "invoice_id": str(due["id"]), "amount": "500",
+        "payment_method": "cash", "request_id": str(uuid4())})
+    assert D((await _get(client, str(due["id"])))["balance_due"]) == 425
+
+    # 1000 + 466.25 + 1100 + 90.63 + 500
+    await _closed_even(client, cashier, shift, "3156.88")
+
+    assert await _held(db, {"rice": rice, "soap": soap, "milk": milk}) == {
+        "rice": D("36.25"), "soap": 20, "milk": 8}
+    left = await db.fetch(
+        "SELECT batch_no, quantity_remaining FROM tenant_data.cost_layers"
+        " WHERE tenant_id = $1 AND batch_no IS NOT NULL AND quantity_remaining > 0", tenant)
+    assert [tuple(row) for row in left] == [("LATE", 8)]
+    # 13.75 kg at 60, 28 soaps at 40, 7 milk at 80.
+    assert await _balance(db, tenant, "5000") == 2505
+    assert await _balance(db, tenant, "4000") == D("-2961.88")
+    assert await _balance(db, tenant, "2100") == -2920
+    assert await check_shop(db, tenant) == []
+
+
+async def test_a_cloth_shop_day(shop):  # noqa: F811
+    """Sizes and colours, cloth by the goj, discounts, a return and an exchange."""
+    client, db, tenant = shop
+    _id, _name, manager = await _staff(client, "manager")
+    _id, _name, cashier = await _staff(client, "cashier")
+    fabric = await _item(client, manager, "FABRIC", "120", unit="গজ")
+    style = await _item(client, manager, "SHIRT", "500", buy_price="300", vat_rate_pct="7.5")
+    grid = {"sizes": ["M", "L"], "colors": ["লাল", "নীল"]}
+    assert await _made(client, manager, f"/products/{style}/variants", grid) == {"created": 4, "skipped": 0}
+    variants = {row["sku"]: str(row["id"]) for row in await db.fetch(
+        "SELECT sku, id FROM tenant_data.products WHERE tenant_id = $1 AND size IS NOT NULL", tenant)}
+    medium, large = variants["SHIRT-M-লাল"], variants["SHIRT-L-লাল"]
+
+    po = await _made(client, manager, "/procurement/po", {
+        "supplier_id": await _supplier(client), "po_no": "PO-C", "lines": [
+            {"product_id": medium, "qty": "10", "unit_cost": "300"},
+            {"product_id": large, "qty": "10", "unit_cost": "300"},
+            {"product_id": fabric, "qty": "40", "unit_cost": "80"}]})
+    await _ok(client.post(f"{T}/procurement/po/{po['id']}/receive", headers=manager, json={}))
+
+    shift = str(uuid4())
+    await _open_shift(client, cashier, shift, "500")
+    # 5% off the bill, the cashier's limit: 50 comes off the shirts and 15 off the cloth, then VAT.
+    first = _sale(shift, [(medium, "2", "500", "71.25"), (fabric, "2.500", "120", "0")], "1306.25",
+                  tax="71.25", discount="65", vatAfterDiscount=True)
+    await _till(client, cashier, first)
+    first_id = str(await db.fetchval(
+        "SELECT id FROM tenant_data.invoices WHERE tenant_id = $1 AND source_order_id = $2",
+        tenant, first["id"]))
+
+    metres = await _made(client, cashier, "/invoices", {"invoice_no": "C-1", "discount": "40", "lines": [
+        {"product_id": fabric, "description": "Cloth", "qty": "3.25", "unit_price": "120"},
+        {"product_id": medium, "description": "Shirt", "qty": "1", "unit_price": "500", "vat_rate_pct": "7.5"}]})
+    # 40 off 890 falls 17.53 on the cloth and 22.47 on the shirt: VAT is 7.5% of 477.53.
+    assert D(metres["total_amount"]) == D("885.81")
+    await _ok(client.post(f"{INVOICES}/{metres['id']}/issue", headers=cashier))
+    await _made(client, cashier, f"/invoices/{metres['id']}/payments",
+                {"amount": "350", "payment_method": "cash", "request_id": str(uuid4())})
+
+    # One medium shirt comes back with its share of the discount and VAT: 475 + 35.63.
+    back = await _made(client, cashier, "/invoices/returns", {
+        "invoice_id": first_id, "reason": "Too small", "items": [{"product_id": medium, "qty": 1}],
+        "refund": {"payment_method": "cash", "request_id": str(uuid4())}})
+    assert D(back["total_adjustment"]) == D("510.63")
+    # The buyer takes a large one instead, and a second large one goes out 10% off: over the limit.
+    exchange = _sale(shift, [(large, "1", "500", "37.50")], "537.50", tax="37.50")
+    generous = _sale(shift, [(large, "1", "500", "33.75")], "483.75", tax="33.75", discount="50",
+                     vatAfterDiscount=True)
+    await _till(client, cashier, exchange, generous)
+
+    # 500 + 1306.25 + 350 - 510.63 + 537.50 + 483.75
+    await _closed_even(client, cashier, shift, "2666.87")
+
+    assert await _held(db, {"medium": medium, "large": large, "fabric": fabric}) == {
+        "medium": 8, "large": 8, "fabric": D("34.25")}
+    flagged = await _ok(client.get(INVOICES, params={"review": "true"}))
+    assert [D(i["total_amount"]) for i in flagged] == [D("483.75")]
+    # 4 shirts at 300 stayed sold, and 5.75 goj at 80.
+    assert await _balance(db, tenant, "5000") == 1660
+    assert await check_shop(db, tenant) == []
