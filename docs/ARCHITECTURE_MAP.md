@@ -455,7 +455,8 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
 | `routers/platform_billing.py` | platform billing | `/v1/admin/tenants/{id}/billing` and `/payments` (admin key), `GET /v1/tenant/billing` (`AdminDep`) |
 | `routers/platform_reports.py` | platform reports | `GET /v1/admin/reports/shops`, `billing`, `activity`, `changes` (admin key, read only) |
-| `services/login_limit.py` | sign-in limit | Counts wrong sign-ins per account and address outside the request's transaction; used by shop and platform sign-in, cleared by a password reset |
+| `services/login_limit.py` | sign-in limit | Counts wrong sign-ins per account and address outside the request's transaction; used by shop and platform sign-in, cleared by a password reset; also limits wrong admin keys per address |
+| `services/password_rules.py` | password rules | Refuses a new or changed password that is common (`common_passwords.txt`) or equals the user name or shop address |
 | `services/error_reports.py`, `routers/error_reports.py` | error cleaning and storing | `POST /v1/tenant/errors` (`StaffDep`), `GET /v1/admin/errors`, `POST /v1/admin/errors/{id}/done` |
 | `routers/platform_info.py`, `schemas/platform_info.py` | `platform_info` | `GET /v1/platform-info`, without signing in: the seven `OPERATOR_*` settings and nothing else. The web's legal pages show them |
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
@@ -643,10 +644,10 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 
 | File | Name | Trigger | Header |
 |------|------|---------|--------|
-| `shopper-admin.interceptor.ts` | `shopperAdminInterceptor` | URL contains `/v1/admin` | `X-Shopper-Admin-Key` from sessionStorage |
+| `shopper-admin.interceptor.ts` | `shopperAdminInterceptor` | URL contains `/v1/admin` | `X-Shopper-Admin-Key` from memory (`setAdminKey`); gone after a reload |
 | `shopper-tenant.interceptor.ts` | `shopperTenantInterceptor` | All requests | `X-Shopper-Tenant` from env `devTenantSubdomain` |
 
-**Constant:** `SHOPPER_ADMIN_KEY_STORAGE = 'shopper.adminKey'`
+**Functions:** `adminKey()`, `setAdminKey(value)`
 
 ### 3.6 Feature Components
 
@@ -700,7 +701,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 
 | Method | Description |
 |--------|-------------|
-| `saveKey()` | Store admin key in sessionStorage |
+| `saveKey()` | Keep the admin key in memory |
 | `clearKey()` | Remove admin key |
 | `reload()` | Fetch tenants |
 | `statuses()` | Return all lifecycle statuses |

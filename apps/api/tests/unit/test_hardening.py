@@ -139,7 +139,7 @@ def test_a_whole_token_is_accepted(client):
 def test_a_new_token_names_its_user():
     s = get_settings()
     token = auth.create_access_token({"uid": "u-1", "tid": "t-1", "role": "admin"})
-    assert jwt.decode(token, s.jwt_secret_key, algorithms=[s.jwt_algorithm])["sub"] == "u-1"
+    assert jwt.decode(token, s.jwt_secret_key, algorithms=[s.jwt_algorithm], audience="shopper-api")["sub"] == "u-1"
 
 
 def test_a_platform_token_without_exp_is_refused():

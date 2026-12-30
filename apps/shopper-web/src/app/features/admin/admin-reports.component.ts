@@ -6,7 +6,7 @@ import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
 
 import { environment } from '../../../environments/environment';
 import { platformToken } from '../../core/auth/auth.service';
-import { SHOPPER_ADMIN_KEY_STORAGE } from '../../core/http/shopper-admin.interceptor';
+import { adminKey } from '../../core/http/shopper-admin.interceptor';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 interface Shops { statuses: Record<string, number>; months: { month: string; new: number; suspended: number; deleted: number }[] }
@@ -165,7 +165,7 @@ export class AdminReportsComponent implements OnInit {
   private readonly base = `${environment.apiBaseUrl}/v1/admin/reports`;
 
   readonly columns = ['code', 'state', 'database', 'lastSale', 'invoices', 'staff', 'branches', 'products'];
-  readonly signedIn = platformToken() !== null || !!sessionStorage.getItem(SHOPPER_ADMIN_KEY_STORAGE);
+  readonly signedIn = platformToken() !== null || !!adminKey();
   readonly shops = signal<Shops | null>(null);
   readonly billing = signal<Billing | null>(null);
   readonly activity = signal<Activity | null>(null);

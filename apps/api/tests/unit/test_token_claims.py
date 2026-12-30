@@ -33,7 +33,8 @@ def test_wrong_or_half_marked_token_is_refused(claims):
 
 
 def test_wrong_audience_is_401(client):
-    r = client.get("/v1/tenant/staff", headers={"Authorization": f"Bearer {_signed(iss='shopper', aud='other')}"})
+    token = _signed(iss="shopper", aud="other")
+    r = client.get("/v1/tenant/staff", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 401
 
 

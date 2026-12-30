@@ -13,7 +13,7 @@
    - `STAFF_SESSION_HOURS`, `DB_POOL_SIZE`, `DB_QUERY_TIMEOUT_SECONDS`, `PAYMENT_HOLD_MINUTES`: Optional limits; empty uses the default. Hours a staff sign-in lasts (default 12, 1 to 24); database connections of one API process (default 10, 2 to 50); seconds one query may take (default 30, 5 to 90); minutes an online payment holds its invoice against counter payments and returns (default 30, 15 to 120). The API refuses to start with a value outside these.
    - `WEB_CONCURRENCY`, `DB_OWN_POOL_LIMIT`: Optional. API processes (default 1, 1 to 16) and, in each, the shops with their own database that may have connections open at once (default 10, 1 to 100). See "Workers and connections".
    - `API_RATE_PER_SECOND`, `LOGIN_RATE_PER_MINUTE`: Optional gateway limits for one visitor's address: API requests a second (default 30) and sign-ins a minute (default 10). A value that is not a whole number above 0 stops the gateway's start and is named.
-   - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard, at least 32 characters: the API refuses to start with a shorter one. Empty turns the key off.
+   - `SHOPPER_ADMIN_API_KEY`: Secure key for the Admin Dashboard, at least 32 characters: the API refuses to start with a shorter one. Empty turns the key off. Wrong keys are limited like wrong passwords (429 with `Retry-After`). The web keeps the key in memory only, so a reload asks for it again. The sign-in token stays in `sessionStorage`; the gateway's content security policy is what protects it.
    - `TRIAL_DAYS`: Optional, empty by default. A number (1 to 3650) gives each newly registered shop a free trial of that many days; empty gives no end date.
    - `REGISTRATION_DAILY_LIMIT`, `REGISTRATION_MIN_SECONDS`: Optional. New shops one address may register in a day (default 3) and the seconds it waits between two tries (default 10). Above them `/register` answers 429.
    - `REGISTRATION_APPROVAL`: Optional, default `false`. `true`: a new shop is `pending` and cannot sign in until the platform owner sets it to Trialing (approve) or Refused on the platform admin page.
@@ -29,7 +29,7 @@
    - `STOREFRONT_PUBLIC_BASE_URL`: root URL of the tenant sites, for example `https://shop.example`. Links get the tenant in front of the host (`https://acme.shop.example`), or fill a `{subdomain}` placeholder. Use host style with no path: gateway callbacks go to `/api/...` on that host, and OpenResty serves `/api/` only at the root. Use the same root as `PLATFORM_ROOT_DOMAIN`, and make sure wildcard DNS and TLS cover it. Empty means `https://<PLATFORM_ROOT_DOMAIN>`, or `http://<tenant>.localhost` when that is empty too.
    - `SHOPPER_API_URL` (Flutter build-time `--dart-define`): the server's address for the mobile POS, for example `https://{tenant}.shop.example/api`. There is no default: an app built without it stops at the start. A release build also refuses an address that is not `https`. For local emulator dev against `ALLOW_TENANT_OVERRIDE=true`, run `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (requests send `X-Shopper-Tenant` and `X-Shopper-Branch`). The signed APK for shops: `shopper-mobile/README.md`, "Release build".
    - `LETSENCRYPT_EMAIL`: for automated TLS.
-   - `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_PASSPHRASE`: Optional. They send an encrypted copy of each backup to S3-compatible storage. See "Backup and restore".
+   - `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_PASSPHRASE`: Optional. `BACKUP_PASSPHRASE` encrypts the dumps, here and on S3; the others send a copy to S3-compatible storage. See "Backup and restore".
 
 ## Making keys
 
@@ -259,8 +259,9 @@ The `backup` service in Compose backs up the main database and every shop's own 
 
 - **Back up now**, for example before a migration: `docker compose exec backup backup.sh`
 - **Is the newest backup fresh?** `docker compose exec backup backup.sh check` exits 1 and logs an error when a database has no backup from the last 26 hours. The service runs it every hour, so errors are in `docker compose logs backup`, and `docker compose ps` shows the service as unhealthy. `GET /health` does not report backups.
-- **Does it restore?** `docker compose exec backup restore-check.sh` restores the newest copy of each database to a throwaway database, compares the rows of every table with the counts taken during the backup, and drops it again. Run it once a month. It needs free space for one more copy of the largest database.
-- **Copy off this server.** The volume is on the same disk as the database, and `docker compose down -v` deletes both. Either set the `BACKUP_S3_*` variables and `BACKUP_PASSPHRASE` in `.env` (off by default; copies are encrypted with GnuPG, AES-256, before they leave, and kept 7 daily and 4 weekly there too), or copy the folder yourself: `docker compose cp backup:/backups ./shopper-backups`. Those files are not encrypted. Keep the passphrase somewhere other than this server.
+- **Does it restore?** `docker compose exec backup restore-check.sh` restores the newest copy of each database to a throwaway database, compares the rows of every table with the counts taken during the backup, and drops it again. It reads plain and encrypted dumps. Run it once a month. It needs free space for one more copy of the largest database.
+- **Copy off this server.** The volume is on the same disk as the database, and `docker compose down -v` deletes both. Either set the `BACKUP_S3_*` variables and `BACKUP_PASSPHRASE` in `.env` (off by default; nothing is sent unencrypted, and 7 daily and 4 weekly copies are kept there too), or copy the folder yourself: `docker compose cp backup:/backups ./shopper-backups`.
+- **Encryption.** With `BACKUP_PASSPHRASE` set, each new dump is encrypted with GnuPG, AES-256, and named `.dump.gpg`; the `.counts` files (rows per table) are plain on this server. Without it, dumps are stored unencrypted and each backup logs a warning. Dumps made before it was set stay as they are until they run out. Keep the passphrase somewhere other than this server: without it, an encrypted dump cannot be opened. If you change it, keep the old one until the old dumps have run out.
 - Backups do not contain `.env`, the certificates or the database roles. Keep a copy of `.env`; the roles are made by `database/init` on a new server.
 - The folder of a database that no longer exists is not deleted by itself.
 
@@ -268,14 +269,14 @@ The `backup` service in Compose backs up the main database and every shop's own 
 1. On a new server, set up `.env`, run `docker compose up -d --build postgres backup`, and put the saved files back: `docker compose cp ./shopper-backups/. backup:/backups`, then `docker compose exec -u root backup chown -R backup:backup /backups`. The service has by then backed up the new, empty database too, so the newest file is not the one you want.
 2. Stop the API: `docker compose stop api`
 3. Choose a file: `docker compose exec backup ls /backups/shopper/daily`
-4. Restore it:
+4. Restore it (`backup.sh open` reads both `.dump` and `.dump.gpg`; an encrypted one needs `BACKUP_PASSPHRASE` set):
    ```bash
-   docker compose exec backup pg_restore --exit-on-error --clean --if-exists --create -d postgres /backups/shopper/daily/<file>.dump
+   docker compose exec backup bash -c "set -o pipefail; backup.sh open /backups/shopper/daily/<file> | pg_restore --exit-on-error --clean --if-exists --create -d postgres"
    ```
    Do the same for each shop with its own database, with a file from the same night.
 5. Apply newer migrations if the copy is older than the code (see "Apply Migrations"), then `docker compose start api`.
 
-A copy from S3 is opened with `gpg -d -o <file>.dump <file>.dump.gpg`, which asks for the passphrase.
+A copy from S3 ends in `.dump.gpg`: put it in the same folder and restore it the same way, or open it elsewhere with `gpg -d -o <file>.dump <file>.dump.gpg`, which asks for the passphrase.
 
 `infra/backup/test.sh <image>` tests all of this on a throwaway PostgreSQL and S3 server: it backs up, drops and restores scratch databases and compares every table. CI runs it on every push (job `backup-restore`). It has not yet been run against a real S3 provider.
 

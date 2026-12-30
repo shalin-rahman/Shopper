@@ -13,6 +13,7 @@ from core.dependencies import AdminDep, BranchChoice, BranchDep, ManagerDep, Sta
 from schemas import StaffCreate, StaffUpdate
 from schemas.admin_ops import StaffPaymentCreate, StaffPayOut
 from services import login_limit
+from services.password_rules import refuse_weak_password
 from services.ledger import EXPENSES, money_account_for, post_pair
 from services.payment_settlement import once_per_request, request_id_used
 
@@ -120,6 +121,7 @@ async def create_staff(ctx: TenantCtxDep, body: StaffCreate, auth: StaffDep):
     if auth["role"] != "admin":
         raise HTTPException(status_code=403, detail="Only admins can create staff")
     reject_reserved_username(body.username, get_settings())
+    refuse_weak_password(body.password, body.username, ctx.subdomain)
 
     pwd_hash = await run_in_threadpool(pwd_context.hash, body.password)
     branch_id = body.branch_id
@@ -163,11 +165,13 @@ async def update_staff(ctx: TenantCtxDep, staff_id: UUID, body: StaffUpdate, aut
             get_settings().superuser_username.strip().lower(),
         )
         existing = await conn.fetchrow(
-            "SELECT id, branch_id FROM tenant_data.staff WHERE id = $1 FOR NO KEY UPDATE",
+            "SELECT id, username, branch_id FROM tenant_data.staff WHERE id = $1 FOR NO KEY UPDATE",
             staff_id,
         )
         if not existing:
             raise HTTPException(status_code=404, detail="Staff member not found")
+        if body.password:
+            refuse_weak_password(body.password, existing["username"], ctx.subdomain)
         stops_being_admin = body.is_active is False or body.role not in (None, "admin")
         if stops_being_admin and [a["id"] for a in admins] == [staff_id]:
             raise HTTPException(status_code=409, detail="The shop needs at least one active admin")

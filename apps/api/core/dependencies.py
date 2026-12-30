@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import Depends
@@ -25,6 +26,28 @@ from services.stock import main_branch_id
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 auth_scheme = HTTPBearer(auto_error=False)
+
+TOKEN_ISSUER = "shopper"
+TOKEN_AUDIENCE = "shopper-api"
+_STARTED = datetime.now(timezone.utc)
+
+
+def decode_token(token: str, settings: Settings) -> dict[str, Any]:
+    """A signed, unexpired token made by this API for this API, or jwt.InvalidTokenError."""
+    payload = jwt.decode(
+        token,
+        settings.jwt_secret_key,
+        algorithms=[settings.jwt_algorithm],
+        options={"require": ["exp", "sub"], "verify_aud": False},
+    )
+    # 2026-12-30: tokens issued before this release have neither claim. They pass for one staff
+    # session length after the API starts, so no one is signed out. Remove after the release.
+    if "iss" not in payload and "aud" not in payload:
+        if datetime.now(timezone.utc) < _STARTED + timedelta(hours=settings.staff_session_hours):
+            return payload
+    if payload.get("iss") != TOKEN_ISSUER or payload.get("aud") != TOKEN_AUDIENCE:
+        raise jwt.InvalidTokenError("Token was not made for this API")
+    return payload
 
 
 async def _current_staff(request: Request, ctx, payload: dict[str, Any]) -> dict[str, Any]:
@@ -78,12 +101,7 @@ def has_role(allowed_roles: list[str]):
             raise HTTPException(status_code=401, detail="Not authenticated")
 
         try:
-            payload = jwt.decode(
-                credentials.credentials,
-                settings.jwt_secret_key,
-                algorithms=[settings.jwt_algorithm],
-                options={"require": ["exp", "sub"]},
-            )
+            payload = decode_token(credentials.credentials, settings)
             # A token without a tenant is refused here too.
             ctx = await resolve_tenant_ctx(request, settings)
             if str(payload.get("tid") or "") != str(ctx.tenant_id):

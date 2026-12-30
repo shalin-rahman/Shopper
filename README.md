@@ -35,6 +35,11 @@ The codebase includes substantial ERP domain logic, tenant-aware routing, and in
 
 This repo is best understood as an in-progress implementation with a documented target architecture, rather than a production-ready deployment.
 
+## Guides
+
+- [User manual](docs/USER_MANUAL.md) ([বাংলা](docs/USER_MANUAL.bn.md)): for shop owners and staff.
+- [How we release](docs/RELEASE.md): server and phone app.
+
 ## Run locally
 
 You need Docker Compose. Copy `.env.example` to `.env`, then set a strong `JWT_SECRET_KEY`, `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD_HASH` (the comments in the file show how). In PowerShell:

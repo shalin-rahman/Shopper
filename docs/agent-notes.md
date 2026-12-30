@@ -12,7 +12,7 @@ What a coding agent needs beyond [AGENTS.md](../AGENTS.md), the master plan and 
 - The first target market is independent shops in Munshiganj municipality, not brand or chain shops: aim pilot and demo data at them.
 
 ## Running and testing without local tools
-For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or the API's Python packages (the owner's Windows PC). In Git Bash set `MSYS_NO_PATHCONV=1` for container paths (it breaks `git -C /d/...`; use `cd`).
+For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or the API's Python packages (the owner's Windows PC). In Git Bash set `MSYS_NO_PATHCONV=1` for container paths (it breaks `git -C /d/...`; use `cd`, and host Python given a `/tmp/...` path; do not `export` it).
 
 **Two sessions in one folder:** look at `git status` before editing and before believing a failure. To test your own change alone, copy `git archive HEAD` to a temporary folder, add your changed files and mount that.
 
@@ -33,7 +33,7 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 
 **Mobile**
 - Image `ghcr.io/cirruslabs/flutter:3.41.5` (3.50.4 does not resolve): `flutter pub get && flutter analyze && flutter test` on a copy of the tracked files, with `docs/openapi.json`, `apps/api/tests/unit/line_money.json` and `discount_vat.json`. `app_database.g.dart` is tracked: after a table change run `dart run build_runner build --delete-conflicting-outputs` in that container and copy it back.
-- A release APK there takes 7 to 15 minutes and 14 GB of Docker disk: `GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx3g"`, 3 Gradle workers. To install over an earlier APK, first copy its debug key to `/root/.android/`: each container makes its own.
+- A release APK there takes 7 to 15 minutes and 14 GB of Docker disk: `GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx3g"`, 3 Gradle workers. With little space on C:, use `-Xmx2g` and 2 workers (a larger heap grew Windows' page file until C: was full) and stop the container if C: drops under 900 MB. To install over an earlier APK, first copy its debug key to `/root/.android/`: each container makes its own.
 
 **Whole Compose stack:** use a throwaway project (`-p`), an `--env-file` and an override that moves the ports (`!override`); set `SHOPPER_POSTGRES_DB=shopper_verify`, both database URLs (registration needs `SHOPPER_MIGRATE_DATABASE_URL`) and `down -v` after.
 
@@ -65,3 +65,4 @@ These add to "Rules that broke things before" in AGENTS.md.
 
 ## Not tried
 Besides the phone checks (X7 in `tasks.md`): receipts on a real printer (Bangla image slices of at most 360 px, 80 mm), backups with a real S3 provider, the link check on GitHub. Before merging `drift_flutter` 0.3 (it moves to `sqlite3` 3), update over the old version on a phone and check saved data, an offline sale and sync.
+- 2026-12-30: added docs/RELEASE.md and docs/USER_MANUAL.md (English and `docs/USER_MANUAL.bn.md`; change both, in step with screen names). Not checked screen by screen in a browser or on a phone.

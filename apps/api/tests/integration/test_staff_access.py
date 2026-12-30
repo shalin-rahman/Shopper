@@ -104,6 +104,15 @@ async def test_password_reset_ends_older_sessions(shop):  # noqa: F811
 
 
 @pytest.mark.asyncio
+async def test_a_reset_to_a_weak_password_is_refused(shop):  # noqa: F811
+    client, _db, _tenant = shop
+    staff_id, username, auth = await _staff(client, "cashier")
+    for weak in ("password123", username.upper()):
+        assert (await _change(client, staff_id, password=weak)).status_code == 422
+    assert await _status(client, auth) == 200
+
+
+@pytest.mark.asyncio
 async def test_a_sign_in_during_a_reset_does_not_outlive_it(shop):  # noqa: F811
     client, _db, _tenant = shop
     staff_id, username, _auth_first = await _staff(client, "cashier")

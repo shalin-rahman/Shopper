@@ -11,7 +11,7 @@ BODY = {
     "company_name_en": "Test",
     "company_name_bn": "টেস্ট",
     "admin_username": "owner",
-    "admin_password": "password123",
+    "admin_password": "nodi-pare-bari-9",
     "terms_version": "2026-12-01",
 }
 

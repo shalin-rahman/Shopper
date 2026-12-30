@@ -14,6 +14,7 @@ from core.host_tenant import subdomain_from_host
 from core.superuser import reject_reserved_username
 from schemas import TermsVersion
 from services.login_limit import client_address
+from services.password_rules import refuse_weak_password
 
 router = APIRouter(prefix="/v1/register", tags=["onboarding"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -98,6 +99,7 @@ async def register_tenant(request: Request, body: RegisterTenantBody):
     """
     settings = get_settings()
     reject_reserved_username(body.admin_username, settings)
+    refuse_weak_password(body.admin_password, body.admin_username, body.subdomain)
     if body.subdomain.lower() in _reserved_names(settings):
         raise HTTPException(status_code=400, detail="This name is reserved")
 

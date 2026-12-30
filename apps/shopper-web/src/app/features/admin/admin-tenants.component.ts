@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
 
 import { AuthService, platformToken } from '../../core/auth/auth.service';
-import { SHOPPER_ADMIN_KEY_STORAGE } from '../../core/http/shopper-admin.interceptor';
+import { adminKey, setAdminKey } from '../../core/http/shopper-admin.interceptor';
 import {
   AdminPlatformService,
   PlatformTenantRow,
@@ -76,7 +76,7 @@ export class AdminTenantsComponent implements OnInit {
       this.reload();
       return;
     }
-    const existing = sessionStorage.getItem(SHOPPER_ADMIN_KEY_STORAGE);
+    const existing = adminKey();
     if (existing) {
       this.adminKeyInput = existing;
       this.keySaved.set(true);
@@ -87,18 +87,18 @@ export class AdminTenantsComponent implements OnInit {
   saveKey(): void {
     const k = this.adminKeyInput.trim();
     if (!k) {
-      sessionStorage.removeItem(SHOPPER_ADMIN_KEY_STORAGE);
+      setAdminKey('');
       this.keySaved.set(false);
       this.items.set([]);
       return;
     }
-    sessionStorage.setItem(SHOPPER_ADMIN_KEY_STORAGE, k);
+    setAdminKey(k);
     this.keySaved.set(true);
     this.reload();
   }
 
   clearKey(): void {
-    sessionStorage.removeItem(SHOPPER_ADMIN_KEY_STORAGE);
+    setAdminKey('');
     this.adminKeyInput = '';
     this.keySaved.set(false);
     this.items.set([]);
@@ -151,7 +151,7 @@ export class AdminTenantsComponent implements OnInit {
 
   reload(): void {
     this.loadError.set(null);
-    if (!this.owner() && !sessionStorage.getItem(SHOPPER_ADMIN_KEY_STORAGE)?.trim()) {
+    if (!this.owner() && !adminKey()) {
       return;
     }
     this.adminApi.listTenants().subscribe({

@@ -27,15 +27,8 @@ def test_good_password_is_accepted():
 def test_registration_refuses_a_common_password(client):
     body = {
         "subdomain": "weakshop", "company_name_en": "W", "company_name_bn": "W",
-        "admin_username": "owner1", "admin_password": "password123", "terms_version": _terms(),
+        "admin_username": "owner1", "admin_password": "password123",
+        "terms_version": "2026-12-01",
     }
-    r = client.post("/v1/tenant/register", json=body)
+    r = client.post("/v1/register", json=body)
     assert (r.status_code, r.json()["detail"]) == (422, WEAK_PASSWORD)
-
-
-def _terms() -> str:
-    from typing import get_args
-
-    from routers.registration import TermsVersion
-
-    return get_args(TermsVersion)[0]

@@ -10,6 +10,7 @@ import asyncpg
 import pytest
 
 from conftest import SUPERUSER_NAME, SUPERUSER_PASSWORD
+from core.config import clear_settings_cache
 from services import login_limit
 from tests.integration.test_reports_and_admin import (  # noqa: F401
     _client,
@@ -177,3 +178,27 @@ async def test_old_tries_are_removed_and_no_name_is_kept(clock):
             finally:
                 await conn.close()
             assert len(rows) == 1 and "01712345678" not in str(dict(rows[0]))
+
+
+async def test_wrong_admin_keys_are_limited_per_address(clock, _clean_platform_account, monkeypatch):
+    monkeypatch.setenv("SHOPPER_ADMIN_API_KEY", "k" * 32)
+    clear_settings_cache()
+
+    async def open_with(client, key: str, address: str = HOME):
+        return await client.get(
+            "/v1/admin/tenants", headers={"X-Shopper-Admin-Key": key, "X-Real-IP": address})
+
+    async with _seeded_app() as (app, (shop,), _):
+        async with _client(app, shop["subdomain"]) as client:
+            # The right key is not counted, however often it is used.
+            for _ in range(8):
+                assert (await open_with(client, "k" * 32)).status_code == 200
+            for _ in range(5):
+                assert (await open_with(client, "wrong-key")).status_code == 401
+            refused = await open_with(client, "wrong-key")
+            assert refused.status_code == 429
+            assert 0 < int(refused.headers["Retry-After"]) <= 900
+            assert (await open_with(client, "k" * 32)).status_code == 429
+            assert (await open_with(client, "k" * 32, "203.0.113.8")).status_code == 200
+            clock(minutes=15, seconds=1)
+            assert (await open_with(client, "k" * 32)).status_code == 200

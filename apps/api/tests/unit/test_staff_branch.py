@@ -38,6 +38,7 @@ class Tx:
 
 class Ctx:
     tenant_id = UUID(int=9)
+    subdomain = "acme"
 
     def __init__(self, conn):
         self.conn = conn

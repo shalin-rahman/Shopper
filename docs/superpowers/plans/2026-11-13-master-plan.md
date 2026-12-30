@@ -46,12 +46,12 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [V19](sessions/V19.md) | DB+API+web: limits on the public pages | V9 | done | 2026-12-29, migration 075. Also edited outside Files (user agreed): tenant_context.py and the sign-in page; also conftest.py, admin-platform.service.ts and two tests. API unit 908, integration 514, web 382 unit and 115 e2e. The Compose gateway did not install lua-resty-auto-ssl; fixed the same day, real certificate issuance not tried (tasks.md) |
 | V20 | Infra: transport, gateway and Compose hardening | V13 | done | 2026-12-30. What Render sends: not checked live |
 | [V21](sessions/V21.md) | API: encrypted gateway secrets and a fixed image | V11, V13 | done | 2026-12-29: gateway secrets encrypted, saved through the settings API (no web form); hashed lock file, no test packages in the images. Also added `scripts/make_keys.py`. Waits for the owner: `SECRETS_KEY` on Render, then `encrypt_secrets.py` |
-| [V22](sessions/V22.md) | Mobile: data on the phone | V10 | todo | 2026-12-30: code and tests done; left: the release APK build with a throwaway key. |
+| [V22](sessions/V22.md) | Mobile: data on the phone | V10 | done | 2026-12-30: release APK built with a throwaway key (60.1 MB, obfuscated, symbol files made). Not run on a phone. |
 | V23 | DB+API: long lists in pages, no query per row, indexes | U13, U14 | done | 2026-12-29, migration 076; release with V24 and V25. |
 | V24 | Web: paged lists and search on the server | V23 | done | 2026-12-29; release with V23 and V25. |
 | [V25](sessions/V25.md) | Mobile: a shop with many products | V23, V14, V22 | done | 2026-12-30; release with V23 and V24. A sale the server refuses leaves local stock reduced until "refresh all". |
 | V26 | API+infra: load check and server size | V23, V15 | done | 2026-12-30. 10 users: all under 1 s |
-| [V27](sessions/V27.md) | API+web+infra: smaller audit findings | V9, V18 | todo |  |
+| [V27](sessions/V27.md) | API+web+infra: smaller audit findings | V9, V18 | done | 2026-12-30: common passwords refused, admin key limited and kept in memory, token issuer and audience, encrypted local dumps. |
 | V28 | Web: Angular 19 or later (before 2027-03-28) | V11 | done | 2026-12-29, Angular 21. |
 | V29 | API: "Mushak 6.3" only on a VAT-registered shop's papers (before the pilot) | V2 | done | 2026-12-30, only a registered shop's A4 invoice is Mushak 6.3. |
 | V30 | DB+API+web+mobile: VAT after the bill discount (before a VAT-registered shop) | V10 | done | 2026-12-30, the discount is shared over the lines before VAT; migration 077. |

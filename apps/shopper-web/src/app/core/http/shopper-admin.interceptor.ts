@@ -3,8 +3,19 @@ import { HttpInterceptorFn } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { platformToken } from '../auth/auth.service';
 
-/** Session-only storage for platform admin API key (never commit real keys). */
-export const SHOPPER_ADMIN_KEY_STORAGE = 'shopper.adminKey';
+/** The platform admin API key lives in memory only: a reload asks for it again. */
+let key = '';
+
+export function adminKey(): string {
+  return key;
+}
+
+export function setAdminKey(value: string): void {
+  key = value.trim();
+}
+
+// Earlier versions kept the key here.
+sessionStorage.removeItem('shopper.adminKey');
 
 export const shopperAdminInterceptor: HttpInterceptorFn = (req, next) => {
   const admin = `${environment.apiBaseUrl}/v1/admin/`;
@@ -15,7 +26,6 @@ export const shopperAdminInterceptor: HttpInterceptorFn = (req, next) => {
   if (token) {
     return next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }));
   }
-  const key = sessionStorage.getItem(SHOPPER_ADMIN_KEY_STORAGE)?.trim();
   if (!key) {
     return next(req);
   }

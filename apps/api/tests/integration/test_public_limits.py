@@ -56,7 +56,7 @@ def _body(subdomain: str) -> dict:
         "company_name_en": "Limit shop",
         "company_name_bn": "দোকান",
         "admin_username": "owner",
-        "admin_password": "password123",
+        "admin_password": "nodi-pare-bari-9",
         "terms_version": "2026-12-01",
     }
 
@@ -136,7 +136,7 @@ async def test_a_pending_shop_is_approved_or_refused(live):
 
     live(REGISTRATION_APPROVAL="true", TRIAL_DAYS=10)
     names = [f"pen{uuid4().hex[:10]}" for _ in range(2)]
-    login = {"username": "owner", "password": "password123"}
+    login = {"username": "owner", "password": "nodi-pare-bari-9"}
     try:
         async with app.router.lifespan_context(app):
             ids = []

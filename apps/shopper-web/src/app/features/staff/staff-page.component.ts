@@ -9,6 +9,7 @@ import { shopToday } from '../../core/shop-date';
 import { StaffPayComponent } from './staff-pay.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
+import { isWeakPassword } from '../../core/auth/weak-password';
 
 @Component({
   selector: 'app-staff-page',
@@ -313,6 +314,7 @@ export class StaffPageComponent implements OnInit {
     if (err instanceof HttpErrorResponse && err.status === 409) {
       return this.i18n.translate(id ? 'staff.lastAdmin' : 'staff.usernameTaken');
     }
+    if (isWeakPassword(err)) return this.i18n.translate('password.weak');
     return staffDetail(err) ?? this.i18n.translate('staff.saveFailed');
   }
 }

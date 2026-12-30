@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
-import { SHOPPER_ADMIN_KEY_STORAGE } from '../../core/http/shopper-admin.interceptor';
+import { setAdminKey } from '../../core/http/shopper-admin.interceptor';
 import { AdminReportsComponent } from './admin-reports.component';
 
 const row = { code: 'alpha', name: 'Alpha', status: 'active', database: 'shared', available: true,
@@ -15,10 +15,10 @@ const down = { code: 'beta', name: 'Beta', status: 'active', database: 'own', av
 const silent = { ...row, code: 'gamma', agreed: false, sales: null };
 
 describe('AdminReportsComponent', () => {
-  afterEach(() => sessionStorage.removeItem(SHOPPER_ADMIN_KEY_STORAGE));
+  afterEach(() => setAdminKey(''));
 
   function open(key: string | null) {
-    if (key) sessionStorage.setItem(SHOPPER_ADMIN_KEY_STORAGE, key);
+    setAdminKey(key ?? '');
     TestBed.configureTestingModule({
       imports: [AdminReportsComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],

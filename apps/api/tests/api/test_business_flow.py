@@ -20,7 +20,7 @@ async def test_tenant_registration_and_accounting_setup(async_client: AsyncClien
         "company_name_en": "Test Inc",
         "company_name_bn": "টেস্ট ইনক",
         "admin_username": "admin",
-        "admin_password": "securepassword",
+        "admin_password": "nodi-pare-bari-9",
         "terms_version": "2026-12-28",
     }
     response = await async_client.post("/v1/register", json=reg_data)
@@ -31,7 +31,7 @@ async def test_tenant_registration_and_accounting_setup(async_client: AsyncClien
     # Auth as the new user
     login_resp = await async_client.post(
         "/v1/tenant/auth/login",
-        json={"username": "admin", "password": "securepassword"},
+        json={"username": "admin", "password": "nodi-pare-bari-9"},
         headers={"X-Shopper-Tenant": "test-inc"}
     )
     assert login_resp.status_code == 200

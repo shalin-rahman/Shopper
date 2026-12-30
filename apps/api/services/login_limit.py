@@ -132,3 +132,32 @@ async def clear_account(request: Request, tenant_id: UUID, username: str) -> Non
             "DELETE FROM platform.login_attempts WHERE account = $1 AND tenant_id = $2",
             _account(username), tenant_id,
         )
+
+
+# No user name holds a NUL, so wrong admin keys are counted apart from every account.
+_ADMIN_KEY = "\0admin-key"
+
+
+async def refuse_locked_key(request: Request) -> None:
+    """429 while this address must wait after wrong admin keys, whatever key it sends now."""
+    pool = getattr(request.app.state, "db_pool", None)
+    if pool is None:
+        return
+    now = _now()
+    async with pool.acquire() as conn:
+        locked_at = await conn.fetchval(
+            "SELECT max(at) FROM platform.login_attempts WHERE account = $1 AND tenant_id IS NULL"
+            " AND address = $2 AND locks_address AND at > $3",
+            _account(_ADMIN_KEY), client_address(request), now - WAIT,
+        )
+    if locked_at is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many wrong admin keys. Wait before trying again.",
+            headers={"Retry-After": str(math.ceil((locked_at + WAIT - now).total_seconds()))},
+        )
+
+
+async def count_wrong_key(request: Request) -> None:
+    """A wrong admin key counts like a wrong password."""
+    await start(request, None, _ADMIN_KEY)

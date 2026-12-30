@@ -795,7 +795,6 @@ test.describe('platform reports at 360 px, Bangla', () => {
   test.use({ viewport: { width: 360, height: 800 }, authRole: 'admin' });
 
   test('/admin/reports: the sales columns scroll inside their table', async ({ page, pageErrors }) => {
-    await page.addInitScript(() => sessionStorage.setItem('shopper.adminKey', 'k'));
     const months = ['2026-12', '2026-11', '2026-10'];
     const shop = {
       code: 'rahman-general-store', name: 'রহমান জেনারেল স্টোর', status: 'active', database: 'shared', available: true,
@@ -814,7 +813,11 @@ test.describe('platform reports at 360 px, Bangla', () => {
     await page.route('**/v1/admin/reports/*', (route) =>
       route.fulfill({ json: reports[new URL(route.request().url()).pathname.split('/').pop()!] }),
     );
-    await page.goto('/admin/reports');
+    await page.route('**/v1/admin/tenants**', (route) => route.fulfill({ json: { items: [] } }));
+    await page.goto('/admin/tenants');
+    await page.locator('#admin-api-key').fill('k');
+    await page.getByRole('button', { name: bn.admin.saveKey }).click();
+    await page.getByRole('main').getByRole('link', { name: bn.admin.reports.open }).click();
     const last = page.getByRole('columnheader', { name: `${bn.admin.reports.sales} 2026-10` });
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport({ ratio: 1 });

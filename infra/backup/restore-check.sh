@@ -14,12 +14,14 @@ error() { log "ERROR: $*" >&2; }
 
 restore() {
     local file
-    file=$(ls "$dir/$1"/daily/*.dump 2>/dev/null | sort | tail -1)
+    file=$(ls "$dir/$1"/daily/*.dump "$dir/$1"/daily/*.dump.gpg 2>/dev/null | sort | tail -1)
     [ -n "$file" ] || { error "$1: no backup"; return 1; }
     createdb -T template0 "$copy" || { error "$1: cannot create a throwaway database"; return 1; }
-    pg_restore --exit-on-error -d "$copy" "$file" || { error "$1: $file cannot be restored"; return 1; }
+    # An encrypted dump is never written out in the clear.
+    backup.sh open "$file" | pg_restore --exit-on-error -d "$copy" || { error "$1: $file cannot be restored"; return 1; }
     backup.sh counts "$copy" >"$found" || { error "$1: cannot count the restored rows"; return 1; }
-    diff "${file%.dump}.counts" "$found" ||
+    local counted=${file%.gpg}
+    diff "${counted%.dump}.counts" "$found" ||
         { error "$1: rows differ from $file (< backup, > restored)"; return 1; }
     log "$1: ok, $(wc -l <"$found") tables, $(awk -F'|' '{ n += $2 } END { print n }' "$found") rows from $file"
 }

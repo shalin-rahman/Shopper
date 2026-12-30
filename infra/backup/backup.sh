@@ -5,9 +5,11 @@
 #   backup.sh loop         every night after 02:00; a missed or failed one is tried again each hour
 #   backup.sh check        exit 1 if a database has no backup from the last 26 hours
 #   backup.sh counts <db>  the number of rows of each table
+#   backup.sh open <file>  the plain dump of a .dump or .dump.gpg file, for pg_restore
 #
 # /backups/<db>/daily/<db>-<date>T<time>.dump, and weekly/<db>-<year>-W<week>.dump for the first
-# backup of a week. The .counts file beside each has the row counts from the same moment.
+# backup of a week. With BACKUP_PASSPHRASE set they are encrypted and end in .dump.gpg.
+# The .counts file beside each has the row counts from the same moment.
 set -uo pipefail
 umask 077
 
@@ -39,12 +41,26 @@ SQL
 }
 
 newest() { # newest <db>: date and time of its newest backup, or nothing
-    ls "$dir/$1/daily" 2>/dev/null | sed -n 's/.*-\([0-9]*T[0-9]*\)\.dump$/\1/p' | sort | tail -1
+    ls "$dir/$1/daily" 2>/dev/null | sed -n 's/.*-\([0-9]*T[0-9]*\)\.dump\(\.gpg\)\?$/\1/p' | sort | tail -1
 }
 
 due() {
     local last; last=$(newest "$1")
     [ -z "$last" ] || { [ "${last%T*}" != "$(date +%Y%m%d)" ] && [ "$(date +%H)" -ge 2 ]; }
+}
+
+encrypt() { # encrypt <file> <to>
+    gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 3 --cipher-algo AES256 \
+        --compress-algo none -o "$2" -c "$1" 3<<<"$BACKUP_PASSPHRASE"
+}
+
+open_dump() {
+    case $1 in
+        *.gpg)
+            [ -n "${BACKUP_PASSPHRASE:-}" ] || { error "$1 is encrypted and BACKUP_PASSPHRASE is empty"; return 1; }
+            gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 -d "$1" 3<<<"$BACKUP_PASSPHRASE" ;;
+        *) cat -- "$1" ;;
+    esac
 }
 
 # Reads file names, prints those older than the newest <n> days or weeks.
@@ -54,7 +70,7 @@ expired() {
 }
 
 dump() {
-    local db=$1 day week daily weekly new
+    local db=$1 day week daily weekly new ext=dump
     [[ $db =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]] || { error "$db: this name cannot be a folder"; return 1; }
     read -r day week < <(date '+%Y%m%dT%H%M%S %G-W%V')
     daily=$dir/$db/daily weekly=$dir/$db/weekly
@@ -78,17 +94,23 @@ DO $$ BEGIN RAISE 'pg_dump failed'; END $$;
 COMMIT;
 SQL
     pg_restore --list "$new.dump.partial" >/dev/null && [ -s "$new.counts.partial" ] || return 1
-    # The .dump name comes last: a backup that has it is complete.
-    mv "$new.counts.partial" "$new.counts" && mv "$new.dump.partial" "$new.dump" || return 1
-    if [ ! -e "$weekly/$db-$week.dump" ]; then
-        ln -f "$new.counts" "$weekly/$db-$week.counts" && ln "$new.dump" "$weekly/$db-$week.dump" || return 1
+    if [ -n "${BACKUP_PASSPHRASE:-}" ]; then
+        ext=dump.gpg
+        encrypt "$new.dump.partial" "$new.$ext.partial" && rm "$new.dump.partial" || return 1
+    else
+        log "WARNING: BACKUP_PASSPHRASE is empty; the dump of $db is stored unencrypted"
+    fi
+    # The dump's own name comes last: a backup that has it is complete.
+    mv "$new.counts.partial" "$new.counts" && mv "$new.$ext.partial" "$new.$ext" || return 1
+    if [ ! -e "$weekly/$db-$week.dump" ] && [ ! -e "$weekly/$db-$week.dump.gpg" ]; then
+        ln -f "$new.counts" "$weekly/$db-$week.counts" && ln "$new.$ext" "$weekly/$db-$week.$ext" || return 1
     fi
     (cd "$daily" && ls | expired $keep_daily | xargs -r rm -f --) &&
         (cd "$weekly" && ls | expired $keep_weekly | xargs -r rm -f --) || return 1
-    log "$db: backed up, $(du -h "$new.dump" | cut -f1)"
+    log "$db: backed up, $(du -h "$new.$ext" | cut -f1)"
 }
 
-# Sends the copies that S3 does not have yet, encrypted, and keeps as many there as here.
+# Sends the copies that S3 does not have yet, all encrypted, and keeps as many there as here.
 offsite() {
     [ -n "${BACKUP_PASSPHRASE:-}" ] ||
         { error "S3: BACKUP_PASSPHRASE is empty; nothing is sent unencrypted"; return 1; }
@@ -100,13 +122,13 @@ offsite() {
         RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET=true
     local remote=offsite:$BACKUP_S3_BUCKET have file keep folder db name encrypted=$dir/.offsite.gpg
     have=$(rclone lsf -R --files-only "$remote") || { error "S3: cannot list $BACKUP_S3_BUCKET"; return 1; }
-    for file in "$dir"/*/{daily,weekly}/*.{counts,dump}; do
+    for file in "$dir"/*/{daily,weekly}/*.{counts,dump,dump.gpg}; do
         [ -e "$file" ] || continue
-        name=${file#"$dir"/}.gpg
+        name=${file#"$dir"/}
+        name=${name%.gpg}.gpg
         grep -qxF "$name" <<<"$have" && continue
-        gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 3 --cipher-algo AES256 \
-            --compress-algo none -o "$encrypted" -c "$file" 3<<<"$BACKUP_PASSPHRASE" &&
-            rclone copyto "$encrypted" "$remote/$name" ||
+        { if [[ $file = *.gpg ]]; then rclone copyto "$file" "$remote/$name"
+          else encrypt "$file" "$encrypted" && rclone copyto "$encrypted" "$remote/$name"; fi; } ||
             { error "S3: $name was not sent"; rm -f "$encrypted"; return 1; }
         have+=$'\n'$name
     done
@@ -159,6 +181,7 @@ case ${1:-now} in
     now) locked run now ;;
     check) check ;;
     counts) counts "$2" ;;
+    open) open_dump "$2" ;;
     loop)
         trap 'exit 0' TERM INT
         while :; do

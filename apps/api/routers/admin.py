@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from core.clock import SHOP_TZ
 from core.config import Settings
-from core.dependencies import SettingsDep, auth_scheme
+from core.dependencies import SettingsDep, auth_scheme, decode_token
 from core.storefront_url import tenant_storefront_url
 from core.superuser import SUPERUSER_ROLE, is_superuser_login
 from core.tenant_context import TRANSACTING_TENANT_STATUSES
@@ -60,18 +60,14 @@ def _require_admin(x_shopper_admin_key: str | None, settings: Settings) -> None:
 
 def _is_superuser_token(token: str, settings: Settings) -> bool:
     try:
-        payload = jwt.decode(
-            token,
-            settings.jwt_secret_key,
-            algorithms=[settings.jwt_algorithm],
-            options={"require": ["exp", "sub"]},
-        )
+        payload = decode_token(token, settings)
     except jwt.PyJWTError:
         return False
     return payload.get("role") == SUPERUSER_ROLE and payload.get("scope") == "platform"
 
 
-def require_platform_admin(
+async def require_platform_admin(
+    request: Request,
     settings: SettingsDep,
     credentials: HTTPAuthorizationCredentials | None = Depends(auth_scheme),
     x_shopper_admin_key: str | None = Header(default=None, alias="X-Shopper-Admin-Key"),
@@ -79,7 +75,15 @@ def require_platform_admin(
     """Allow the super user's platform token, or else the admin API key."""
     if credentials and _is_superuser_token(credentials.credentials, settings):
         return
-    _require_admin(x_shopper_admin_key, settings)
+    # No key, or no key configured: nothing was guessed, so nothing is counted.
+    if not x_shopper_admin_key or not (settings.shopper_admin_api_key or "").strip():
+        _require_admin(x_shopper_admin_key, settings)
+    await login_limit.refuse_locked_key(request)
+    try:
+        _require_admin(x_shopper_admin_key, settings)
+    except HTTPException:
+        await login_limit.count_wrong_key(request)
+        raise
 
 
 PlatformAdminDep = Annotated[None, Depends(require_platform_admin)]

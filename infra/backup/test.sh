@@ -27,7 +27,7 @@ refused() { # refused <what> <text the log must have> <docker exec arguments>
     [ $code = 1 ] || fail "$what: exit $code, not 1"
     grep -q "ERROR.*$text" "$work/$part.log" || fail "$what: no logged error"
 }
-files() { docker exec $box sh -c "cd /backups/$1 && ls | grep '\.dump\$'"; }
+files() { docker exec $box sh -c "cd /backups/$1 && ls | grep '\.dump\(\.gpg\)\?\$'"; }
 newest() { files "$1/daily" | tail -1; }
 start() { # start <command>: the backup container of this part
     docker run -d --name $box --network $id -e PGHOST=$id-db -e PGUSER=postgres -e PGPASSWORD=scratch \
@@ -54,6 +54,7 @@ part_restore() {
         WHERE subdomain = 'backupshop'; SELECT pg_sleep(0.02);\"; done | psql -q -o /dev/null -U postgres $main" &
     local seller=$! db last
     in_backup $box backup.sh || fail "backup"
+    grep -q "WARNING.*BACKUP_PASSPHRASE" "$work/$part.log" || fail "no warning about unencrypted dumps"
     wait $seller
     in_backup $box backup.sh check || fail "check after a backup"
     in_backup $box restore-check.sh || fail "restore-check"
@@ -87,6 +88,26 @@ part_restore() {
     refused "damaged file" "$shop" $box restore-check.sh $shop
     [ "$(sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE 'restore_check%'")" = 0 ] \
         || fail "a throwaway database was left behind"
+
+    # With a passphrase the dumps are encrypted here too, and a plain one is still read.
+    local secret="-e BACKUP_PASSPHRASE=scratch-passphrase"
+    in_backup $secret $box restore-check.sh $main || fail "restore-check of a plain dump with a passphrase set"
+    sleep 1 # a new name
+    in_backup $secret $box backup.sh || fail "encrypted backup"
+    last=$(newest $shop)
+    [[ $last = *.dump.gpg ]] || fail "the dump is not encrypted: $last"
+    docker exec $box pg_restore --list /backups/$shop/daily/$last >/dev/null 2>&1 && fail "the dump opens without the passphrase"
+    [ -z "$(docker exec $box sh -c "ls /backups/$shop/daily/*.partial 2>/dev/null")" ] || fail "a partial file was left"
+    in_backup $secret $box backup.sh check || fail "check with an encrypted dump"
+    in_backup $secret $box restore-check.sh $shop || fail "restore-check of an encrypted dump"
+    grep -q "$shop: ok.*$last" "$work/$part.log" || fail "the encrypted dump was not the one checked"
+    refused "no passphrase to restore" "$shop" $box restore-check.sh $shop
+    rows $shop >"$work/rows"
+    sql postgres "DROP DATABASE $shop"
+    # The command in docs/DEPLOY.md
+    in_backup $secret $box bash -c "set -o pipefail; backup.sh open /backups/$shop/daily/$last |
+        pg_restore --exit-on-error --clean --if-exists --create -d postgres" || fail "restore of an encrypted dump"
+    rows $shop | diff "$work/rows" - || fail "rows differ after an encrypted dump"
 }
 
 age() { # give the newest backup of the main database another age, in hours
@@ -173,15 +194,16 @@ part_s3() {
     in_backup $s3 $box backup.sh check || fail "check with an S3 copy"
     last=$(newest $main)
     s3_files >"$work/s3"
-    grep -q "$main/daily/$last.gpg" "$work/s3" || fail "the newest copy is not on S3"
+    [[ $last = *.dump.gpg ]] || fail "the local dump is not encrypted"
+    grep -q "$main/daily/$last\$" "$work/s3" || fail "the newest copy is not on S3"
     grep -q "$shop/weekly/" "$work/s3" || fail "the weekly copies are not on S3"
     grep -v '\.gpg$' "$work/s3" | grep -v mine.txt && fail "a copy on S3 is not encrypted"
     grep -q mine.txt "$work/s3" || fail "a file of someone else was deleted"
     days=$(grep "$main/daily/.*dump" "$work/s3" | grep -o '20[0-9]*T' | sort -u | wc -l)
     [ "$days" = 7 ] || fail "S3 keeps $days days, not 7"
-    docker exec $id-server cat "/tmp/s3/shop-backups/$main/daily/$last.gpg" >"$work/copy.gpg"
+    docker exec $id-server cat "/tmp/s3/shop-backups/$main/daily/$last" >"$work/copy.gpg"
     [ "$(docker exec -i $box sh -c 'gpg --batch --pinentry-mode loopback --passphrase scratch-passphrase -d 2>/dev/null | sha256sum' <"$work/copy.gpg")" \
-        = "$(docker exec $box sh -c "sha256sum </backups/$main/daily/$last")" ] || fail "the S3 copy does not decrypt to the backup"
+        = "$(docker exec -e BACKUP_PASSPHRASE=scratch-passphrase $box sh -c "backup.sh open /backups/$main/daily/$last | sha256sum")" ] || fail "the S3 copy does not decrypt to the backup"
     docker exec -i $box sh -c 'gpg --batch --pinentry-mode loopback --passphrase wrong -d >/dev/null 2>&1' <"$work/copy.gpg" \
         && fail "the S3 copy opens with a wrong passphrase"
     return 0

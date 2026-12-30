@@ -17,7 +17,7 @@ async def test_admin_can_create_cashier(async_client: AsyncClient, auth_headers:
     """
     staff_data = {
         "username": "cashier1",
-        "password": "password123",
+        "password": "nodi-pare-bari-9",
         "full_name": "John Doe",
         "role": "cashier"
     }

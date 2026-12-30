@@ -9,6 +9,7 @@ import { environment } from '../../../environments/environment';
 import { LegalLinksComponent } from '../../shared/components/legal-links.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { LEGAL_INFO } from '../legal/legal-info';
+import { isWeakPassword } from '../../core/auth/weak-password';
 
 @Component({
   selector: 'app-register-page',
@@ -166,7 +167,13 @@ export class RegisterPageComponent {
           const res = err instanceof HttpErrorResponse ? err : null;
           const detail = res?.error?.detail;
           const key =
-            res?.status === 429 ? 'register.tooMany' : detail === 'This name is reserved' ? 'register.reservedName' : null;
+            res?.status === 429
+              ? 'register.tooMany'
+              : detail === 'This name is reserved'
+                ? 'register.reservedName'
+                : isWeakPassword(err)
+                  ? 'password.weak'
+                  : null;
           if (key) {
             this.error.set(this.i18n.translate(key));
             return;

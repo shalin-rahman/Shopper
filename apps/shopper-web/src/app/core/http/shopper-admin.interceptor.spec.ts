@@ -3,7 +3,7 @@ import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { AuthService, SHOPPER_PLATFORM_TOKEN_STORAGE, platformToken } from '../auth/auth.service';
-import { SHOPPER_ADMIN_KEY_STORAGE, shopperAdminInterceptor } from './shopper-admin.interceptor';
+import { setAdminKey, shopperAdminInterceptor } from './shopper-admin.interceptor';
 
 function fakeToken(claims: object): string {
   const body = btoa(JSON.stringify(claims)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -19,7 +19,7 @@ describe('shopperAdminInterceptor', () => {
 
   function clear(): void {
     sessionStorage.removeItem(SHOPPER_PLATFORM_TOKEN_STORAGE);
-    sessionStorage.removeItem(SHOPPER_ADMIN_KEY_STORAGE);
+    setAdminKey('');
   }
 
   beforeEach(() => {
@@ -39,7 +39,7 @@ describe('shopperAdminInterceptor', () => {
 
   it('owner login keeps the platform token and sends nothing extra', () => {
     const token = fakeToken({ role: 'superuser', scope: 'platform', exp: future() });
-    sessionStorage.setItem(SHOPPER_ADMIN_KEY_STORAGE, 'key');
+    setAdminKey('key');
     auth.platformLogin(' shalin ', 'pw').subscribe();
 
     const req = http.expectOne('/api/v1/admin/login');
@@ -53,7 +53,7 @@ describe('shopperAdminInterceptor', () => {
   it('sends the owner token in place of the admin key', () => {
     const token = fakeToken({ role: 'superuser', exp: future() });
     sessionStorage.setItem(SHOPPER_PLATFORM_TOKEN_STORAGE, token);
-    sessionStorage.setItem(SHOPPER_ADMIN_KEY_STORAGE, 'key');
+    setAdminKey('key');
 
     client.get('/api/v1/admin/tenants').subscribe();
     const req = http.expectOne('/api/v1/admin/tenants');
@@ -63,12 +63,19 @@ describe('shopperAdminInterceptor', () => {
 
   it('falls back to the admin key when the owner token has expired', () => {
     sessionStorage.setItem(SHOPPER_PLATFORM_TOKEN_STORAGE, fakeToken({ role: 'superuser', exp: 1 }));
-    sessionStorage.setItem(SHOPPER_ADMIN_KEY_STORAGE, 'key');
+    setAdminKey('key');
 
     client.get('/api/v1/admin/tenants').subscribe();
     const req = http.expectOne('/api/v1/admin/tenants');
     expect(req.request.headers.has('Authorization')).toBeFalse();
     expect(req.request.headers.get('X-Shopper-Admin-Key')).toBe('key');
+  });
+
+  it('asks for the key again after a reload: a stored one is not used', () => {
+    sessionStorage.setItem('shopper.adminKey', 'stored');
+    client.get('/api/v1/admin/tenants').subscribe();
+    expect(http.expectOne('/api/v1/admin/tenants').request.headers.has('X-Shopper-Admin-Key')).toBeFalse();
+    sessionStorage.removeItem('shopper.adminKey');
   });
 
   it('leaves non-admin calls alone', () => {

@@ -12,10 +12,11 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from core.config import get_settings
-from core.dependencies import StaffDep
+from core.dependencies import TOKEN_AUDIENCE, TOKEN_ISSUER, StaffDep
 from core.superuser import ensure_superuser_staff, is_reserved_username, is_superuser_login
 from core.tenant_context import TenantCtxDep
 from services import login_limit
+from services.password_rules import refuse_weak_password
 
 router = APIRouter(prefix="/v1/tenant/auth", tags=["auth"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -44,6 +45,7 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode["exp"] = now + (expires_delta or timedelta(minutes=60))
     # With the fraction: a sign-in in the same second as a password reset must count as later.
     to_encode.setdefault("iat", now.timestamp())
+    to_encode.update(iss=TOKEN_ISSUER, aud=TOKEN_AUDIENCE)
     return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 @router.post("/login", response_model=TokenResponse)
@@ -126,6 +128,7 @@ async def change_password(ctx: TenantCtxDep, body: PasswordChange, auth: StaffDe
         # 403, not 401: the session is fine, and the screens sign out on a 401.
         if not row or not await run_in_threadpool(pwd_context.verify, body.current_password, row["password_hash"]):
             raise HTTPException(status_code=403, detail="The current password is wrong")
+        refuse_weak_password(body.new_password, row["username"], ctx.subdomain)
         changed = datetime.now(timezone.utc)
         await conn.execute(
             "UPDATE tenant_data.staff SET password_hash = $2, sessions_valid_from = $3, updated_at = now()"

@@ -1872,6 +1872,7 @@
     "title": "Change password",
     "current": "Current password",
     "new": "New password",
+    "weak": "This password is too easy to guess. Choose another one.",
     "short": "The new password needs at least 8 characters.",
     "done": "Password changed. Other devices are signed out."
   },

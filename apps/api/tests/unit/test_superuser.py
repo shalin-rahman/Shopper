@@ -96,7 +96,7 @@ async def test_superuser_login_recreates_staff_and_returns_admin_token():
     conn = FakeConn(staff_row=None)
     result = await login(FakeCtx(conn), LoginBody(username="testowner", password=PASSWORD))
     s = get_settings()
-    payload = jwt.decode(result["access_token"], s.jwt_secret_key, algorithms=[s.jwt_algorithm])
+    payload = jwt.decode(result["access_token"], s.jwt_secret_key, algorithms=[s.jwt_algorithm], audience="shopper-api")
     assert payload["role"] == "admin"
     assert payload["su"] is True
     assert payload["uid"] == str(STAFF_ID)

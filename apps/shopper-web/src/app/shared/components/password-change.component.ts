@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
+import { isWeakPassword } from '../../core/auth/weak-password';
 import { apiError } from '../../features/invoices/invoice.service';
 
 /** A signed-in user changes their own password. The API ends every other session. */
@@ -59,7 +60,7 @@ export class PasswordChangeComponent {
       },
       error: (err: unknown) => {
         this.saving.set(false);
-        this.message.set(apiError(err) ?? this.i18n.translate('entry.failed'));
+        this.message.set(isWeakPassword(err) ? this.i18n.translate('password.weak') : (apiError(err) ?? this.i18n.translate('entry.failed')));
       },
     });
   }
