@@ -67,6 +67,7 @@ async def test_saved_secrets_are_encrypted_and_never_sent_back(shop, key):  # no
 
     for answer in (saved, await client.get("/v1/tenant/settings")):
         body = answer.json()
+        assert body["sslcommerz_store_id"] == "test-store"
         for column, plain in SECRETS.items():
             assert column not in body and body[f"{column}_set"] is True
             assert plain not in answer.text
@@ -91,6 +92,7 @@ async def test_clearing_needs_no_key_and_saving_does(shop, key, monkeypatch):  #
 
 async def test_only_the_admin_saves_gateway_settings(shop, key):  # noqa: F811
     client, db, _ = shop
+    assert (await client.patch("/v1/tenant/settings", json={"sslcommerz_store_id": "test-store"})).status_code == 200
     made = await client.post(
         "/v1/tenant/staff", json={"username": "boss", "password": "manager-pass-1", "role": "manager"}
     )
@@ -99,6 +101,11 @@ async def test_only_the_admin_saves_gateway_settings(shop, key):  # noqa: F811
     client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
     for body in ({"sslcommerz_store_id": "x"}, {"sslcommerz_store_password": "x"}):
         assert (await client.patch("/v1/tenant/settings", json=body)).status_code == 403
+    for answer in (
+        await client.get("/v1/tenant/settings"),
+        await client.patch("/v1/tenant/settings", json={"phone": "01700000000"}),
+    ):
+        assert answer.status_code == 200 and answer.json()["sslcommerz_store_id"] is None
 
 
 async def test_script_encrypts_old_plain_values_once(shop, key, capsys):  # noqa: F811

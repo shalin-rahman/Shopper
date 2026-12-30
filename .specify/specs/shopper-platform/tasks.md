@@ -25,7 +25,6 @@
   - [ ] Access logs keep checkout link signatures: log the path only.
   - [ ] Render takes the visitor address from a header that may be forged: trust only a safe one.
   - [ ] Compose opens database, Redis (no password) and API ports to all, with default passwords: bind to localhost, require passwords.
-- [ ] Gateway accounts have no web form (V21): a shop's admin can save them only with `PATCH /v1/tenant/settings`.
   - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
 - [ ] V22: phone backup of app data, customers in plain storage, HTTPS only.
   - [ ] Android can back up the app's data off the phone: switch it off.

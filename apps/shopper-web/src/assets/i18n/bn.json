@@ -135,7 +135,23 @@
     "unsavedOne": "১টি পরিবর্তন সেভ হয়নি",
     "unsavedMany": "{{count}}টি পরিবর্তন সেভ হয়নি",
     "logoBroken": "ছবিটি লোড হয়নি। URL টি আবার দেখুন।",
+    "gateway": {
+      "sslcommerz_store_id": "স্টোর আইডি",
+      "sslcommerz_store_password": "স্টোর পাসওয়ার্ড",
+      "bkash_app_key": "অ্যাপ কী",
+      "bkash_app_secret": "অ্যাপ সিক্রেট",
+      "bkash_username": "ইউজারনেম",
+      "bkash_password": "পাসওয়ার্ড",
+      "nagad_merchant_id": "মার্চেন্ট আইডি",
+      "nagad_public_key": "পাবলিক কী",
+      "nagad_private_key": "প্রাইভেট কী",
+      "saved": "সংরক্ষিত আছে। বদলাতে লিখুন।",
+      "willRemove": "সংরক্ষণ করলে মুছে যাবে।",
+      "remove": "মুছুন"
+    },
     "sections": {
+      "gateways": "অনলাইন পেমেন্ট অ্যাকাউন্ট",
+      "gatewaysHint": "আপনার দোকানের নিজের গেটওয়ে অ্যাকাউন্ট। এখন শুধু SSLCommerz দিয়ে পেমেন্ট নেওয়া যায়; bKash ও Nagad এখনও চালু হয়নি। সংরক্ষিত পাসওয়ার্ড ও কী আর দেখানো হয় না; আগেরটি রাখতে ঘর খালি রাখুন।",
       "print": "রসিদ ও ইনভয়েসে",
       "printHint": "গ্রাহকরা এগুলো দেখেন। আপনার ভ্যাট নিবন্ধনের সাথে মিলিয়ে নিন।",
       "look": "চেহারা ও ভাষা",

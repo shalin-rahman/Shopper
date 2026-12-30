@@ -206,7 +206,7 @@ A shop with its own database cannot be deleted from the page. As the database ow
 - bKash and Nagad fail closed and Rocket returns 501 until provider contracts arrive.
 - Ensure `HMAC` secrets and `Store ID` credentials match your gateway dashboards.
 
-**A shop's own gateway accounts** are saved by its admin with `PATCH /v1/tenant/settings` (there is no web form yet). The SSLCommerz store password, bKash app secret and password, and Nagad private key are encrypted with `SECRETS_KEY` and never sent back.
+**A shop's own gateway accounts** are saved by its admin on the web Settings page (`PATCH /v1/tenant/settings`). The SSLCommerz store password, bKash app secret and password, and Nagad private key are encrypted with `SECRETS_KEY` and never sent back; the account IDs are returned to the admin only.
 
 - Make the key once: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Set it in `.env`, or on Render under Environment.
 - **Keep a copy of the key apart from the database backups.** Whoever has both can read the secrets. A lost key means every shop enters its secrets again.

@@ -38,6 +38,12 @@ class TenantSettingsOut(BaseModel):
     pay_bkash_no: str | None = None
     pay_nagad_no: str | None = None
     pay_rocket_no: str | None = None
+    # The gateway account names are for the admin only; null for everyone else.
+    sslcommerz_store_id: str | None = None
+    bkash_app_key: str | None = None
+    bkash_username: str | None = None
+    nagad_merchant_id: str | None = None
+    nagad_public_key: str | None = None
     # The gateway secrets are never sent back, only whether each is saved.
     sslcommerz_store_password_set: bool = False
     bkash_app_secret_set: bool = False

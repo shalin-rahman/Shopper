@@ -33,6 +33,9 @@ PROFILE_FIELDS = (
     "pay_nagad_no",
     "pay_rocket_no",
 )
+# Saved as typed, and sent back to the admin only.
+GATEWAY_IDS = ("sslcommerz_store_id", "bkash_app_key", "bkash_username", "nagad_merchant_id", "nagad_public_key")
+GATEWAY_FIELDS = (*GATEWAY_IDS, *SECRET_COLUMNS)
 _COLUMNS = (
     "tenant_id, theme_id, default_language, logo_url, legal_title_en, legal_title_bn, "
     "bin, default_vat_rate_pct, module_access, default_credit_limit, "
@@ -42,11 +45,8 @@ _COLUMNS = (
     "vat_registered, default_profit_type, default_profit_value, "
     "terms_version, terms_accepted_at, created_at, updated_at, "
     + ", ".join(PROFILE_FIELDS)
+    + "".join(f", {column}" for column in GATEWAY_IDS)
     + "".join(f", COALESCE({column}, '') <> '' AS {column}_set" for column in SECRET_COLUMNS)
-)
-GATEWAY_FIELDS = (
-    "sslcommerz_store_id", "bkash_app_key", "bkash_username", "nagad_merchant_id", "nagad_public_key",
-    *SECRET_COLUMNS,
 )
 # These columns are NOT NULL in platform.tenant_settings.
 _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access",
@@ -55,8 +55,10 @@ _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_acc
              "phone_sale_days", "vat_forms", "address_on_63", "till_receipt_63",
              "sales_after_returns", "vat_registered", "default_profit_type", "default_profit_value")
 
-def _row_to_out(row: asyncpg.Record) -> TenantSettingsOut:
+def _row_to_out(row: asyncpg.Record, auth: dict) -> TenantSettingsOut:
     d = dict(row)
+    if auth.get("role") != "admin":
+        d.update(dict.fromkeys(GATEWAY_IDS))
     if d.get("default_vat_rate_pct") is not None:
         d["default_vat_rate_pct"] = Decimal(str(d["default_vat_rate_pct"]))
     # The pool has no JSONB codec, so asyncpg returns the column as text.
@@ -89,7 +91,7 @@ async def get_tenant_settings(ctx: TenantCtxDep, _auth: StaffDep, settings: Sett
         )
     if not row:
         raise HTTPException(status_code=404, detail="Tenant settings not provisioned")
-    return _row_to_out(row)
+    return _row_to_out(row, _auth)
 
 @router.patch("", response_model=TenantSettingsOut)
 async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, _auth: ManagerDep, settings: SettingsDep):
@@ -136,7 +138,7 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
         ) from None
     if not row:
         raise HTTPException(status_code=404, detail="Tenant settings not provisioned")
-    return _row_to_out(row)
+    return _row_to_out(row, _auth)
 
 
 @router.post("/terms", response_model=TenantSettingsOut)
@@ -150,4 +152,4 @@ async def accept_terms(ctx: TenantCtxDep, body: TermsAccept, _auth: AdminDep):
         )
     if not row:
         raise HTTPException(status_code=404, detail="Tenant settings not provisioned")
-    return _row_to_out(row)
+    return _row_to_out(row, _auth)

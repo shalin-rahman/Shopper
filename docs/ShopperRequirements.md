@@ -461,7 +461,7 @@ en language.
 - Mobile MFS tender contract: offer bKash, Nagad, and Rocket as separate choices rather than a generic `mfs` value. Rocket gateway initiation remains unavailable until implemented; selecting a local tender does not imply a verified online gateway transaction.
 - Marketplace visibility: products are excluded by default and are returned globally only after explicit product-level opt-in and while the product and tenant are active.
 - Provider APIs: provider verification documentation was not available during this implementation. bKash and Nagad callbacks must fail closed until their approved server-to-server verification contracts are implemented. This does not count as completing gateway integration.
-- Gateway secrets (D36, built 2026-12-29, V21): a shop's gateway passwords and keys are saved encrypted with the server's `SECRETS_KEY`, set by the shop's admin only and never sent back. Without the right key that shop's online payment is switched off. There is no web form yet.
+- Gateway secrets (D36, built 2026-12-29, V21): a shop's gateway passwords and keys are saved encrypted with the server's `SECRETS_KEY`, set by the shop's admin only and never sent back. Without the right key that shop's online payment is switched off. The admin saves them on the web Settings page, where the account IDs are shown to the admin only; bKash and Nagad take no payments yet.
 - Stock availability: POS sync checks aggregate product demand while holding product row locks, and the database enforces non-negative stock.
 - Tenant category ownership: product-category references are tenant-qualified at the database boundary.
 - ITR: COGS uses the recorded cost basis for sold quantities, not retail selling prices.

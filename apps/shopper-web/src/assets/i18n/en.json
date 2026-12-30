@@ -135,7 +135,23 @@
     "unsavedOne": "1 unsaved change",
     "unsavedMany": "{{count}} unsaved changes",
     "logoBroken": "This image did not load. Check the URL.",
+    "gateway": {
+      "sslcommerz_store_id": "Store ID",
+      "sslcommerz_store_password": "Store password",
+      "bkash_app_key": "App key",
+      "bkash_app_secret": "App secret",
+      "bkash_username": "Username",
+      "bkash_password": "Password",
+      "nagad_merchant_id": "Merchant ID",
+      "nagad_public_key": "Public key",
+      "nagad_private_key": "Private key",
+      "saved": "Saved. Type to replace it.",
+      "willRemove": "Will be removed when you save.",
+      "remove": "Remove"
+    },
     "sections": {
+      "gateways": "Online payment accounts",
+      "gatewaysHint": "Your shop's own gateway accounts. Only SSLCommerz takes payments now; bKash and Nagad are not ready yet. Saved passwords and keys are never shown again; leave a box empty to keep what is saved.",
       "print": "On receipts and invoices",
       "printHint": "Customers see these. Check them against your VAT registration.",
       "look": "Look and language",

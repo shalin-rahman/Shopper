@@ -5,6 +5,10 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@ngneat/transloco';
 
 import {
+  GATEWAY_IDS,
+  GATEWAY_SECRETS,
+  GatewayId,
+  GatewaySecret,
   PROFILE_FIELDS,
   ProfileField,
   TenantSettingsDto,
@@ -26,7 +30,12 @@ import { ReceiptPreviewComponent } from './receipt-preview.component';
 const ROUNDING_FIELDS = ['sale_line_decimals', 'purchase_line_decimals', 'bill_total_decimals'] as const;
 type RoundingField = (typeof ROUNDING_FIELDS)[number];
 
-interface SettingsForm extends Record<ProfileField, string>, Record<RoundingField, number> {
+interface SettingsForm extends Record<ProfileField | GatewayId, string>, Record<RoundingField, number> {
+  /** A newly typed secret; empty leaves the saved one, null removes it. */
+  sslcommerz_store_password: string | null;
+  bkash_app_secret: string | null;
+  bkash_password: string | null;
+  nagad_private_key: string | null;
   theme_id: string;
   default_language: 'en' | 'bn';
   logo_url: string;
@@ -82,7 +91,8 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     default_profit_type: s.default_profit_type ?? 'none',
     default_profit_value: Number(s.default_profit_value ?? 0),
     module_access: modules,
-    ...(Object.fromEntries(PROFILE_FIELDS.map((k) => [k, s[k] ?? ''])) as Record<ProfileField, string>),
+    ...(Object.fromEntries([...PROFILE_FIELDS, ...GATEWAY_IDS].map((k) => [k, s[k] ?? ''])) as Record<ProfileField | GatewayId, string>),
+    ...(Object.fromEntries(GATEWAY_SECRETS.map((k) => [k, ''])) as Record<GatewaySecret, string>),
   };
 }
 
@@ -114,6 +124,34 @@ const PAYMENT_FIELDS: TextField[] = [
   { key: 'pay_bkash_no', max: 32, type: 'tel' },
   { key: 'pay_nagad_no', max: 32, type: 'tel' },
   { key: 'pay_rocket_no', max: 32, type: 'tel' },
+];
+
+interface GatewayField {
+  key: GatewayId | GatewaySecret;
+  secret?: boolean;
+  /** A key file, which has several lines. */
+  long?: boolean;
+}
+
+const GATEWAYS: { name: string; fields: GatewayField[] }[] = [
+  { name: 'SSLCommerz', fields: [{ key: 'sslcommerz_store_id' }, { key: 'sslcommerz_store_password', secret: true }] },
+  {
+    name: 'bKash',
+    fields: [
+      { key: 'bkash_app_key' },
+      { key: 'bkash_app_secret', secret: true },
+      { key: 'bkash_username' },
+      { key: 'bkash_password', secret: true },
+    ],
+  },
+  {
+    name: 'Nagad',
+    fields: [
+      { key: 'nagad_merchant_id' },
+      { key: 'nagad_public_key', long: true },
+      { key: 'nagad_private_key', secret: true, long: true },
+    ],
+  },
 ];
 
 /** Suggestions only; any name can be typed. */
@@ -165,6 +203,9 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
 
   readonly themes = SHOPPER_THEMES;
   readonly shopFields = SHOP_FIELDS;
+  readonly gateways = GATEWAYS;
+  /** Which secrets the server has. */
+  readonly savedSecrets = signal<Partial<Record<GatewayField['key'], boolean>>>({});
   readonly paymentFields = PAYMENT_FIELDS;
   readonly roundingFields = ROUNDING_FIELDS;
   readonly banks = BANKS;
@@ -236,6 +277,10 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
   readonly vatForms = VAT_FORMS;
   readonly addresses = ADDRESS_ON_63;
 
+  removeSecret(key: GatewayField['key']): void {
+    this.form![key as GatewaySecret] = null;
+  }
+
   toggleVatForm(form: VatForm, on: boolean): void {
     const f = this.form!;
     f.vat_forms = VAT_FORMS.filter((x) => (x === form ? on : f.vat_forms.includes(x)));
@@ -298,8 +343,13 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     const out: TenantSettingsUpdate = {};
     if (f.theme_id !== o.theme_id) out.theme_id = f.theme_id;
     if (f.default_language !== o.default_language) out.default_language = f.default_language;
-    for (const key of ['logo_url', 'legal_title_en', 'legal_title_bn', 'bin', ...PROFILE_FIELDS] as const) {
+    for (const key of ['logo_url', 'legal_title_en', 'legal_title_bn', 'bin', ...PROFILE_FIELDS, ...GATEWAY_IDS] as const) {
       if (f[key].trim() !== o[key]) out[key] = textOrNull(f[key]);
+    }
+    for (const key of GATEWAY_SECRETS) {
+      const value = f[key];
+      if (value === null) out[key] = null;
+      else if (value.trim()) out[key] = value.trim();
     }
     if (f.default_vat_rate_pct !== o.default_vat_rate_pct && f.default_vat_rate_pct !== null) {
       out.default_vat_rate_pct = f.default_vat_rate_pct;
@@ -387,6 +437,7 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
   private reset(s: TenantSettingsDto): void {
     this.form = toForm(s);
     this.original = toForm(s);
+    this.savedSecrets.set(Object.fromEntries(GATEWAY_SECRETS.map((k) => [k, !!s[`${k}_set`]])));
     this.loaded.set(true);
   }
 }

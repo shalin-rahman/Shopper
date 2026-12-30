@@ -11246,6 +11246,17 @@
             ],
             "title": "Bin"
           },
+          "bkash_app_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bkash App Key"
+          },
           "bkash_app_secret_set": {
             "default": false,
             "title": "Bkash App Secret Set",
@@ -11255,6 +11266,17 @@
             "default": false,
             "title": "Bkash Password Set",
             "type": "boolean"
+          },
+          "bkash_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bkash Username"
           },
           "buyer_number_from": {
             "default": "200000",
@@ -11397,10 +11419,32 @@
             "title": "Module Access",
             "type": "object"
           },
+          "nagad_merchant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nagad Merchant Id"
+          },
           "nagad_private_key_set": {
             "default": false,
             "title": "Nagad Private Key Set",
             "type": "boolean"
+          },
+          "nagad_public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nagad Public Key"
           },
           "pay_bkash_no": {
             "anyOf": [
@@ -11465,6 +11509,17 @@
             "default": false,
             "title": "Sales After Returns",
             "type": "boolean"
+          },
+          "sslcommerz_store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sslcommerz Store Id"
           },
           "sslcommerz_store_password_set": {
             "default": false,

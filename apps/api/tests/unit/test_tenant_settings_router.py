@@ -13,6 +13,7 @@ from routers.settings import get_tenant_settings, update_tenant_settings
 from schemas import TenantSettingsOut, TenantSettingsUpdate
 
 TENANT = UUID(int=9)
+ADMIN = {"role": "admin"}
 
 
 class Settings:
@@ -66,7 +67,7 @@ def _row():
 async def test_returns_the_row_for_the_callers_tenant():
     conn = Conn(_row())
 
-    out = await get_tenant_settings(Ctx(conn), None, Settings())
+    out = await get_tenant_settings(Ctx(conn), ADMIN, Settings())
 
     ((sql, args),) = conn.calls
     assert "FROM platform.tenant_settings WHERE tenant_id = $1" in sql
@@ -78,7 +79,7 @@ async def test_returns_the_row_for_the_callers_tenant():
 @pytest.mark.asyncio
 async def test_missing_row_is_404():
     with pytest.raises(HTTPException) as exc:
-        await get_tenant_settings(Ctx(Conn(None)), None, Settings())
+        await get_tenant_settings(Ctx(Conn(None)), ADMIN, Settings())
 
     assert exc.value.status_code == 404
 
@@ -88,7 +89,7 @@ async def test_no_subdomain_is_400_and_reads_nothing():
     conn = Conn(_row())
 
     with pytest.raises(HTTPException) as exc:
-        await get_tenant_settings(Ctx(conn, subdomain=None), None, Settings())
+        await get_tenant_settings(Ctx(conn, subdomain=None), ADMIN, Settings())
 
     assert exc.value.status_code == 400
     assert conn.calls == []
@@ -99,7 +100,7 @@ async def test_module_access_read_as_text_is_parsed():
     # Without a JSONB codec asyncpg hands back the column as a string.
     conn = Conn({**_row(), "module_access": '{"pos": false}'})
 
-    out = await get_tenant_settings(Ctx(conn), None, Settings())
+    out = await get_tenant_settings(Ctx(conn), ADMIN, Settings())
 
     assert out.module_access == {"pos": False}
 
@@ -109,7 +110,7 @@ async def test_patch_sets_only_the_sent_fields_for_the_callers_tenant():
     conn = Conn({**_row(), "default_language": "en", "module_access": '{"pos": false}'})
 
     out = await update_tenant_settings(
-        Ctx(conn), TenantSettingsUpdate(default_language="en", module_access={"pos": False}), None, Settings()
+        Ctx(conn), TenantSettingsUpdate(default_language="en", module_access={"pos": False}), ADMIN, Settings()
     )
 
     ((sql, args),) = conn.calls
@@ -123,7 +124,7 @@ async def test_patch_sets_only_the_sent_fields_for_the_callers_tenant():
 async def test_patch_can_clear_an_optional_field():
     conn = Conn(_row())
 
-    await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(logo_url=None), None, Settings())
+    await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(logo_url=None), ADMIN, Settings())
 
     ((sql, args),) = conn.calls
     assert "SET logo_url = $1 WHERE" in sql
@@ -136,7 +137,7 @@ async def test_patch_null_on_a_required_field_is_422(field):
     conn = Conn(_row())
 
     with pytest.raises(HTTPException) as exc:
-        await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(**{field: None}), None, Settings())
+        await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(**{field: None}), ADMIN, Settings())
 
     assert exc.value.status_code == 422
     assert field in exc.value.detail
@@ -146,7 +147,7 @@ async def test_patch_null_on_a_required_field_is_422(field):
 @pytest.mark.asyncio
 async def test_patch_with_no_row_is_404():
     with pytest.raises(HTTPException) as exc:
-        await update_tenant_settings(Ctx(Conn(None)), TenantSettingsUpdate(theme_id="dark"), None, Settings())
+        await update_tenant_settings(Ctx(Conn(None)), TenantSettingsUpdate(theme_id="dark"), ADMIN, Settings())
 
     assert exc.value.status_code == 404
 
@@ -155,7 +156,7 @@ async def test_patch_with_no_row_is_404():
 async def test_patch_with_empty_body_returns_current_settings():
     conn = Conn(_row())
 
-    out = await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(), None, Settings())
+    out = await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(), ADMIN, Settings())
 
     ((sql, _),) = conn.calls
     assert sql.startswith("SELECT")

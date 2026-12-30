@@ -28,7 +28,15 @@ export const PROFILE_FIELDS = [
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 
-export interface TenantSettingsDto extends Partial<Record<ProfileField, string | null>> {
+/** The shop's own payment gateway accounts. Only the admin is sent these. */
+export const GATEWAY_IDS = ['sslcommerz_store_id', 'bkash_app_key', 'bkash_username', 'nagad_merchant_id', 'nagad_public_key'] as const;
+export type GatewayId = (typeof GATEWAY_IDS)[number];
+/** Saved encrypted and never sent back; `<name>_set` says whether one is saved. */
+export const GATEWAY_SECRETS = ['sslcommerz_store_password', 'bkash_app_secret', 'bkash_password', 'nagad_private_key'] as const;
+export type GatewaySecret = (typeof GATEWAY_SECRETS)[number];
+
+export interface TenantSettingsDto
+  extends Partial<Record<ProfileField | GatewayId, string | null>>, Partial<Record<`${GatewaySecret}_set`, boolean>> {
   tenant_id: string;
   theme_id: string;
   default_language: string;
@@ -68,7 +76,7 @@ export interface TenantSettingsDto extends Partial<Record<ProfileField, string |
   updated_at: string;
 }
 
-export interface TenantSettingsUpdate extends Partial<Record<ProfileField, string | null>> {
+export interface TenantSettingsUpdate extends Partial<Record<ProfileField | GatewayId | GatewaySecret, string | null>> {
   theme_id?: string;
   default_language?: 'en' | 'bn';
   logo_url?: string | null;

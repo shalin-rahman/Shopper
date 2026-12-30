@@ -276,6 +276,34 @@ describe('SettingsPageComponent', () => {
     expect(page.message()?.key).toBe('settings.vatRange');
   });
 
+  it('sends a gateway secret only when typed, and removes a saved one on request', () => {
+    api.load.and.returnValue(of(settings({ sslcommerz_store_id: 'shop1', sslcommerz_store_password_set: true })));
+    const page = create();
+    expect(page.form!.sslcommerz_store_id).toBe('shop1');
+    expect(page.form!.sslcommerz_store_password).toBe('');
+    page.form!.sslcommerz_store_id = ' shop2 ';
+    page.form!.bkash_password = '  ';
+    expect(page.changes()).toEqual({ sslcommerz_store_id: 'shop2' });
+    page.form!.sslcommerz_store_password = ' new-pass ';
+    expect(page.changes().sslcommerz_store_password).toBe('new-pass');
+    page.form!.sslcommerz_store_password = null;
+    expect(page.changes().sslcommerz_store_password).toBeNull();
+    page.discard();
+    expect(page.dirtyCount()).toBe(0);
+  });
+
+  it('shows the gateway accounts to the admin only', () => {
+    const role = spyOn(TestBed.inject(AuthService), 'role').and.returnValue('manager');
+    const section = () => {
+      const fixture = TestBed.createComponent(SettingsPageComponent);
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('[aria-labelledby="settings-gateways"]');
+    };
+    expect(section()).toBeNull();
+    role.and.returnValue('admin');
+    expect(section()).not.toBeNull();
+  });
+
   it('keeps "no limit" and a limit of 0 apart', () => {
     const page = create();
     expect(page.form!.default_credit_limit).toBeNull();

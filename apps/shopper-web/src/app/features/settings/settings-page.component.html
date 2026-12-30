@@ -288,6 +288,40 @@
 
         </section>
 
+        @if (isAdmin()) {
+          <section aria-labelledby="settings-gateways">
+            <h3 id="settings-gateways" class="section-title">{{ 'settings.sections.gateways' | transloco }}</h3>
+            <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.gatewaysHint' | transloco }}</p>
+            @for (gateway of gateways; track gateway.name) {
+              <h4 class="mt-5 font-bold" lang="en">{{ gateway.name }}</h4>
+              <div class="mt-3 grid gap-5 sm:grid-cols-2">
+                @for (field of gateway.fields; track field.key) {
+                  <div class="min-w-0">
+                    <label class="field">
+                      <span class="field__label">{{ 'settings.gateway.' + field.key | transloco }}</span>
+                      @let hint = field.secret && savedSecrets()[field.key]
+                        ? ((f[field.key] === null ? 'settings.gateway.willRemove' : 'settings.gateway.saved') | transloco)
+                        : '';
+                      @if (field.long) {
+                        <textarea [name]="field.key" rows="3" autocomplete="off" spellcheck="false" [placeholder]="hint"
+                          [(ngModel)]="f[field.key]" class="field__control font-mono"></textarea>
+                      } @else {
+                        <input [name]="field.key" [type]="field.secret ? 'password' : 'text'" spellcheck="false" [placeholder]="hint"
+                          [autocomplete]="field.secret ? 'new-password' : 'off'" [(ngModel)]="f[field.key]" class="field__control" />
+                      }
+                    </label>
+                    @if (field.secret && savedSecrets()[field.key] && f[field.key] !== null) {
+                      <button type="button" class="savebar__discard" (click)="removeSecret(field.key)">
+                        {{ 'settings.gateway.remove' | transloco }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </section>
+        }
+
         @if (moduleKeys().length) {
           <section aria-labelledby="settings-modules">
             <h3 id="settings-modules" class="section-title">{{ 'settings.modules' | transloco }}</h3>
