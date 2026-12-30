@@ -34,7 +34,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - Storefront and gateway links go through `apps/api/core/storefront_url.py`.
 - Web: strings in both `en.json` and `bn.json`; use `--shopper-*` tokens and shared classes in `src/styles.scss`; component styles under 4 kB (build fails) and ideally 2 kB; check pages at 360 px in Bangla.
 - Text files are stored LF (`.gitattributes`). Do not rewrite whole files for line endings.
-- Update the docs a change makes out of date, in the same session: `README.md`, `docs/README.landing.md`, `docs/DEPLOY.md`, `docs/ARCHITECTURE_MAP.md`, `docs/ShopperRequirements.md` section 11, `spec.md`, `tasks.md`. Edit only the lines that changed.
+- Update the docs a change makes out of date, in the same session: `README.md`, `docs/README.landing.md`, `docs/DEPLOY.md`, `docs/ARCHITECTURE_MAP.md`, `docs/ShopperRequirements.md` section 11, `spec.md`, `tasks.md`, `docs/USER_MANUAL.md` with `docs/USER_MANUAL.bn.md` (screens or steps), `docs/RELEASE.md` (release steps). Edit only the lines that changed.
 - Commit only when the user asks.
 - The project is MIT licensed (`LICENSE`). `docs/README.landing.md` is the draft landing page for `README.md`; it is merged only in a `README.md` session.
 

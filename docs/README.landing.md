@@ -79,6 +79,8 @@ The API publishes 79 paths, listed in [openapi.json](openapi.json). Remaining wo
 
 | If you want to | Read |
 | --- | --- |
+| Use it in a shop | [User manual](USER_MANUAL.md) ([বাংলা](USER_MANUAL.bn.md)) |
+| Release a new version | [RELEASE.md](RELEASE.md) |
 | Run it in production | [DEPLOY.md](DEPLOY.md) |
 | See how the pieces fit | [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) |
 | Know what is still open | [master plan](superpowers/plans/2026-11-13-master-plan.md) |

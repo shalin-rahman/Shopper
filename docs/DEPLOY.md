@@ -1,5 +1,7 @@
 # Shopper VPS Deployment Guide (Hardened Edition)
 
+For the order of steps in a release (server and phone app), see [RELEASE.md](RELEASE.md).
+
 ## DNS Configuration
 - Set `A`/`AAAA` records for `platform.yourdomain.com` and a wildcard `*.platform.yourdomain.com` to your VPS public IP.
 - OpenResty gets Let's Encrypt certificates only for the root domain and for shops that exist and are not refused (it asks the API, and remembers the answer for a few minutes). Any other host, also `www.<root>`, needs to be listed in `ALLOW_ACME_EXTRA_DOMAINS`.
