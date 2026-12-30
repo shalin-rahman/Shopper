@@ -146,13 +146,27 @@ class TillShifts extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Products, CartItems, Orders, OrderItems, StockAdjustments, TillShifts])
+/// The shop's customers as the last sync sent them, for choosing one at checkout.
+@DataClassName('TillCustomerRow')
+class TillCustomers extends Table {
+  TextColumn get id => text()();
+  TextColumn get code => text()();
+  TextColumn get nameEn => text()();
+  TextColumn get nameBn => text()();
+  TextColumn get phone => text()();
+  RealColumn get due => real()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [Products, CartItems, Orders, OrderItems, StockAdjustments, TillShifts, TillCustomers])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -221,6 +235,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 12) {
         await m.addColumn(orders, orders.vatAfterDiscount);
+      }
+      if (from < 13) {
+        await m.createTable(tillCustomers);
       }
     },
   );
@@ -401,7 +418,33 @@ class AppDatabase extends _$AppDatabase {
       await clearOrders();
       await clearProducts();
       await delete(tillShifts).go();
+      await delete(tillCustomers).go();
       await (keepUnsyncedAdjustments ? clearSyncedAdjustments() : clearAllAdjustments());
+    });
+  }
+
+  Future<List<TillCustomerRow>> customers() => select(tillCustomers).get();
+
+  /// [sent] is the whole list as the server sends it.
+  Future<void> replaceCustomers(List<dynamic> sent) async {
+    String text(Map<dynamic, dynamic> row, String key) => row[key]?.toString() ?? '';
+    await transaction(() async {
+      await delete(tillCustomers).go();
+      await batch((b) => b.insertAll(
+            tillCustomers,
+            [
+              for (final row in sent.cast<Map<dynamic, dynamic>>())
+                TillCustomersCompanion.insert(
+                  id: row['id'].toString(),
+                  code: text(row, 'code'),
+                  nameEn: text(row, 'name_en'),
+                  nameBn: text(row, 'name_bn'),
+                  phone: text(row, 'phone'),
+                  due: double.tryParse(text(row, 'due')) ?? 0,
+                ),
+            ],
+            mode: InsertMode.insertOrReplace,
+          ));
     });
   }
 

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../../domain/entities/auth_token.dart';
 import '../../../../domain/entities/settings.dart';
+import '../database/app_database.dart';
 
 class AppPreferences {
   static const String _authTokenKey = 'auth_token';
@@ -116,13 +117,12 @@ class AppPreferences {
     await _sharedPreferences.setString(_shopPapersKey, json.encode(papers));
   }
 
-  Future<List<Map<String, dynamic>>?> getTillCustomers() async {
+  /// Older versions kept the customers here. Moves them to [database]; once, as the key then goes.
+  Future<void> moveTillCustomers(AppDatabase database) async {
     final text = _sharedPreferences.getString(_tillCustomersKey);
-    return text == null ? null : (json.decode(text) as List).cast<Map<String, dynamic>>();
-  }
-
-  Future<void> setTillCustomers(List<dynamic> customers) async {
-    await _sharedPreferences.setString(_tillCustomersKey, json.encode(customers));
+    if (text == null) return;
+    await database.replaceCustomers(json.decode(text) as List<dynamic>);
+    await _sharedPreferences.remove(_tillCustomersKey);
   }
 
   Future<double?> getDiscountLimit() async => _sharedPreferences.getDouble(_discountLimitKey);

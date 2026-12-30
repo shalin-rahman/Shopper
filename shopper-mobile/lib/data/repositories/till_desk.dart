@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../core/di/injection.dart';
 import '../../core/error/failures.dart';
+import '../sources/local/database/app_database.dart';
 import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
 import 'auth_repository.dart';
@@ -25,15 +26,6 @@ class TillCustomer extends Equatable {
   final String nameBn;
   final String phone;
   final double due;
-
-  factory TillCustomer.fromJson(Map<String, dynamic> json) => TillCustomer(
-        id: json['id'].toString(),
-        code: json['code']?.toString() ?? '',
-        name: json['name_en']?.toString() ?? '',
-        nameBn: json['name_bn']?.toString() ?? '',
-        phone: json['phone']?.toString() ?? '',
-        due: double.tryParse(json['due']?.toString() ?? '') ?? 0,
-      );
 
   String nameIn(String language) => (language == 'bn' && nameBn.isNotEmpty) || name.isEmpty ? nameBn : name;
 
@@ -59,8 +51,13 @@ class TillDesk {
 
   AppPreferences? get _preferences => getIt.isRegistered<AppPreferences>() ? getIt<AppPreferences>() : null;
 
-  Future<List<TillCustomer>> customers() async =>
-      (await _preferences?.getTillCustomers())?.map(TillCustomer.fromJson).toList() ?? const [];
+  Future<List<TillCustomer>> customers() async {
+    if (!getIt.isRegistered<AppDatabase>()) return const [];
+    return [
+      for (final row in await getIt<AppDatabase>().customers())
+        TillCustomer(id: row.id, code: row.code, name: row.nameEn, nameBn: row.nameBn, phone: row.phone, due: row.due),
+    ];
+  }
 
   /// The discount, in percent, a cashier may give without a manager.
   Future<double> discountLimit() async => await _preferences?.getDiscountLimit() ?? 5;

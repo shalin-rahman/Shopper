@@ -4619,6 +4619,346 @@ class TillShiftsCompanion extends UpdateCompanion<TillShift> {
   }
 }
 
+class $TillCustomersTable extends TillCustomers
+    with TableInfo<$TillCustomersTable, TillCustomerRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TillCustomersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _codeMeta = const VerificationMeta('code');
+  @override
+  late final GeneratedColumn<String> code = GeneratedColumn<String>(
+      'code', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _nameEnMeta = const VerificationMeta('nameEn');
+  @override
+  late final GeneratedColumn<String> nameEn = GeneratedColumn<String>(
+      'name_en', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _nameBnMeta = const VerificationMeta('nameBn');
+  @override
+  late final GeneratedColumn<String> nameBn = GeneratedColumn<String>(
+      'name_bn', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _phoneMeta = const VerificationMeta('phone');
+  @override
+  late final GeneratedColumn<String> phone = GeneratedColumn<String>(
+      'phone', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _dueMeta = const VerificationMeta('due');
+  @override
+  late final GeneratedColumn<double> due = GeneratedColumn<double>(
+      'due', aliasedName, false,
+      type: DriftSqlType.double, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [id, code, nameEn, nameBn, phone, due];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'till_customers';
+  @override
+  VerificationContext validateIntegrity(Insertable<TillCustomerRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('code')) {
+      context.handle(
+          _codeMeta, code.isAcceptableOrUnknown(data['code']!, _codeMeta));
+    } else if (isInserting) {
+      context.missing(_codeMeta);
+    }
+    if (data.containsKey('name_en')) {
+      context.handle(_nameEnMeta,
+          nameEn.isAcceptableOrUnknown(data['name_en']!, _nameEnMeta));
+    } else if (isInserting) {
+      context.missing(_nameEnMeta);
+    }
+    if (data.containsKey('name_bn')) {
+      context.handle(_nameBnMeta,
+          nameBn.isAcceptableOrUnknown(data['name_bn']!, _nameBnMeta));
+    } else if (isInserting) {
+      context.missing(_nameBnMeta);
+    }
+    if (data.containsKey('phone')) {
+      context.handle(
+          _phoneMeta, phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta));
+    } else if (isInserting) {
+      context.missing(_phoneMeta);
+    }
+    if (data.containsKey('due')) {
+      context.handle(
+          _dueMeta, due.isAcceptableOrUnknown(data['due']!, _dueMeta));
+    } else if (isInserting) {
+      context.missing(_dueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TillCustomerRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TillCustomerRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      code: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}code'])!,
+      nameEn: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name_en'])!,
+      nameBn: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name_bn'])!,
+      phone: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}phone'])!,
+      due: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}due'])!,
+    );
+  }
+
+  @override
+  $TillCustomersTable createAlias(String alias) {
+    return $TillCustomersTable(attachedDatabase, alias);
+  }
+}
+
+class TillCustomerRow extends DataClass implements Insertable<TillCustomerRow> {
+  final String id;
+  final String code;
+  final String nameEn;
+  final String nameBn;
+  final String phone;
+  final double due;
+  const TillCustomerRow(
+      {required this.id,
+      required this.code,
+      required this.nameEn,
+      required this.nameBn,
+      required this.phone,
+      required this.due});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['code'] = Variable<String>(code);
+    map['name_en'] = Variable<String>(nameEn);
+    map['name_bn'] = Variable<String>(nameBn);
+    map['phone'] = Variable<String>(phone);
+    map['due'] = Variable<double>(due);
+    return map;
+  }
+
+  TillCustomersCompanion toCompanion(bool nullToAbsent) {
+    return TillCustomersCompanion(
+      id: Value(id),
+      code: Value(code),
+      nameEn: Value(nameEn),
+      nameBn: Value(nameBn),
+      phone: Value(phone),
+      due: Value(due),
+    );
+  }
+
+  factory TillCustomerRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TillCustomerRow(
+      id: serializer.fromJson<String>(json['id']),
+      code: serializer.fromJson<String>(json['code']),
+      nameEn: serializer.fromJson<String>(json['nameEn']),
+      nameBn: serializer.fromJson<String>(json['nameBn']),
+      phone: serializer.fromJson<String>(json['phone']),
+      due: serializer.fromJson<double>(json['due']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'code': serializer.toJson<String>(code),
+      'nameEn': serializer.toJson<String>(nameEn),
+      'nameBn': serializer.toJson<String>(nameBn),
+      'phone': serializer.toJson<String>(phone),
+      'due': serializer.toJson<double>(due),
+    };
+  }
+
+  TillCustomerRow copyWith(
+          {String? id,
+          String? code,
+          String? nameEn,
+          String? nameBn,
+          String? phone,
+          double? due}) =>
+      TillCustomerRow(
+        id: id ?? this.id,
+        code: code ?? this.code,
+        nameEn: nameEn ?? this.nameEn,
+        nameBn: nameBn ?? this.nameBn,
+        phone: phone ?? this.phone,
+        due: due ?? this.due,
+      );
+  TillCustomerRow copyWithCompanion(TillCustomersCompanion data) {
+    return TillCustomerRow(
+      id: data.id.present ? data.id.value : this.id,
+      code: data.code.present ? data.code.value : this.code,
+      nameEn: data.nameEn.present ? data.nameEn.value : this.nameEn,
+      nameBn: data.nameBn.present ? data.nameBn.value : this.nameBn,
+      phone: data.phone.present ? data.phone.value : this.phone,
+      due: data.due.present ? data.due.value : this.due,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TillCustomerRow(')
+          ..write('id: $id, ')
+          ..write('code: $code, ')
+          ..write('nameEn: $nameEn, ')
+          ..write('nameBn: $nameBn, ')
+          ..write('phone: $phone, ')
+          ..write('due: $due')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, code, nameEn, nameBn, phone, due);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TillCustomerRow &&
+          other.id == this.id &&
+          other.code == this.code &&
+          other.nameEn == this.nameEn &&
+          other.nameBn == this.nameBn &&
+          other.phone == this.phone &&
+          other.due == this.due);
+}
+
+class TillCustomersCompanion extends UpdateCompanion<TillCustomerRow> {
+  final Value<String> id;
+  final Value<String> code;
+  final Value<String> nameEn;
+  final Value<String> nameBn;
+  final Value<String> phone;
+  final Value<double> due;
+  final Value<int> rowid;
+  const TillCustomersCompanion({
+    this.id = const Value.absent(),
+    this.code = const Value.absent(),
+    this.nameEn = const Value.absent(),
+    this.nameBn = const Value.absent(),
+    this.phone = const Value.absent(),
+    this.due = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TillCustomersCompanion.insert({
+    required String id,
+    required String code,
+    required String nameEn,
+    required String nameBn,
+    required String phone,
+    required double due,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        code = Value(code),
+        nameEn = Value(nameEn),
+        nameBn = Value(nameBn),
+        phone = Value(phone),
+        due = Value(due);
+  static Insertable<TillCustomerRow> custom({
+    Expression<String>? id,
+    Expression<String>? code,
+    Expression<String>? nameEn,
+    Expression<String>? nameBn,
+    Expression<String>? phone,
+    Expression<double>? due,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (code != null) 'code': code,
+      if (nameEn != null) 'name_en': nameEn,
+      if (nameBn != null) 'name_bn': nameBn,
+      if (phone != null) 'phone': phone,
+      if (due != null) 'due': due,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TillCustomersCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? code,
+      Value<String>? nameEn,
+      Value<String>? nameBn,
+      Value<String>? phone,
+      Value<double>? due,
+      Value<int>? rowid}) {
+    return TillCustomersCompanion(
+      id: id ?? this.id,
+      code: code ?? this.code,
+      nameEn: nameEn ?? this.nameEn,
+      nameBn: nameBn ?? this.nameBn,
+      phone: phone ?? this.phone,
+      due: due ?? this.due,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (code.present) {
+      map['code'] = Variable<String>(code.value);
+    }
+    if (nameEn.present) {
+      map['name_en'] = Variable<String>(nameEn.value);
+    }
+    if (nameBn.present) {
+      map['name_bn'] = Variable<String>(nameBn.value);
+    }
+    if (phone.present) {
+      map['phone'] = Variable<String>(phone.value);
+    }
+    if (due.present) {
+      map['due'] = Variable<double>(due.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TillCustomersCompanion(')
+          ..write('id: $id, ')
+          ..write('code: $code, ')
+          ..write('nameEn: $nameEn, ')
+          ..write('nameBn: $nameBn, ')
+          ..write('phone: $phone, ')
+          ..write('due: $due, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4629,12 +4969,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StockAdjustmentsTable stockAdjustments =
       $StockAdjustmentsTable(this);
   late final $TillShiftsTable tillShifts = $TillShiftsTable(this);
+  late final $TillCustomersTable tillCustomers = $TillCustomersTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities =>
-      [products, cartItems, orders, orderItems, stockAdjustments, tillShifts];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+        products,
+        cartItems,
+        orders,
+        orderItems,
+        stockAdjustments,
+        tillShifts,
+        tillCustomers
+      ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules(
         [
@@ -6866,6 +7214,194 @@ typedef $$TillShiftsTableProcessedTableManager = ProcessedTableManager<
     (TillShift, BaseReferences<_$AppDatabase, $TillShiftsTable, TillShift>),
     TillShift,
     PrefetchHooks Function()>;
+typedef $$TillCustomersTableCreateCompanionBuilder = TillCustomersCompanion
+    Function({
+  required String id,
+  required String code,
+  required String nameEn,
+  required String nameBn,
+  required String phone,
+  required double due,
+  Value<int> rowid,
+});
+typedef $$TillCustomersTableUpdateCompanionBuilder = TillCustomersCompanion
+    Function({
+  Value<String> id,
+  Value<String> code,
+  Value<String> nameEn,
+  Value<String> nameBn,
+  Value<String> phone,
+  Value<double> due,
+  Value<int> rowid,
+});
+
+class $$TillCustomersTableFilterComposer
+    extends Composer<_$AppDatabase, $TillCustomersTable> {
+  $$TillCustomersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get code => $composableBuilder(
+      column: $table.code, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get nameEn => $composableBuilder(
+      column: $table.nameEn, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get nameBn => $composableBuilder(
+      column: $table.nameBn, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get phone => $composableBuilder(
+      column: $table.phone, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get due => $composableBuilder(
+      column: $table.due, builder: (column) => ColumnFilters(column));
+}
+
+class $$TillCustomersTableOrderingComposer
+    extends Composer<_$AppDatabase, $TillCustomersTable> {
+  $$TillCustomersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get code => $composableBuilder(
+      column: $table.code, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get nameEn => $composableBuilder(
+      column: $table.nameEn, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get nameBn => $composableBuilder(
+      column: $table.nameBn, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get phone => $composableBuilder(
+      column: $table.phone, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get due => $composableBuilder(
+      column: $table.due, builder: (column) => ColumnOrderings(column));
+}
+
+class $$TillCustomersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TillCustomersTable> {
+  $$TillCustomersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get code =>
+      $composableBuilder(column: $table.code, builder: (column) => column);
+
+  GeneratedColumn<String> get nameEn =>
+      $composableBuilder(column: $table.nameEn, builder: (column) => column);
+
+  GeneratedColumn<String> get nameBn =>
+      $composableBuilder(column: $table.nameBn, builder: (column) => column);
+
+  GeneratedColumn<String> get phone =>
+      $composableBuilder(column: $table.phone, builder: (column) => column);
+
+  GeneratedColumn<double> get due =>
+      $composableBuilder(column: $table.due, builder: (column) => column);
+}
+
+class $$TillCustomersTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $TillCustomersTable,
+    TillCustomerRow,
+    $$TillCustomersTableFilterComposer,
+    $$TillCustomersTableOrderingComposer,
+    $$TillCustomersTableAnnotationComposer,
+    $$TillCustomersTableCreateCompanionBuilder,
+    $$TillCustomersTableUpdateCompanionBuilder,
+    (
+      TillCustomerRow,
+      BaseReferences<_$AppDatabase, $TillCustomersTable, TillCustomerRow>
+    ),
+    TillCustomerRow,
+    PrefetchHooks Function()> {
+  $$TillCustomersTableTableManager(_$AppDatabase db, $TillCustomersTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TillCustomersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TillCustomersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TillCustomersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> code = const Value.absent(),
+            Value<String> nameEn = const Value.absent(),
+            Value<String> nameBn = const Value.absent(),
+            Value<String> phone = const Value.absent(),
+            Value<double> due = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TillCustomersCompanion(
+            id: id,
+            code: code,
+            nameEn: nameEn,
+            nameBn: nameBn,
+            phone: phone,
+            due: due,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String code,
+            required String nameEn,
+            required String nameBn,
+            required String phone,
+            required double due,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TillCustomersCompanion.insert(
+            id: id,
+            code: code,
+            nameEn: nameEn,
+            nameBn: nameBn,
+            phone: phone,
+            due: due,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$TillCustomersTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $TillCustomersTable,
+    TillCustomerRow,
+    $$TillCustomersTableFilterComposer,
+    $$TillCustomersTableOrderingComposer,
+    $$TillCustomersTableAnnotationComposer,
+    $$TillCustomersTableCreateCompanionBuilder,
+    $$TillCustomersTableUpdateCompanionBuilder,
+    (
+      TillCustomerRow,
+      BaseReferences<_$AppDatabase, $TillCustomersTable, TillCustomerRow>
+    ),
+    TillCustomerRow,
+    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6882,4 +7418,6 @@ class $AppDatabaseManager {
       $$StockAdjustmentsTableTableManager(_db, _db.stockAdjustments);
   $$TillShiftsTableTableManager get tillShifts =>
       $$TillShiftsTableTableManager(_db, _db.tillShifts);
+  $$TillCustomersTableTableManager get tillCustomers =>
+      $$TillCustomersTableTableManager(_db, _db.tillCustomers);
 }

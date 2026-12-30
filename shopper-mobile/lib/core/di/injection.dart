@@ -68,8 +68,11 @@ Future<void> setupDependencyInjection() async {
       client: getIt<http.Client>(),
       preferences: getIt<AppPreferences>(),
       connectivity: getIt<Connectivity>(),
+      database: getIt<AppDatabase>(),
     ),
   );
+
+  await getIt<AppPreferences>().moveTillCustomers(getIt<AppDatabase>());
 
   // Repositories
   getIt.registerLazySingleton<AuthRepository>(

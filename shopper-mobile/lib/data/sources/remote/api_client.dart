@@ -10,6 +10,7 @@ import '../../../core/validation/validation.dart';
 import '../../../domain/entities/auth_token.dart';
 import '../../../domain/entities/owner_shop.dart';
 import '../../../domain/entities/product.dart';
+import '../local/database/app_database.dart' show AppDatabase;
 import '../local/preferences/app_preferences.dart';
 
 /// A request without an answer fails after this long, so no screen waits forever.
@@ -23,6 +24,7 @@ class ApiClient {
   final http.Client client;
   final AppPreferences preferences;
   final Connectivity connectivity;
+  final AppDatabase? database;
 
   /// Run after sales have reached the server.
   Future<void> Function()? afterSync;
@@ -31,6 +33,7 @@ class ApiClient {
     required this.client,
     required this.preferences,
     required this.connectivity,
+    this.database,
   });
 
   static double toDouble(dynamic v) =>
@@ -316,7 +319,7 @@ class ApiClient {
           if (shop is Map<String, dynamic>) await preferences.setShopPapers(shop);
           // An older server sends neither: keep what is there.
           final customers = data['customers'];
-          if (customers is List) await preferences.setTillCustomers(customers);
+          if (customers is List) await database?.replaceCustomers(customers);
           final limit = double.tryParse(data['cashier_discount_limit_pct']?.toString() ?? '');
           if (limit != null) await preferences.setDiscountLimit(limit);
           final note = int.tryParse(data['catalog_note_hours']?.toString() ?? '');

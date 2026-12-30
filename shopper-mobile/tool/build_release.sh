@@ -50,7 +50,8 @@ apksigner=$(ls -d "$sdk"/build-tools/*/apksigner* 2>/dev/null | sort -V | tail -
 apk=build/app/outputs/flutter-apk/app-release.apk
 rm -f "$apk"
 flutter pub get --enforce-lockfile
-flutter build apk --release --dart-define="SHOPPER_API_URL=$api_url"
+symbols="build/symbols/$version"
+flutter build apk --release --obfuscate --split-debug-info="$symbols" --dart-define="SHOPPER_API_URL=$api_url"
 [ -f "$apk" ] || fail "the build made no $apk"
 
 certs=$("$apksigner" verify --print-certs "$apk") || fail "the APK signature does not verify"
@@ -62,6 +63,7 @@ echo
 echo "APK:      $PWD/$apk"
 echo "Version:  $version (last tag: ${last_tag:-none})"
 echo "API:      $api_url"
+echo "Symbols:  $PWD/$symbols (keep them with the APK; without them a crash report cannot be read)"
 echo "SHA-256:  $(sha256sum "$apk" | cut -d ' ' -f 1)"
 echo "$certs"
 echo

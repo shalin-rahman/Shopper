@@ -22,6 +22,18 @@ void main() {
       expect(ApiConfig.baseFor('acme'), 'https://acme.shop.example/api');
     });
 
+    test('a release build takes only an https address', () {
+      final before = ApiConfig.urlTemplate;
+      addTearDown(() => ApiConfig.urlTemplate = before);
+
+      ApiConfig.urlTemplate = 'http://192.168.1.20:8000';
+      expect(() => ApiConfig.requireAddress(release: true), throwsStateError);
+      ApiConfig.requireAddress(release: false);
+
+      ApiConfig.urlTemplate = 'https://{tenant}.shop.example/api';
+      ApiConfig.requireAddress(release: true);
+    });
+
     test('an app built without an address refuses to start', () {
       final address = ApiConfig.urlTemplate;
       addTearDown(() => ApiConfig.urlTemplate = address);

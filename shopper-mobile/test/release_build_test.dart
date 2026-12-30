@@ -15,6 +15,23 @@ void main() {
     expect('getByName('.allMatches(gradle), hasLength(1));
   });
 
+  test('Android copies no app data off the phone', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, contains('android:allowBackup="false"'));
+    expect(manifest, contains('android:dataExtractionRules="@xml/data_extraction_rules"'));
+    final rules = File('android/app/src/main/res/xml/data_extraction_rules.xml').readAsStringSync();
+    expect(rules, contains('<device-transfer>'));
+    for (final domain in ['root', 'file', 'database', 'sharedpref', 'external']) {
+      expect('domain="$domain"'.allMatches(rules), hasLength(2), reason: domain);
+    }
+  });
+
+  test('a release is obfuscated, and its symbols are named', () {
+    final script = File('tool/build_release.sh').readAsStringSync();
+    expect(script, contains('--obfuscate --split-debug-info='));
+    expect(script, contains('Symbols:'));
+  });
+
   test('git ignores the key and its passwords', () {
     final ignored = File('android/.gitignore').readAsLinesSync();
     expect(ignored, containsAll(['key.properties', '**/*.jks', '**/*.keystore']));

@@ -1,9 +1,15 @@
+import 'package:flutter/foundation.dart';
+
 class ApiConfig {
   // The server's address, given when the app is built. Only tests change it.
   static String urlTemplate = const String.fromEnvironment('SHOPPER_API_URL');
 
   // Called at the start, so an app built without an address stops there and not at the first sign-in.
-  static void requireAddress() {
+  /// A release build sends sign-ins and sales only over https.
+  static void requireAddress({bool release = kReleaseMode}) {
+    if (release && urlTemplate.isNotEmpty && !urlTemplate.startsWith('https://')) {
+      throw StateError('A release build needs an https:// API address');
+    }
     if (urlTemplate.isEmpty) {
       throw StateError("Build with --dart-define=SHOPPER_API_URL='https://{tenant}.your-domain/api'");
     }

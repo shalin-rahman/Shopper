@@ -7,7 +7,10 @@ Flutter POS app for Shopper. It keeps products and sales in a local database (dr
 - `flutter test` and `flutter analyze` (2026-12-26: 162 passed, analyze clean)
 - `flutter run --dart-define=SHOPPER_API_URL=http://10.0.2.2:8000` (dev against local API with `ALLOW_TENANT_OVERRIDE=true`)
 - `flutter run` without `SHOPPER_API_URL` stops at the start: the app has no default address.
-- `flutter run --release` needs the signing key below, or `SHOPPER_DEBUG_SIGNING=1` to try it on your own phone. Never give an APK signed with the debug key to a shop.
+- `flutter run --release` needs an `https://` address, and the signing key below or `SHOPPER_DEBUG_SIGNING=1` to try it on your own phone. Never give an APK signed with the debug key to a shop.
+
+## Data on the phone
+Sales, stock and customers (names, phones, dues) are in the app's local database; the sign-in token is in secure storage. The database is not encrypted by the app: it relies on Android's storage encryption, so give each till a screen lock. Android backup and copying to a new phone are turned off. Signing out empties the database; it is refused while sales are not synced.
 
 ## Release build
 Shops get one APK, signed with the owner's own key. Android accepts an update only when it has the same key and the same application id (`com.shopper.shopper_mobile`). Uninstalling the app deletes sales that are not synced.
@@ -43,8 +46,9 @@ docker run --rm -v "${PWD}:/src" -w /src/shopper-mobile -e GRADLE_OPTS="-Dorg.gr
 ```
 
 3. The script prints the version, the SHA-256 of the file and the signing certificate. The certificate SHA-256 must be the same for every release: write it down the first time.
-4. Install the APK (`build/app/outputs/flutter-apk/app-release.apk`) on one phone over the old version before giving it to shops.
-5. Tag the commit with the command the script prints (`app-v<version>`). The next build checks its version against the highest tag.
+4. Copy `build/symbols/<version>/` and keep it with the APK of that release: the app is obfuscated, and `flutter symbolize -i <crash.txt> -d <the .symbols file>` needs it. `flutter clean` deletes it.
+5. Install the APK (`build/app/outputs/flutter-apk/app-release.apk`) on one phone over the old version before giving it to shops.
+6. Tag the commit with the command the script prints (`app-v<version>`). The next build checks its version against the highest tag.
 
 ### Phones that have a test build
 A test build has another key, so the signed app cannot replace it.
@@ -55,7 +59,7 @@ A test build has another key, so the signed app cannot replace it.
 ### Test build for your own phone
 For trying the app against the API on your computer. Never give this APK to a shop.
 1. Find the computer's address on the Wi-Fi (`ipconfig`, for example `192.168.1.20`). The API must run on port 8000 with `ALLOW_TENANT_OVERRIDE=true`.
-2. Build with `SHOPPER_DEBUG_SIGNING=1`: `flutter build apk --release --dart-define=SHOPPER_API_URL=http://192.168.1.20:8000`. Without `{tenant}` in the address, the shop goes in the `X-Shopper-Tenant` header. If the computer's address changes, build again.
+2. Make a debug build, as a release build takes only `https://`: `flutter build apk --debug --dart-define=SHOPPER_API_URL=http://192.168.1.20:8000` (the APK is `app-debug.apk`). Without `{tenant}` in the address, the shop goes in the `X-Shopper-Tenant` header. If the computer's address changes, build again.
 3. Windows blocks the phone until port 8000 is open. In PowerShell as administrator: `New-NetFirewallRule -DisplayName "Shopper phone test 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress LocalSubnet -Action Allow`. Remove it afterwards with `Remove-NetFirewallRule -DisplayName "Shopper phone test 8000"`.
 4. Open `http://192.168.1.20:8000/health` in the phone's browser before installing.
 
