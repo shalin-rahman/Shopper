@@ -1340,6 +1340,18 @@ abstract class AppLocalizations {
   /// **'Copy'**
   String get receiptCopy;
 
+  /// No description provided for @receiptMushak.
+  ///
+  /// In en, this message translates to:
+  /// **'Mushak 6.3'**
+  String get receiptMushak;
+
+  /// No description provided for @receiptVatOn.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT {rate}% on {value}: {vat}'**
+  String receiptVatOn(String rate, String value, String vat);
+
   /// No description provided for @receiptThanks.
   ///
   /// In en, this message translates to:

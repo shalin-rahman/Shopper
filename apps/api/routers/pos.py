@@ -16,10 +16,11 @@ from core.tenant_context import TenantCtxDep
 from core.dependencies import MANAGER_ROLES, BranchDep, StaffDep
 from routers.shifts import mark_late
 from services.buyer import link_customer
+from services.invoice_lines import _split_discount, share_discount
 from services.ledger import RECEIVABLE, post_money, post_sale
 from services.packs import check_count, piece_price
 from services.party import CUSTOMER, credit_exceeded, lock_customers, parties_with_dues
-from services.shop_print import at_branch, till_papers
+from services.shop_print import till_papers
 from services.stock import lock_levels, lock_products, record_movement
 from services.units import QTY_LIMIT, allows_decimal, check_qty, line_money, round_bill, shop_rounding
 
@@ -101,6 +102,10 @@ class OfflinePunchOrder(BaseModel):
     line_decimals: int = Field(default=2, ge=0, le=2, validation_alias=AliasChoices("lineDecimals", "line_decimals"))
     total_decimals: int = Field(default=2, ge=0, le=2, validation_alias=AliasChoices("totalDecimals", "total_decimals"))
     rounding: Decimal = Decimal("0")
+    # Set by a till that works VAT out after the bill discount (D44). Older tills do not send it.
+    vat_after_discount: bool = Field(
+        default=False, validation_alias=AliasChoices("vatAfterDiscount", "vat_after_discount")
+    )
     items: list[OfflinePunchLine] = Field(default_factory=list)
     notes: str | None = None
     created_at: datetime | None = Field(default=None, validation_alias=AliasChoices("createdAt", "created_at"))
@@ -133,6 +138,14 @@ class OfflinePunchOrder(BaseModel):
     def collected_amount(self) -> Decimal:
         return self.amount_paid if self.amount_paid is not None else Decimal("0")
 
+    def discount_shares(self) -> list[Decimal]:
+        """Each item's share of the bill discount, by the rule this till's VAT follows."""
+        amounts = [item.amount(self.line_decimals) for item in self.items]
+        if self.vat_after_discount:
+            return share_discount(amounts, self.discount)
+        # An older till, VAT on the full value: split as before, the last line takes the remainder.
+        return _split_discount(amounts, self.discount)
+
     @model_validator(mode="after")
     def validate_totals(self):
         if self.items and self.subtotal < Decimal("0"):
@@ -150,8 +163,10 @@ class OfflinePunchOrder(BaseModel):
             if abs(self.subtotal - expected_subtotal) > Decimal("0.01"):
                 raise ValueError("subtotal does not match item totals")
             expected_tax = Decimal("0")
-            for item in self.items:
-                calculated_vat = (item.amount(self.line_decimals) * item.vat_rate_pct / Decimal("100")).quantize(
+            shares = self.discount_shares() if self.vat_after_discount else [Decimal("0")] * len(self.items)
+            for item, share in zip(self.items, shares, strict=True):
+                taxed = item.amount(self.line_decimals) - share
+                calculated_vat = (taxed * item.vat_rate_pct / Decimal("100")).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
                 if abs(item.vat_amount - calculated_vat) > Decimal("0.01"):
@@ -310,7 +325,7 @@ async def sync_payload(ctx, branch, since: datetime | None = None) -> dict:
         "default_vat_rate_pct": settings and settings["default_vat_rate_pct"],
         "sale_line_decimals": decimals.sale_line,
         "bill_total_decimals": decimals.bill_total,
-        "shop": till_papers(at_branch(settings, own_branch), ctx.subdomain or ""),
+        "shop": till_papers(settings, ctx.subdomain or "", own_branch),
         # Above this share of the bill the till asks for a manager.
         "cashier_discount_limit_pct": settings["cashier_discount_limit_pct"] if settings else 5,
         "catalog_note_hours": settings["catalog_note_hours"] if settings else 1,
@@ -552,26 +567,15 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             shift_id,
                         )
 
-                    discount_remaining = order.discount
-                    for index, item in enumerate(order.items):
+                    for item, line_discount in zip(order.items, order.discount_shares(), strict=True):
                         line_subtotal = item.amount(order.line_decimals)
-                        if index == len(order.items) - 1:
-                            line_discount = discount_remaining
-                        elif not order.discount:
-                            # A few grams can cost 0, so there may be no subtotal to share by.
-                            line_discount = Decimal("0")
-                        else:
-                            line_discount = (
-                                order.discount * line_subtotal / order.subtotal
-                            ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
-                            discount_remaining -= line_discount
 
                         await conn.execute(
                             """
                             INSERT INTO tenant_data.invoice_lines (
                                 tenant_id, invoice_id, product_id, description, qty, unit_price,
-                                vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor, discount_share
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                             """,
                             ctx.tenant_id,
                             invoice_id,
@@ -585,6 +589,8 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             item.pack_id,
                             item.pack_qty,
                             item.pack_factor,
+                            # NULL: VAT was on the full value, so returns give it back that way.
+                            line_discount if order.vat_after_discount else None,
                         )
 
                         await record_movement(
@@ -607,7 +613,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             order.customer_name,
                             item.product_name,
                             item.quantity,
-                            line_subtotal,
+                            line_subtotal - line_discount if order.vat_after_discount else line_subtotal,
                             item.vat_amount,
                             line_discount,
                             item.line_total(order.line_decimals) - line_discount,

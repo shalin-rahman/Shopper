@@ -33,31 +33,58 @@ def _calculate_invoice_totals(
     lines: list[InvoiceLineCreate], discount: Decimal = Decimal("0"), decimals: int = 2
 ) -> tuple[Decimal, Decimal, Decimal, list[dict]]:
     """Subtotal, VAT, the total before the bill is rounded, and the lines. Each line keeps `decimals`."""
-    subtotal = Decimal("0")
+    amounts = [line.amount(decimals) for line in lines]
+    subtotal = sum(amounts, Decimal("0"))
+    if discount > subtotal:
+        raise HTTPException(status_code=400, detail="Discount cannot exceed the invoice subtotal")
+
     total_vat = Decimal("0")
     processed_lines = []
-
-    for line in lines:
-        vat_rate = Decimal(str(line.vat_rate_pct))
-        line_subtotal = line.amount(decimals)
-        line_vat = _money(line_subtotal * vat_rate / Decimal("100"))
-        line_total = line_subtotal + line_vat
-
-        subtotal += line_subtotal
+    for line, amount, share in zip(lines, amounts, share_discount(amounts, discount), strict=True):
+        line_vat = _money((amount - share) * Decimal(str(line.vat_rate_pct)) / Decimal("100"))
         total_vat += line_vat
         processed_lines.append({
             **line.model_dump(),
             "vat_amount": line_vat,
-            "line_total": line_total,
+            "line_total": amount + line_vat,
+            "discount_share": share,
         })
 
-    if discount > subtotal:
-        raise HTTPException(status_code=400, detail="Discount cannot exceed the invoice subtotal")
     return subtotal, total_vat, subtotal + total_vat - discount, processed_lines
 
 
+def share_discount(values: list[Decimal], discount: Decimal) -> list[Decimal]:
+    """Each line's share of the bill discount, by value, to the paisa (D44). VAT is on value less share.
+
+    What rounding leaves over goes to the largest line, or on to the next if a share
+    would pass its line's value. Same rule as the web and the till (discount_vat.json).
+    """
+    total = sum(values, Decimal("0"))
+    discount = _money(discount)
+    if not discount or not total:
+        return [Decimal("0.00")] * len(values)
+    shares = [_money(discount * value / total) for value in values]
+    left = discount - sum(shares, Decimal("0"))
+    for i in sorted(range(len(values)), key=lambda i: -values[i]):
+        step = max(-shares[i], min(left, values[i] - shares[i]))
+        shares[i] += step
+        left -= step
+    return shares
+
+
+def line_discounts(lines, discount: Decimal) -> tuple[list[Decimal], bool]:
+    """A saved invoice's discount by line, and whether its VAT was worked out after it.
+
+    Lines saved before the share was stored had VAT on the full value.
+    """
+    stored = [line.get("discount_share") for line in lines]
+    if any(share is None for share in stored):
+        return _split_discount([_line_subtotal(l) for l in lines], discount), False
+    return [Decimal(str(share)) for share in stored], True
+
+
 def _split_discount(subtotals: list[Decimal], discount: Decimal) -> list[Decimal]:
-    """Share the invoice discount across lines by subtotal. The last line takes the remainder."""
+    """Invoices saved before D44: share by subtotal, the last line takes the remainder."""
     total = sum(subtotals, Decimal("0"))
     parts = []
     remaining = discount
@@ -73,9 +100,12 @@ def _split_discount(subtotals: list[Decimal], discount: Decimal) -> list[Decimal
 
 async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal, day: date | None = None) -> None:
     """Mushak 6.3 lines for an issue (sign 1) or its reversal on cancel (sign -1)."""
-    subtotals = [_line_subtotal(l) for l in lines]
-    discounts = _split_discount(subtotals, Decimal(str(invoice["discount"] or 0)))
-    for line, subtotal, discount in zip(lines, subtotals, discounts, strict=True):
+    discounts, vat_after_discount = line_discounts(lines, Decimal(str(invoice["discount"] or 0)))
+    for line, discount in zip(lines, discounts, strict=True):
+        subtotal = _line_subtotal(line)
+        total = Decimal(str(line["line_total"])) - discount
+        if vat_after_discount:
+            subtotal -= discount  # 6.3 shows the value VAT was worked out on
         await conn.execute(
             """
             INSERT INTO tenant_data.vat_sales_register_lines (
@@ -94,7 +124,7 @@ async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal, day: 
             sign * subtotal,
             sign * Decimal(str(line["vat_amount"])),
             sign * discount,
-            sign * (Decimal(str(line["line_total"])) - discount),
+            sign * total,
             line["product_id"],
             invoice.get("buyer_name_bn"),
             buyer_number(invoice),

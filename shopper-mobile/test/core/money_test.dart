@@ -17,6 +17,24 @@ void main() {
     }
   });
 
+  test('VAT is worked out after the bill discount as in the API, by the shared cases', () {
+    final cases = jsonDecode(File('../apps/api/tests/unit/discount_vat.json').readAsStringSync()) as List;
+    expect(cases, isNotEmpty);
+    for (final c in cases) {
+      double of(Object? v) => double.parse(v as String);
+      final rows = c['lines'] as List;
+      final got = vatAfterDiscount([
+        for (final l in rows)
+          (value: lineMoney(of(l['qty']), of(l['unit_price'])), vatRatePct: of(l['vat_rate_pct'])),
+      ], of(c['discount']));
+      expect(
+        [for (final g in got) (g.share.toStringAsFixed(2), g.vat.toStringAsFixed(2))],
+        [for (final l in rows) (l['share'], l['vat'])],
+        reason: '${c['name']}',
+      );
+    }
+  });
+
   test('an amount in a text has the digits and commas of the language', () {
     expect(wholeTaka(200000, 'en'), '৳200,000');
     expect(wholeTaka(200000, 'bn'), '৳২,০০,০০০');

@@ -47,6 +47,32 @@ export function lineTotals(qty: Num, price: Num, vatPct: Num = 0, lineDecimals =
   return { line: taka(line), vat: taka(vat), rounding: taka(total - exact), total: taka(total) };
 }
 
+/**
+ * The bill discount shared over the lines by value, then each line's VAT on what is left (D44), as the API's
+ * `share_discount` does; the cases are in apps/api/tests/unit/discount_vat.json. Values and discount in taka.
+ */
+export function vatAfterDiscount(lines: { value: number; vatPct: Num }[], discount: number): { share: number; vat: number }[] {
+  const values = lines.map((l) => times(1, l.value, 2));
+  const total = values.reduce((a, b) => a + b, 0n);
+  const off = times(1, discount, 2);
+  const shares = values.map((v) => (off && total ? (2n * off * v + total) / (2n * total) : 0n));
+  if (off && total) {
+    let left = off - shares.reduce((a, b) => a + b, 0n);
+    // What rounding leaves over goes to the largest line first (the sort keeps the order of equal ones).
+    for (const i of values.map((_, n) => n).sort((a, b) => Number(values[b] - values[a]))) {
+      const room = values[i] - shares[i];
+      const most = left < room ? left : room;
+      const step = most > -shares[i] ? most : -shares[i];
+      shares[i] += step;
+      left -= step;
+    }
+  }
+  return lines.map((l, i) => ({
+    share: taka(shares[i]),
+    vat: taka(times(taka(values[i] - shares[i]).toFixed(2), l.vatPct, 2, 2)),
+  }));
+}
+
 export type ProfitType = 'none' | 'percent' | 'amount';
 
 /** Sale price of one unit: its cost plus the shop's default profit. Null when there is nothing to suggest. */

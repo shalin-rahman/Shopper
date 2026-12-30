@@ -91,7 +91,7 @@ async def test_credit_note_writes_negative_6_7_lines():
         "total_amount": Decimal("215"),
     }]
 
-    await _write_credit_note_vat_lines(conn, Ctx(conn), "CN-1", invoice, allocations)
+    await _write_credit_note_vat_lines(conn, Ctx(conn), "CN-1", invoice, allocations, False)
 
     (sql, args), = conn.executed
     assert "INSERT INTO tenant_data.vat_sales_register_lines" in sql and "'6.7'" in sql
@@ -100,6 +100,11 @@ async def test_credit_note_writes_negative_6_7_lines():
     assert "INV-1" in args[4]
     assert args[5:] == (Decimal("-2"), Decimal("-200"), Decimal("-20"), Decimal("-5"), Decimal("-215"),
                         "রহিম", "1234567890")
+
+    # D44: an invoice whose VAT was worked out after its discount gives back the value after it
+    conn = Conn()
+    await _write_credit_note_vat_lines(conn, Ctx(conn), "CN-2", invoice, allocations, True)
+    assert conn.executed[0][1][6] == Decimal("-195")
 
 
 @pytest.mark.asyncio

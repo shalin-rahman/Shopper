@@ -2056,6 +2056,16 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
   late final GeneratedColumn<String> shiftId = GeneratedColumn<String>(
       'shift_id', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _vatAfterDiscountMeta =
+      const VerificationMeta('vatAfterDiscount');
+  @override
+  late final GeneratedColumn<bool> vatAfterDiscount = GeneratedColumn<bool>(
+      'vat_after_discount', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("vat_after_discount" IN (0, 1))'),
+      defaultValue: const Constant(false));
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -2081,7 +2091,8 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         rounding,
         createdAt,
         updatedAt,
-        shiftId
+        shiftId,
+        vatAfterDiscount
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2226,6 +2237,12 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
       context.handle(_shiftIdMeta,
           shiftId.isAcceptableOrUnknown(data['shift_id']!, _shiftIdMeta));
     }
+    if (data.containsKey('vat_after_discount')) {
+      context.handle(
+          _vatAfterDiscountMeta,
+          vatAfterDiscount.isAcceptableOrUnknown(
+              data['vat_after_discount']!, _vatAfterDiscountMeta));
+    }
     return context;
   }
 
@@ -2283,6 +2300,8 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
           .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
       shiftId: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}shift_id']),
+      vatAfterDiscount: attachedDatabase.typeMapping.read(
+          DriftSqlType.bool, data['${effectivePrefix}vat_after_discount'])!,
     );
   }
 
@@ -2317,6 +2336,7 @@ class Order extends DataClass implements Insertable<Order> {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? shiftId;
+  final bool vatAfterDiscount;
   const Order(
       {required this.id,
       required this.orderNumber,
@@ -2341,7 +2361,8 @@ class Order extends DataClass implements Insertable<Order> {
       required this.rounding,
       required this.createdAt,
       required this.updatedAt,
-      this.shiftId});
+      this.shiftId,
+      required this.vatAfterDiscount});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2387,6 +2408,7 @@ class Order extends DataClass implements Insertable<Order> {
     if (!nullToAbsent || shiftId != null) {
       map['shift_id'] = Variable<String>(shiftId);
     }
+    map['vat_after_discount'] = Variable<bool>(vatAfterDiscount);
     return map;
   }
 
@@ -2432,6 +2454,7 @@ class Order extends DataClass implements Insertable<Order> {
       shiftId: shiftId == null && nullToAbsent
           ? const Value.absent()
           : Value(shiftId),
+      vatAfterDiscount: Value(vatAfterDiscount),
     );
   }
 
@@ -2463,6 +2486,7 @@ class Order extends DataClass implements Insertable<Order> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       shiftId: serializer.fromJson<String?>(json['shiftId']),
+      vatAfterDiscount: serializer.fromJson<bool>(json['vatAfterDiscount']),
     );
   }
   @override
@@ -2493,6 +2517,7 @@ class Order extends DataClass implements Insertable<Order> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'shiftId': serializer.toJson<String?>(shiftId),
+      'vatAfterDiscount': serializer.toJson<bool>(vatAfterDiscount),
     };
   }
 
@@ -2520,7 +2545,8 @@ class Order extends DataClass implements Insertable<Order> {
           double? rounding,
           DateTime? createdAt,
           DateTime? updatedAt,
-          Value<String?> shiftId = const Value.absent()}) =>
+          Value<String?> shiftId = const Value.absent(),
+          bool? vatAfterDiscount}) =>
       Order(
         id: id ?? this.id,
         orderNumber: orderNumber ?? this.orderNumber,
@@ -2550,6 +2576,7 @@ class Order extends DataClass implements Insertable<Order> {
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
         shiftId: shiftId.present ? shiftId.value : this.shiftId,
+        vatAfterDiscount: vatAfterDiscount ?? this.vatAfterDiscount,
       );
   Order copyWithCompanion(OrdersCompanion data) {
     return Order(
@@ -2595,6 +2622,9 @@ class Order extends DataClass implements Insertable<Order> {
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       shiftId: data.shiftId.present ? data.shiftId.value : this.shiftId,
+      vatAfterDiscount: data.vatAfterDiscount.present
+          ? data.vatAfterDiscount.value
+          : this.vatAfterDiscount,
     );
   }
 
@@ -2624,7 +2654,8 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('rounding: $rounding, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('shiftId: $shiftId')
+          ..write('shiftId: $shiftId, ')
+          ..write('vatAfterDiscount: $vatAfterDiscount')
           ..write(')'))
         .toString();
   }
@@ -2654,7 +2685,8 @@ class Order extends DataClass implements Insertable<Order> {
         rounding,
         createdAt,
         updatedAt,
-        shiftId
+        shiftId,
+        vatAfterDiscount
       ]);
   @override
   bool operator ==(Object other) =>
@@ -2683,7 +2715,8 @@ class Order extends DataClass implements Insertable<Order> {
           other.rounding == this.rounding &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
-          other.shiftId == this.shiftId);
+          other.shiftId == this.shiftId &&
+          other.vatAfterDiscount == this.vatAfterDiscount);
 }
 
 class OrdersCompanion extends UpdateCompanion<Order> {
@@ -2711,6 +2744,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<String?> shiftId;
+  final Value<bool> vatAfterDiscount;
   final Value<int> rowid;
   const OrdersCompanion({
     this.id = const Value.absent(),
@@ -2737,6 +2771,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.shiftId = const Value.absent(),
+    this.vatAfterDiscount = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OrdersCompanion.insert({
@@ -2764,6 +2799,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     required DateTime createdAt,
     required DateTime updatedAt,
     this.shiftId = const Value.absent(),
+    this.vatAfterDiscount = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         orderNumber = Value(orderNumber),
@@ -2798,6 +2834,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<String>? shiftId,
+    Expression<bool>? vatAfterDiscount,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2825,6 +2862,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (shiftId != null) 'shift_id': shiftId,
+      if (vatAfterDiscount != null) 'vat_after_discount': vatAfterDiscount,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2854,6 +2892,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
       Value<String?>? shiftId,
+      Value<bool>? vatAfterDiscount,
       Value<int>? rowid}) {
     return OrdersCompanion(
       id: id ?? this.id,
@@ -2880,6 +2919,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       shiftId: shiftId ?? this.shiftId,
+      vatAfterDiscount: vatAfterDiscount ?? this.vatAfterDiscount,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2959,6 +2999,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     if (shiftId.present) {
       map['shift_id'] = Variable<String>(shiftId.value);
     }
+    if (vatAfterDiscount.present) {
+      map['vat_after_discount'] = Variable<bool>(vatAfterDiscount.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2992,6 +3035,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('shiftId: $shiftId, ')
+          ..write('vatAfterDiscount: $vatAfterDiscount, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5436,6 +5480,7 @@ typedef $$OrdersTableCreateCompanionBuilder = OrdersCompanion Function({
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<String?> shiftId,
+  Value<bool> vatAfterDiscount,
   Value<int> rowid,
 });
 typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
@@ -5463,6 +5508,7 @@ typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<String?> shiftId,
+  Value<bool> vatAfterDiscount,
   Value<int> rowid,
 });
 
@@ -5566,6 +5612,10 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<String> get shiftId => $composableBuilder(
       column: $table.shiftId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get vatAfterDiscount => $composableBuilder(
+      column: $table.vatAfterDiscount,
+      builder: (column) => ColumnFilters(column));
 
   Expression<bool> orderItemsRefs(
       Expression<bool> Function($$OrderItemsTableFilterComposer f) f) {
@@ -5676,6 +5726,10 @@ class $$OrdersTableOrderingComposer
 
   ColumnOrderings<String> get shiftId => $composableBuilder(
       column: $table.shiftId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get vatAfterDiscount => $composableBuilder(
+      column: $table.vatAfterDiscount,
+      builder: (column) => ColumnOrderings(column));
 }
 
 class $$OrdersTableAnnotationComposer
@@ -5759,6 +5813,9 @@ class $$OrdersTableAnnotationComposer
   GeneratedColumn<String> get shiftId =>
       $composableBuilder(column: $table.shiftId, builder: (column) => column);
 
+  GeneratedColumn<bool> get vatAfterDiscount => $composableBuilder(
+      column: $table.vatAfterDiscount, builder: (column) => column);
+
   Expression<T> orderItemsRefs<T extends Object>(
       Expression<T> Function($$OrderItemsTableAnnotationComposer a) f) {
     final $$OrderItemsTableAnnotationComposer composer = $composerBuilder(
@@ -5828,6 +5885,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
             Value<String?> shiftId = const Value.absent(),
+            Value<bool> vatAfterDiscount = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               OrdersCompanion(
@@ -5855,6 +5913,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             createdAt: createdAt,
             updatedAt: updatedAt,
             shiftId: shiftId,
+            vatAfterDiscount: vatAfterDiscount,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -5882,6 +5941,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             required DateTime createdAt,
             required DateTime updatedAt,
             Value<String?> shiftId = const Value.absent(),
+            Value<bool> vatAfterDiscount = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               OrdersCompanion.insert(
@@ -5909,6 +5969,7 @@ class $$OrdersTableTableManager extends RootTableManager<
             createdAt: createdAt,
             updatedAt: updatedAt,
             shiftId: shiftId,
+            vatAfterDiscount: vatAfterDiscount,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0

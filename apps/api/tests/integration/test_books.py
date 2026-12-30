@@ -74,7 +74,7 @@ async def _mixed_run(client, db, tenant) -> str:
     there = await client.post(f"{INVOICES}/{invoice}/payments", headers={"X-Shopper-Branch": second}, json={
         "amount": "105", "payment_method": "cash", "request_id": str(uuid4())})
     assert there.status_code == 201, there.text
-    assert (await _collect(client, rahim, invoice, "100")).status_code == 201
+    assert (await _collect(client, rahim, invoice, "99.25")).status_code == 201
     back = await client.post(f"{INVOICES}/returns", json={
         "invoice_id": invoice, "reason": "x", "items": [{"product_id": product, "qty": "1"}]})
     assert back.status_code == 201, back.text
@@ -167,13 +167,13 @@ async def test_a_balance_sheet_worked_by_hand(shop):  # noqa: F811
     await _worked_example(client, db, tenant)
 
     sheet = await _book(client, "balance-sheet")
-    # Stock: 1000 - 2 - 2 + 1 - 3 + 1 pieces at 50. Owed: 83.28 and half of 205. Paid: 30 cash, 5.50 of the 100.
-    assert _amounts(sheet["assets"]) == {"1000": -30, "1002": D("94.50"), "1100": D("185.78"), "1200": 49750}
-    assert _amounts(sheet["liabilities"]) == {"2200": D("20.98")}
+    # Stock: 1000 - 2 - 2 + 1 - 3 + 1 pieces at 50. Owed: 83.28 and half of 204.25 (D44). Paid: 30 cash, 5.50 of the 100.
+    assert _amounts(sheet["assets"]) == {"1000": -30, "1002": D("94.50"), "1100": D("185.40"), "1200": 49750}
+    assert _amounts(sheet["liabilities"]) == {"2200": D("20.60")}
     assert _amounts(sheet["equity"]) == {"3000": 50000}
     assert (D(sheet["earlier_profit"]), D(sheet["period_profit"])) == (D("64.30"), -85)
-    assert D(sheet["total_assets"]) == D("50000.28")
-    assert (D(sheet["total_liabilities"]), D(sheet["total_equity"])) == (D("20.98"), D("49979.30"))
+    assert D(sheet["total_assets"]) == D("49999.90")
+    assert (D(sheet["total_liabilities"]), D(sheet["total_equity"])) == (D("20.60"), D("49979.30"))
 
     # Before today nothing was damaged, and the goods had not been entered yet.
     before = await _book(client, "balance-sheet", 3, 1)
@@ -243,7 +243,7 @@ async def test_the_files_hold_the_same_numbers(shop):  # noqa: F811
     profit = {row[0]: row[1] for row in await _sheet(client, "profit-loss", days_ago=3)}
     assert profit["Sales, without VAT"] == 264.8 and profit["Rent"] == -30 and profit["Net profit"] == -20.7
     sheet = {row[0]: row[1] for row in await _sheet(client, "balance-sheet")}
-    assert sheet["Total assets"] == sheet["Total liabilities and equity"] == 50000.28
+    assert sheet["Total assets"] == sheet["Total liabilities and equity"] == 49999.9
 
 
 @pytest.mark.parametrize("report", REPORTS)

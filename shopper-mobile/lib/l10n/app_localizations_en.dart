@@ -668,6 +668,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get receiptCopy => 'Copy';
 
   @override
+  String get receiptMushak => 'Mushak 6.3';
+
+  @override
+  String receiptVatOn(String rate, String value, String vat) {
+    return 'VAT $rate% on $value: $vat';
+  }
+
+  @override
   String get receiptThanks => 'Thank you for shopping!';
 
   @override

@@ -6,6 +6,8 @@ import { TranslocoTestingModule } from '@ngneat/transloco';
 
 import { ReportsPageComponent } from './reports-page.component';
 import { shopToday } from '../../core/shop-date';
+import { TenantSettingsDto } from '../../core/tenant/tenant-settings.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { quickRange } from '../../shared/components/date-range.component';
 import en from '../../../assets/i18n/en.json';
 
@@ -41,6 +43,30 @@ describe('ReportsPageComponent', () => {
     http.expectOne((req) => req.url.endsWith('/tenant/branches')).flush([]);
     return first[0].request;
   };
+
+  it('shows the VAT reports of a VAT registered shop only, and only the forms it ticked', () => {
+    open();
+    const shop = TestBed.inject(TenantSettingsStore).settings;
+    const ids = () => fixture.componentInstance.groups().map((g) => g.id);
+    expect(ids()).not.toContain('vat');
+    shop.set({ vat_registered: false } as TenantSettingsDto);
+    expect(ids()).not.toContain('vat');
+    const tabs = () => fixture.componentInstance.groups().find((g) => g.id === 'vat')?.tabs;
+    shop.set({ vat_registered: true } as TenantSettingsDto);
+    expect(tabs()).toEqual(['vat', 'mushak621', 'mushak610']);
+    shop.set({ vat_registered: true, vat_forms: ['6.1'] } as TenantSettingsDto);
+    expect(tabs()).toEqual(['vat', 'mushak61']);
+  });
+
+  it('loads Mushak 6.2.1 for the chosen days', () => {
+    open();
+    const { from, to } = quickRange('thisMonth');
+    fixture.componentInstance.selectTab('mushak621');
+    const call = http.expectOne((req) => req.url.endsWith(`/mushak-6-2-1?start_date=${from}&end_date=${to}`));
+    call.flush({ lines: [{ product_name: 'Rice', total_qty: '5.000' }] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Rice');
+  });
 
   it('starts with the sales of this month and reloads them on Refresh and on a new range', () => {
     const { params } = open();

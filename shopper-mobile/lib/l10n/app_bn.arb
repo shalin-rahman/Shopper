@@ -206,6 +206,8 @@
   "receiptPaid": "পরিশোধিত",
   "receiptDue": "বকেয়া",
   "receiptCopy": "কপি",
+  "receiptMushak": "মূসক ৬.৩",
+  "receiptVatOn": "{value} টাকায় মূসক {rate}%: {vat}",
   "receiptThanks": "কেনাকাটার জন্য ধন্যবাদ!",
   "paperWidth": "কাগজের মাপ",
   "paperWidthMm": "{mm} মিমি",

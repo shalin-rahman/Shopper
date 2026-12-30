@@ -182,7 +182,7 @@ async def test_a_difference_shows_both_amounts_and_the_first_journals(shop):  # 
     await change.start()
     await db.execute("SET LOCAL session_replication_role = replica")
     await db.execute("UPDATE tenant_data.invoices SET amount_paid = 5 WHERE tenant_id = $1 AND status = 'issued'", tenant)
-    assert await check_shop(db, tenant) == ["1100 customers owe: 205.0000 in the books, should be 200.0000"]
+    assert await check_shop(db, tenant) == ["1100 customers owe: 204.2500 in the books, should be 199.2500"]
     await db.execute(
         "INSERT INTO tenant_data.ledger_entries (tenant_id, journal_id, account_code, debit, created_at)"
         " SELECT $1, ('00000000-0000-0000-0000-0000000000' || n)::uuid, '1001', 1, now() + n * interval '1 second'"

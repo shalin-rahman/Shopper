@@ -8,6 +8,8 @@ import { Subject, of, throwError } from 'rxjs';
 import { InvoiceLineOut, InvoiceRow, InvoiceService } from './invoice.service';
 import { InvoicesPageComponent } from './invoices-page.component';
 import { environment } from '../../../environments/environment';
+import { TenantSettingsDto } from '../../core/tenant/tenant-settings.service';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 
 const draft: InvoiceRow = {
   id: 'a1', invoice_no: 'INV-1', total_amount: 100, amount_paid: 0, balance_due: 100,
@@ -36,6 +38,13 @@ describe('InvoicesPageComponent', () => {
     page.ngOnInit();
     return page;
   }
+
+  it('calls the paper Mushak 6.3 only for a VAT-registered shop', () => {
+    const page = make();
+    expect(page.vatRegistered).toBeFalse();
+    TestBed.inject(TenantSettingsStore).settings.set({ vat_registered: true } as TenantSettingsDto);
+    expect(page.vatRegistered).toBeTrue();
+  });
 
   it('asks for the money before it issues, then shows the issued row', () => {
     const page = make();

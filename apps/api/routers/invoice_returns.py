@@ -18,7 +18,7 @@ from services.invoice_lines import (
     _line_subtotal,
     _money,
     _restock_at_sale_cost,
-    _split_discount,
+    line_discounts,
 )
 from services.ledger import post_sale
 from services.payment_settlement import refund_due, request_id_used
@@ -95,7 +95,7 @@ def _allocate_return_item(
 def _apply_return_discount(allocations: list[dict], line_terms: dict[UUID, dict]) -> Decimal:
     """
     Give back the discount each line carried on its 6.3 line, pro rata by quantity.
-    line_terms maps invoice_line_id to qty, share (from _split_discount), and what
+    line_terms maps invoice_line_id to qty, share (from line_discounts), and what
     earlier credit notes already returned (returned_qty, returned_discount).
     The return that empties a line takes whatever share is left, so returns sum to the share.
     """
@@ -167,7 +167,10 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             raise HTTPException(status_code=400, detail="Only finalized invoices can be returned")
 
         invoice_lines = await conn.fetch(
-            "SELECT id, qty, vat_amount, line_total FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id",
+            """
+            SELECT id, qty, vat_amount, line_total, discount_share
+            FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id
+            """,
             body.invoice_id,
         )
         prior_returns = await conn.fetch(
@@ -190,11 +193,8 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
             for row in prior_returns
         }
         prior_by_line = {row["invoice_line_id"]: row for row in prior_returns}
-        # Same split as _write_sales_vat_lines at issue, so returns undo the 6.3 discount exactly.
-        shares = _split_discount(
-            [_line_subtotal(l) for l in invoice_lines],
-            Decimal(str(invoice["discount"] or 0)),
-        )
+        # The same shares as the 6.3 lines, so returns undo the discount exactly.
+        shares, vat_after_discount = line_discounts(invoice_lines, Decimal(str(invoice["discount"] or 0)))
         line_terms = {}
         for line, share in zip(invoice_lines, shares, strict=True):
             prior = prior_by_line.get(line["id"])
@@ -300,7 +300,7 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
                 branch_id=invoice.get("branch_id"),
             )
 
-        await _write_credit_note_vat_lines(conn, ctx, note_no, invoice, allocations)
+        await _write_credit_note_vat_lines(conn, ctx, note_no, invoice, allocations, vat_after_discount)
         await post_sale(
             conn, ctx, ref_type="credit_note", ref_id=cn_row["id"], total=total_adjustment, vat=total_vat,
             entry_date=shop_today(), movements="return", text=f"Return {note_no}",
@@ -337,7 +337,9 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
     return CreditNoteOut(**dict(cn_row))
 
 
-async def _write_credit_note_vat_lines(conn, ctx, note_no: str, invoice, allocations) -> None:
+async def _write_credit_note_vat_lines(
+    conn, ctx, note_no: str, invoice, allocations, vat_after_discount: bool
+) -> None:
     """Mushak 6.7 lines for a credit note. Amounts are negative so the register nets the return off."""
     for allocation in allocations:
         await conn.execute(
@@ -354,7 +356,9 @@ async def _write_credit_note_vat_lines(conn, ctx, note_no: str, invoice, allocat
             invoice.get("buyer_name_en"),
             f"Return against invoice {invoice['invoice_no']}",
             -Decimal(str(allocation["qty"])),
-            -Decimal(str(allocation["taxable_amount"])),
+            # As on the 6.3 line: after the discount when the VAT was worked out there.
+            -(Decimal(str(allocation["taxable_amount"]))
+              - (Decimal(str(allocation["discount_amount"])) if vat_after_discount else 0)),
             -Decimal(str(allocation["vat_amount"])),
             -Decimal(str(allocation["discount_amount"])),
             -Decimal(str(allocation["total_amount"])),

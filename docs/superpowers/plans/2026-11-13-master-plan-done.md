@@ -3724,3 +3724,61 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 - apps/shopper-web/src/app: the list pages and their services
 
 **Done.** 2026-12-29. `shared/paged-list.ts`, `picker` and `list-controls` components; list pages and pickers page and search on the server. API additions the pages needed: products `code`/`ids`/`sellable`/`with_packs` and `packs`, `customer_name` on invoices, `GET` one customer or supplier, names on collections, orders and payments, `po_no` on debit notes. Initial bundle 476.60 -> 477.49 kB (warning at 500). Found: two identical inline `styles` in one file made `ng build` never exit. Price tags cover the shown page when nothing is ticked. Fixed after the session: the collection, supplier payment, expense and transfer lists and the stock history no longer return a replaced row as its own row; each row carries what it replaced in `earlier`, so an edit cannot show twice across pages.
+
+# V30. DB+API+web+mobile: VAT after the bill discount
+
+**Needs:** V10 (it changes the same price code). Before the first VAT-registered shop. **Files:** `apps/api/services/invoice_lines.py`, `routers/invoice_returns.py`, `routers/pos.py`, `routers/reports.py`, `scripts/check_books.py`; web `features/invoices/invoice-form.component.ts`; till `lib/core/money.dart`, `lib/core/receipt.dart`, `lib/domain/entities/cart.dart`, `lib/screens/checkout_screen.dart`; `apps/api/tests/unit/line_money.json`.
+
+**Read first:** `_calculate_invoice_totals` in `invoice_lines.py`; `_apply_return_discount` in `invoice_returns.py`; "Contract form" in `rules.md` (old tills). One example test: `test_credit_note_vat.py`.
+
+**Facts (2026-12-29):** today VAT is worked out on each line's full price and the bill discount is taken off afterwards, so a discounted bill carries too much VAT: goods 1,000, discount 100, VAT 15% gives 150 VAT and a total of 1,050. It should be 135 and 1,035 (D44). `routers/pos.py` refuses a till sale whose line VAT differs from quantity x price x rate by more than 0.01, so that check must know both rules.
+
+**Rules**
+1. Share the bill discount over the lines by their value before VAT, to 2 decimals; the last paisa goes to the largest line, so the shares add up to the discount. VAT of a line = (value - its share) x rate.
+2. Store each line's share, so papers, registers and returns read it and never work it out again. This needs a migration (next free number).
+3. Saved invoices do not change. A return of an old invoice gives back the VAT that invoice charged.
+4. A till that is not updated sends totals of the old rule. Its sale is accepted and kept at the total the customer paid; it is never refused or changed.
+5. 6.3, the VAT register, 6.10 and 6.7 show the value after the discount. The rounding of the bill stays as it is.
+6. A bill with no discount, or with no VAT, comes out exactly as before.
+7. API, web and till give the same figures from one shared table of values, with discounts and mixed VAT rates in it.
+
+**Tests:** the shared table in all three; whole and partial returns with a discount; an old till's sale; `check_books.py` clean on old and new invoices. Tests that fix the old rule are changed with the reason: `test_product_invoice_core.py`, `test_check_books.py`, `test_shop_day.py`, `test_till_limits.py`, `test_ledger_sales.py`, `test_invoice_issue.py`, `test_credit_note_vat.py`, `test_receipts.py`, `invoice-form.component.spec.ts`.
+
+**Done.** 2026-12-30. Migration 077 stores each line's share (`discount_share`; NULL on older invoices). API, web and till agree on `tests/unit/discount_vat.json`. A till says it used the new rule with `vatAfterDiscount`; without it the sale is accepted at the till's total. `scripts/check_books.py` needed no change. The till's receipt and checkout screen needed none; the receipt's value-without-VAT particulars are V31's. Till database schema 12.
+
+# V29. API: "Mushak 6.3" only on a VAT-registered shop's papers
+
+**Needs:** V2. Before the pilot (V6): the pilot shop is not registered for VAT. **Files:** `apps/api/routers/receipts.py`; `docs/ShopperRequirements.md` section 11.
+
+**Read first:** `receipt_text` and the A4 title in `receipts.py`; `is_vat_registered` in `services/purchase_receipts.py`. One example test: `test_receipts.py`.
+
+**Facts (2026-12-29):** the 80 mm receipt and the A4 invoice print "Mushak 6.3 - Tax Invoice" for every shop, whatever its "VAT registered" setting. The 80 mm receipt has no VAT rate, and it shows the branch's address in place of the registered one. The till's own receipt does not name Mushak. Under s. 75 of the Act, a seller who is not registered and gives out a paper that looks like a tax invoice can be charged VAT on that sale as if registered.
+
+**Rules**
+1. Shop not registered: the A4 paper is titled "Invoice" / "চালান" and the 80 mm one "Receipt" / "রসিদ". No paper of a sale names Mushak.
+2. Shop registered: the A4 paper stays Mushak 6.3. The till's receipt and the 80 mm one are plain receipts until V31 gives them the missing particulars (D47).
+3. Search the web for other places that call the paper 6.3 (`mushak63` in the i18n files): for a shop that is not registered the button says "Invoice".
+
+**Tests:** both papers, in both languages, for a registered and an unregistered shop.
+
+**Done.** 2026-12-30. The 80 mm paper is a plain receipt for every shop; the A4 title and the web button say Mushak 6.3 only for a VAT-registered shop. Left alone: the report and settings labels that name 6.3 (not papers of a sale).
+
+# V31. DB+API+web+mobile: VAT forms, 6.3 on the receipt and its address, set per shop
+
+**Needs:** V29, V30. Before the first VAT-registered shop. **Files:** a migration (next free number); `apps/api/routers/settings.py`, `schemas/tenant.py`, `routers/reports.py`, `services/shop_print.py`, `routers/receipts.py`; till `lib/core/receipt.dart` and the shop settings it downloads; web settings and reports pages, `en.json`, `bn.json`.
+
+**Read first:** `_COLUMNS` and `_REQUIRED` in `settings.py`; `branch_line` and `at_branch` in `shop_print.py`; the 6.1 register in `reports.py`. No example test.
+
+**Facts (2026-12-29):** Shopper makes 6.1, 6.3 with its register, 6.5, 6.7, 6.8 and 6.10. It has no 6.2.1, which a shop that resells goods without processing keeps in place of 6.1 and 6.2; no 6.6 and no 9.1. Today 6.3 keeps the registered address and names the branch on its own line (`mushak_branch_line`, on by default).
+
+**Rules**
+1. Setting "VAT forms" (D45): the shop's admin ticks the forms it uses, from those Shopper makes. It shows only when "VAT registered" is on. A form not ticked is hidden in the menus; its data is still kept, so ticking it later shows the past too.
+2. Always on for a registered shop: 6.3 and 6.7. Ticked by default: 6.2.1 and 6.10.
+3. Build 6.2.1: a purchase and sale book per product with opening stock, purchases, sales and closing stock, with Excel and PDF like the other reports. Take the columns from the NBR's form, not from memory.
+4. Setting "Address on 6.3" (D46): the registered address with the branch on its own line (default), the registered address alone, or the branch's address. The first two replace `mushak_branch_line` with the same result for shops that have set it. The BIN is always the shop's.
+5. Setting "Mushak 6.3 on the till receipt" (D47), shown only when "VAT registered" is on: the receipt is the 6.3 (default), or 6.3 on A4 only. When on, the 80 mm receipt and the till's receipt are titled Mushak 6.3 and carry every particular of s. 51: number, date and time; the seller's name, address by rule 4 and BIN; the buyer's name, address and BIN when the value is over Tk 25,000; goods and quantity; value without VAT, VAT rate, VAT, and the sum. If one is missing, the paper is a plain receipt. A sale made offline can be a 6.3 too: the till's own order number (`newOrderNumber`) becomes `invoice_no` when it is sent. Only a number another sale already has gets a suffix then (`_clash_number` in `routers/pos.py`); the invoice must still show the number that was printed. Order numbers are date, time and a random part, not a running series: ask the consultant whether that is enough for the 6.3's number.
+6. 6.6 and 9.1 are not built here; list them only when they exist.
+
+**Tests:** the static migration test; each address choice on 6.3; the receipt with the setting on, off, and with a particular missing, on the API and the till; 6.2.1 agrees with the stock; hidden forms for an unregistered shop; settings page at 360 px in Bangla.
+
+**Done.** 2026-12-30. Migration 078 adds `vat_forms`, `address_on_63` and `till_receipt_63`; `services/purchase_sale_book.py` builds 6.2.1 (column 25 is stock at cost, the owner's choice). 6.8 has no menu of its own, so it is not tickable. The till has no buyer address or BIN, so over Tk 25,000 it prints a plain receipt. Left for the consultant (V3): the value of column 25, and whether a till order number is enough as the 6.3 number.

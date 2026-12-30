@@ -27,11 +27,12 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 **Web** (runs directly on the host)
 - Run it when the API containers are idle, or Chrome disconnects. Run `npx ngc -p tsconfig.app.json --noEmit` first: a template error makes e2e wait 3 minutes, and `tsc` does not see it.
 - `E2E_SHOTS=1` saves pages to `test-results/shots`: look at them, layout faults pass the tests. The folder is emptied at each run. Unknown tenant routes answer `[]`: stub a route that returns an object.
+- In Git Bash, `npx playwright test -g "/settings"` needs `MSYS_NO_PATHCONV=1`, else no test is found. In a screenshot of a long form, hide `.savebar`, which covers the fields.
 
 **Dependency audit** (`.github/workflows/audit.yml`): a fault that cannot be fixed goes in `EXCEPTIONS` with its ID, a last day at most 90 days ahead, and a reason. After that day the check fails.
 
 **Mobile**
-- Image `ghcr.io/cirruslabs/flutter:3.41.5` (3.50.4 does not resolve): `flutter pub get && flutter analyze && flutter test` on a copy of the tracked files, with `docs/openapi.json` and `apps/api/tests/unit/line_money.json`.
+- Image `ghcr.io/cirruslabs/flutter:3.41.5` (3.50.4 does not resolve): `flutter pub get && flutter analyze && flutter test` on a copy of the tracked files, with `docs/openapi.json`, `apps/api/tests/unit/line_money.json` and `discount_vat.json`. `app_database.g.dart` is tracked: after a table change run `dart run build_runner build --delete-conflicting-outputs` in that container and copy it back.
 - A release APK there takes 7 to 15 minutes and 14 GB of Docker disk: `GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx3g"`, 3 Gradle workers. To install over an earlier APK, first copy its debug key to `/root/.android/`: each container makes its own.
 
 **Whole Compose stack:** use a throwaway project (`-p`), an `--env-file` and an override that moves the ports (`!override`); set `SHOPPER_POSTGRES_DB=shopper_verify`, both database URLs (registration needs `SHOPPER_MIGRATE_DATABASE_URL`) and `down -v` after. The API can start before the first database init ends: start it again.

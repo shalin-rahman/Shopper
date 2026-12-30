@@ -7,6 +7,8 @@ import { Subscription } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { shopToday } from '../../core/shop-date';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
+import { VatForm, usesVatForm } from '../../core/tenant/vat-forms';
 import { DateRange, DateRangeComponent, quickRange } from '../../shared/components/date-range.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
@@ -19,7 +21,7 @@ import { SalesByDayComponent } from './sales-by-day.component';
 import { saveBlob } from './save-blob';
 
 type ReportTab =
-  | 'sales' | 'breakdown' | 'dues' | 'books' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak610'
+  | 'sales' | 'breakdown' | 'dues' | 'books' | 'valuation' | 'aging' | 'vat' | 'analytics' | 'mushak61' | 'mushak621' | 'mushak610'
   | ActivityReport;
 
 const GROUPS: { id: string; tabs: ReportTab[] }[] = [
@@ -27,8 +29,10 @@ const GROUPS: { id: string; tabs: ReportTab[] }[] = [
   { id: 'purchases', tabs: ['purchases'] },
   { id: 'stock', tabs: ['valuation', 'aging', 'stock-movements', 'stock-losses', 'analytics'] },
   { id: 'money', tabs: ['dues', 'collections', 'expenses', 'books'] },
-  { id: 'vat', tabs: ['vat', 'mushak61', 'mushak610'] },
+  { id: 'vat', tabs: ['vat', 'mushak61', 'mushak621', 'mushak610'] },
 ];
+/** The tabs of a form the shop may leave unticked (D45). */
+const FORM_TABS: Partial<Record<ReportTab, VatForm>> = { mushak61: '6.1', mushak621: '6.2.1', mushak610: '6.10' };
 const ACTIVITY: ReportTab[] = ['purchases', 'expenses', 'stock-movements', 'stock-losses', 'collections'];
 
 @Component({
@@ -65,7 +69,7 @@ const ACTIVITY: ReportTab[] = ['purchases', 'expenses', 'stock-movements', 'stoc
 
       <div class="space-y-2">
         <div class="flex flex-wrap gap-2">
-          @for (g of groups; track g.id) {
+          @for (g of groups(); track g.id) {
             <button
               type="button"
               (click)="selectTab(g.tabs[0])"
@@ -99,7 +103,7 @@ const ACTIVITY: ReportTab[] = ['purchases', 'expenses', 'stock-movements', 'stoc
 
       <app-report-branch [class.hidden]="!loadsItself()" (branchChange)="branch.set($event)" />
 
-      @if ((loadsItself() && activeTab() !== 'dues') || activeTab() === 'vat' || activeTab() === 'mushak61') {
+      @if ((loadsItself() && activeTab() !== 'dues') || activeTab() === 'vat' || activeTab() === 'mushak61' || activeTab() === 'mushak621') {
         <app-date-range [range]="range()" (rangeChange)="setRange($event)" />
       } @else if (activeTab() === 'mushak610') {
         <div class="flex flex-wrap items-end gap-4 rounded-2xl border border-shopper-border bg-shopper-surface p-4">
@@ -178,6 +182,8 @@ const ACTIVITY: ReportTab[] = ['purchases', 'expenses', 'stock-movements', 'stoc
             </div>
           </div>
           <app-shopper-data-grid [data]="analytics().eoq_recommendations || []" [columns]="eoqCols" />
+        } @else if (activeTab() === 'mushak621') {
+          <app-shopper-data-grid [data]="registerRows()" [columns]="bookCols" />
         } @else {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="p-4 rounded-2xl bg-shopper-bg border border-shopper-border flex justify-between items-center">
@@ -206,8 +212,16 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/reports`;
 
   readonly activeTab = signal<ReportTab>('sales');
-  readonly groups = GROUPS;
-  readonly group = computed(() => GROUPS.find((group) => group.tabs.includes(this.activeTab()))!);
+  private readonly shop = inject(TenantSettingsStore);
+  /** VAT reports only for a VAT registered shop, and only the forms it ticked. */
+  readonly groups = computed(() => {
+    const settings = this.shop.settings();
+    return GROUPS.filter((g) => g.id !== 'vat' || settings?.vat_registered).map((g) => ({
+      ...g,
+      tabs: g.tabs.filter((tab) => !FORM_TABS[tab] || usesVatForm(settings, FORM_TABS[tab]!)),
+    }));
+  });
+  readonly group = computed(() => this.groups().find((group) => group.tabs.includes(this.activeTab())) ?? this.groups()[0]);
   readonly activity = computed(() => (ACTIVITY.includes(this.activeTab()) ? (this.activeTab() as ActivityReport) : null));
   /** '' is the whole shop. Only the tabs with their own component can be limited to a branch. */
   readonly branch = signal('');
@@ -284,6 +298,14 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
   /** Purchases: the other party is the supplier, and an old one has no VAT entered, which is not 0. */
   readonly purchaseCols = this.asPurchases(this.registerCols);
   readonly bigPurchaseCols = this.asPurchases(this.bigSaleCols);
+
+  /** Mushak 6.2.1, in the form's order. */
+  readonly bookCols = [
+    'product_name', 'unit', 'date', 'opening_qty', 'opening_value', 'purchase_qty', 'purchase_value', 'total_qty',
+    'total_value', 'seller_name', 'seller_address', 'seller_number', 'purchase_invoice_no', 'purchase_invoice_date',
+    'description', 'sold_qty', 'taxable_value', 'vat_amount', 'buyer_name', 'buyer_address', 'buyer_number',
+    'sales_invoice_no', 'sales_invoice_date', 'closing_qty', 'closing_value', 'remarks',
+  ].map((key) => ({ key, label: `reports.book.${key}`, align: /_(qty|value|amount)$/.test(key) ? 'right' : undefined }));
 
   ngOnInit(): void {
     this.reloadActive();
@@ -407,6 +429,7 @@ export class ReportsPageComponent implements OnInit, OnDestroy {
     if (tab === 'analytics') return `${this.base}/business-analytics`;
     if (tab === 'vat') return `${this.base}/vat-register?${days}`;
     if (tab === 'mushak61') return `${this.base}/mushak-6-1?${days}`;
+    if (tab === 'mushak621') return `${this.base}/mushak-6-2-1?${days}`;
     return `${this.base}/mushak-6-10?month=${this.month}&year=${this.year}`;
   }
 

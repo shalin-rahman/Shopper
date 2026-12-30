@@ -1,5 +1,6 @@
 import cases from '../../../../api/tests/unit/line_money.json';
-import { lineTotals, suggestedPrice } from './line-money';
+import discounts from '../../../../api/tests/unit/discount_vat.json';
+import { lineTotals, suggestedPrice, vatAfterDiscount } from './line-money';
 
 interface Case { qty: string; unit_price: string; vat_rate_pct: string; decimals?: number; amount: string; vat: string }
 
@@ -33,4 +34,15 @@ describe('suggestedPrice', () => {
     expect(suggestedPrice(80, undefined, undefined)).toBeNull();
     expect(suggestedPrice(null, 'percent', 10)).toBeNull();
   });
+});
+
+describe('vatAfterDiscount', () => {
+  for (const c of discounts) {
+    it(`meets the shared case: ${c.name}`, () => {
+      const lines = c.lines.map((l) => ({ value: lineTotals(l.qty, l.unit_price).line, vatPct: l.vat_rate_pct }));
+      expect(vatAfterDiscount(lines, Number(c.discount))).toEqual(
+        c.lines.map((l) => ({ share: Number(l.share), vat: Number(l.vat) })),
+      );
+    });
+  }
 });

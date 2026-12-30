@@ -99,3 +99,25 @@ def test_the_bangla_paper_has_a_font_for_latin_letters_too():
 def test_a_long_sale_goes_on_to_more_pages():
     pdf = receipts.receipt_pdf(_sale(*[_line(name="Item & <b>")] * 90), False)
     assert len(re.findall(rb"/Type /Page\b", pdf)) > 1
+
+
+@pytest.mark.parametrize("registered", [False, True])
+@pytest.mark.parametrize("bn", [False, True])
+def test_only_a_registered_shops_a4_paper_is_the_mushak_form(monkeypatch, registered, bn):
+    sale = _sale()._replace(shop={**SHOP, "vat_registered": registered})
+    receipt = receipts.receipt_text(sale, bn)
+    # The 80 mm paper is a plain receipt for every shop: it does not carry all the form asks for.
+    assert ("রসিদ" if bn else "Receipt") in [row.strip() for row in receipt.splitlines()]
+    assert "Mushak" not in receipt and "মূসক ৬.৩" not in receipt
+
+    if bn and statement_pdf._fonts() is None:
+        pytest.skip("The Noto fonts are not installed")
+    said = []
+    write = statement_pdf._Paper.write
+    monkeypatch.setattr(
+        statement_pdf._Paper, "write", lambda self, text, *args, **kw: said.append(text) or write(self, text, *args, **kw))
+    receipts.receipt_pdf(sale, bn)
+    form = "মূসক ৬.৩ - কর চালান" if bn else "Mushak 6.3 - Tax Invoice"
+    plain = "চালান" if bn else "Invoice"
+    assert (form in said, plain in said) == (registered, not registered)
+    assert any("Mushak" in s or "মূসক ৬.৩" in s for s in said) is registered

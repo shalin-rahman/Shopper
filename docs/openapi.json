@@ -7500,6 +7500,273 @@
         "title": "PurchaseReturnCreate",
         "type": "object"
       },
+      "PurchaseSaleBookOut": {
+        "properties": {
+          "end_date": {
+            "title": "End Date",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseSaleLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_date",
+          "end_date",
+          "lines"
+        ],
+        "title": "PurchaseSaleBookOut",
+        "type": "object"
+      },
+      "PurchaseSaleLineOut": {
+        "description": "One row of Mushak 6.2.1: a product, what one paper bought or sold of it, and what is left.",
+        "properties": {
+          "buyer_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Address"
+          },
+          "buyer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Name"
+          },
+          "buyer_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Number"
+          },
+          "closing_qty": {
+            "title": "Closing Qty",
+            "type": "string"
+          },
+          "closing_value": {
+            "title": "Closing Value",
+            "type": "string"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "opening_qty": {
+            "title": "Opening Qty",
+            "type": "string"
+          },
+          "opening_value": {
+            "title": "Opening Value",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "purchase_invoice_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Invoice Date"
+          },
+          "purchase_invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Invoice No"
+          },
+          "purchase_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Qty"
+          },
+          "purchase_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Value"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "sales_invoice_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Invoice Date"
+          },
+          "sales_invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Invoice No"
+          },
+          "seller_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller Address"
+          },
+          "seller_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller Name"
+          },
+          "seller_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller Number"
+          },
+          "sold_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold Qty"
+          },
+          "taxable_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable Value"
+          },
+          "total_qty": {
+            "title": "Total Qty",
+            "type": "string"
+          },
+          "total_value": {
+            "title": "Total Value",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "vat_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Amount"
+          }
+        },
+        "required": [
+          "product_name",
+          "unit",
+          "date",
+          "opening_qty",
+          "opening_value",
+          "total_qty",
+          "total_value",
+          "closing_qty",
+          "closing_value"
+        ],
+        "title": "PurchaseSaleLineOut",
+        "type": "object"
+      },
       "ReceiveLine": {
         "description": "What arrived of one line of the order, in base units.",
         "properties": {
@@ -10898,6 +11165,16 @@
             ],
             "title": "Address En"
           },
+          "address_on_63": {
+            "default": "registered_branch",
+            "enum": [
+              "registered_branch",
+              "registered",
+              "branch"
+            ],
+            "title": "Address On 63",
+            "type": "string"
+          },
           "bank_account_name": {
             "anyOf": [
               {
@@ -11120,11 +11397,6 @@
             "title": "Module Access",
             "type": "object"
           },
-          "mushak_branch_line": {
-            "default": true,
-            "title": "Mushak Branch Line",
-            "type": "boolean"
-          },
           "nagad_private_key_set": {
             "default": false,
             "title": "Nagad Private Key Set",
@@ -11231,6 +11503,11 @@
             "title": "Theme Id",
             "type": "string"
           },
+          "till_receipt_63": {
+            "default": true,
+            "title": "Till Receipt 63",
+            "type": "boolean"
+          },
           "tin": {
             "anyOf": [
               {
@@ -11257,6 +11534,23 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "vat_forms": {
+            "default": [
+              "6.2.1",
+              "6.10"
+            ],
+            "items": {
+              "enum": [
+                "6.1",
+                "6.2.1",
+                "6.5",
+                "6.10"
+              ],
+              "type": "string"
+            },
+            "title": "Vat Forms",
+            "type": "array"
           },
           "vat_registered": {
             "default": false,
@@ -11316,6 +11610,22 @@
               }
             ],
             "title": "Address En"
+          },
+          "address_on_63": {
+            "anyOf": [
+              {
+                "enum": [
+                  "registered_branch",
+                  "registered",
+                  "branch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address On 63"
           },
           "bank_account_name": {
             "anyOf": [
@@ -11665,17 +11975,6 @@
             ],
             "title": "Module Access"
           },
-          "mushak_branch_line": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mushak Branch Line"
-          },
           "nagad_merchant_id": {
             "anyOf": [
               {
@@ -11851,6 +12150,17 @@
             ],
             "title": "Theme Id"
           },
+          "till_receipt_63": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Till Receipt 63"
+          },
           "tin": {
             "anyOf": [
               {
@@ -11874,6 +12184,26 @@
               }
             ],
             "title": "Trade License No"
+          },
+          "vat_forms": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "6.1",
+                    "6.2.1",
+                    "6.5",
+                    "6.10"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Forms"
           },
           "vat_registered": {
             "anyOf": [
@@ -21107,7 +21437,7 @@
     },
     "/v1/tenant/receipts/{invoice_id}": {
       "get": {
-        "description": "Generates a bilingual Mushak 6.3 receipt for thermal printers (80mm).",
+        "description": "Generates a bilingual receipt for thermal printers (80mm).",
         "operationId": "get_thermal_receipt_v1_tenant_receipts__invoice_id__get",
         "parameters": [
           {
@@ -21223,7 +21553,7 @@
     },
     "/v1/tenant/receipts/{invoice_id}/pdf": {
       "get": {
-        "description": "Generates a formal A4 Mushak 6.3 PDF Tax Invoice.",
+        "description": "Generates the A4 invoice; for a VAT-registered shop it is the Mushak 6.3.",
         "operationId": "get_pdf_receipt_v1_tenant_receipts__invoice_id__pdf_get",
         "parameters": [
           {
@@ -21982,6 +22312,142 @@
           }
         ],
         "summary": "Mushak 6 10 Report",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/tenant/reports/mushak-6-2-1": {
+      "get": {
+        "description": "NBR Mushak 6.2.1: the purchase and sale book of each product, with opening and closing stock.",
+        "operationId": "mushak_6_2_1_report_v1_tenant_reports_mushak_6_2_1_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx",
+                "pdf"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "bn"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseSaleBookOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mushak 6 2 1 Report",
         "tags": [
           "reports"
         ]

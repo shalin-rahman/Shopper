@@ -247,6 +247,7 @@ graph TB
 | `GET` | `/due-ages` | `due_ages_report` (`branch_id`, `format=xlsx`) |
 | `GET` | `/mushak-6-10` | `mushak_6_10_report` |
 | `GET` | `/mushak-6-1` | `mushak_6_1_report` |
+| `GET` | `/mushak-6-2-1` | purchase and sale book per product (`services/purchase_sale_book.py`) |
 
 #### `books.py` — prefix `/v1/tenant/books`
 All `AccountantDep`, read from `ledger_entries` by `entry_date`; `date_from`, `date_to`, optional `branch_id`, `format=xlsx` for Excel.
@@ -445,7 +446,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `core/dependencies.py` | `StaffDep`, `AccountantDep`, `ManagerDep`, `AdminDep`, `BranchDep` | Role & branch enforcement (`X-Shopper-Branch`) |
 | `core/db.py` | `init_pools`, `close_pools` | App/migrate pools reset to `None` on shutdown |
 | `services/stock.py` | `lock_products`, `lock_levels`, `main_branch_id`, `record_movement` | Per-branch stock updates & lock ordering |
-| `services/invoice_lines.py` | `_calculate_invoice_totals`, `_split_discount`, `_write_sales_vat_lines`, `_restock_at_sale_cost`, `_insert_refund`, `_read_invoice`, `_row_to_out` | Invoice line sums, VAT lines, restock, refunds and answers shared by the three invoice routers |
+| `services/invoice_lines.py` | `_calculate_invoice_totals`, `share_discount`, `line_discounts`, `_split_discount`, `_write_sales_vat_lines`, `_restock_at_sale_cost`, `_insert_refund`, `_read_invoice`, `_row_to_out` | Invoice line sums, VAT lines, restock, refunds and answers shared by the three invoice routers |
 | `services/buyer.py` | `require_number`, `buyer_on_paper`, `store_buyer`, `store_late_buyer`, `link_customer` | Buyer details on invoices and the 200,000 rule (number checks in `core/tax_numbers.py`) |
 | `routers/platform_billing.py` | platform billing | `/v1/admin/tenants/{id}/billing` and `/payments` (admin key), `GET /v1/tenant/billing` (`AdminDep`) |
 | `routers/platform_reports.py` | platform reports | `GET /v1/admin/reports/shops`, `billing`, `activity`, `changes` (admin key, read only) |
@@ -455,6 +456,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
 | `services/voids.py` | the `/void` and edit routes use it | Cancel or replace a saved money entry: reversed journal, `replaces_id`, one request counted once |
 | `services/sales_report.py` | `shares`, `sales_by`, `daily_income`, `due_ages` | Sales in groups from the ledger's amounts, and customer dues by age |
+| `services/purchase_sale_book.py` | the `/mushak-6-2-1` report | Opening stock, purchases, sales and closing stock per product (Mushak 6.2.1) |
 | `services/report_files.py` | `send` and the report translations | Every report as an Excel or PDF file with the shop's name, in English or Bangla |
 | `services/units.py` | `allows_decimal`, `check_qty`, `require_qty`, `line_money`, `format_qty` | Quantities by unit (3 decimals for weighed goods, named in English or Bangla, else whole), the price of a sale line in whole paisa, quantities on papers |
 | `services/packs.py` | `check_line`, `find_pack`, `require_active`, `piece_price`, `paper_qty`, `paper_price` | Lines given in packs (box, carton), turned into the product's own unit |
@@ -1300,6 +1302,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `072_terms_accepted.sql` | the accepted terms version and its time on the shop |
 | `073_catalog_age.sql` | the two ages, in hours, at which the till calls prices old |
 | `074_phone_sale_days.sql` | how long sent sales stay on the phone: 30, 90 or 365 days, 0 for ever |
+| `077_discount_share.sql` | the bill discount shared over sale lines, for VAT after the discount |
+| `078_vat_forms.sql` | the VAT forms a shop uses, the address on Mushak 6.3, 6.3 on the till receipt |
 
 ### 5.4 RLS Policies
 
@@ -1343,6 +1347,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `test_party_credit.py` | Statements, credit limit (part paid, override, two issues at once, shop default), opening dues left out of sales and VAT, each role | Integration (needs PostgreSQL) |
 | `test_till_limits.py` | Till discount and price flags, till customers (known and new), over-credit flag on linking | Integration (needs PostgreSQL) |
 | `test_units.py` | Quantities by unit, and the table `line_money.json` on invoices and at the till | Unit |
+| `test_discount_vat.py`, `test_till_discount_vat.py` | VAT after the bill discount (table `discount_vat.json`, shared with web and mobile), and new and old till sales | Unit |
 | `test_packs.py`, `test_product_packs.py` | Lines given in packs; buy a box, sell and return pieces, the fixed size of a used pack | Unit, integration |
 | `test_statement_pdf.py` | Money format, both languages, one font per word | Unit |
 | `test_ledger.py` | The posting service refuses unbalanced journals and missing accounts | Unit |

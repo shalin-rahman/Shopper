@@ -10,6 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { OFFICE_ROLES } from '../../core/nav/nav-items';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { InvoiceBuyerComponent } from './invoice-buyer.component';
 import { CreatedInvoice, InvoiceFormComponent } from './invoice-form.component';
 import { InvoicePaymentsComponent } from './invoice-payments.component';
@@ -257,7 +258,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
                   </app-shopper-button>
                 }
                 <app-shopper-button variant="outline" size="sm" (btnClick)="downloadMushak(row)">
-                  {{ 'invoices.mushak63' | transloco }}
+                  {{ (vatRegistered ? 'invoices.mushak63' : 'invoices.invoicePdf') | transloco }}
                 </app-shopper-button>
                 @if (row.status !== 'draft' && row.status !== 'cancelled' && !row.is_opening) {
                   <app-shopper-button variant="outline" size="sm" (btnClick)="downloadChallan(row)">
@@ -317,6 +318,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   private readonly auth = inject(AuthService);
+  private readonly shop = inject(TenantSettingsStore);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly base = `${environment.apiBaseUrl}/v1/tenant`;
 
@@ -370,6 +372,11 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     { key: 'status', label: 'invoices.cols.status', pill: true },
     { key: 'created_at', label: 'invoices.cols.date', type: 'date' }
   ];
+
+  /** Only a VAT-registered shop's invoice is a Mushak 6.3. */
+  get vatRegistered(): boolean {
+    return !!this.shop.settings()?.vat_registered;
+  }
 
   ngOnInit() {
     // The sales report opens the list on one day, the home page on sales above a credit limit.
@@ -613,7 +620,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
         const href = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = href;
-        a.download = `mushak_6_3_${row.invoice_no}.pdf`;
+        a.download = `${this.vatRegistered ? 'mushak_6_3' : 'invoice'}_${row.invoice_no}.pdf`;
         a.click();
         URL.revokeObjectURL(href);
       },

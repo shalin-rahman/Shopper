@@ -251,3 +251,40 @@ class BusinessAnalyticsOut(BaseModel):
     average_inventory_value: Decimal
     cogs_annualized: Decimal
     eoq_recommendations: list[dict] # List of {sku: str, eoq: float}
+
+
+class PurchaseSaleLineOut(BaseModel):
+    """One row of Mushak 6.2.1: a product, what one paper bought or sold of it, and what is left."""
+
+    product_name: str
+    unit: str
+    date: FormattedDate
+    opening_qty: Decimal
+    opening_value: Decimal
+    purchase_qty: Decimal | None = None
+    purchase_value: Decimal | None = None
+    total_qty: Decimal
+    total_value: Decimal
+    seller_name: str | None = None
+    seller_address: str | None = None
+    seller_number: str | None = None
+    purchase_invoice_no: str | None = None
+    purchase_invoice_date: FormattedDate | None = None
+    description: str | None = None
+    sold_qty: Decimal | None = None
+    taxable_value: Decimal | None = None
+    vat_amount: Decimal | None = None
+    buyer_name: str | None = None
+    buyer_address: str | None = None
+    buyer_number: str | None = None
+    sales_invoice_no: str | None = None
+    sales_invoice_date: FormattedDate | None = None
+    closing_qty: Decimal
+    closing_value: Decimal
+    remarks: str | None = None
+
+
+class PurchaseSaleBookOut(BaseModel):
+    start_date: FormattedDate
+    end_date: FormattedDate
+    lines: list[PurchaseSaleLineOut]

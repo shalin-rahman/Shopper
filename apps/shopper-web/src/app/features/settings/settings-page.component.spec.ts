@@ -161,6 +161,36 @@ describe('SettingsPageComponent', () => {
     expect(api.update).toHaveBeenCalledWith({ sales_after_returns: true });
   });
 
+  it('offers the VAT forms, the 6.3 address and the till 6.3 only to a VAT registered shop', async () => {
+    spyOn(TestBed.inject(AuthService), 'role').and.returnValue('admin');
+    const fields = ['input[name="vat_form_6.1"]', 'select[name="address_on_63"]', 'input[name="till_receipt_63"]'];
+    const show = async () => {
+      const fixture = TestBed.createComponent(SettingsPageComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture;
+    };
+    const off = await show();
+    for (const field of fields) expect(off.nativeElement.querySelector(field)).toBeNull();
+
+    api.load.and.returnValue(of(settings({ vat_registered: true })));
+    api.update.and.returnValue(of(settings({ vat_registered: true })));
+    const on = await show();
+    for (const field of fields) expect(on.nativeElement.querySelector(field)).not.toBeNull();
+    const tick = (form: string) => on.nativeElement.querySelector(`input[name="vat_form_${form}"]`) as HTMLInputElement;
+    expect([tick('6.1').checked, tick('6.2.1').checked, tick('6.5').checked, tick('6.10').checked])
+      .toEqual([false, true, false, true]);
+    tick('6.1').click();
+    tick('6.10').click();
+    on.componentInstance.form!.address_on_63 = 'branch';
+    on.componentInstance.form!.till_receipt_63 = false;
+    on.componentInstance.save();
+    expect(api.update).toHaveBeenCalledWith({
+      vat_forms: ['6.1', '6.2.1'], address_on_63: 'branch', till_receipt_63: false,
+    });
+  });
+
   it('lets only the admin say whether the shop is VAT registered', () => {
     api.update.and.returnValue(of(settings({ vat_registered: true })));
     const role = spyOn(TestBed.inject(AuthService), 'role').and.returnValue('manager');

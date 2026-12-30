@@ -188,7 +188,17 @@ class Cart extends Equatable {
   
   double get discount => roundMoney(totalDiscount + billDiscount);
   
-  double get taxAmount => roundMoney(items.fold(0, (sum, item) => sum + item.taxAmountValue));
+  /// The lines with their VAT on what is left after the discount (D44).
+  List<CartItem> get pricedItems {
+    if (discount == 0) return items;
+    final shared = vatAfterDiscount(
+        [for (final item in items) (value: item.amount, vatRatePct: item.vatRatePercent)], discount);
+    return [
+      for (var i = 0; i < items.length; i++) items[i].copyWith(taxAmount: shared[i].vat, vatAmount: shared[i].vat),
+    ];
+  }
+
+  double get taxAmount => roundMoney(pricedItems.fold(0, (sum, item) => sum + item.taxAmountValue));
 
   ({double total, double rounding}) get _bill => roundBill(subtotal + taxAmount - discount, totalDecimals);
 

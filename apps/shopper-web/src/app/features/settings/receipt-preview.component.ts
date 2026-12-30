@@ -18,7 +18,9 @@ export const RECEIPT_TEXT = {
       @if (bin.trim()) {
         <p>{{ text[lang].bin }} {{ bin.trim() }}</p>
       }
-      <p>{{ text[lang].mushak }}</p>
+      @if (mushak) {
+        <p>{{ text[lang].mushak }}</p>
+      }
       <p class="receipt__rule" aria-hidden="true"></p>
       <span class="receipt__ghost" aria-hidden="true"></span>
       <span class="receipt__ghost receipt__ghost--short" aria-hidden="true"></span>
@@ -31,5 +33,6 @@ export class ReceiptPreviewComponent {
   @Input() bin = '';
   @Input() lines: string[] = [];
   @Input() lang: 'en' | 'bn' = 'en';
+  @Input() mushak = false;
   readonly text = RECEIPT_TEXT;
 }

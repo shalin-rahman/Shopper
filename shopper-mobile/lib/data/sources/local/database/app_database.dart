@@ -87,6 +87,8 @@ class Orders extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   TextColumn get shiftId => text().nullable()();
+  // VAT was worked out after the bill discount (D44). A sale queued before this keeps the old rule.
+  BoolColumn get vatAfterDiscount => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -150,7 +152,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -216,6 +218,9 @@ class AppDatabase extends _$AppDatabase {
       // Version 11: Sizes and colours of one style. Version 7 copied the table with it already.
       if (from >= 7 && from < 11) {
         await m.addColumn(products, products.variantGroup);
+      }
+      if (from < 12) {
+        await m.addColumn(orders, orders.vatAfterDiscount);
       }
     },
   );

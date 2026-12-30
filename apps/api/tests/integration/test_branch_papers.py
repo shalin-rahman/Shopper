@@ -61,7 +61,7 @@ async def test_receipt_till_and_mushak_show_the_branch(shop, monkeypatch):  # no
     client, db, _tenant = shop
     saved = await client.patch(f"{T}/settings", json={"address_en": "Head Office Road", "phone": "01700"})
     assert saved.status_code == 200, saved.text
-    assert saved.json()["mushak_branch_line"] is True
+    assert saved.json()["address_on_63"] == "registered_branch"
     branch = await _branch(client, address_en="  3 Ghat  ", phone="01800")
     assert (branch["address_en"], branch["address_bn"], branch["phone"]) == ("3 Ghat", None, "01800")
 
@@ -108,7 +108,7 @@ async def test_receipt_till_and_mushak_show_the_branch(shop, monkeypatch):  # no
     await db.execute("UPDATE tenant_data.invoice_lines SET description = 'মিনিকেট চাল' WHERE invoice_id = $1", sale["id"])
     written, _pdf = await _mushak(client, sale["id"], monkeypatch)
     assert {"Buyer: রহিম স্টোর", "Address: বাজার রোড", "মিনিকেট চাল"} <= set(written)
-    assert (await client.patch(f"{T}/settings", json={"mushak_branch_line": False})).status_code == 200
+    assert (await client.patch(f"{T}/settings", json={"address_on_63": "registered"})).status_code == 200
     assert not [t for t in (await _mushak(client, sale["id"], monkeypatch))[0] if t.startswith("Branch:")]
 
     # An invoice from before branches prints the shop's details.

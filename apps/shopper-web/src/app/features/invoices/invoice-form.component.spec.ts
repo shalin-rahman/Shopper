@@ -129,8 +129,9 @@ describe('InvoiceFormComponent', () => {
     scan('333'); // 230.00, VAT 11.50
     form.discount = 10;
     form.discountMode = 'pct';
-    // 364.85 - 36.49 + 21.61 = 349.97, rounded to 350
-    expect(form.totals()).toEqual({ subtotal: 364.85, discount: 36.49, vat: 21.61, rounding: 0.03, total: 350 });
+    // VAT is on what is left after the discount: 121.36 x 7.5% + 207.00 x 5% = 9.10 + 10.35.
+    // 364.85 - 36.49 + 19.45 = 347.81, rounded to 348
+    expect(form.totals()).toEqual({ subtotal: 364.85, discount: 36.49, vat: 19.45, rounding: 0.19, total: 348 });
   });
 
   it('saves a draft with pack and typed lines, and leaves the number to the server', () => {

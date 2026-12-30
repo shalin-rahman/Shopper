@@ -16,7 +16,7 @@ from schemas.payment import PaymentGateway, PaymentCreate, PaymentOut, PaymentRe
 from schemas.report import (
     InventoryAgingBucket, InventoryAgingItem, InventoryAgingReportOut,
     StockValuationItem, StockValuationReportOut,
-    VatRegisterLineOut, VatRegisterReportOut, BusinessAnalyticsOut,
+    VatRegisterLineOut, VatRegisterReportOut, PurchaseSaleBookOut, BusinessAnalyticsOut,
     MethodMoneyOut, SalesSummaryOut, SalesByDayOut, SalesTotalsOut, SalesBreakdownOut, DueAgesOut,
     TrialBalanceOut, ProfitLossOut, BalanceSheetOut, LedgerViewOut,
 )
@@ -43,7 +43,7 @@ __all__ = [
     "PaymentGateway", "PaymentCreate", "PaymentOut", "PaymentRefundCreate", "PaymentReviewOut", "PaymentReviewResolve",
     "InventoryAgingBucket", "InventoryAgingItem", "InventoryAgingReportOut",
     "StockValuationItem", "StockValuationReportOut",
-    "VatRegisterLineOut", "VatRegisterReportOut", "BusinessAnalyticsOut",
+    "VatRegisterLineOut", "VatRegisterReportOut", "PurchaseSaleBookOut", "BusinessAnalyticsOut",
     "MethodMoneyOut", "SalesSummaryOut", "SalesByDayOut", "SalesTotalsOut", "SalesBreakdownOut", "DueAgesOut",
     "TrialBalanceOut", "ProfitLossOut", "BalanceSheetOut", "LedgerViewOut",
     "StorefrontProductOut", "StorefrontProductListResponse",

@@ -8,7 +8,7 @@ import { Observable, Subject, catchError, concatMap, map, of, switchMap } from '
 import { environment } from '../../../environments/environment';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { PickerComponent } from '../../shared/components/picker.component';
-import { lineTotals } from '../../shared/line-money';
+import { lineTotals, vatAfterDiscount } from '../../shared/line-money';
 import { PagedList, getPage } from '../../shared/paged-list';
 import { Pack, Product, packLabel, packPrice } from '../products/product.service';
 import { InvoiceRow, InvoiceService, apiError, creditRefusal, newRequestId } from './invoice.service';
@@ -285,20 +285,16 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
     return this.amounts(line).line;
   }
 
-  /** As `create_invoice` adds them up: rounded lines, VAT per line, the discount, then the bill is rounded. */
+  /** As `create_invoice` adds them up: rounded lines, the discount, VAT per line on what is left, then the rounded bill. */
   totals() {
-    let subtotal = 0;
-    let vat = 0;
-    for (const line of this.lines) {
-      const amounts = this.amounts(line);
-      subtotal += poisha(amounts.line);
-      vat += poisha(amounts.vat);
-    }
+    const lines = this.lines.map((line) => ({ value: this.amounts(line).line, vatPct: line.vatPct }));
+    const subtotal = lines.reduce((sum, line) => sum + poisha(line.value), 0);
     const value = num(this.discount);
     // A percent of the goods is rounded the way VAT is, and sent as taka.
     const discount = poisha(
       this.discountMode === 'pct' ? lineTotals(1, subtotal / 100, value).vat : lineTotals(1, value).line,
     );
+    const vat = vatAfterDiscount(lines, discount / 100).reduce((sum, line) => sum + poisha(line.vat), 0);
     const bill = lineTotals(1, (subtotal + vat - discount) / 100, 0, 2, this.billDecimals);
     return {
       subtotal: subtotal / 100, discount: discount / 100, vat: vat / 100, rounding: bill.rounding, total: bill.total,

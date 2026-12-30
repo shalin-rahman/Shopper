@@ -57,11 +57,11 @@ def at_branch(settings: Any, branch: Any) -> dict:
 
 
 def branch_line(settings: Any, branch: Any, bn: bool = False) -> str:
-    """The branch on a line of its own, for the Mushak form that keeps the registered address.
+    """The branch on a line of its own, for a paper that keeps the registered address.
 
-    Empty when the shop turned it off, and for the main branch with nothing of its own.
+    Empty for the main branch with nothing of its own.
     """
-    if not branch or not dict(settings or {}).get("mushak_branch_line", True):
+    if not branch:
         return ""
     address, phone = _pick(branch, "address", bn), _get(branch, "phone")
     if dict(branch).get("is_main") and not (address or phone):
@@ -69,6 +69,29 @@ def branch_line(settings: Any, branch: Any, bn: bool = False) -> str:
     parts = [f"{'শাখা' if bn else 'Branch'}: {_get(branch, 'name')}", address,
              f"{'ফোন' if bn else 'Phone'}: {phone}" if phone else ""]
     return ", ".join(part for part in parts if part)
+
+
+def header_63(settings: Any, branch: Any, bn: bool = False) -> list[str]:
+    """The lines under the seller's name on a Mushak 6.3, with the address the shop chose (D46).
+
+    The BIN is the shop's whichever address it is.
+    """
+    choice = _get(settings, "address_on_63") or "registered_branch"
+    if choice == "branch":
+        return header_lines(at_branch(settings, branch), bn)
+    under = branch_line(settings, branch, bn) if choice == "registered_branch" else ""
+    return [*header_lines(settings, bn), *([under] if under else [])]
+
+
+def receipt_is_63(settings: Any, branch: Any) -> bool:
+    """Whether the shop's receipt can be the Mushak 6.3 (D47): switched on, and the seller's particulars filled."""
+    shop = dict(settings or {})
+    address = at_branch(shop, branch) if shop.get("address_on_63") == "branch" else shop
+    return bool(
+        shop.get("vat_registered") and shop.get("till_receipt_63", True) and shop.get("bin")
+        and (shop.get("legal_title_en") or shop.get("legal_title_bn"))
+        and (address.get("address_en") or address.get("address_bn"))
+    )
 
 
 def payment_lines(settings: Any, bn: bool = False) -> list[str]:
@@ -90,17 +113,25 @@ def footer_text(settings: Any, bn: bool = False) -> str:
     return _pick(settings, "invoice_footer", bn)
 
 
-def till_papers(settings: Any, fallback_name: str) -> dict[str, dict]:
-    """What a till prints about its shop, in both languages. The BIN is one of the header lines."""
-    return {
+def till_papers(settings: Any, fallback_name: str, branch: Any = None) -> dict[str, dict]:
+    """What a till prints about its shop, in both languages. The BIN is one of the header lines.
+
+    `header_63` is there only when the till's receipt is the Mushak 6.3.
+    """
+    shop = at_branch(settings, branch)
+    papers = {
         lang: {
-            "name": shop_name(settings, bn, fallback_name),
-            "header": header_lines(settings, bn),
-            "payment": payment_lines(settings, bn),
-            "footer": footer_text(settings, bn),
+            "name": shop_name(shop, bn, fallback_name),
+            "header": header_lines(shop, bn),
+            "payment": payment_lines(shop, bn),
+            "footer": footer_text(shop, bn),
         }
         for lang, bn in (("en", False), ("bn", True))
     }
+    if receipt_is_63(settings, branch):
+        for lang, bn in (("en", False), ("bn", True)):
+            papers[lang]["header_63"] = header_63(settings, branch, bn)
+    return papers
 
 
 def logo_image(settings: Any) -> ImageReader | None:

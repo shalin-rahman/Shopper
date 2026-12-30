@@ -53,9 +53,9 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [V26](sessions/V26.md) | API+infra: load check and server size | V23, V15 | todo |  |
 | [V27](sessions/V27.md) | API+web+infra: smaller audit findings | V9, V18 | todo |  |
 | V28 | Web: Angular 19 or later (before 2027-03-28) | V11 | done | 2026-12-29, Angular 21. |
-| [V29](sessions/V29.md) | API: "Mushak 6.3" only on a VAT-registered shop's papers (before the pilot) | V2 | todo |  |
-| [V30](sessions/V30.md) | DB+API+web+mobile: VAT after the bill discount (before a VAT-registered shop) | V10 | todo |  |
-| [V31](sessions/V31.md) | DB+API+web+mobile: VAT forms, 6.3 on the receipt and its address, set per shop (before a VAT-registered shop) | V29, V30 | todo |  |
+| V29 | API: "Mushak 6.3" only on a VAT-registered shop's papers (before the pilot) | V2 | done | 2026-12-30, only a registered shop's A4 invoice is Mushak 6.3. |
+| V30 | DB+API+web+mobile: VAT after the bill discount (before a VAT-registered shop) | V10 | done | 2026-12-30, the discount is shared over the lines before VAT; migration 077. |
+| V31 | DB+API+web+mobile: VAT forms, 6.3 on the receipt and its address, set per shop (before a VAT-registered shop) | V29, V30 | done | 2026-12-30, three shop settings and the 6.2.1 book; migration 078. |
 | [V32](sessions/V32.md) | DB+API+web: VAT when an advance is received (before a VAT-registered shop) | V3, V30, V31 | blocked | Decided (D48); waits for the consultant. |
 | [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V29, X7 | todo |  |
 

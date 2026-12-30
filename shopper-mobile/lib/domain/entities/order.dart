@@ -109,6 +109,9 @@ class Order extends Equatable {
   final int lineDecimals;
   final int totalDecimals;
   final double rounding;
+
+  /// VAT was worked out after the bill discount (D44): the server is told when the sale is sent.
+  final bool vatAfterDiscount;
   final OrderStatus status;
   final PaymentStatus paymentStatus;
   final String? customerName;
@@ -136,6 +139,7 @@ class Order extends Equatable {
     this.lineDecimals = 2,
     this.totalDecimals = 2,
     this.rounding = 0.0,
+    this.vatAfterDiscount = false,
     required this.status,
     required this.paymentStatus,
     this.customerName,
@@ -165,6 +169,7 @@ class Order extends Equatable {
         lineDecimals,
         totalDecimals,
         rounding,
+        vatAfterDiscount,
         status,
         paymentStatus,
         customerName,

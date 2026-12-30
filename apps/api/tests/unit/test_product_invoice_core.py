@@ -47,7 +47,7 @@ def test_calculate_invoice_totals_rounds_each_line_to_paisa():
     assert (subtotal, vat, total_amount) == (Decimal("179.80"), Decimal("13.48"), Decimal("193.28"))
 
 
-def test_calculate_invoice_totals_applies_discount_after_vat():
+def test_calculate_invoice_totals_takes_the_discount_off_before_vat():
     line = InvoiceLineCreate(
         description="Widget",
         qty=Decimal("2"),
@@ -58,8 +58,8 @@ def test_calculate_invoice_totals_applies_discount_after_vat():
     subtotal, vat, total_amount, _ = _calculate_invoice_totals([line], Decimal("15"))
 
     assert subtotal == Decimal("200")
-    assert vat == Decimal("20")
-    assert total_amount == Decimal("205")
+    assert vat == Decimal("18.50")  # D44: VAT on 200 - 15, not on 200
+    assert total_amount == Decimal("203.50")
 
 def test_product_schemas_reject_negative_prices_and_stock():
     with pytest.raises(ValidationError):

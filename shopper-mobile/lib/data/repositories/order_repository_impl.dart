@@ -127,6 +127,7 @@ class OrderRepositoryImpl implements OrderRepository {
           rounding: Value(cart.rounding),
           discount: Value(cart.discount),
           taxAmount: Value(cart.taxAmount),
+          vatAfterDiscount: const Value(true),
           status: entity.OrderStatus.completed.value,
           paymentStatus: entity.PaymentStatus.pending.value,
           customerId: Value(customerId),
@@ -146,7 +147,7 @@ class OrderRepositoryImpl implements OrderRepository {
 
         // 2. Process Items and Atomic Stock Deduction
         final List<entity.OrderItem> createdItems = [];
-        for (final item in cart.items) {
+        for (final item in cart.pricedItems) {
           final itemId = newLocalId();
           
           await database.insertOrderItem(OrderItemsCompanion.insert(
@@ -201,6 +202,7 @@ class OrderRepositoryImpl implements OrderRepository {
           lineDecimals: cart.lineDecimals,
           totalDecimals: cart.totalDecimals,
           rounding: cart.rounding,
+          vatAfterDiscount: true,
           discount: cart.discount,
           taxAmount: cart.taxAmount,
           status: entity.OrderStatus.completed,
@@ -240,6 +242,7 @@ class OrderRepositoryImpl implements OrderRepository {
         lineDecimals: order.lineDecimals,
         totalDecimals: order.totalDecimals,
         rounding: order.rounding,
+        vatAfterDiscount: order.vatAfterDiscount,
         discount: order.discount,
         taxAmount: order.taxAmount,
         status: entity.OrderStatus.fromString(order.status),
@@ -300,6 +303,7 @@ class OrderRepositoryImpl implements OrderRepository {
           lineDecimals: order.lineDecimals,
           totalDecimals: order.totalDecimals,
           rounding: order.rounding,
+          vatAfterDiscount: order.vatAfterDiscount,
           discount: order.discount,
           taxAmount: order.taxAmount,
           status: orderStatus,
@@ -418,6 +422,7 @@ class OrderRepositoryImpl implements OrderRepository {
         'lineDecimals': order.lineDecimals,
         'totalDecimals': order.totalDecimals,
         'rounding': _money(order.rounding),
+        if (order.vatAfterDiscount) 'vatAfterDiscount': true,
         if (order.customerId != null) 'customerId': order.customerId,
         if (order.newCustomer) 'newCustomer': true,
         'customerName': order.customerName,

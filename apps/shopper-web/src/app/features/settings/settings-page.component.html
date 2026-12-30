@@ -49,14 +49,6 @@
                 [(ngModel)]="f.default_vat_rate_pct" class="field__control field__control--figures" />
             </label>
           </div>
-          <label class="switch-row mt-5">
-            <span>
-              {{ 'settings.mushakBranchLine' | transloco }}
-              <span class="muted block text-sm">{{ 'settings.mushakBranchLineHint' | transloco }}</span>
-            </span>
-            <input type="checkbox" role="switch" class="switch" name="mushak_branch_line"
-              [(ngModel)]="f.mushak_branch_line" />
-          </label>
           @if (isAdmin()) {
             <label class="switch-row mt-5">
               <span>
@@ -72,6 +64,38 @@
                 <span class="muted block text-sm">{{ 'settings.vatRegisteredHint' | transloco }}</span>
               </span>
               <input type="checkbox" role="switch" class="switch" name="vat_registered" [(ngModel)]="f.vat_registered" />
+            </label>
+          }
+          @if (f.vat_registered) {
+            @if (isAdmin()) {
+              <fieldset class="mt-5">
+                <legend class="field__label">{{ 'settings.vatForms' | transloco }}</legend>
+                <p class="muted text-sm">{{ 'settings.vatFormsHint' | transloco }}</p>
+                <div class="flex flex-wrap gap-x-6 gap-y-2 mt-2">
+                  @for (form of vatForms; track form) {
+                    <label class="flex items-center gap-2">
+                      <input type="checkbox" [name]="'vat_form_' + form" [checked]="f.vat_forms.includes(form)"
+                        (change)="toggleVatForm(form, $any($event.target).checked)" />
+                      {{ 'reports.mushakForm' | transloco: { form: form } }}
+                    </label>
+                  }
+                </div>
+              </fieldset>
+            }
+            <label class="field mt-5">
+              <span class="field__label">{{ 'settings.addressOn63' | transloco }}</span>
+              <select name="address_on_63" [(ngModel)]="f.address_on_63" class="field__control">
+                @for (choice of addresses; track choice) {
+                  <option [value]="choice">{{ 'settings.address63.' + choice | transloco }}</option>
+                }
+              </select>
+            </label>
+            <label class="switch-row mt-5">
+              <span>
+                {{ 'settings.tillReceipt63' | transloco }}
+                <span class="muted block text-sm">{{ 'settings.tillReceipt63Hint' | transloco }}</span>
+              </span>
+              <input type="checkbox" role="switch" class="switch" name="till_receipt_63" [(ngModel)]="f.till_receipt_63" />
             </label>
           }
         </section>
@@ -295,6 +319,7 @@
           class="mt-4"
           [title]="receiptTitle()"
           [bin]="f.bin"
+          [mushak]="f.vat_registered && f.till_receipt_63 && !!f.bin.trim()"
           [lines]="receiptLines()"
           [lang]="f.default_language"
         />

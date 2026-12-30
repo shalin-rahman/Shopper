@@ -203,6 +203,55 @@ void main() {
       expect(reloaded.taxAmount, 30.0);
     });
 
+    test('a discounted sale has VAT on what is left, and says so to the server', () async {
+      final product = product_entity.Product(
+        id: 'p1',
+        nameEn: 'Rice',
+        price: 1000.0,
+        stockQuantity: 10,
+        isActive: true,
+        isTaxable: true,
+        taxRate: 15.0,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      final cart = cart_entity.Cart(
+        id: 'c-off',
+        billDiscount: 100,
+        items: [
+          cart_entity.CartItem(
+            id: 'ci-off',
+            product: product,
+            quantity: 1,
+            unitPrice: 1000,
+            taxAmount: 150,
+            vatRatePct: 15,
+            vatAmount: 150,
+            addedAt: DateTime.now(),
+          ),
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      expect(cart.total, 1035);
+      when(() => mockApiClient.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+          .thenThrow(Exception('offline'));
+
+      final made = (await repository.createOrder(cart: cart, paymentMethod: 'cash', amountPaid: 1035))
+          .getOrElse(() => throw AssertionError());
+      await repository.syncOrders();
+
+      final sent = (verify(() => mockApiClient.offlinePunchOrders(captureAny(), keepSession: any(named: 'keepSession')))
+              .captured
+              .single as List<Map<String, dynamic>>)
+          .single;
+      expect(made.taxAmount, 135);
+      expect(sent['taxAmount'], '135.00');
+      expect((sent['items'] as List).single['vatAmount'], '135.00');
+      expect(sent['total'], '1035.00');
+      expect(sent['vatAfterDiscount'], true);
+    });
+
     test('updateOrderStatus persists new status and returns BusinessLogicFailure when missing', () async {
       final missing = await repository.updateOrderStatus(
         orderId: 'missing-id',

@@ -1,4 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
+import { usesVatForm } from '../../core/tenant/vat-forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, debounceTime, forkJoin, map, Observable, of, Subject, switchMap } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -251,7 +253,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
               }
             </ng-template>
             <ng-template #actions let-row="row">
-              @if (row.reference_type === 'transfer' && (row.transaction_type === 'transfer_out' || row.transaction_type === 'out')) {
+              @if (mushak65() && row.reference_type === 'transfer' && (row.transaction_type === 'transfer_out' || row.transaction_type === 'out')) {
                 <app-shopper-button variant="outline" size="sm" (btnClick)="downloadMushak65(row)">
                   {{ 'inventory.mushak65' | transloco }}
                 </app-shopper-button>
@@ -268,6 +270,8 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 })
 export class InventoryPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly shop = inject(TenantSettingsStore);
+  readonly mushak65 = computed(() => usesVatForm(this.shop.settings(), '6.5'));
   private readonly i18n = inject(TranslocoService);
   private readonly productApi = inject(ProductService);
   readonly base = `${environment.apiBaseUrl}/v1/tenant`;

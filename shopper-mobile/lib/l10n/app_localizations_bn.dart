@@ -669,6 +669,14 @@ class AppLocalizationsBn extends AppLocalizations {
   String get receiptCopy => 'কপি';
 
   @override
+  String get receiptMushak => 'মূসক ৬.৩';
+
+  @override
+  String receiptVatOn(String rate, String value, String vat) {
+    return '$value টাকায় মূসক $rate%: $vat';
+  }
+
+  @override
   String get receiptThanks => 'কেনাকাটার জন্য ধন্যবাদ!';
 
   @override

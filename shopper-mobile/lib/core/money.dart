@@ -23,6 +23,35 @@ double lineMoney(double count, double price, [int decimals = 2]) =>
 /// The VAT on an amount that is already in whole paisa, rounded half up to paisa.
 double vatOf(double amount, double ratePct) => _halfUp(_scaled(amount, 100) * _scaled(ratePct, 10000), 8, 2);
 
+/// The bill discount shared over the lines by value, then each line's VAT on what is left (D44), as the
+/// API's `share_discount` does; the cases are in apps/api/tests/unit/discount_vat.json.
+List<({double share, double vat})> vatAfterDiscount(
+    List<({double value, double vatRatePct})> lines, double discount) {
+  final values = [for (final l in lines) _scaled(l.value, 100).toInt()];
+  final total = values.fold(0, (a, b) => a + b);
+  final off = _scaled(discount, 100).toInt();
+  final shared = off != 0 && total != 0;
+  final shares = [
+    for (final v in values)
+      shared ? ((BigInt.two * BigInt.from(off) * BigInt.from(v) + BigInt.from(total)) ~/ BigInt.from(2 * total)).toInt() : 0,
+  ];
+  if (shared) {
+    var left = off - shares.fold<int>(0, (a, b) => a + b);
+    // What rounding leaves over goes to the largest line first, the earlier of two equal ones.
+    final order = List.generate(values.length, (i) => i)
+      ..sort((a, b) => values[a] == values[b] ? a.compareTo(b) : values[b].compareTo(values[a]));
+    for (final i in order) {
+      final int step = max(-shares[i], min(left, values[i] - shares[i]));
+      shares[i] += step;
+      left -= step;
+    }
+  }
+  return [
+    for (var i = 0; i < lines.length; i++)
+      (share: shares[i] / 100, vat: vatOf((values[i] - shares[i]) / 100, lines[i].vatRatePct)),
+  ];
+}
+
 /// What is paid for a bill of [exact], and what the rounding added to it (less than 0 when it took off).
 ({double total, double rounding}) roundBill(double exact, int decimals) {
   final paisa = _scaled(exact, 100);

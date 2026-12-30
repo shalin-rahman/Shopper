@@ -200,8 +200,8 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                     """
                     INSERT INTO tenant_data.invoice_lines (
                         tenant_id, invoice_id, product_id, description, qty, unit_price,
-                        vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                        vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor, discount_share
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                     RETURNING *
                     """,
                     ctx.tenant_id,
@@ -216,6 +216,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                     pline["pack_id"],
                     pline["pack_qty"],
                     pline["pack_factor"],
+                    pline["discount_share"],
                 )
                 line_rows.append(lr)
     except asyncpg.exceptions.UniqueViolationError:

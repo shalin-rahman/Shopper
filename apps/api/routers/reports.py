@@ -12,11 +12,12 @@ from starlette.concurrency import run_in_threadpool
 from schemas import (
     InventoryAgingItem, InventoryAgingReportOut, 
     StockValuationItem, StockValuationReportOut,
-    VatRegisterLineOut, VatRegisterReportOut,
+    VatRegisterLineOut, VatRegisterReportOut, PurchaseSaleBookOut,
     BusinessAnalyticsOut, MethodMoneyOut, SalesSummaryOut,
     SalesByDayOut, SalesTotalsOut, SalesBreakdownOut, DueAgesOut
 )
 from core.clock import shop_today
+from services.purchase_sale_book import book_lines
 from services.report_files import FileFormat, Lang, report_file
 from services.sales_report import BUCKETS, daily_income, due_ages, sales_by
 from core.tax_numbers import HIGH_VALUE
@@ -647,7 +648,9 @@ async def mushak_6_10_report(
                     i.buyer_address_en as buyer_address,
                     COALESCE(i.buyer_bin, i.buyer_nid, i.buyer_tin) as buyer_number,
                     SUM(l.qty) as total_qty,
-                    i.subtotal as total_taxable, 
+                    -- After the discount where the VAT was worked out there (D44).
+                    i.subtotal - CASE WHEN bool_and(l.discount_share IS NOT NULL) THEN i.discount ELSE 0 END
+                        as total_taxable,
                     i.total_vat as total_vat, 
                     i.discount as total_discount,
                     i.total_amount as total_gross
@@ -695,6 +698,44 @@ async def mushak_6_10_report(
         return await _vat_file(ctx, auth, format, lang, report, title="Mushak 6.10",
                                name=f"mushak_6_10_{year}_{month:02}", numbers=True)
     return report
+
+
+# The form's columns 2 to 26, in its order, with the row's field for each. Column 17 (supplementary duty) is empty.
+_BOOK_COLUMNS = (
+    ("Date", "date"), ("Opening qty", "opening_qty"), ("Opening value", "opening_value"),
+    ("Purchase qty", "purchase_qty"), ("Purchase value", "purchase_value"), ("Total qty", "total_qty"),
+    ("Total value", "total_value"), ("Seller Name", "seller_name"), ("Seller address", "seller_address"),
+    ("Seller BIN / NID", "seller_number"), ("Purchase invoice no", "purchase_invoice_no"),
+    ("Purchase date", "purchase_invoice_date"), ("Goods sold", "description"), ("Sold qty", "sold_qty"),
+    ("Taxable Value", "taxable_value"), ("Supplementary duty", None), ("VAT", "vat_amount"),
+    ("Buyer Name", "buyer_name"), ("Buyer address", "buyer_address"), ("Buyer BIN / NID", "buyer_number"),
+    ("Sales invoice no", "sales_invoice_no"), ("Sales date", "sales_invoice_date"),
+    ("Closing qty", "closing_qty"), ("Closing value at cost", "closing_value"), ("Remarks", "remarks"),
+)
+
+
+@router.get("/mushak-6-2-1", response_model=PurchaseSaleBookOut)
+async def mushak_6_2_1_report(
+    ctx: TenantCtxDep, auth: AccountantDep, dates: Dates,
+    format: FileFormat = "json", lang: Lang = "en",
+):
+    """
+    NBR Mushak 6.2.1: the purchase and sale book of each product, with opening and closing stock.
+    """
+    start_date, end_date = dates
+    async with ctx.transaction() as conn:
+        lines = await book_lines(conn, start_date, end_date)
+    if format == "json":
+        return PurchaseSaleBookOut(start_date=start_date, end_date=end_date, lines=lines)
+    headers = ["Serial", "Product", "Unit", *[name for name, _ in _BOOK_COLUMNS]]
+    rows = [
+        [number, line["product_name"], line["unit"], *[line.get(field) for _, field in _BOOK_COLUMNS]]
+        for number, line in enumerate(lines, 1)
+    ]
+    qty = tuple(i for i, name in enumerate(headers) if name.endswith(" qty"))
+    return await report_file(ctx, auth, format, lang, title="Mushak 6.2.1",
+                             name=f"mushak_6_2_1_{start_date}_to_{end_date}", headers=headers, rows=rows,
+                             period=(start_date, end_date), qty=qty)
 
 
 @router.get("/mushak-6-1", response_model=VatRegisterReportOut)

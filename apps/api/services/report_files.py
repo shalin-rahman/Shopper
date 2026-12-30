@@ -14,7 +14,7 @@ from fastapi import HTTPException, Response
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
-from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.pagesizes import A3, A4, landscape
 from reportlab.lib.units import mm
 from reportlab.platypus import LongTable, SimpleDocTemplate, Spacer, TableStyle
 from starlette.concurrency import run_in_threadpool
@@ -36,6 +36,18 @@ _BN = {
     "Sales by branch": "শাখাভিত্তিক বিক্রয়", "Sales by method": "পরিশোধ পদ্ধতিভিত্তিক বিক্রয়",
     "Dues by age": "বয়সভিত্তিক বাকি", "Stock by age": "বয়সভিত্তিক মজুদ", "Stock value": "মজুদের মূল্য",
     "VAT register": "ভ্যাট রেজিস্টার", "Mushak 6.10": "মূসক ৬.১০", "Mushak 6.1": "মূসক ৬.১",
+    "Mushak 6.2.1": "মূসক ৬.২.১", "Serial": "ক্রমিক", "Opening qty": "প্রারম্ভিক পরিমাণ",
+    "Opening value": "প্রারম্ভিক মূল্য", "Purchase qty": "ক্রয় পরিমাণ", "Purchase value": "ক্রয় মূল্য",
+    "Total qty": "মোট পরিমাণ", "Total value": "মোট মূল্য", "Seller Name": "বিক্রেতার নাম",
+    "Seller address": "বিক্রেতার ঠিকানা", "Seller BIN / NID": "বিক্রেতার বিআইএন / এনআইডি",
+    "Purchase invoice no": "ক্রয় চালান নং", "Purchase date": "ক্রয়ের তারিখ", "Goods sold": "বিক্রীত পণ্যের বিবরণ",
+    "Sold qty": "বিক্রীত পরিমাণ", "Supplementary duty": "সম্পূরক শুল্ক", "Buyer address": "ক্রেতার ঠিকানা",
+    "Buyer BIN / NID": "ক্রেতার বিআইএন / এনআইডি", "Sales invoice no": "বিক্রয় চালান নং",
+    "Sales date": "বিক্রয়ের তারিখ", "Closing qty": "সমাপনী পরিমাণ",
+    "Closing value at cost": "সমাপনী মূল্য (ক্রয়মূল্যে)", "Remarks": "মন্তব্য",
+    "Purchase return": "ক্রয় ফেরত", "Sales return": "বিক্রয় ফেরত", "Cancelled sale": "বাতিল বিক্রয়",
+    "Stock count": "মজুদ গণনা", "Opening stock": "প্রারম্ভিক মজুদ", "Adjustment": "সমন্বয়",
+    "damage": "নষ্ট",
     "Business analytics": "ব্যবসা বিশ্লেষণ", "Trial balance": "রেওয়ামিল", "Profit and loss": "লাভ-ক্ষতি",
     "Balance sheet": "উদ্বৃত্তপত্র", "Ledger": "খতিয়ান", "Purchases": "ক্রয়", "Expenses": "খরচ",
     "Stock movements": "মজুদের ওঠানামা", "Stock losses": "মজুদের ক্ষতি", "Collections": "আদায় ও পরিশোধ",
@@ -159,7 +171,7 @@ def _excel(shop, fallback, bn, title, headers, rows, period, printer, qty) -> by
 def _pdf(shop, fallback, bn, title, headers, rows, period, printer, qty) -> bytes:
     paper = _Paper(bn)
     bn = paper.bn
-    page = landscape(A4) if len(headers) > 6 else A4
+    page = landscape(A3) if len(headers) > 16 else landscape(A4) if len(headers) > 6 else A4
     margin = 12 * mm
     width = page[0] - 2 * margin
     size = 7.5

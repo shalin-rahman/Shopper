@@ -28,9 +28,13 @@ class ReceiptRow {
       : left = '', right = null, centre = false, bold = false, isRule = true;
 }
 
+/// Above this a Mushak 6.3 names the buyer's address and BIN (s. 51), which a till sale does not have.
+const _buyerParticularsOver = 25000;
+
 /// The receipt of [order], for a new sale and for a reprint.
 ///
-/// [shop] is what `/pos/sync` sent for one language. [received] is the cash of a sale just made; without
+/// [shop] is what `/pos/sync` sent for one language: with `header_63` the receipt is the Mushak 6.3 (D47),
+/// unless the sale is too large for one without the buyer's particulars. [received] is the cash of a sale just made; without
 /// it (credit, or a [copy]) the receipt says what was paid.
 List<ReceiptRow> buildReceipt({
   required Order order,
@@ -54,8 +58,17 @@ List<ReceiptRow> buildReceipt({
   final discount = roundMoney(subtotal + vat + order.rounding - order.total);
   final balance = roundMoney((received ?? order.amountPaid) - order.total);
 
+  final header63 = _lines(shop?['header_63']);
+  final mushak = header63.isNotEmpty && order.total <= _buyerParticularsOver;
+  // Each line's part of the bill discount, where VAT was worked out on what is left (D44).
+  final shares = mushak && order.vatAfterDiscount
+      ? vatAfterDiscount(
+          [for (final i in order.items) (value: i.amount, vatRatePct: i.vatRatePct)], discount)
+      : null;
+
   return [
-    ...receiptHeader(shop),
+    ...receiptHeader(mushak ? {...?shop, 'header': header63} : shop),
+    if (mushak) ReceiptRow.centre(l10n.receiptMushak, bold: true),
     if (copy) ReceiptRow.centre(l10n.receiptCopy, bold: true),
     const ReceiptRow.rule(),
     ReceiptRow.text('${l10n.receiptInvoice}: ${order.orderNumber}'),
@@ -63,12 +76,13 @@ List<ReceiptRow> buildReceipt({
     if (_text(cashier).isNotEmpty) ReceiptRow.text('${l10n.receiptCashier}: ${_text(cashier)}'),
     if (customer.isNotEmpty) ReceiptRow.text('${l10n.receiptCustomer}: $customer'),
     const ReceiptRow.rule(),
-    for (final item in order.items) ...[
+    for (final (i, item) in order.items.indexed) ...[
       ReceiptRow.text(_itemName(l10n, item, products[item.productId])),
       ReceiptRow.pair(
         '  ${_quantity(l10n, item, products[item.productId])} x ${money(item.countPrice)}',
         money(item.amount),
       ),
+      if (mushak) _vatRow(l10n, item, item.amount - (shares?[i].share ?? 0)),
     ],
     const ReceiptRow.rule(),
     ReceiptRow.pair(l10n.subtotal, money(subtotal)),
@@ -114,6 +128,12 @@ String _text(Object? value) => value == null ? '' : _clean('$value').trim();
 
 List<String> _lines(Object? value) =>
     value is List ? value.map(_text).where((line) => line.isNotEmpty).toList() : const [];
+
+/// Under a line of a 6.3: the value without VAT, the rate, the VAT, and their sum at the right.
+ReceiptRow _vatRow(AppLocalizations l10n, OrderItem item, double value) => ReceiptRow.pair(
+      '  ${l10n.receiptVatOn(formatQty(item.vatRatePct), value.toStringAsFixed(2), item.vatAmount.toStringAsFixed(2))}',
+      (value + item.vatAmount).toStringAsFixed(2),
+    );
 
 String _itemName(AppLocalizations l10n, OrderItem item, Product? product) =>
     // In English the name it was sold under, also after the product is renamed.

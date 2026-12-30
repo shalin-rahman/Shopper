@@ -13,6 +13,7 @@ import {
 } from '../../core/tenant/tenant-settings.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
+import { ADDRESS_ON_63, AddressOn63, DEFAULT_VAT_FORMS, VAT_FORMS, VatForm } from '../../core/tenant/vat-forms';
 import { ProfitType } from '../../shared/line-money';
 import { SHOPPER_THEMES, ShopperTheme, ThemeService } from '../../core/theme/theme.service';
 import { LegalLinksComponent } from '../../shared/components/legal-links.component';
@@ -39,7 +40,9 @@ interface SettingsForm extends Record<ProfileField, string>, Record<RoundingFiel
   catalog_note_hours: number | null;
   catalog_warn_hours: number | null;
   phone_sale_days: number;
-  mushak_branch_line: boolean;
+  vat_forms: VatForm[];
+  address_on_63: AddressOn63;
+  till_receipt_63: boolean;
   sales_after_returns: boolean;
   vat_registered: boolean;
   default_profit_type: ProfitType;
@@ -71,7 +74,9 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     sale_line_decimals: s.sale_line_decimals ?? 2,
     purchase_line_decimals: s.purchase_line_decimals ?? 2,
     bill_total_decimals: s.bill_total_decimals ?? 2,
-    mushak_branch_line: s.mushak_branch_line ?? true,
+    vat_forms: VAT_FORMS.filter((form) => (s.vat_forms ?? DEFAULT_VAT_FORMS).includes(form)),
+    address_on_63: s.address_on_63 ?? 'registered_branch',
+    till_receipt_63: s.till_receipt_63 ?? true,
     sales_after_returns: s.sales_after_returns ?? false,
     vat_registered: s.vat_registered ?? false,
     default_profit_type: s.default_profit_type ?? 'none',
@@ -228,6 +233,14 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     return [address, f.phone.trim(), f.email.trim(), f.website.trim()].filter(Boolean);
   }
 
+  readonly vatForms = VAT_FORMS;
+  readonly addresses = ADDRESS_ON_63;
+
+  toggleVatForm(form: VatForm, on: boolean): void {
+    const f = this.form!;
+    f.vat_forms = VAT_FORMS.filter((x) => (x === form ? on : f.vat_forms.includes(x)));
+  }
+
   moduleKeys(): string[] {
     return this.form ? Object.keys(this.form.module_access) : [];
   }
@@ -299,7 +312,9 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
       if (hours !== o[key] && hours !== null) out[key] = hours;
     }
     if (f.phone_sale_days !== o.phone_sale_days) out.phone_sale_days = f.phone_sale_days;
-    if (f.mushak_branch_line !== o.mushak_branch_line) out.mushak_branch_line = f.mushak_branch_line;
+    if (f.vat_forms.join() !== o.vat_forms.join()) out.vat_forms = f.vat_forms;
+    if (f.address_on_63 !== o.address_on_63) out.address_on_63 = f.address_on_63;
+    if (f.till_receipt_63 !== o.till_receipt_63) out.till_receipt_63 = f.till_receipt_63;
     if (f.sales_after_returns !== o.sales_after_returns) out.sales_after_returns = f.sales_after_returns;
     if (f.vat_registered !== o.vat_registered) out.vat_registered = f.vat_registered;
     if (f.default_profit_type !== o.default_profit_type) out.default_profit_type = f.default_profit_type;

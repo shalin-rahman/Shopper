@@ -81,7 +81,7 @@ async def _owed(db, tenant) -> Decimal:
 
 
 async def _issued(client, product, qty="2", discount="10", headers=None) -> str:
-    """Two of 100 at 7.5% VAT, 10 off: VAT 15, total 205. The goods cost 50 each."""
+    """Two of 100 at 7.5% VAT, 10 off: VAT 14.25 after the discount (D44), total 204.25. The goods cost 50 each."""
     made = await client.post(INVOICES, headers=headers, json={
         "invoice_no": f"L-{uuid4().hex[:8]}", "discount": discount,
         "lines": [{"product_id": product, "description": "A", "qty": qty, "unit_price": "100",
@@ -92,7 +92,7 @@ async def _issued(client, product, qty="2", discount="10", headers=None) -> str:
     return made.json()["id"]
 
 
-SALE = {"1100": D("205"), "2200": D("-15"), "4000": D("-190"), "5000": D("100"), "1200": D("-100")}
+SALE = {"1100": D("204.25"), "2200": D("-14.25"), "4000": D("-190"), "5000": D("100"), "1200": D("-100")}
 #: The product starts with 1000 pieces at 50, which posts one journal of two lines (T2).
 OPENING = {"1200": D("50000"), "3000": D("-50000")}
 
@@ -128,18 +128,18 @@ async def test_return_and_refund(shop):  # noqa: F811
     client, db, tenant = shop
     product = await _product(client)
     invoice = await _issued(client, product)
-    assert (await _pay(client, invoice, "205", payment_method="card")).status_code == 201
-    assert await _journals(db, tenant, "payment") == [{"1003": D("205"), "1100": D("-205")}]
+    assert (await _pay(client, invoice, "204.25", payment_method="card")).status_code == 201
+    assert await _journals(db, tenant, "payment") == [{"1003": D("204.25"), "1100": D("-204.25")}]
 
     body = {"invoice_id": invoice, "reason": "x", "items": [{"product_id": product, "qty": "1"}],
             "request_id": str(uuid4()), "refund": {"payment_method": "cash", "request_id": str(uuid4())}}
     for _ in range(2):
         assert (await client.post(f"{INVOICES}/returns", json=body)).status_code == 201
 
-    # Half of everything: 100 less 5 discount, 7.50 VAT, 50 of cost.
+    # Half of everything: 100 less 5 discount, 7.13 VAT, 50 of cost.
     assert await _journals(db, tenant, "credit_note") == [
-        {"1100": D("-102.5"), "2200": D("7.5"), "4000": D("95"), "5000": D("-50"), "1200": D("50")}]
-    assert await _journals(db, tenant, "refund") == [{"1100": D("102.5"), "1000": D("-102.5")}]
+        {"1100": D("-102.13"), "2200": D("7.13"), "4000": D("95"), "5000": D("-50"), "1200": D("50")}]
+    assert await _journals(db, tenant, "refund") == [{"1100": D("102.13"), "1000": D("-102.13")}]
     await _check_books(db, tenant)
     assert await _balance(db, tenant, "1100") == await _owed(db, tenant) == 0
 
@@ -295,10 +295,10 @@ async def test_a_gateway_payment_and_its_refund(shop, gateway):  # noqa: F811
     client, db, tenant = shop
     invoice = await _issued(client, await _product(client))
 
-    payment = await gateway(invoice, "205", times=2)
+    payment = await gateway(invoice, "204.25", times=2)
     await _gateway_refund(client, payment, "5")
 
-    assert await _journals(db, tenant, "gateway_payment") == [{"1003": D("205"), "1100": D("-205")}]
+    assert await _journals(db, tenant, "gateway_payment") == [{"1003": D("204.25"), "1100": D("-204.25")}]
     assert await _journals(db, tenant, "gateway_refund") == [{"1003": D("-5"), "1100": D("5")}]
     await _check_books(db, tenant)
     assert await _balance(db, tenant, "1100") == await _owed(db, tenant) == 5
@@ -343,7 +343,7 @@ async def test_receivables_equal_what_customers_owe_after_a_mixed_run(shop, gate
     till = await _sell(client, db, _order(product, qty=3, paid="100"))
     first, second, third = [await _issued(client, product) for _ in range(3)]
     await _collect(client, rahim, str(till["id"]), "50")
-    await _pay(client, first, "205")
+    await _pay(client, first, "204.25")
     await level()
 
     # An old collection: made without an invoice, its cash posted when it was taken.
@@ -362,14 +362,14 @@ async def test_receivables_equal_what_customers_owe_after_a_mixed_run(shop, gate
     await level()
 
     # The customer pays online what was paid at the counter meanwhile: the shop owes it back.
-    late = await gateway(first, "205")
+    late = await gateway(first, "204.25")
     assert await _balance(db, tenant, "1100") == await _owed(db, tenant)
     await _gateway_refund(client, late, "100")
-    assert (await _refund(client, first, "105")).status_code == 201
+    assert (await _refund(client, first, "104.25")).status_code == 201
     back = await client.post(f"{INVOICES}/returns", json={
         "invoice_id": first, "reason": "x", "items": [{"product_id": product, "qty": "1"}]})
     assert back.status_code == 201, back.text
-    assert D((await _get(client, first))["refund_due"]) == D("102.5")
+    assert D((await _get(client, first))["refund_due"]) == D("102.13")
     assert (await client.post(f"{INVOICES}/{third}/cancel")).status_code == 200
     await level()
 

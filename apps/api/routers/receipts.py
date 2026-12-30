@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import textwrap
+from decimal import Decimal
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -19,7 +21,16 @@ from core.dependencies import StaffDep
 from core.tenant_context import TenantCtxDep
 from services.buyer import buyer_on_paper, number_line, refuse_opening
 from services.packs import PAPER_LINES, paper_price, paper_qty
-from services.shop_print import at_branch, branch_line, draw_logo, footer_text, header_lines, payment_lines, shop_name
+from services.shop_print import (
+    at_branch,
+    draw_logo,
+    footer_text,
+    header_63,
+    header_lines,
+    payment_lines,
+    receipt_is_63,
+    shop_name,
+)
 from services.statement_pdf import _Paper
 
 router = APIRouter(prefix="/v1/tenant/receipts", tags=["pos"])
@@ -97,7 +108,7 @@ def challan_pdf(sale: Sale, bn: bool) -> bytes:
 
     story = [write(shop_name(shop, bn, sale.subdomain), 14, bold=True, align=TA_CENTER)]
     registered = shop if sale.registered is None else sale.registered
-    header = [*header_lines(registered, bn), branch_line(registered, sale.branch, bn)]
+    header = header_63(registered, sale.branch, bn)
     story += [write(line, 8.5, align=TA_CENTER) for line in header if line]
     story += [Spacer(0, 3 * mm), write("ডেলিভারি চালান" if bn else "Delivery Challan", 13, bold=True,
                                        align=TA_CENTER, space=2 * mm)]
@@ -142,12 +153,40 @@ def _item_rows(name: str, qty: str, price: str, amount: str) -> list[str]:
     return [name, qty.rjust(20), f"{price} {amount}".rjust(COLS)]
 
 
+# Above this value a Mushak 6.3 must name the buyer, with address and BIN (s. 51).
+BUYER_PARTICULARS_OVER = Decimal(25000)
+
+
+def _is_63(sale: Sale, bn: bool) -> bool:
+    """Whether this 80 mm receipt carries everything a Mushak 6.3 must; else it is a plain receipt."""
+    if not receipt_is_63(sale.registered, sale.branch):
+        return False
+    if sale.invoice["total_amount"] <= BUYER_PARTICULARS_OVER:
+        return True
+    buyer = sale.buyer
+    return all((_in_language(buyer, "buyer_name", bn), _in_language(buyer, "buyer_address", bn), buyer.get("buyer_bin")))
+
+
+def _vat_rows(line) -> list[str]:
+    """Under a line of a 6.3: the value without VAT, the rate, the VAT, and their sum at the right."""
+    value = line["line_total"] - line["vat_amount"] - (line.get("discount_share") or 0)
+    left = f"  VAT {line.get('vat_rate_pct', Decimal(0)).normalize():f}% on {value:.2f}: {line['vat_amount']:.2f}"
+    total = f"{value + line['vat_amount']:.2f}"
+    if len(left) + len(total) < COLS:
+        return [left + total.rjust(COLS - len(left))]
+    return [left, total.rjust(COLS)]
+
+
 def receipt_text(sale: Sale, bn: bool) -> str:
     invoice, buyer, shop = sale.invoice, sale.buyer, sale.shop
     rule = "-" * COLS
     rows = [shop_name(shop, bn, sale.subdomain).center(COLS)]
-    rows += [line.center(COLS) for line in header_lines(shop, bn)]
-    rows += [("মূসক ৬.৩ - কর চালান" if bn else "Mushak 6.3 - Tax Invoice").center(COLS), rule]
+    mushak = _is_63(sale, bn)
+    header = header_63(sale.registered, sale.branch, bn) if mushak else header_lines(shop, bn)
+    # An address is often wider than the paper.
+    rows += [part.center(COLS) for line in header for part in textwrap.wrap(line, COLS)]
+    title = ("মূসক ৬.৩" if bn else "Mushak 6.3") if mushak else ("রসিদ" if bn else "Receipt")
+    rows += [title.center(COLS), rule]
 
     rows.append(f"{'চালান নং' if bn else 'Inv'}: {invoice['invoice_no']}")
     rows.append(f"{'তারিখ' if bn else 'Date'}: {_sold_at(invoice)}")
@@ -155,6 +194,8 @@ def receipt_text(sale: Sale, bn: bool) -> str:
         rows.append(f"{'ক্যাশিয়ার' if bn else 'Cashier'}: {sale.cashier}")
     if customer := _in_language(buyer, "buyer_name", bn):
         rows.append(f"{'গ্রাহক' if bn else 'Cust'}: {customer}")
+    if mushak and (address := _in_language(buyer, "buyer_address", bn)):
+        rows += textwrap.wrap(f"{'ঠিকানা' if bn else 'Address'}: {address}", COLS)
     if number_line(buyer):
         rows.append(number_line(buyer, bn))
     rows.append(rule)
@@ -167,6 +208,8 @@ def receipt_text(sale: Sale, bn: bool) -> str:
             _in_language(line, "name", bn) or str(line["description"]), paper_qty(line, bn),
             f"{paper_price(line):.2f}", f"{line['line_total'] - line['vat_amount']:.2f}",
         )
+        if mushak:
+            rows += _vat_rows(line)
     rows.append(rule)
 
     def total(label_en: str, label_bn: str, value) -> None:
@@ -175,6 +218,8 @@ def receipt_text(sale: Sale, bn: bool) -> str:
     total("SUBTOTAL", "সাবটোটাল", invoice["subtotal"])
     if invoice["discount"]:
         total("DISCOUNT", "ছাড়", -invoice["discount"])
+    if (after := _value_after_discount(sale)) is not None:
+        total("AFTER DISCOUNT", "ছাড়ের পর", after)
     total("TOTAL VAT", "মোট মূসক", invoice["total_vat"])
     if invoice.get("rounding"):
         total("ROUNDING", "রাউন্ডিং", invoice["rounding"])
@@ -191,6 +236,14 @@ def receipt_text(sale: Sale, bn: bool) -> str:
     return "\n".join(rows)
 
 
+def _value_after_discount(sale: Sale) -> Decimal | None:
+    """The value VAT was worked out on (D44); None when there is no discount or VAT was on the full value."""
+    invoice = sale.invoice
+    if not invoice["discount"] or any(line.get("discount_share") is None for line in sale.lines):
+        return None
+    return invoice["subtotal"] - invoice["discount"]
+
+
 def receipt_pdf(sale: Sale, bn: bool) -> bytes:
     paper = _Paper(bn)
     bn, write, money = paper.bn, paper.write, paper.money
@@ -199,9 +252,13 @@ def receipt_pdf(sale: Sale, bn: bool) -> bytes:
     story = [write(shop_name(shop, bn, sale.subdomain), 14, bold=True, align=TA_CENTER)]
     # Like the Mushak download: the registered address, and the branch on a line of its own.
     registered = shop if sale.registered is None else sale.registered
-    header = [*header_lines(registered, bn), branch_line(registered, sale.branch, bn)]
+    header = header_63(registered, sale.branch, bn)
     story += [write(line, 8.5, align=TA_CENTER) for line in header if line]
-    title = "মূসক ৬.৩ - কর চালান" if bn else "Mushak 6.3 - Tax Invoice"
+    # Only a VAT-registered shop's paper is the Mushak form.
+    if shop.get("vat_registered"):
+        title = "মূসক ৬.৩ - কর চালান" if bn else "Mushak 6.3 - Tax Invoice"
+    else:
+        title = "চালান" if bn else "Invoice"
     story += [Spacer(0, 3 * mm), write(title, 13, bold=True, align=TA_CENTER, space=2 * mm)]
 
     sold = [
@@ -248,6 +305,7 @@ def receipt_pdf(sale: Sale, bn: bool) -> bytes:
     totals = [
         ("Subtotal", "সাবটোটাল", invoice["subtotal"]),
         ("Discount", "ছাড়", -invoice["discount"]),
+        ("Value after discount", "ছাড়ের পর মূল্য", _value_after_discount(sale)),
         ("Total VAT", "মোট মূসক", invoice["total_vat"]),
         ("Rounding", "রাউন্ডিং", invoice.get("rounding")),
         ("GRAND TOTAL", "সর্বমোট", invoice["total_amount"]),
@@ -256,7 +314,7 @@ def receipt_pdf(sale: Sale, bn: bool) -> bytes:
     ]
     rows = []
     for label_en, label_bn, value in totals:
-        if not value and label_en in ("Discount", "Rounding"):
+        if value is None or (not value and label_en in ("Discount", "Rounding")):
             continue
         big = {"size": 12, "bold": True} if label_en == "GRAND TOTAL" else {}
         rows.append([write(label_bn if bn else label_en, **big), right(money(value), **big)])
@@ -287,7 +345,7 @@ async def get_thermal_receipt(
     lang: str = Query("en", pattern="^(en|bn)$")
 ):
     """
-    Generates a bilingual Mushak 6.3 receipt for thermal printers (80mm).
+    Generates a bilingual receipt for thermal printers (80mm).
     """
     sale = await _read_sale(ctx, invoice_id)
     return Response(content=receipt_text(sale, lang == "bn"), media_type="text/plain; charset=utf-8")
@@ -301,7 +359,7 @@ async def get_pdf_receipt(
     lang: str = Query("en", pattern="^(en|bn)$")
 ):
     """
-    Generates a formal A4 Mushak 6.3 PDF Tax Invoice.
+    Generates the A4 invoice; for a VAT-registered shop it is the Mushak 6.3.
     """
     sale = await _read_sale(ctx, invoice_id)
     return Response(content=await run_in_threadpool(receipt_pdf, sale, lang == "bn"), media_type="application/pdf")

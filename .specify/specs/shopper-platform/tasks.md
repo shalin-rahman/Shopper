@@ -51,9 +51,6 @@
 ### Waits for something outside
 - [ ] V7: The user must make the real signing key and keep two copies.
 - [ ] V3: VAT consultant review, before the first VAT-registered shop (not the pilot, D37). The answers of 2026-12-29 and the forms to print are in [V3](../../../docs/superpowers/plans/sessions/V3.md).
-- [ ] V29 (before the pilot): the 80 mm receipt and the A4 invoice name "Mushak 6.3" for shops that are not registered for VAT too.
-- [ ] V30: VAT after the bill discount (D44); today a discounted bill carries too much VAT.
-- [ ] V31: VAT forms (D45), 6.3 on the till receipt (D47) and the address on 6.3 (D46) as shop settings; the 6.2.1 book.
 - [ ] V32: VAT when an advance is received (D48); waits for the consultant.
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
 - [ ] X4: live host checks, with one SSLCommerz sandbox payment, before the second shop (D37).

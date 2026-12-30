@@ -34,18 +34,21 @@ void main() {
     double paid = 583,
     String name = 'Rice',
     String? customer = 'Karim',
+    double riceVat = 13.5,
+    bool vatAfterDiscount = false,
   }) => Order(
         id: 'o1',
         orderNumber: 'ORD-261225-090500-AB12',
         items: [
           OrderItem(
             id: 'i1', productId: 'p1', productName: name, quantity: 1.5, unitPrice: 60,
-            taxAmount: 13.5, vatRatePct: 15, vatAmount: 13.5,
+            taxAmount: riceVat, vatRatePct: 15, vatAmount: riceVat,
           ),
           const OrderItem(id: 'i2', productId: 'p2', productName: 'Soap', quantity: 48, unitPrice: 10, pack: box),
         ],
         subtotal: 570,
-        taxAmount: 13.5,
+        taxAmount: riceVat,
+        vatAfterDiscount: vatAfterDiscount,
         total: total,
         rounding: rounding,
         status: OrderStatus.completed,
@@ -151,6 +154,45 @@ void main() {
         expect(pixels.getUint32(0), 0xffffffff);
       }
     }
+  });
+
+  // The server sends `header_63` only when the shop's receipt is to be the Mushak 6.3 (D47).
+  const shop63 = {
+    ...shop,
+    'header_63': ['Rahim Traders', '12 Sadar Road, Munshiganj', 'BIN: 001234567-0101'],
+  };
+
+  test('with header_63 the receipt is a Mushak 6.3: its header, title and the VAT of each line', () {
+    final text = receiptText(
+      buildReceipt(order: sale(), l10n: en, shop: shop63, received: 583, products: {'p1': rice}), 58);
+    final lines = text.trimRight().split('\n').map((l) => l.trim()).toList();
+    expect(lines, containsAllInOrder(['Rahim Store', 'Rahim Traders', 'BIN: 001234567-0101', 'Mushak 6.3']));
+    expect(
+      text.split('\n'),
+      containsAllInOrder([
+        line('  1.5 kg x 60.00', '90.00'),
+        line('  VAT 15% on 90.00: 13.50', '103.50'),
+        line('  VAT 0% on 480.00: 0.00', '480.00'),
+      ]),
+    );
+    final wide = receiptText(buildReceipt(order: sale(), l10n: bn, shop: shop63, received: 583), 80);
+    expect(wide, contains('মূসক ৬.৩'));
+  });
+
+  test('a 6.3 after a discount takes the VAT on the value left (D44)', () {
+    // 20 off 570: rice bears 3.16 and soap 16.84. VAT on 86.84 is 13.03.
+    final order = sale(total: 563, paid: 563, rounding: -0.03, riceVat: 13.03, vatAfterDiscount: true);
+    final text = receiptText(buildReceipt(order: order, l10n: en, shop: shop63, received: 563), 80);
+    expect(text, allOf(contains('VAT 15% on 86.84: 13.03'), contains('VAT 0% on 463.16: 0.00')));
+  });
+
+  test('without header_63, or over Tk 25,000 with no buyer address and BIN, the receipt is plain', () {
+    for (final (order, paper) in [(sale(), shop), (sale(total: 25000.5, paid: 25000.5), shop63)]) {
+      final text = receiptText(buildReceipt(order: order, l10n: en, shop: paper), 58);
+      expect(text, isNot(anyOf(contains('Mushak'), contains('VAT 15%'), contains('Rahim Traders'))));
+    }
+    final at = receiptText(buildReceipt(order: sale(total: 25000, paid: 25000), l10n: en, shop: shop63), 58);
+    expect(at, contains('Mushak 6.3'));
   });
 
   group('PrinterService', () {

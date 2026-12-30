@@ -38,7 +38,7 @@ _COLUMNS = (
     "bin, default_vat_rate_pct, module_access, default_credit_limit, "
     "sale_line_decimals, purchase_line_decimals, bill_total_decimals, "
     "cashier_discount_limit_pct, catalog_note_hours, catalog_warn_hours, phone_sale_days, "
-    "mushak_branch_line, sales_after_returns, "
+    "vat_forms, address_on_63, till_receipt_63, sales_after_returns, "
     "vat_registered, default_profit_type, default_profit_value, "
     "terms_version, terms_accepted_at, created_at, updated_at, "
     + ", ".join(PROFILE_FIELDS)
@@ -52,7 +52,7 @@ GATEWAY_FIELDS = (
 _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access",
              "sale_line_decimals", "purchase_line_decimals", "bill_total_decimals",
              "cashier_discount_limit_pct", "catalog_note_hours", "catalog_warn_hours",
-             "phone_sale_days", "mushak_branch_line",
+             "phone_sale_days", "vat_forms", "address_on_63", "till_receipt_63",
              "sales_after_returns", "vat_registered", "default_profit_type", "default_profit_value")
 
 def _row_to_out(row: asyncpg.Record) -> TenantSettingsOut:
@@ -103,6 +103,8 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
         raise HTTPException(status_code=403, detail="Only the admin chooses how sales are shown")
     if "vat_registered" in fields and _auth.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only the admin says whether the shop is registered for VAT")
+    if "vat_forms" in fields and _auth.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Only the admin chooses the VAT forms")
     if fields.keys() & {"catalog_note_hours", "catalog_warn_hours"} and _auth.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only the admin sets when a till's product list counts as old")
     if fields.keys() & set(GATEWAY_FIELDS):

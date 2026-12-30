@@ -7,6 +7,9 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from core.tax_numbers import HIGH_VALUE
 
+VatForm = Literal["6.1", "6.2.1", "6.5", "6.10"]
+AddressOn63 = Literal["registered_branch", "registered", "branch"]
+
 class TenantSettingsOut(BaseModel):
     tenant_id: UUID
     theme_id: str
@@ -53,7 +56,10 @@ class TenantSettingsOut(BaseModel):
     phone_sale_days: int = 30
     # Read only: the law's limit from which a sale needs the buyer's number.
     buyer_number_from: Decimal = HIGH_VALUE
-    mushak_branch_line: bool = True
+    # The optional VAT forms the shop uses; 6.3 and 6.7 are always on for a registered shop.
+    vat_forms: list[VatForm] = ["6.2.1", "6.10"]
+    address_on_63: AddressOn63 = "registered_branch"
+    till_receipt_63: bool = True
     sales_after_returns: bool = False
     # Input VAT is claimed back only when this is on. Off: it is part of what the goods cost.
     vat_registered: bool = False
@@ -112,7 +118,10 @@ class TenantSettingsUpdate(BaseModel):
     catalog_warn_hours: int | None = Field(default=None, ge=2, le=720)
     # How long a sale the server has stays on the phone; 0 means for ever.
     phone_sale_days: Literal[0, 30, 90, 365] | None = None
-    mushak_branch_line: bool | None = None
+    # Only the admin may change it.
+    vat_forms: list[VatForm] | None = None
+    address_on_63: AddressOn63 | None = None
+    till_receipt_63: bool | None = None
     # Only the admin may change it.
     sales_after_returns: bool | None = None
     vat_registered: bool | None = None

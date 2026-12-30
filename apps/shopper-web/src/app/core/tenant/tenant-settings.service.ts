@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { AddressOn63, VatForm } from './vat-forms';
 import { ProfitType } from '../../shared/line-money';
 
 /** What a shop prints on its invoices: contact, licences, bank and mobile wallet numbers. */
@@ -44,7 +45,9 @@ export interface TenantSettingsDto extends Partial<Record<ProfileField, string |
   catalog_warn_hours?: number;
   /** Days a sale the server has stays on the phone: 30, 90, 365, or 0 for ever. */
   phone_sale_days?: number;
-  mushak_branch_line?: boolean;
+  vat_forms?: VatForm[];
+  address_on_63?: AddressOn63;
+  till_receipt_63?: boolean;
   sales_after_returns?: boolean;
   /** Decimals an amount is rounded to (0 to 2), for new papers only. Missing: 2. */
   sale_line_decimals?: number;
@@ -78,7 +81,9 @@ export interface TenantSettingsUpdate extends Partial<Record<ProfileField, strin
   catalog_note_hours?: number;
   catalog_warn_hours?: number;
   phone_sale_days?: number;
-  mushak_branch_line?: boolean;
+  vat_forms?: VatForm[];
+  address_on_63?: AddressOn63;
+  till_receipt_63?: boolean;
   sales_after_returns?: boolean;
   sale_line_decimals?: number;
   purchase_line_decimals?: number;

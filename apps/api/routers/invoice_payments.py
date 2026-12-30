@@ -36,7 +36,7 @@ from services.payment_settlement import (
     reverse_settlement,
     settle_invoice,
 )
-from services.shop_print import draw_logo, footer_text, branch_line, header_lines, payment_lines
+from services.shop_print import draw_logo, footer_text, header_63, payment_lines
 from services.statement_pdf import _Paper
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
@@ -301,7 +301,7 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     c.drawCentredString(width / 2.0, height - 0.7 * inch, tenant_name)
     # A long header line wraps clear of the logo.
     y = height - 0.78 * inch
-    for text in filter(None, [*header_lines(tenant_settings), branch_line(tenant_settings, branch)]):
+    for text in header_63(tenant_settings, branch):
         line = paper.write(text, 8, align=TA_CENTER)
         _, tall = line.wrapOn(c, width - 4 * inch, height)
         y -= tall
