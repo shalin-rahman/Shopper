@@ -1040,7 +1040,7 @@ Methods: `copyWith(...)`, `validate()`
 |--------|------------------|---------|
 | `ApiConfig.baseFor` | `String Function(String tenant)` | Resolves `SHOPPER_API_URL` (for example `https://{tenant}.shop.example/api`; no default) |
 | `login` | `({tenant, username, password}) -> Either<Failure, AuthToken>` | Saves `tenant_code`, POST `/v1/tenant/auth/login`, decodes JWT claims |
-| `fetchPosCatalog` | `() -> Either<Failure, List<Product>>` | GET `/v1/tenant/pos/sync`, saves `branch_id` and `shop` (header, payment lines and footer for receipts), maps categories, brand, manufacturer & Decimal prices |
+| `fetchPosCatalog` | `({String? since}) -> Either<Failure, PosCatalog>` | GET `/v1/tenant/pos/sync` (with `since`: only what changed, plus removed ids), saves `branch_id` and `shop` (header, payment lines and footer for receipts), maps categories, brand, manufacturer & Decimal prices |
 | `offlinePunchOrders` | `(orders) -> Either<Failure, Map>` | POST `/v1/tenant/pos/offline-punch` |
 | `adjustStock` | `({adjustmentData}) -> Either<Failure, void>` | POST `/v1/tenant/inventory/adjust` |
 

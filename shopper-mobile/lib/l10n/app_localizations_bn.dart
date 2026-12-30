@@ -78,6 +78,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get refresh => 'রিফ্রেশ করুন';
 
   @override
+  String get refreshAll => 'সব পণ্য আবার ডাউনলোড করুন';
+
+  @override
   String get cartEmpty => 'আপনার কার্ট খালি';
 
   @override

@@ -7,6 +7,7 @@ import 'package:shopper_mobile/core/error/failures.dart';
 import 'package:shopper_mobile/data/repositories/product_repository_impl.dart';
 import 'package:shopper_mobile/data/sources/local/database/app_database.dart' hide Product;
 import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
+import 'package:shopper_mobile/data/sources/remote/pos_catalog.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 
 import '../../helpers/test_database.dart';
@@ -33,7 +34,7 @@ void main() {
     );
 
     // Stub API to return a failure -> repo will fallback to local DB
-    when(() => mockApiClient.fetchPosCatalog()).thenAnswer(
+    when(() => mockApiClient.fetchPosCatalog(since: any(named: 'since'))).thenAnswer(
       (_) async => const Left(ServerFailure('No network')),
     );
   });
@@ -210,7 +211,7 @@ void main() {
         ),
       );
 
-      when(() => mockApiClient.fetchPosCatalog()).thenAnswer(
+      when(() => mockApiClient.fetchPosCatalog(since: any(named: 'since'))).thenAnswer(
         (_) async => const Left(AuthFailure('Session expired')),
       );
 
@@ -360,7 +361,7 @@ void main() {
     });
 
     test('is kept once the products are saved', () async {
-      when(() => mockApiClient.fetchPosCatalog()).thenAnswer((_) async => Right(DemoData.sampleProducts));
+      when(() => mockApiClient.fetchPosCatalog(since: any(named: 'since'))).thenAnswer((_) async => Right(PosCatalog(full: true, products: DemoData.sampleProducts)));
       await repository.getProducts();
       expect(await preferences.getCatalogTime(), now);
     });
@@ -374,7 +375,7 @@ void main() {
       await database.customStatement(
         "CREATE TRIGGER full BEFORE INSERT ON products BEGIN SELECT RAISE(ABORT, 'disk full'); END",
       );
-      when(() => mockApiClient.fetchPosCatalog()).thenAnswer((_) async => Right(DemoData.sampleProducts));
+      when(() => mockApiClient.fetchPosCatalog(since: any(named: 'since'))).thenAnswer((_) async => Right(PosCatalog(full: true, products: DemoData.sampleProducts)));
       expect((await repository.getProducts()).isLeft(), isTrue);
       expect(await preferences.getCatalogTime(), before);
     });

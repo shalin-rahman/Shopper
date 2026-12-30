@@ -22,6 +22,7 @@
   "searchProducts": "Search products...",
   "noProductsFound": "No products found",
   "refresh": "Refresh",
+  "refreshAll": "Download all products again",
   "cartEmpty": "Your cart is empty",
   "goToProducts": "Go to Products",
   "pricePrefix": "Price:",

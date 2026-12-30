@@ -76,8 +76,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
               ..sort((a, b) => (b.stockQuantity * b.effectivePrice)
                   .compareTo(a.stockQuantity * a.effectivePrice));
 
-            return ListView(
-              padding: const EdgeInsets.all(kSpacing16),
+            final header = Column(
               children: [
                 GridView.count(
                   crossAxisCount: 2,
@@ -94,78 +93,85 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                   ],
                 ),
                 const SizedBox(height: kSpacing16),
-                ...sorted.map((product) {
-                  final unitValue = product.costPrice ?? product.effectivePrice;
-                  final lineValuation = product.stockQuantity * unitValue;
-                  final isOut = product.isOutOfStock;
-                  final isLow = !isOut &&
-                      ((product.minStockLevel != null && product.isLowStock) ||
-                          (product.minStockLevel == null && product.stockQuantity < 5));
-                  final badgeColor = isOut
-                      ? Colors.red
-                      : (isLow ? Colors.orange : Colors.green);
-                  final badgeText = isOut ? l10n.badgeOut : (isLow ? l10n.badgeLow : l10n.badgeOk);
+              ],
+            );
 
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: kSpacing12),
-                    child: ShopperCard(
-                      padding: const EdgeInsets.all(kSpacing16),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  productName(l10n, product),
-                                  style: kHeadline6.copyWith(fontSize: 15, fontWeight: FontWeight.bold),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${product.sku ?? '—'} • ${l10n.stockLabel}: ${formatQty(product.stockQuantity)} ${product.unit ?? l10n.unitPiece}',
-                                  style: kBodySmall.copyWith(color: Colors.grey),
-                                ),
-                                Text(
-                                  '${product.costPrice != null ? l10n.unitCost : l10n.unitPrice}: ৳${unitValue.toStringAsFixed(2)}',
-                                  style: kBodySmall.copyWith(color: Colors.grey),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
+            return ListView.builder(
+              padding: const EdgeInsets.all(kSpacing16),
+              itemCount: sorted.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) return header;
+                final product = sorted[index - 1];
+                final unitValue = product.costPrice ?? product.effectivePrice;
+                final lineValuation = product.stockQuantity * unitValue;
+                final isOut = product.isOutOfStock;
+                final isLow = !isOut &&
+                    ((product.minStockLevel != null && product.isLowStock) ||
+                        (product.minStockLevel == null && product.stockQuantity < 5));
+                final badgeColor = isOut
+                    ? Colors.red
+                    : (isLow ? Colors.orange : Colors.green);
+                final badgeText = isOut ? l10n.badgeOut : (isLow ? l10n.badgeLow : l10n.badgeOk);
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: kSpacing12),
+                  child: ShopperCard(
+                    padding: const EdgeInsets.all(kSpacing16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: badgeColor.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  badgeText,
-                                  style: TextStyle(
-                                    color: badgeColor,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
                               Text(
-                                '৳${lineValuation.toStringAsFixed(2)}',
-                                style: kBodyMedium.copyWith(
-                                  fontWeight: FontWeight.w900,
-                                  color: kPrimaryColor,
-                                ),
+                                productName(l10n, product),
+                                style: kHeadline6.copyWith(fontSize: 15, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${product.sku ?? '—'} • ${l10n.stockLabel}: ${formatQty(product.stockQuantity)} ${product.unit ?? l10n.unitPiece}',
+                                style: kBodySmall.copyWith(color: Colors.grey),
+                              ),
+                              Text(
+                                '${product.costPrice != null ? l10n.unitCost : l10n.unitPrice}: ৳${unitValue.toStringAsFixed(2)}',
+                                style: kBodySmall.copyWith(color: Colors.grey),
                               ),
                             ],
                           ),
-                        ],
-                      ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: badgeColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                badgeText,
+                                style: TextStyle(
+                                  color: badgeColor,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '৳${lineValuation.toStringAsFixed(2)}',
+                              style: kBodyMedium.copyWith(
+                                fontWeight: FontWeight.w900,
+                                color: kPrimaryColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  );
-                }),
-              ],
+                  ),
+                );
+              },
             );
           }
           return const SizedBox.shrink();

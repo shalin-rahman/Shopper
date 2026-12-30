@@ -8,6 +8,8 @@ abstract class ProductRepository {
     int? offset,
     String? category,
     String? searchQuery,
+    // Download every product again, not only the changes since the last time.
+    bool refreshAll = false,
   });
 
   /// The products on the phone that are sizes and colours of one style.

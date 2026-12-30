@@ -69,6 +69,12 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
   late final GeneratedColumn<String> category = GeneratedColumn<String>(
       'category', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _categoryIdMeta =
+      const VerificationMeta('categoryId');
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+      'category_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _brandMeta = const VerificationMeta('brand');
   @override
   late final GeneratedColumn<String> brand = GeneratedColumn<String>(
@@ -208,6 +214,7 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         costPrice,
         sellPrice,
         category,
+        categoryId,
         brand,
         manufacturer,
         imageUrl,
@@ -291,6 +298,12 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     if (data.containsKey('category')) {
       context.handle(_categoryMeta,
           category.isAcceptableOrUnknown(data['category']!, _categoryMeta));
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+          _categoryIdMeta,
+          categoryId.isAcceptableOrUnknown(
+              data['category_id']!, _categoryIdMeta));
     }
     if (data.containsKey('brand')) {
       context.handle(
@@ -423,6 +436,8 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
           .read(DriftSqlType.double, data['${effectivePrefix}sell_price']),
       category: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}category']),
+      categoryId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category_id']),
       brand: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}brand']),
       manufacturer: attachedDatabase.typeMapping
@@ -484,6 +499,7 @@ class Product extends DataClass implements Insertable<Product> {
   final double? costPrice;
   final double? sellPrice;
   final String? category;
+  final String? categoryId;
   final String? brand;
   final String? manufacturer;
   final String? imageUrl;
@@ -516,6 +532,7 @@ class Product extends DataClass implements Insertable<Product> {
       this.costPrice,
       this.sellPrice,
       this.category,
+      this.categoryId,
       this.brand,
       this.manufacturer,
       this.imageUrl,
@@ -565,6 +582,9 @@ class Product extends DataClass implements Insertable<Product> {
     }
     if (!nullToAbsent || category != null) {
       map['category'] = Variable<String>(category);
+    }
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<String>(categoryId);
     }
     if (!nullToAbsent || brand != null) {
       map['brand'] = Variable<String>(brand);
@@ -643,6 +663,9 @@ class Product extends DataClass implements Insertable<Product> {
       category: category == null && nullToAbsent
           ? const Value.absent()
           : Value(category),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
       brand:
           brand == null && nullToAbsent ? const Value.absent() : Value(brand),
       manufacturer: manufacturer == null && nullToAbsent
@@ -701,6 +724,7 @@ class Product extends DataClass implements Insertable<Product> {
       costPrice: serializer.fromJson<double?>(json['costPrice']),
       sellPrice: serializer.fromJson<double?>(json['sellPrice']),
       category: serializer.fromJson<String?>(json['category']),
+      categoryId: serializer.fromJson<String?>(json['categoryId']),
       brand: serializer.fromJson<String?>(json['brand']),
       manufacturer: serializer.fromJson<String?>(json['manufacturer']),
       imageUrl: serializer.fromJson<String?>(json['imageUrl']),
@@ -738,6 +762,7 @@ class Product extends DataClass implements Insertable<Product> {
       'costPrice': serializer.toJson<double?>(costPrice),
       'sellPrice': serializer.toJson<double?>(sellPrice),
       'category': serializer.toJson<String?>(category),
+      'categoryId': serializer.toJson<String?>(categoryId),
       'brand': serializer.toJson<String?>(brand),
       'manufacturer': serializer.toJson<String?>(manufacturer),
       'imageUrl': serializer.toJson<String?>(imageUrl),
@@ -773,6 +798,7 @@ class Product extends DataClass implements Insertable<Product> {
           Value<double?> costPrice = const Value.absent(),
           Value<double?> sellPrice = const Value.absent(),
           Value<String?> category = const Value.absent(),
+          Value<String?> categoryId = const Value.absent(),
           Value<String?> brand = const Value.absent(),
           Value<String?> manufacturer = const Value.absent(),
           Value<String?> imageUrl = const Value.absent(),
@@ -807,6 +833,7 @@ class Product extends DataClass implements Insertable<Product> {
         costPrice: costPrice.present ? costPrice.value : this.costPrice,
         sellPrice: sellPrice.present ? sellPrice.value : this.sellPrice,
         category: category.present ? category.value : this.category,
+        categoryId: categoryId.present ? categoryId.value : this.categoryId,
         brand: brand.present ? brand.value : this.brand,
         manufacturer:
             manufacturer.present ? manufacturer.value : this.manufacturer,
@@ -849,6 +876,8 @@ class Product extends DataClass implements Insertable<Product> {
       costPrice: data.costPrice.present ? data.costPrice.value : this.costPrice,
       sellPrice: data.sellPrice.present ? data.sellPrice.value : this.sellPrice,
       category: data.category.present ? data.category.value : this.category,
+      categoryId:
+          data.categoryId.present ? data.categoryId.value : this.categoryId,
       brand: data.brand.present ? data.brand.value : this.brand,
       manufacturer: data.manufacturer.present
           ? data.manufacturer.value
@@ -899,6 +928,7 @@ class Product extends DataClass implements Insertable<Product> {
           ..write('costPrice: $costPrice, ')
           ..write('sellPrice: $sellPrice, ')
           ..write('category: $category, ')
+          ..write('categoryId: $categoryId, ')
           ..write('brand: $brand, ')
           ..write('manufacturer: $manufacturer, ')
           ..write('imageUrl: $imageUrl, ')
@@ -936,6 +966,7 @@ class Product extends DataClass implements Insertable<Product> {
         costPrice,
         sellPrice,
         category,
+        categoryId,
         brand,
         manufacturer,
         imageUrl,
@@ -972,6 +1003,7 @@ class Product extends DataClass implements Insertable<Product> {
           other.costPrice == this.costPrice &&
           other.sellPrice == this.sellPrice &&
           other.category == this.category &&
+          other.categoryId == this.categoryId &&
           other.brand == this.brand &&
           other.manufacturer == this.manufacturer &&
           other.imageUrl == this.imageUrl &&
@@ -1006,6 +1038,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<double?> costPrice;
   final Value<double?> sellPrice;
   final Value<String?> category;
+  final Value<String?> categoryId;
   final Value<String?> brand;
   final Value<String?> manufacturer;
   final Value<String?> imageUrl;
@@ -1039,6 +1072,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.costPrice = const Value.absent(),
     this.sellPrice = const Value.absent(),
     this.category = const Value.absent(),
+    this.categoryId = const Value.absent(),
     this.brand = const Value.absent(),
     this.manufacturer = const Value.absent(),
     this.imageUrl = const Value.absent(),
@@ -1073,6 +1107,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.costPrice = const Value.absent(),
     this.sellPrice = const Value.absent(),
     this.category = const Value.absent(),
+    this.categoryId = const Value.absent(),
     this.brand = const Value.absent(),
     this.manufacturer = const Value.absent(),
     this.imageUrl = const Value.absent(),
@@ -1112,6 +1147,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<double>? costPrice,
     Expression<double>? sellPrice,
     Expression<String>? category,
+    Expression<String>? categoryId,
     Expression<String>? brand,
     Expression<String>? manufacturer,
     Expression<String>? imageUrl,
@@ -1146,6 +1182,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       if (costPrice != null) 'cost_price': costPrice,
       if (sellPrice != null) 'sell_price': sellPrice,
       if (category != null) 'category': category,
+      if (categoryId != null) 'category_id': categoryId,
       if (brand != null) 'brand': brand,
       if (manufacturer != null) 'manufacturer': manufacturer,
       if (imageUrl != null) 'image_url': imageUrl,
@@ -1182,6 +1219,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       Value<double?>? costPrice,
       Value<double?>? sellPrice,
       Value<String?>? category,
+      Value<String?>? categoryId,
       Value<String?>? brand,
       Value<String?>? manufacturer,
       Value<String?>? imageUrl,
@@ -1215,6 +1253,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       costPrice: costPrice ?? this.costPrice,
       sellPrice: sellPrice ?? this.sellPrice,
       category: category ?? this.category,
+      categoryId: categoryId ?? this.categoryId,
       brand: brand ?? this.brand,
       manufacturer: manufacturer ?? this.manufacturer,
       imageUrl: imageUrl ?? this.imageUrl,
@@ -1274,6 +1313,9 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     }
     if (category.present) {
       map['category'] = Variable<String>(category.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
     }
     if (brand.present) {
       map['brand'] = Variable<String>(brand.value);
@@ -1355,6 +1397,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
           ..write('costPrice: $costPrice, ')
           ..write('sellPrice: $sellPrice, ')
           ..write('category: $category, ')
+          ..write('categoryId: $categoryId, ')
           ..write('brand: $brand, ')
           ..write('manufacturer: $manufacturer, ')
           ..write('imageUrl: $imageUrl, ')
@@ -4959,6 +5002,195 @@ class TillCustomersCompanion extends UpdateCompanion<TillCustomerRow> {
   }
 }
 
+class $CatalogCategoriesTable extends CatalogCategories
+    with TableInfo<$CatalogCategoriesTable, CatalogCategory> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CatalogCategoriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [id, name];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'catalog_categories';
+  @override
+  VerificationContext validateIntegrity(Insertable<CatalogCategory> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CatalogCategory map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CatalogCategory(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+    );
+  }
+
+  @override
+  $CatalogCategoriesTable createAlias(String alias) {
+    return $CatalogCategoriesTable(attachedDatabase, alias);
+  }
+}
+
+class CatalogCategory extends DataClass implements Insertable<CatalogCategory> {
+  final String id;
+  final String name;
+  const CatalogCategory({required this.id, required this.name});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    return map;
+  }
+
+  CatalogCategoriesCompanion toCompanion(bool nullToAbsent) {
+    return CatalogCategoriesCompanion(
+      id: Value(id),
+      name: Value(name),
+    );
+  }
+
+  factory CatalogCategory.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CatalogCategory(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+    };
+  }
+
+  CatalogCategory copyWith({String? id, String? name}) => CatalogCategory(
+        id: id ?? this.id,
+        name: name ?? this.name,
+      );
+  CatalogCategory copyWithCompanion(CatalogCategoriesCompanion data) {
+    return CatalogCategory(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CatalogCategory(')
+          ..write('id: $id, ')
+          ..write('name: $name')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CatalogCategory &&
+          other.id == this.id &&
+          other.name == this.name);
+}
+
+class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategory> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<int> rowid;
+  const CatalogCategoriesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CatalogCategoriesCompanion.insert({
+    required String id,
+    required String name,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        name = Value(name);
+  static Insertable<CatalogCategory> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CatalogCategoriesCompanion copyWith(
+      {Value<String>? id, Value<String>? name, Value<int>? rowid}) {
+    return CatalogCategoriesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CatalogCategoriesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4970,6 +5202,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $StockAdjustmentsTable(this);
   late final $TillShiftsTable tillShifts = $TillShiftsTable(this);
   late final $TillCustomersTable tillCustomers = $TillCustomersTable(this);
+  late final $CatalogCategoriesTable catalogCategories =
+      $CatalogCategoriesTable(this);
+  late final Index productsBarcode = Index('products_barcode',
+      'CREATE INDEX products_barcode ON products (barcode)');
+  late final Index productsSku =
+      Index('products_sku', 'CREATE INDEX products_sku ON products (sku)');
+  late final Index productsName = Index(
+      'products_name', 'CREATE INDEX products_name ON products (name_en)');
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4981,7 +5221,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         orderItems,
         stockAdjustments,
         tillShifts,
-        tillCustomers
+        tillCustomers,
+        catalogCategories,
+        productsBarcode,
+        productsSku,
+        productsName
       ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules(
@@ -5009,6 +5253,7 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   Value<double?> costPrice,
   Value<double?> sellPrice,
   Value<String?> category,
+  Value<String?> categoryId,
   Value<String?> brand,
   Value<String?> manufacturer,
   Value<String?> imageUrl,
@@ -5043,6 +5288,7 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<double?> costPrice,
   Value<double?> sellPrice,
   Value<String?> category,
+  Value<String?> categoryId,
   Value<String?> brand,
   Value<String?> manufacturer,
   Value<String?> imageUrl,
@@ -5107,6 +5353,9 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<String> get category => $composableBuilder(
       column: $table.category, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get brand => $composableBuilder(
       column: $table.brand, builder: (column) => ColumnFilters(column));
@@ -5213,6 +5462,9 @@ class $$ProductsTableOrderingComposer
 
   ColumnOrderings<String> get category => $composableBuilder(
       column: $table.category, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<String> get brand => $composableBuilder(
       column: $table.brand, builder: (column) => ColumnOrderings(column));
@@ -5323,6 +5575,9 @@ class $$ProductsTableAnnotationComposer
   GeneratedColumn<String> get category =>
       $composableBuilder(column: $table.category, builder: (column) => column);
 
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => column);
+
   GeneratedColumn<String> get brand =>
       $composableBuilder(column: $table.brand, builder: (column) => column);
 
@@ -5418,6 +5673,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<double?> costPrice = const Value.absent(),
             Value<double?> sellPrice = const Value.absent(),
             Value<String?> category = const Value.absent(),
+            Value<String?> categoryId = const Value.absent(),
             Value<String?> brand = const Value.absent(),
             Value<String?> manufacturer = const Value.absent(),
             Value<String?> imageUrl = const Value.absent(),
@@ -5452,6 +5708,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             costPrice: costPrice,
             sellPrice: sellPrice,
             category: category,
+            categoryId: categoryId,
             brand: brand,
             manufacturer: manufacturer,
             imageUrl: imageUrl,
@@ -5486,6 +5743,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<double?> costPrice = const Value.absent(),
             Value<double?> sellPrice = const Value.absent(),
             Value<String?> category = const Value.absent(),
+            Value<String?> categoryId = const Value.absent(),
             Value<String?> brand = const Value.absent(),
             Value<String?> manufacturer = const Value.absent(),
             Value<String?> imageUrl = const Value.absent(),
@@ -5520,6 +5778,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             costPrice: costPrice,
             sellPrice: sellPrice,
             category: category,
+            categoryId: categoryId,
             brand: brand,
             manufacturer: manufacturer,
             imageUrl: imageUrl,
@@ -7402,6 +7661,136 @@ typedef $$TillCustomersTableProcessedTableManager = ProcessedTableManager<
     ),
     TillCustomerRow,
     PrefetchHooks Function()>;
+typedef $$CatalogCategoriesTableCreateCompanionBuilder
+    = CatalogCategoriesCompanion Function({
+  required String id,
+  required String name,
+  Value<int> rowid,
+});
+typedef $$CatalogCategoriesTableUpdateCompanionBuilder
+    = CatalogCategoriesCompanion Function({
+  Value<String> id,
+  Value<String> name,
+  Value<int> rowid,
+});
+
+class $$CatalogCategoriesTableFilterComposer
+    extends Composer<_$AppDatabase, $CatalogCategoriesTable> {
+  $$CatalogCategoriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+}
+
+class $$CatalogCategoriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CatalogCategoriesTable> {
+  $$CatalogCategoriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CatalogCategoriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CatalogCategoriesTable> {
+  $$CatalogCategoriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+}
+
+class $$CatalogCategoriesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $CatalogCategoriesTable,
+    CatalogCategory,
+    $$CatalogCategoriesTableFilterComposer,
+    $$CatalogCategoriesTableOrderingComposer,
+    $$CatalogCategoriesTableAnnotationComposer,
+    $$CatalogCategoriesTableCreateCompanionBuilder,
+    $$CatalogCategoriesTableUpdateCompanionBuilder,
+    (
+      CatalogCategory,
+      BaseReferences<_$AppDatabase, $CatalogCategoriesTable, CatalogCategory>
+    ),
+    CatalogCategory,
+    PrefetchHooks Function()> {
+  $$CatalogCategoriesTableTableManager(
+      _$AppDatabase db, $CatalogCategoriesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CatalogCategoriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CatalogCategoriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CatalogCategoriesTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CatalogCategoriesCompanion(
+            id: id,
+            name: name,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String name,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CatalogCategoriesCompanion.insert(
+            id: id,
+            name: name,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$CatalogCategoriesTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $CatalogCategoriesTable,
+    CatalogCategory,
+    $$CatalogCategoriesTableFilterComposer,
+    $$CatalogCategoriesTableOrderingComposer,
+    $$CatalogCategoriesTableAnnotationComposer,
+    $$CatalogCategoriesTableCreateCompanionBuilder,
+    $$CatalogCategoriesTableUpdateCompanionBuilder,
+    (
+      CatalogCategory,
+      BaseReferences<_$AppDatabase, $CatalogCategoriesTable, CatalogCategory>
+    ),
+    CatalogCategory,
+    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -7420,4 +7809,6 @@ class $AppDatabaseManager {
       $$TillShiftsTableTableManager(_db, _db.tillShifts);
   $$TillCustomersTableTableManager get tillCustomers =>
       $$TillCustomersTableTableManager(_db, _db.tillCustomers);
+  $$CatalogCategoriesTableTableManager get catalogCategories =>
+      $$CatalogCategoriesTableTableManager(_db, _db.catalogCategories);
 }

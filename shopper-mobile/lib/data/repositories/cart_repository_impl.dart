@@ -47,7 +47,7 @@ class CartRepositoryImpl implements CartRepository {
       return Cart.empty();
     }
 
-    final products = await database.getAllProducts();
+    final products = await database.productsByIds(rows.map((r) => r.productId));
     final productById = {for (final p in products) p.id: p};
     final tenantDefaultVat = preferences != null ? await preferences!.getDefaultVatRate() : 0.0;
     final lineDecimals = await preferences?.getSaleLineDecimals() ?? 2;

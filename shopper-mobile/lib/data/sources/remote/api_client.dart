@@ -11,6 +11,7 @@ import '../../../domain/entities/auth_token.dart';
 import '../../../domain/entities/owner_shop.dart';
 import '../../../domain/entities/product.dart';
 import '../local/database/app_database.dart' show AppDatabase;
+import 'pos_catalog.dart';
 import '../local/preferences/app_preferences.dart';
 
 /// A request without an answer fails after this long, so no screen waits forever.
@@ -280,7 +281,7 @@ class ApiClient {
   }
 
   // POS Catalog Sync
-  Future<Either<Failure, List<Product>>> fetchPosCatalog() async {
+  Future<Either<Failure, PosCatalog>> fetchPosCatalog({String? since}) async {
     if (!await _isConnected()) {
       return const Left(NetworkFailure(kNoConnectionMessage));
     }
@@ -290,8 +291,9 @@ class ApiClient {
 
     try {
       final headers = await _getHeaders();
+      final url = Uri.parse('${await _base()}/tenant/pos/sync');
       final response = await client.get(
-        Uri.parse('${await _base()}/tenant/pos/sync'),
+        since == null ? url : url.replace(queryParameters: {'since': since}),
         headers: headers,
       ).timeout(kSlowRequestTimeout);
 
@@ -318,8 +320,11 @@ class ApiClient {
           final shop = data['shop'];
           if (shop is Map<String, dynamic>) await preferences.setShopPapers(shop);
           // An older server sends neither: keep what is there.
+          // An older server answers `since` with everything and no `removed`.
+          final removed = data['removed'];
+          final full = since == null || removed is! Map;
           final customers = data['customers'];
-          if (customers is List) await database?.replaceCustomers(customers);
+          if (customers is List) await database?.replaceCustomers(customers, whole: full);
           final limit = double.tryParse(data['cashier_discount_limit_pct']?.toString() ?? '');
           if (limit != null) await preferences.setDiscountLimit(limit);
           final note = int.tryParse(data['catalog_note_hours']?.toString() ?? '');
@@ -341,6 +346,7 @@ class ApiClient {
             }
           }
 
+          final categoryIds = <String, String>{};
           final now = DateTime.now();
           final rawProducts = (data['products'] as List?) ?? const [];
           final products = rawProducts.whereType<Map<String, dynamic>>().map((p) {
@@ -348,6 +354,7 @@ class ApiClient {
             // No product rate: leave it null so the cart uses the shop's default VAT rate.
             final taxRate = p['vat_rate_pct'] != null ? toDouble(p['vat_rate_pct']) : null;
             final categoryId = p['category_id']?.toString();
+            if (categoryId != null) categoryIds[p['id'].toString()] = categoryId;
             return Product(
               id: p['id'].toString(),
               sku: p['sku']?.toString(),
@@ -377,7 +384,20 @@ class ApiClient {
             );
           }).toList();
 
-          return Right(products);
+          List<String> removedIds(String key) => [
+                if (!full)
+                  for (final id in (removed[key] as List?) ?? const []) id.toString(),
+              ];
+          return Right(PosCatalog(
+            full: full,
+            products: products,
+            categoryIds: categoryIds,
+            categories: categoryMap,
+            removedProducts: removedIds('products'),
+            removedCategories: removedIds('categories'),
+            serverTime: data['server_time']?.toString(),
+            branchId: branchId,
+          ));
         },
       );
     } catch (e) {

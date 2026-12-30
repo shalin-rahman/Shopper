@@ -12,11 +12,15 @@ class GetProductsParams extends Equatable {
   final String? category;
   final String? searchQuery;
 
+  /// Download every product again.
+  final bool refreshAll;
+
   const GetProductsParams({
     this.limit,
     this.offset,
     this.category,
     this.searchQuery,
+    this.refreshAll = false,
   });
 
   /// Validates the get products parameters
@@ -27,9 +31,6 @@ class GetProductsParams extends Equatable {
     if (limit != null) {
       if (limit! <= 0) {
         validations.add(ValidationResult.invalid(['Limit must be greater than 0']));
-      }
-      if (limit! > 1000) {
-        validations.add(ValidationResult.invalid(['Limit cannot exceed 1000']));
       }
     }
 
@@ -60,7 +61,7 @@ class GetProductsParams extends Equatable {
   }
 
   @override
-  List<Object?> get props => [limit, offset, category, searchQuery];
+  List<Object?> get props => [limit, offset, category, searchQuery, refreshAll];
 }
 
 class GetProductsUseCase implements UseCase<List<Product>, GetProductsParams> {
@@ -81,6 +82,7 @@ class GetProductsUseCase implements UseCase<List<Product>, GetProductsParams> {
       offset: params.offset,
       category: params.category,
       searchQuery: params.searchQuery,
+      refreshAll: params.refreshAll,
     );
   }
 }

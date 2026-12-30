@@ -236,6 +236,12 @@ abstract class AppLocalizations {
   /// **'Refresh'**
   String get refresh;
 
+  /// No description provided for @refreshAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Download all products again'**
+  String get refreshAll;
+
   /// No description provided for @cartEmpty.
   ///
   /// In en, this message translates to:

@@ -676,7 +676,7 @@ void main() {
         'bn': {'name': 'রহিম স্টোর'},
       });
 
-      final products = result.getOrElse(() => throw AssertionError());
+      final products = result.getOrElse(() => throw AssertionError()).products;
       expect(products.length, 2);
 
       expect(products[0].nameEn, 'Green Tea');

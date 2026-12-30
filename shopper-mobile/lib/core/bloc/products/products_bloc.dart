@@ -47,10 +47,13 @@ class ProductsRefreshed extends ProductsEvent {
   /// The text in the search box, so a refresh keeps showing what was searched for.
   final String query;
 
-  const ProductsRefreshed({this.query = ''});
+  /// Download every product again, not only the changes.
+  final bool all;
+
+  const ProductsRefreshed({this.query = '', this.all = false});
 
   @override
-  List<Object?> get props => [query];
+  List<Object?> get props => [query, all];
 }
 
 // Repeats the search on newly saved products, without a loading state.
@@ -175,7 +178,7 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
 
   Future<void> _onProductsRefreshed(ProductsRefreshed event, Emitter<ProductsState> emit) {
     _query = event.query.trim();
-    return _load(emit, const GetProductsParams(), savedFirst: _query.isEmpty);
+    return _load(emit, GetProductsParams(refreshAll: event.all), savedFirst: _query.isEmpty);
   }
 
   Future<void> _onProductsSearched(ProductsSearched event, Emitter<ProductsState> emit) async {

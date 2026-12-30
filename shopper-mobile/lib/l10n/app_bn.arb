@@ -41,6 +41,7 @@
   "searchProducts": "পণ্য অনুসন্ধান করুন...",
   "noProductsFound": "কোনো পণ্য পাওয়া যায়নি",
   "refresh": "রিফ্রেশ করুন",
+  "refreshAll": "সব পণ্য আবার ডাউনলোড করুন",
   "signIn": "সাইন ইন",
   "shopCode": "দোকান কোড",
   "shopCodeHint": "যেমন: demo",

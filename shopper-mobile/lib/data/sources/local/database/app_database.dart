@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 
 part 'app_database.g.dart';
 
+@TableIndex(name: 'products_barcode', columns: {#barcode})
+@TableIndex(name: 'products_sku', columns: {#sku})
+@TableIndex(name: 'products_name', columns: {#nameEn})
 class Products extends Table {
   TextColumn get id => text()();
   TextColumn get nameEn => text()();
@@ -15,7 +18,8 @@ class Products extends Table {
   RealColumn get price => real()();
   RealColumn get costPrice => real().nullable()();
   RealColumn get sellPrice => real().nullable()();
-  TextColumn get category => text().nullable()();
+  TextColumn get category => text().nullable()(); // Its name
+  TextColumn get categoryId => text().nullable()();
   TextColumn get brand => text().nullable()();
   TextColumn get manufacturer => text().nullable()();
   TextColumn get imageUrl => text().nullable()();
@@ -160,13 +164,23 @@ class TillCustomers extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Products, CartItems, Orders, OrderItems, StockAdjustments, TillShifts, TillCustomers])
+/// Category names by id: a sync of changes only sends the products that changed.
+@DataClassName('CatalogCategory')
+class CatalogCategories extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [Products, CartItems, Orders, OrderItems, StockAdjustments, TillShifts, TillCustomers, CatalogCategories])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -210,7 +224,7 @@ class AppDatabase extends _$AppDatabase {
         // Version 7: Decimal quantities, packs, and who made the sale. The tables are copied, since
         // SQLite cannot change the type of a column.
         // ignore_for_file: experimental_member_use
-        await m.alterTable(TableMigration(products, newColumns: [products.allowDecimal, products.packs, products.variantGroup]));
+        await m.alterTable(TableMigration(products, newColumns: [products.allowDecimal, products.packs, products.variantGroup, products.categoryId]));
         await m.alterTable(TableMigration(cartItems, newColumns: [cartItems.pack]));
         await m.alterTable(TableMigration(orderItems, newColumns: [orderItems.pack]));
         await m.addColumn(orders, orders.soldBy);
@@ -238,6 +252,14 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 13) {
         await m.createTable(tillCustomers);
+      }
+      if (from < 14) {
+        // Version 14: A sync of changes only, and product search in the database.
+        if (from >= 7) await m.addColumn(products, products.categoryId);
+        await m.createTable(catalogCategories);
+        await m.createIndex(productsBarcode);
+        await m.createIndex(productsSku);
+        await m.createIndex(productsName);
       }
     },
   );
@@ -279,6 +301,86 @@ class AppDatabase extends _$AppDatabase {
       (delete(products)..where((tbl) => tbl.id.equals(id))).go();
 
   Future<void> clearProducts() => delete(products).go();
+
+  /// One page of the saved products by name. [searchQuery] is part of a name, maker, code or
+  /// barcode, or a whole pack barcode.
+  Future<List<Product>> queryProducts({
+    String? searchQuery,
+    String? category,
+    int? limit,
+    int? offset,
+  }) {
+    final query = select(products)..orderBy([(t) => OrderingTerm(expression: t.nameEn)]);
+    final wanted = category?.trim().toLowerCase() ?? '';
+    if (wanted.isNotEmpty) query.where((t) => t.category.lower().equals(wanted));
+    final text = searchQuery?.trim().toLowerCase() ?? '';
+    if (text.isNotEmpty) {
+      // instr, unlike LIKE, takes % and _ as they are written.
+      Expression<bool> has(Expression<String> column, String part) =>
+          FunctionCallExpression<int>('instr', [column.lower(), Variable<String>(part)]).isBiggerThanValue(0);
+      query.where((t) =>
+          has(t.nameEn, text) |
+          has(t.nameBn, text) |
+          has(t.brand, text) |
+          has(t.manufacturer, text) |
+          has(t.sku, text) |
+          has(t.barcode, text) |
+          has(t.packs, '"barcode":"$text"'));
+    }
+    // SQLite reads a limit of -1 as "no limit".
+    if (limit != null || offset != null) query.limit(limit ?? -1, offset: offset);
+    return query.get();
+  }
+
+  Future<List<Product>> productsByIds(Iterable<String> ids) async {
+    final wanted = ids.toSet().toList();
+    return [
+      for (var i = 0; i < wanted.length; i += 500)
+        ...await (select(products)..where((t) => t.id.isIn(wanted.skip(i).take(500)))).get(),
+    ];
+  }
+
+  Future<bool> hasProducts() async => (await (select(products)..limit(1)).get()).isNotEmpty;
+
+  /// Saves what a sync sent. [full] is the whole catalog; else only what changed or was removed.
+  Future<void> applyCatalog({
+    required bool full,
+    required List<ProductsCompanion> changed,
+    required Map<String, String> categories,
+    List<String> removedProducts = const [],
+    List<String> removedCategories = const [],
+  }) async {
+    await transaction(() async {
+      if (full) {
+        await delete(products).go();
+        await delete(catalogCategories).go();
+      }
+      final names = {for (final c in await select(catalogCategories).get()) c.id: c.name};
+      for (final entry in categories.entries) {
+        if (names[entry.key] == entry.value) continue;
+        await into(catalogCategories).insertOnConflictUpdate(
+            CatalogCategoriesCompanion.insert(id: entry.key, name: entry.value));
+        if (names.containsKey(entry.key)) {
+          await (update(products)..where((t) => t.categoryId.equals(entry.key)))
+              .write(ProductsCompanion(category: Value(entry.value)));
+        }
+        names[entry.key] = entry.value;
+      }
+      for (final id in removedCategories) {
+        names.remove(id);
+        await (delete(catalogCategories)..where((t) => t.id.equals(id))).go();
+        await (update(products)..where((t) => t.categoryId.equals(id)))
+            .write(const ProductsCompanion(categoryId: Value(null), category: Value(null)));
+      }
+      for (final id in removedProducts) {
+        await deleteProduct(id);
+      }
+      await insertProducts([
+        for (final p in changed)
+          p.categoryId.value == null ? p : p.copyWith(category: Value(names[p.categoryId.value])),
+      ]);
+    });
+  }
 
   // FTS Search
   Future<List<Product>> getVariants(String group) =>
@@ -417,6 +519,7 @@ class AppDatabase extends _$AppDatabase {
       await delete(orderItems).go();
       await clearOrders();
       await clearProducts();
+      await delete(catalogCategories).go();
       await delete(tillShifts).go();
       await delete(tillCustomers).go();
       await (keepUnsyncedAdjustments ? clearSyncedAdjustments() : clearAllAdjustments());
@@ -425,11 +528,11 @@ class AppDatabase extends _$AppDatabase {
 
   Future<List<TillCustomerRow>> customers() => select(tillCustomers).get();
 
-  /// [sent] is the whole list as the server sends it.
-  Future<void> replaceCustomers(List<dynamic> sent) async {
+  /// [sent] is the whole list as the server sends it, or only the changed ones when [whole] is false.
+  Future<void> replaceCustomers(List<dynamic> sent, {bool whole = true}) async {
     String text(Map<dynamic, dynamic> row, String key) => row[key]?.toString() ?? '';
     await transaction(() async {
-      await delete(tillCustomers).go();
+      if (whole) await delete(tillCustomers).go();
       await batch((b) => b.insertAll(
             tillCustomers,
             [

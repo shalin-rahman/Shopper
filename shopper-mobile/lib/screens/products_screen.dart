@@ -63,6 +63,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     return ShopperScreen(
       title: l10n.products,
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.cloud_sync_outlined),
+          tooltip: l10n.refreshAll,
+          onPressed: () =>
+              context.read<ProductsBloc>().add(ProductsRefreshed(query: _searchController.text, all: true)),
+        ),
+      ],
       body: ShopperColumn(
         spacing: kSpacing16,
         children: [

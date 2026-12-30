@@ -9,6 +9,7 @@ import '../sources/local/database/app_database.dart' as db;
 import '../sources/local/pack_json.dart';
 import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
+import '../sources/remote/pos_catalog.dart';
 
 final _random = Random.secure();
 
@@ -49,6 +50,7 @@ class ProductRepositoryImpl implements ProductRepository {
     int? offset,
     String? category,
     String? searchQuery,
+    bool refreshAll = false,
   }) async {
     try {
       // Send waiting stock changes first, such as those a manager's sign-in now allows.
@@ -56,74 +58,55 @@ class ProductRepositoryImpl implements ProductRepository {
       final sent = await syncAdjustments();
       final offline = sent.fold<Failure?>((f) => f is NetworkFailure ? f : null, (_) => null);
       // The server just did not answer: use the saved products instead of waiting a second time.
-      final remoteResult = offline != null
-          ? Left<Failure, List<Product>>(offline)
-          : await apiClient.fetchPosCatalog();
-
-      return await remoteResult.fold(
-        (failure) async {
-          if (failure is AuthFailure) {
-            return Left(failure);
-          }
-          // Fallback to local if network/server fails
-          final localProducts = await database.getAllProducts();
-          return Right(_filterLocal(
-            localProducts.map(_mapToEntity).toList(),
-            limit: limit,
-            offset: offset,
-            category: category,
-            searchQuery: searchQuery,
-          ));
-        },
-        (products) async {
-          // Cache products locally
-          await cacheProducts(products);
-          await preferences?.setCatalogTime(clock());
-          return Right(_filterLocal(
-            products,
-            limit: limit,
-            offset: offset,
-            category: category,
-            searchQuery: searchQuery,
-          ));
-        },
+      final failure = offline ?? await _download(refreshAll);
+      if (failure is AuthFailure) return Left(failure);
+      // A network or server failure leaves the saved products.
+      final rows = await database.queryProducts(
+        limit: limit,
+        offset: offset,
+        category: category,
+        searchQuery: searchQuery,
       );
+      return Right(rows.map(_mapToEntity).toList());
     } catch (e) {
       return Left(ServerFailure('Failed to get products: ${e.toString()}'));
     }
   }
 
-  List<Product> _filterLocal(
-    List<Product> items, {
-    int? limit,
-    int? offset,
-    String? category,
-    String? searchQuery,
-  }) {
-    Iterable<Product> filtered = items;
-    if (category != null && category.trim().isNotEmpty) {
-      final cat = category.trim().toLowerCase();
-      filtered = filtered.where((p) => (p.category ?? '').toLowerCase() == cat);
-    }
-    if (searchQuery != null && searchQuery.trim().isNotEmpty) {
-      final q = searchQuery.trim().toLowerCase();
-      filtered = filtered.where((p) =>
-          p.nameEn.toLowerCase().contains(q) ||
-          (p.nameBn ?? '').toLowerCase().contains(q) ||
-          (p.brand ?? '').toLowerCase().contains(q) ||
-          (p.manufacturer ?? '').toLowerCase().contains(q) ||
-          (p.sku ?? '').toLowerCase().contains(q) ||
-          (p.barcode ?? '').toLowerCase().contains(q) ||
-          p.packs.any((pack) => pack.barcode?.toLowerCase() == q));
-    }
-    if (offset != null && offset > 0) {
-      filtered = filtered.skip(offset);
-    }
-    if (limit != null && limit >= 0) {
-      filtered = filtered.take(limit);
-    }
-    return filtered.toList();
+  Future<void> _lastDownload = Future.value();
+
+  /// Downloads take turns, so that older changes cannot land on newer ones.
+  Future<Failure?> _download(bool refreshAll) {
+    final run = _lastDownload.then((_) => _fetchCatalog(refreshAll));
+    _lastDownload = run.then((_) {}, onError: (_) {});
+    return run;
   }
+
+  Future<Failure?> _fetchCatalog(bool refreshAll) async {
+    final last = preferences?.catalogSince;
+    final since = !refreshAll && await database.hasProducts() ? last?.since : null;
+    var result = await apiClient.fetchPosCatalog(since: since);
+    // Changes for another branch say nothing about the products and stock that did not change.
+    if (result.fold((_) => false, (c) => !c.full && c.branchId != last?.branch)) {
+      result = await apiClient.fetchPosCatalog();
+    }
+    return result.fold((failure) async => failure, (catalog) async {
+      await _saveCatalog(catalog);
+      await preferences?.setCatalogSince(catalog.serverTime, catalog.branchId);
+      await preferences?.setCatalogTime(clock());
+      return null;
+    });
+  }
+
+  Future<void> _saveCatalog(PosCatalog catalog) => database.applyCatalog(
+        full: catalog.full,
+        changed: [
+          for (final p in catalog.products) _toRow(p, categoryId: catalog.categoryIds[p.id]),
+        ],
+        categories: catalog.categories,
+        removedProducts: catalog.removedProducts,
+        removedCategories: catalog.removedCategories,
+      );
 
   @override
   Future<Either<Failure, Product>> getProductById(String id) async {
@@ -183,7 +166,7 @@ class ProductRepositoryImpl implements ProductRepository {
 
   @override
   Future<Either<Failure, void>> syncProducts() async {
-    return await getProducts(limit: 1000);
+    return await getProducts();
   }
 
   @override
@@ -196,39 +179,36 @@ class ProductRepositoryImpl implements ProductRepository {
   Future<Either<Failure, void>> cacheProducts(List<Product> products) async {
     await database.transaction(() async {
       await database.clearProducts();
-      await database.insertProducts(
-        products
-            .map(
-              (p) => db.ProductsCompanion(
-                id: Value(p.id),
-                nameEn: Value(p.nameEn),
-                nameBn: Value(p.nameBn),
-                barcode: Value(p.barcode),
-                sku: Value(p.sku),
-                price: Value(p.price),
-                sellPrice: Value(p.sellPrice),
-                category: Value(p.category),
-                brand: Value(p.brand),
-                manufacturer: Value(p.manufacturer),
-                size: Value(p.size),
-                color: Value(p.color),
-                variantGroup: Value(p.variantGroup),
-                stockQuantity: Value(p.stockQuantity),
-                isActive: Value(p.isActive),
-                isTaxable: Value(p.isTaxable),
-                taxRate: Value(p.taxRate),
-                unit: Value(p.unit),
-                allowDecimal: Value(p.allowDecimal),
-                packs: Value(packsToText(p.packs)),
-                createdAt: Value(p.createdAt),
-                updatedAt: Value(p.updatedAt),
-              ),
-            )
-            .toList(),
-      );
+      await database.insertProducts([for (final p in products) _toRow(p)]);
     });
     return const Right(null);
   }
+
+  db.ProductsCompanion _toRow(Product p, {String? categoryId}) => db.ProductsCompanion(
+        id: Value(p.id),
+        nameEn: Value(p.nameEn),
+        nameBn: Value(p.nameBn),
+        barcode: Value(p.barcode),
+        sku: Value(p.sku),
+        price: Value(p.price),
+        sellPrice: Value(p.sellPrice),
+        category: Value(p.category),
+        categoryId: Value(categoryId),
+        brand: Value(p.brand),
+        manufacturer: Value(p.manufacturer),
+        size: Value(p.size),
+        color: Value(p.color),
+        variantGroup: Value(p.variantGroup),
+        stockQuantity: Value(p.stockQuantity),
+        isActive: Value(p.isActive),
+        isTaxable: Value(p.isTaxable),
+        taxRate: Value(p.taxRate),
+        unit: Value(p.unit),
+        allowDecimal: Value(p.allowDecimal),
+        packs: Value(packsToText(p.packs)),
+        createdAt: Value(p.createdAt),
+        updatedAt: Value(p.updatedAt),
+      );
 
   @override
   Stream<List<Product>> watchLocalProducts() {

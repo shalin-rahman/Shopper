@@ -20,6 +20,8 @@ class AppPreferences {
   static const String _discountLimitKey = 'cashier_discount_limit_pct';
   static const String _buyerNumberFromKey = 'buyer_number_from';
   static const String _catalogTimeKey = 'catalog_time';
+  static const String _catalogSinceKey = 'catalog_since';
+  static const String _catalogSinceBranchKey = 'catalog_since_branch';
   static const String _catalogNoteHoursKey = 'catalog_note_hours';
   static const String _catalogWarnHoursKey = 'catalog_warn_hours';
   static const String _phoneSaleDaysKey = 'phone_sale_days';
@@ -54,6 +56,7 @@ class AppPreferences {
     // Another shop: its products were never downloaded here.
     if (trimmed != _sharedPreferences.getString(_tenantCodeKey)) {
       await _sharedPreferences.remove(_catalogTimeKey);
+    await setCatalogSince(null, null);
       await _clearPhoneSales();
     }
     if (trimmed.isEmpty) {
@@ -142,6 +145,27 @@ class AppPreferences {
 
   Future<void> setCatalogTime(DateTime time) async {
     await _sharedPreferences.setString(_catalogTimeKey, time.toUtc().toIso8601String());
+  }
+
+  /// The server's time of the last download of the catalog and the branch it was for;
+  /// null when the next download must be a full one.
+  ({String since, String? branch})? get catalogSince {
+    final since = _sharedPreferences.getString(_catalogSinceKey);
+    if (since == null) return null;
+    return (since: since, branch: _sharedPreferences.getString(_catalogSinceBranchKey));
+  }
+
+  Future<void> setCatalogSince(String? since, String? branch) async {
+    if (since == null) {
+      await _sharedPreferences.remove(_catalogSinceKey);
+    } else {
+      await _sharedPreferences.setString(_catalogSinceKey, since);
+    }
+    if (branch == null) {
+      await _sharedPreferences.remove(_catalogSinceBranchKey);
+    } else {
+      await _sharedPreferences.setString(_catalogSinceBranchKey, branch);
+    }
   }
 
   /// After this many hours the till shows how old its prices are.

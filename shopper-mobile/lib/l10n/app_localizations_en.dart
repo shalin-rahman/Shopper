@@ -78,6 +78,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get refresh => 'Refresh';
 
   @override
+  String get refreshAll => 'Download all products again';
+
+  @override
   String get cartEmpty => 'Your cart is empty';
 
   @override

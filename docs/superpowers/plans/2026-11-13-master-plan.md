@@ -49,7 +49,7 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | [V22](sessions/V22.md) | Mobile: data on the phone | V10 | todo |  |
 | V23 | DB+API: long lists in pages, no query per row, indexes | U13, U14 | done | 2026-12-29, migration 076; release with V24 and V25. |
 | V24 | Web: paged lists and search on the server | V23 | done | 2026-12-29; release with V23 and V25. |
-| [V25](sessions/V25.md) | Mobile: a shop with many products | V23, V14, V22 | todo |  |
+| [V25](sessions/V25.md) | Mobile: a shop with many products | V23, V14, V22 | done | 2026-12-30; release with V23 and V24. A sale the server refuses leaves local stock reduced until "refresh all". |
 | [V26](sessions/V26.md) | API+infra: load check and server size | V23, V15 | todo |  |
 | [V27](sessions/V27.md) | API+web+infra: smaller audit findings | V9, V18 | todo |  |
 | V28 | Web: Angular 19 or later (before 2027-03-28) | V11 | done | 2026-12-29, Angular 21. |
