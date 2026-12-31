@@ -89,6 +89,10 @@ void main() {
 
   /// Credit needs a customer.
   Future<void> nameBuyer(WidgetTester tester) async {
+    if (find.byKey(const Key('customer-name')).evaluate().isEmpty) {
+      await tester.tap(find.byKey(const Key('customer-fold')));
+      await tester.pump();
+    }
     for (final (key, text) in [('customer-name', 'Karim'), ('customer-phone', '01711000000')]) {
       await tester.enterText(
           find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText), matchRoot: true), text);
@@ -300,5 +304,49 @@ void main() {
     clearInteractions(orders);
     await tester.tap(find.text(l10n.retry));
     verify(() => orders.add(const OrdersSyncRequested())).called(1);
+  });
+
+  testWidgets('payment is first, customer and notes are folded, and Place order stays in view', (tester) async {
+    final l10n = await pump(tester, const CheckoutScreen(), lang: 'bn');
+    tester.view.physicalSize = const Size(360, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    final button = tester.getRect(find.text(l10n.placeOrder));
+    expect(button.bottom, lessThanOrEqualTo(640));
+    expect(button.top, greaterThan(0));
+    expect(find.byKey(const Key('customer-name')), findsNothing);
+    expect(find.text(l10n.specialInstructions), findsNothing);
+  });
+
+  testWidgets('credit opens the customer by itself', (tester) async {
+    final l10n = await pump(tester, const CheckoutScreen());
+    expect(find.byKey(const Key('customer-name')), findsNothing);
+
+    await tester.tap(find.text(l10n.payCredit));
+    await tester.pump();
+    expect(find.byKey(const Key('customer-name')), findsOneWidget);
+  });
+
+  testWidgets('the amount received is selected, and there are quick amounts from the total up', (tester) async {
+    await pump(tester, const CheckoutScreen());
+    final field = find.descendant(of: money, matching: find.byType(EditableText));
+
+    await tester.ensureVisible(money);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    final text = tester.widget<EditableText>(field).controller;
+    expect(text.selection, TextSelection(baseOffset: 0, extentOffset: text.text.length));
+
+    // The bill is 800.
+    expect(find.byKey(const Key('received-500')), findsNothing);
+    await tester.tap(find.byKey(const Key('received-1000')));
+    await tester.pump();
+    expect(text.text, '1000.00');
+    await tester.tap(find.byKey(const Key('received-exact')));
+    await tester.pump();
+    expect(text.text, '800.00');
   });
 }

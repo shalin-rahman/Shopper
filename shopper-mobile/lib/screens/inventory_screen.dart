@@ -89,6 +89,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     Text(l10n.adjustStock, style: kHeadline6.copyWith(fontWeight: FontWeight.w900)),
                     IconButton(
                       icon: const Icon(Icons.close),
+                      tooltip: l10n.close,
                       onPressed: () => Navigator.pop(modalContext),
                     ),
                   ],
@@ -139,6 +140,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
+                          tooltip: l10n.decreaseQuantity,
                           onPressed: quantity > 1 ? () => setState(() => quantity = roundQty(quantity - 1)) : null,
                         ),
                         InkWell(
@@ -165,6 +167,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.add_circle_outline, color: Colors.green),
+                          tooltip: l10n.increaseQuantity,
                           onPressed: () => setState(() => quantity = roundQty(quantity + 1)),
                         ),
                       ],

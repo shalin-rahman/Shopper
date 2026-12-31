@@ -27,6 +27,17 @@ class _ProductsScreenState extends State<ProductsScreen> {
     context.read<ProductsBloc>().add(const ProductsLoaded());
   }
 
+  bool _hidden = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A kept tab shown again reads what changed meanwhile, for the same search.
+    final shown = TickerMode.valuesOf(context).enabled;
+    if (shown && _hidden) context.read<ProductsBloc>().add(ProductsRefreshed(query: _searchController.text));
+    _hidden = !shown;
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -43,6 +54,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
     context.read<CartBloc>().add(
           ItemAddedToCart(productId: product.id, quantity: quantity),
         );
+    // Added from a search: the next one is searched for from empty.
+    if (_searchController.text.isNotEmpty) {
+      _searchController.clear();
+      _onSearchChanged('');
+      setState(() {}); // takes the clear button off the search bar
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('${productName(l10n, product)} — ${l10n.cart}'),
@@ -77,10 +94,22 @@ class _ProductsScreenState extends State<ProductsScreen> {
           // Search Bar
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: kSpacing16),
-            child: ShopperSearchBar(
-              controller: _searchController,
-              hintText: l10n.searchProducts,
-              onChanged: _onSearchChanged,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ShopperSearchBar(
+                    controller: _searchController,
+                    hintText: l10n.searchProducts,
+                    onChanged: _onSearchChanged,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('products-scan'),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  tooltip: l10n.scanProduct,
+                  onPressed: () => Navigator.pushNamed(context, AppRouter.scan),
+                ),
+              ],
             ),
           ),
 

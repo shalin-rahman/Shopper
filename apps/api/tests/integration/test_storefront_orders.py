@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from decimal import Decimal
 from uuid import uuid4
 
+from services import storefront_orders
 from tests.integration.test_pos_e2e import live_settings  # noqa: F401
 from tests.integration.test_role_matrix import _staff, needs_db
 from tests.integration.test_sale_integrity import _product, shop  # noqa: F401
@@ -101,6 +103,33 @@ async def test_one_phone_cannot_pile_up_orders(shop):  # noqa: F811
     assert (await client.post(f"{T}/orders/{one}/reject")).json()["status"] == "rejected"
     assert (await client.post(f"{T}/orders/{one}/accept")).status_code == 409
     assert (await _place(client, _body(product))).status_code == 201
+
+
+@needs_db
+async def test_two_phones_cannot_pass_the_shop_limit_together(shop, monkeypatch):  # noqa: F811
+    client, db, tenant = shop
+    product = await _selling(client, db, tenant)
+    await db.execute(
+        """
+        INSERT INTO tenant_data.storefront_orders
+            (tenant_id, request_id, customer_name, phone, fulfilment, lines, prices_include_vat, total)
+        SELECT $1, gen_random_uuid(), 'Waiting', '0180000' || n, 'pickup', '[]'::jsonb, FALSE, 1
+        FROM generate_series(1, 99) AS n
+        """,
+        tenant,
+    )
+    lines = storefront_orders._order_lines
+
+    async def slow_lines(*args):
+        # Holds each order between counting the waiting ones and adding itself.
+        await asyncio.sleep(0.5)
+        return await lines(*args)
+
+    monkeypatch.setattr(storefront_orders, "_order_lines", slow_lines)
+    both = await asyncio.gather(
+        *[_place(client, _body(product, phone=phone)) for phone in ("01711000001", "01711000002")]
+    )
+    assert sorted(r.status_code for r in both) == [201, 429], [r.text for r in both]
 
 
 @needs_db

@@ -39,6 +39,7 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 **Whole Compose stack:** use a throwaway project (`-p`), an `--env-file` and an override that moves the ports (`!override`); set `SHOPPER_POSTGRES_DB=shopper_verify`, both database URLs (registration needs `SHOPPER_MIGRATE_DATABASE_URL`) and `down -v` after.
 
 **Other:** backups, `bash infra/backup/test.sh <image>`. Render image, `infra/render/smoke.sh` in Git Bash **without** `MSYS_NO_PATHCONV`, else "the app did not start". CI results: the public GitHub REST API (job logs need sign-in).
+- A till widget test that reports a `RenderFlex` overflow does not name the widget through `takeException()`: set `FlutterError.onError` around the `pump` to print the details.
 - **Till in a browser** (desk check, no phone): `flutter build web --profile --no-web-resources-cdn --dart-define=SHOPPER_API_URL=<local API>` (release needs https; API on the scratch DB with `ALLOW_TENANT_OVERRIDE=true` and CORS for the page). In agent-browser, `document.querySelector('flt-semantics-placeholder')?.click()` gives refs. Sync runs on a connectivity change (`set offline on`/`off`) or "Sync now"; restarting the API does not trigger it. Camera, printer and app close need a phone.
 
 ## Traps in the code

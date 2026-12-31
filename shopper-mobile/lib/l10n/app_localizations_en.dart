@@ -447,6 +447,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncNow => 'Sync now';
 
   @override
+  String get increaseQuantity => 'Increase quantity';
+
+  @override
+  String get decreaseQuantity => 'Decrease quantity';
+
+  @override
+  String get clearSearch => 'Clear search';
+
+  @override
+  String get serverUnreachable => 'Server cannot be reached';
+
+  @override
+  String salesWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sales waiting to be sent',
+      one: '1 sale waiting to be sent',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get navHome => 'Home';
 
   @override
@@ -839,4 +862,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get priceThisSaleOnly =>
       'For this sale only. The product keeps its price.';
+
+  @override
+  String get amountExact => 'Exact amount';
+
+  @override
+  String get showPassword => 'Show password';
+
+  @override
+  String get hidePassword => 'Hide password';
+
+  @override
+  String get weight250g => '250 g';
+
+  @override
+  String get weight500g => '500 g';
+
+  @override
+  String get weight1kg => '1 kg';
 }

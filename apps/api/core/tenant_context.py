@@ -55,19 +55,8 @@ async def tenant_transaction(
     
     async with pool.acquire() as conn:
         async with conn.transaction():
-            # Choose isolation strategy based on configuration
-            from core.config import get_settings
-            settings = get_settings()
-            if settings.tenant_isolation_mode == "schema":
-                # Assume a schema named after the tenant UUID exists
-                schema_name = f"tenant_{tenant_id}"
-                await conn.execute(f'SET search_path = "{schema_name}"')
-            else:
-                # Default RLS approach
-                await conn.execute(
-                    "SELECT set_config('app.tenant_id', $1, true)",
-                    str(tenant_id),
-                )
+            # Row security reads this.
+            await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant_id))
             # The audit trigger reads this. Local to the transaction, so the next request on
             # this connection does not inherit it; without a staff member it logs "system".
             staff_id = getattr(request.state, "staff_id", None)

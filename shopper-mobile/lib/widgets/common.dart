@@ -42,6 +42,7 @@ class ShopperAppBar extends StatelessWidget implements PreferredSizeWidget {
           (showBackButton && Navigator.canPop(context)
               ? IconButton(
                   icon: const Icon(Icons.arrow_back),
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                   onPressed: onBackPressed ?? () => Navigator.of(context).pop(),
                 )
               : null),
@@ -377,6 +378,7 @@ class ShopperQuantitySelector extends StatelessWidget {
               ? () => onChanged(quantity - 1)
               : null,
           icon: const Icon(Icons.remove),
+          tooltip: AppLocalizations.of(context)?.decreaseQuantity,
           style: IconButton.styleFrom(
             backgroundColor: kSurfaceColor,
             foregroundColor: quantity > minQuantity ? kPrimaryColor : Colors.grey,
@@ -403,6 +405,7 @@ class ShopperQuantitySelector extends StatelessWidget {
               ? () => onChanged(quantity + 1)
               : null,
           icon: const Icon(Icons.add),
+          tooltip: AppLocalizations.of(context)?.increaseQuantity,
           style: IconButton.styleFrom(
             backgroundColor: kSurfaceColor,
             foregroundColor: quantity < maxQuantity ? kPrimaryColor : Colors.grey,

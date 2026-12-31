@@ -45,7 +45,7 @@ class RefusedAdjustmentsNotice extends StatelessWidget {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.loadStats, this.loadShopCode, this.loadRole, this.download, this.changes});
+  const HomeScreen({super.key, this.loadStats, this.loadShopCode, this.loadRole, this.download, this.changes, this.onNewSale});
 
   // Tests pass these; the app reads the local database and preferences.
   final Future<HomeStats> Function()? loadStats;
@@ -57,6 +57,9 @@ class HomeScreen extends StatefulWidget {
 
   /// Fires when the saved sales or products change.
   final Stream<void>? changes;
+
+  /// Opens the Products tab of the screen this one is on.
+  final VoidCallback? onNewSale;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -244,7 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         Row(
           children: [
-            Expanded(child: _buildActionChip(l10n.homeNewSale, Icons.add_shopping_cart, kPrimaryColor)),
+            Expanded(child: _buildActionChip(l10n.homeNewSale, Icons.add_shopping_cart, kPrimaryColor, onTap: widget.onNewSale)),
             const SizedBox(width: kSpacing12),
             Expanded(
               child: _buildActionChip(

@@ -119,6 +119,7 @@ Moved from the [master plan](2026-11-13-master-plan.md). History only: nothing h
 | V30 | DB+API+web+mobile: VAT after the bill discount (before a VAT-registered shop) | V10 | done | 2026-12-30, the discount is shared over the lines before VAT; migration 077. |
 | V31 | DB+API+web+mobile: VAT forms, 6.3 on the receipt and its address, set per shop (before a VAT-registered shop) | V29, V30 | done | 2026-12-30, three shop settings and the 6.2.1 book; migration 078. |
 | V32 | DB+API+web: VAT when an advance is received (before a VAT-registered shop) | V30, V31 | done | 2026-12-31, migration 082, not released (D53). Money with no sale named gets no VAT; V3 confirms. |
+| V33 | API: refuse schema mode, one lock per shop for web orders | none | done | 2026-12-31: API unit 1015, integration 555 passed, 0 skipped; ruff clean. The race test slows `_order_lines`, else it passes on the old code too. |
 
 ## P0. Commit pending work, sync docs and agent memory (done 2026-11-13)
 
@@ -4091,3 +4092,57 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 **Tests:** none (docs only).
 
 **Done 2026-12-31:** requirement statuses, the signing-key line and the latest run brought up to date; the 2026-12-31 review moved to `docs/archive/`, with every review listed in `docs/archive/reviews.md`.
+
+# V33. API: refuse schema mode, one lock per shop for web orders
+
+**Needs:** none. **Files:** `apps/api/core/config.py`; `apps/api/core/tenant_context.py`; `apps/api/services/storefront_orders.py`; `apps/api/tests/unit/test_config_security.py`; `apps/api/tests/integration/test_storefront_orders.py`.
+
+**Read first:** `tenant_transaction` in `tenant_context.py`; the validators in `config.py`; `place_order`. Test to copy: one refusal in `test_config_security.py`.
+
+**Facts (2026-12-31):** `tenant_isolation_mode="schema"` sets only `search_path`, never `app.tenant_id`, and no per-shop schema is created, so RLS denies every shop query (fails closed, no leak). `place_order` takes an advisory lock per phone, so orders from different phones can pass `MAX_OPEN_PER_SHOP` together.
+
+**Rules**
+1. The API does not start unless `tenant_isolation_mode` is `rls`. Remove the schema branch.
+2. The advisory lock in `place_order` is keyed by the shop, not the phone.
+
+**Tests:** `schema` is refused at start; with 99 open orders, two at once from different phones give one order and one 429.
+
+# V35. Mobile: button labels, tabs keep their state, offline and waiting sales
+
+**Needs:** none. **Files:** `lib/navigation/app_router.dart`; the screens and widgets with an `IconButton`; `lib/data/sources/local/database/app_database.dart`; `lib/core/bloc/orders/orders_bloc.dart`; both `.arb` files; `test/screens/`, `test/widgets/` (all in `shopper-mobile/`); both user manuals.
+
+**Read first:** `MainNavigation` in `app_router.dart`; the unsynced count in `app_database.dart`; how `orders_bloc.dart` ends a sync. Test to copy: one in `test/screens/`.
+
+**Facts (2026-12-31):** several of the 17 `IconButton`s have no tooltip. `MainNavigation` builds only the selected screen, so search text, filters and scroll are lost on a tab change. The only banner is for offline-only sign-in; waiting and refused sales show only in the daily sales register.
+
+**Rules**
+1. Every icon-only button has a tooltip in both languages.
+2. A tab is built at its first visit and then kept. A tab that loads data when opened still shows new data after a sale or a sync.
+3. The main screen says when the server cannot be reached and how many sales wait to be sent. Tapping it starts a sync. With nothing waiting and the server reachable, nothing shows.
+4. An automatic sync stays quiet: no dialog or snackbar is added.
+
+**Tests:** each icon button has a tooltip; search text survives a tab change; the count shows with a waiting sale and goes after sync; `flutter test`, `flutter analyze`.
+
+**Done 2026-12-31:** tooltips on all 9 icon buttons; tabs built at first visit and kept; a bar shows waiting sales and an unreachable server. Mobile 262 passed, analyze clean. The server is known to be down from the phone's network or a failed sync only: with nothing waiting and the server down, nothing shows. Phone check not run.
+
+# V37. Mobile: a sale with less typing and fewer taps
+
+**Needs:** V35 (tabs keep their state). **Files:** `screens/home_screen.dart`, `navigation/app_router.dart`, `screens/checkout_screen.dart`, `screens/scan_screen.dart`, `screens/products_screen.dart`, `screens/login_screen.dart`, `widgets/quantity_pad.dart`, `widgets/buttons.dart`; both `.arb` files; `test/screens/`, `test/widgets/` (all in `shopper-mobile/`); both user manuals.
+
+**Read first:** `MainNavigation` in `app_router.dart`; the build method of one screen at a time. Test to copy: `test/screens/checkout_change_test.dart`.
+
+**Facts (2026-12-31, from reading the code):** the home "New sale" chip has no `onTap`. Checkout shows customer, discount, payment, notes, then "Place order" at the end of the scroll; "amount received" holds the total, not selected. Scan needs "Add" for each item and has no way to the cart; `_add` clears `_last`, so the same tag is read again at once. Product search keeps its text after an add and has no scan button. `quantity_pad.dart` does not select an existing quantity and has no quick weights. Login fields have no keyboard next/done; `ShopperInputField` has no parameter for it.
+
+**Parts (do one at a time)**
+1. "New sale" opens the Products tab of the same main screen.
+2. Checkout: payment first, "Place order" always visible; customer and notes folded, opened by itself when credit or a buyer number needs it. "Amount received" is selected on focus, with buttons for the exact total, 500 and 1000 (a button below the total is not shown).
+3. Scan: a found product or pack is added at once (a weighed one opens the pad); one with several variants still waits for a choice. The camera does not add the same code again until it has not been seen for 2 seconds (so `_add` no longer clears `_last` for a camera read); a typed code is always added. A button with the cart total opens the cart.
+4. Products: search clears after an add from search; a scan button beside it.
+5. Quantity pad: an existing quantity is selected; for weighed units, 250 g, 500 g and 1 kg buttons (quantity mode only).
+6. Login: Enter goes to the next field and the last one signs in; a show-password button.
+
+**Rules:** money stays in `core/money.dart`. Sale rules do not change: the same checks and dialogs run. New strings in both languages; check large Bangla text does not push "Place order" off.
+
+**Tests:** one for each part; `flutter test`, `flutter analyze`.
+
+**Done 2026-12-31:** Built as written; 274 mobile tests passed, analyze clean. In Scan, a product with packs is added at once when there is nothing to choose (scan the pack's own barcode for a pack). Litre and metre units have no weight buttons. Not checked on a phone.

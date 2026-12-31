@@ -285,6 +285,20 @@ void main() {
     await sub.cancel();
   });
 
+  test('a failed send marks the server unreachable until a sync gets through', () async {
+    await storeSale('a');
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+        .thenAnswer((_) async => const Left(NetworkFailure(kNoConnectionMessage)));
+    bloc.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    expect(bloc.serverUnreachable.value, isTrue);
+
+    answer({'synced_local_ids': <String>['a'], 'rejected': <dynamic>[]});
+    bloc.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    expect(bloc.serverUnreachable.value, isFalse);
+  });
+
   test('an automatic sync that sends sales gives no loading state', () async {
     await storeSale('a');
     answer({'synced_local_ids': ['a'], 'rejected': <dynamic>[]});

@@ -174,6 +174,8 @@ class ShopperInputField extends StatelessWidget {
   final FormFieldValidator<String>? validator;
   final Widget? prefixIcon;
   final Widget? suffixIcon;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
 
   const ShopperInputField({
     super.key,
@@ -187,6 +189,8 @@ class ShopperInputField extends StatelessWidget {
     this.validator,
     this.prefixIcon,
     this.suffixIcon,
+    this.textInputAction,
+    this.onSubmitted,
   });
 
   @override
@@ -204,6 +208,8 @@ class ShopperInputField extends StatelessWidget {
             obscureText: obscureText,
             keyboardType: keyboardType,
             onChanged: onChanged,
+            textInputAction: textInputAction,
+            onFieldSubmitted: onSubmitted,
             validator: validator,
             style: kBodyMedium.copyWith(color: kOnSurfaceColor),
             decoration: InputDecoration(

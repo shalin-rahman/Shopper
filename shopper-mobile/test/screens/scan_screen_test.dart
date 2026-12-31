@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
+import 'package:shopper_mobile/domain/entities/cart.dart';
 import 'package:shopper_mobile/domain/entities/product.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import 'package:shopper_mobile/screens/scan_screen.dart';
@@ -51,84 +52,114 @@ void main() {
         createdAt: DateTime(2026), updatedAt: DateTime(2026),
       );
 
-  Future<List<ItemAddedToCart>> scanAndAdd(
-    WidgetTester tester, Product product, String code, {Future<void> Function()? before, Future<void> Function()? after,
-  }) async {
+  _MockCartBloc cartBloc({double? total}) {
     final bloc = _MockCartBloc();
-    when(() => bloc.state).thenReturn(CartInitial());
-    await tester.pumpWidget(BlocProvider<CartBloc>.value(
-      value: bloc,
-      child: MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ScanScreen(
-          camera: false,
-          findProducts: (_) async => [product],
-          findVariants: (_) async => [shirt('s', 'M'), shirt('l', 'L')],
+    final now = DateTime(2026);
+    when(() => bloc.state).thenReturn(total == null
+        ? CartInitial()
+        : CartLoadSuccess(Cart(
+            id: 'c', createdAt: now, updatedAt: now,
+            items: [CartItem(id: 'i', product: _rice, quantity: 1, unitPrice: total, addedAt: now)],
+          )));
+    return bloc;
+  }
+
+  Future<void> pumpScan(WidgetTester tester, CartBloc bloc, Product product) => tester.pumpWidget(
+        BlocProvider<CartBloc>.value(
+          value: bloc,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routes: {'/cart': (_) => const Text('the cart')},
+            home: ScanScreen(
+              camera: false,
+              findProducts: (code) async => code == 'NOPE' ? <Product>[] : [product],
+              findVariants: (_) async => [shirt('s', 'M'), shirt('l', 'L')],
+            ),
+          ),
         ),
-      ),
-    ));
+      );
+
+  Future<void> typeCode(WidgetTester tester, String code) async {
     await tester.enterText(find.byType(TextField), code);
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    await before?.call();
-    await tester.tap(find.text('Add to sale'));
-    await tester.pumpAndSettle();
-    await after?.call();
-    return verify(() => bloc.add(captureAny())).captured.cast<ItemAddedToCart>();
   }
 
-  testWidgets('the card shows size and colour, and another variant can be chosen', (tester) async {
-    expect(await scanAndAdd(tester, shirt('s', 'M'), 'SHIRT-M', before: () async {
-      await tester.tap(find.widgetWithText(ChoiceChip, 'L, Blue'));
-      await tester.pumpAndSettle();
-      expect(find.text('Shirt (L)'), findsOneWidget);
-    }), [const ItemAddedToCart(productId: 'l', quantity: 1)]);
+  List<ItemAddedToCart> added(_MockCartBloc bloc) =>
+      verify(() => bloc.add(captureAny())).captured.cast<ItemAddedToCart>();
+
+  testWidgets('a found product is added at once, and typed again is added again', (tester) async {
+    final bloc = cartBloc();
+    await pumpScan(tester, bloc, _rice);
+    await typeCode(tester, 'STDRIC001');
+    await typeCode(tester, 'STDRIC001');
+    expect(added(bloc), List.filled(2, const ItemAddedToCart(productId: 'p1', quantity: 1)));
+    expect(find.text('Add to sale'), findsNothing);
   });
 
-  testWidgets('the code on a box adds the box, and the piece can be chosen instead', (tester) async {
-    expect(await scanAndAdd(tester, soap, 'BOX24', before: () async {
-      expect(find.text('৳130.00'), findsOneWidget);
-      expect(find.text('box (24 pcs)'), findsOneWidget);
-    }), [const ItemAddedToCart(productId: 'p2', quantity: 1, packId: 'k1')]);
-
-    expect(await scanAndAdd(tester, soap, 'BOX24', before: () async {
-      await tester.tap(find.widgetWithText(ChoiceChip, 'pcs'));
-      await tester.pumpAndSettle();
-      expect(find.text('৳6.00'), findsOneWidget);
-    }), [const ItemAddedToCart(productId: 'p2', quantity: 1)]);
+  testWidgets('the code on a box adds the box', (tester) async {
+    final bloc = cartBloc();
+    await pumpScan(tester, bloc, soap);
+    await typeCode(tester, 'BOX24');
+    expect(added(bloc), [const ItemAddedToCart(productId: 'p2', quantity: 1, packId: 'k1')]);
   });
 
-  testWidgets('weighed goods ask for a quantity, or for the money to spend', (tester) async {
-    expect(await scanAndAdd(tester, loose, 'DAL', after: () async {
-      await tester.tap(find.text('Taka'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('quantity-pad')), '৫০');
-      await tester.pump();
-      expect(find.text('0.559 kg = ৳50.03'), findsOneWidget);
-      await tester.tap(find.text('Confirm'));
-      await tester.pumpAndSettle();
-    }), [const ItemAddedToCart(productId: 'p3', quantity: 0.559)]);
+  testWidgets('a product with variants waits for a choice', (tester) async {
+    final bloc = cartBloc();
+    await pumpScan(tester, bloc, shirt('s', 'M'));
+    await typeCode(tester, 'SHIRT-M');
+    verifyNever(() => bloc.add(any()));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'L, Blue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shirt (L)'), findsOneWidget);
+    await tester.tap(find.text('Add to sale'));
+    await tester.pumpAndSettle();
+    expect(added(bloc), [const ItemAddedToCart(productId: 'l', quantity: 1)]);
+  });
+
+  testWidgets('weighed goods open the pad, for a quantity or the money to spend', (tester) async {
+    final bloc = cartBloc();
+    await pumpScan(tester, bloc, loose);
+    await typeCode(tester, 'DAL');
+    await tester.tap(find.text('Taka'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('quantity-pad')), '৫০');
+    await tester.pump();
+    expect(find.text('0.559 kg = ৳50.03'), findsOneWidget);
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(added(bloc), [const ItemAddedToCart(productId: 'p3', quantity: 0.559)]);
+  });
+
+  test('the camera takes a code again only after it was not seen for 2 seconds', () {
+    final gate = CameraGate();
+    final start = DateTime(2026);
+    bool see(String code, int ms) => gate.allows(code, start.add(Duration(milliseconds: ms)));
+
+    expect(see('A', 0), isTrue);
+    expect(see('A', 1500), isFalse);
+    expect(see('B', 1600), isTrue);
+    expect(see('A', 3000), isFalse);
+    expect(see('A', 5100), isTrue);
+  });
+
+  testWidgets('a button with the cart total opens the cart', (tester) async {
+    await pumpScan(tester, cartBloc(total: 130), _rice);
+    expect(find.text('৳130.00'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('scan-cart')));
+    await tester.pumpAndSettle();
+    expect(find.text('the cart'), findsOneWidget);
   });
 
   testWidgets('shows the product for a typed code, or says it is unknown', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: ScanScreen(camera: false, findProducts: (_) async => [_rice]),
-    ));
-
-    await tester.enterText(find.byType(TextField), 'STDRIC001');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(find.text('Miniket rice'), findsOneWidget);
-    expect(find.text('৳72.50'), findsOneWidget);
-    expect(find.text('Chashi · Square Food & Beverage'), findsOneWidget);
+    await pumpScan(tester, cartBloc(), shirt('s', 'M'));
+    await typeCode(tester, 'SHIRT-M');
+    expect(find.text('Shirt (M)'), findsOneWidget);
+    expect(find.text('৳500.00'), findsOneWidget);
     expect(find.text('Add to sale'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'NOPE');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
+    await typeCode(tester, 'NOPE');
     expect(find.text('Add to sale'), findsNothing);
     expect(find.textContaining('NOPE'), findsWidgets);
   });

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from typing import Literal
 
 import bcrypt
 from pydantic import Field, field_validator, model_validator
@@ -26,7 +27,8 @@ class Settings(BaseSettings):
     )
 
     testing: bool = False
-    tenant_isolation_mode: str = "rls"  # rls or schema
+    # Row security is the only isolation there is; any other value stops the start.
+    tenant_isolation_mode: Literal["rls"] = "rls"
     integration_test: bool = False
     database_url: str = "postgresql://shopper_app:shopper_app_change_me@localhost:5432/shopper"
     migrate_database_url: str | None = None

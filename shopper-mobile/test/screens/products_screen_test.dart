@@ -2,6 +2,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
 import 'package:shopper_mobile/core/bloc/products/products_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
@@ -102,5 +103,37 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('an add from search clears the search, and a scan button is beside it', (tester) async {
+    final products = MockProductsBloc();
+    final cart = MockCartBloc();
+    final product = DemoData.sampleProduct1;
+    whenListen(products, const Stream<ProductsState>.empty(),
+        initialState: ProductsLoadSuccess(products: [product]));
+    whenListen(cart, const Stream<CartState>.empty(), initialState: CartInitial());
+
+    await tester.pumpWidget(MultiBlocProvider(
+      providers: [
+        BlocProvider<ProductsBloc>.value(value: products),
+        BlocProvider<CartBloc>.value(value: cart),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routes: {'/scan': (_) => const Text('the scanner')},
+        home: const ProductsScreen(),
+      ),
+    ));
+    await tester.enterText(find.byType(TextField), 'ri');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text(product.displayName));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'ri'), findsNothing);
+    verify(() => products.add(const ProductsSearched(''))).called(1);
+
+    await tester.tap(find.byKey(const Key('products-scan')));
+    await tester.pumpAndSettle();
+    expect(find.text('the scanner'), findsOneWidget);
   });
 }

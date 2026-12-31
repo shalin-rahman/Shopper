@@ -81,6 +81,12 @@ class _QuantityPadState extends State<_QuantityPad> {
   bool _money = false;
 
   @override
+  void initState() {
+    super.initState();
+    _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+  }
+
+  @override
   void dispose() {
     _text.dispose();
     super.dispose();
@@ -96,6 +102,17 @@ class _QuantityPadState extends State<_QuantityPad> {
 
   void _done() {
     if (_quantity > 0) Navigator.pop(context, _quantity);
+  }
+
+  /// 250 g, 500 g and 1 kg as quantities of [unit]; none for a unit that is not a weight.
+  List<(String, double)> _weights(AppLocalizations l10n, String unit) {
+    final perKg = switch (unit.trim().toLowerCase()) {
+      'kg' || 'কেজি' || 'কে.জি.' || 'কিলো' || 'কিলোগ্রাম' => 1,
+      'g' || 'gm' || 'gram' || 'গ্রাম' => 1000,
+      _ => 0,
+    };
+    if (perKg == 0) return const [];
+    return [(l10n.weight250g, 0.25 * perKg), (l10n.weight500g, 0.5 * perKg), (l10n.weight1kg, 1.0 * perKg)];
   }
 
   @override
@@ -137,6 +154,17 @@ class _QuantityPadState extends State<_QuantityPad> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _done(),
           ),
+          if (!_money && !widget.whole && _weights(l10n, unit).isNotEmpty)
+            Wrap(
+              spacing: kSpacing8,
+              children: [
+                for (final (label, quantity) in _weights(l10n, unit))
+                  ActionChip(
+                    label: Text(label),
+                    onPressed: () => setState(() => _text.text = formatQty(quantity)),
+                  ),
+              ],
+            ),
           const SizedBox(height: kSpacing12),
           Text(
             widget.byMoney

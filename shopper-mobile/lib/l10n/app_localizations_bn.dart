@@ -449,6 +449,28 @@ class AppLocalizationsBn extends AppLocalizations {
   String get syncNow => 'এখন সিঙ্ক করুন';
 
   @override
+  String get increaseQuantity => 'পরিমাণ বাড়ান';
+
+  @override
+  String get decreaseQuantity => 'পরিমাণ কমান';
+
+  @override
+  String get clearSearch => 'সার্চ মুছুন';
+
+  @override
+  String get serverUnreachable => 'সার্ভারের সাথে সংযোগ হচ্ছে না';
+
+  @override
+  String salesWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countটি বিক্রি পাঠানো বাকি',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get navHome => 'হোম';
 
   @override
@@ -832,4 +854,22 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get priceThisSaleOnly =>
       'শুধু এই বিক্রির জন্য। পণ্যের দাম আগের মতোই থাকবে।';
+
+  @override
+  String get amountExact => 'ঠিক টাকা';
+
+  @override
+  String get showPassword => 'পাসওয়ার্ড দেখুন';
+
+  @override
+  String get hidePassword => 'পাসওয়ার্ড লুকান';
+
+  @override
+  String get weight250g => '২৫০ গ্রাম';
+
+  @override
+  String get weight500g => '৫০০ গ্রাম';
+
+  @override
+  String get weight1kg => '১ কেজি';
 }

@@ -124,6 +124,8 @@ Acceptance criteria:
 - Invalid payloads are rejected with clear error semantics.
 - Mobile tender values are API-compatible, with explicit bKash/Nagad/Rocket choices and zero-settlement credit sales.
 - Scanning or typing a product code in the app shows the product and adds it to the sale.
+- A scan adds the product at once unless a size or a quantity must be chosen. Checkout shows payment first and keeps "Place order" in view; customer and notes are folded until opened or needed (V37).
+- The app shows how many sales wait to be sent and when a send cannot reach the server; the main tabs keep their state (V35).
 
 ### REQ-BR-007: Payments and gateways
 - The platform shall support Bangladesh payment methods and verify callbacks safely.

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
 import 'index.dart';
 
@@ -43,6 +44,7 @@ class ShopperSearchBar extends StatelessWidget {
           suffixIcon: showClearButton && controller?.text.isNotEmpty == true
               ? IconButton(
                   icon: const Icon(Icons.clear),
+                  tooltip: AppLocalizations.of(context)?.clearSearch,
                   onPressed: () {
                     controller?.clear();
                     onClear?.call();
@@ -415,6 +417,7 @@ class ShopperPagination extends StatelessWidget {
           IconButton(
             onPressed: currentPage > 1 ? () => onPageChanged(currentPage - 1) : null,
             icon: const Icon(Icons.chevron_left),
+          tooltip: MaterialLocalizations.of(context).previousPageTooltip,
             style: IconButton.styleFrom(
               backgroundColor: kSurfaceColor,
               foregroundColor: currentPage > 1 ? kPrimaryColor : Colors.grey,
@@ -427,6 +430,7 @@ class ShopperPagination extends StatelessWidget {
           IconButton(
             onPressed: currentPage < totalPages ? () => onPageChanged(currentPage + 1) : null,
             icon: const Icon(Icons.chevron_right),
+          tooltip: MaterialLocalizations.of(context).nextPageTooltip,
             style: IconButton.styleFrom(
               backgroundColor: kSurfaceColor,
               foregroundColor: currentPage < totalPages ? kPrimaryColor : Colors.grey,

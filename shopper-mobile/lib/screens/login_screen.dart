@@ -19,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _shopCodeController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _showPassword = false;
 
   @override
   void dispose() {
@@ -129,11 +130,13 @@ class _LoginScreenState extends State<LoginScreen> {
                       controller: _shopCodeController,
                       label: l10n.shopCode,
                       hint: l10n.shopCodeOwnerHint,
+                      textInputAction: TextInputAction.next,
                     ),
                     ShopperInputField(
                       controller: _usernameController,
                       label: l10n.username,
                       hint: l10n.usernameHint,
+                      textInputAction: TextInputAction.next,
                       validator: (v) => (v == null || v.trim().isEmpty)
                           ? l10n.usernameRequired
                           : null,
@@ -142,7 +145,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       controller: _passwordController,
                       label: l10n.password,
                       hint: l10n.passwordHint,
-                      obscureText: true,
+                      obscureText: !_showPassword,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(),
+                      // Skipped by "next", so that Enter goes field to field.
+                      suffixIcon: ExcludeFocus(
+                        child: IconButton(
+                          tooltip: _showPassword ? l10n.hidePassword : l10n.showPassword,
+                          icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
+                          onPressed: () => setState(() => _showPassword = !_showPassword),
+                        ),
+                      ),
                       validator: (v) => (v == null || v.isEmpty)
                           ? l10n.passwordRequired
                           : null,

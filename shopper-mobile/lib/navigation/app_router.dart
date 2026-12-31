@@ -1,7 +1,14 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/auth/auth_bloc.dart';
+import '../core/bloc/orders/orders_bloc.dart';
+import '../core/di/injection.dart';
+import '../data/sources/local/database/app_database.dart';
 import '../screens/products_screen.dart';
 import '../screens/cart_screen.dart';
 import '../screens/checkout_screen.dart';
@@ -99,7 +106,21 @@ class AuthGate extends StatelessWidget {
 }
 
 class MainNavigation extends StatefulWidget {
-  const MainNavigation({super.key});
+  const MainNavigation({
+    super.key,
+    this.home = _home,
+    this.unsentSales,
+    this.salesChanges,
+    this.connectivity,
+  });
+
+  // Tests pass these; the app reads the local database and the phone's network.
+  final Widget Function(VoidCallback onNewSale) home;
+
+  static Widget _home(VoidCallback onNewSale) => HomeScreen(onNewSale: onNewSale);
+  final Future<int> Function()? unsentSales;
+  final Stream<void>? salesChanges;
+  final Connectivity? connectivity;
 
   @override
   State<MainNavigation> createState() => _MainNavigationState();
@@ -108,34 +129,111 @@ class MainNavigation extends StatefulWidget {
 class _MainNavigationState extends State<MainNavigation> {
   int _selectedIndex = 0;
 
-  static const List<Widget> _screens = [
-    HomeScreen(),
-    ProductsScreen(),
-    CartScreen(),
-    ReportsScreen(),
-    SettingsScreen(),
+  // A tab is built at its first visit and then kept.
+  final Set<int> _visited = {0};
+
+  late final List<Widget> _screens = [
+    widget.home(() => _onItemTapped(1)),
+    const ProductsScreen(),
+    const CartScreen(),
+    const ReportsScreen(),
+    const SettingsScreen(),
   ];
 
+  int _waiting = 0;
+  bool _noNetwork = false;
+  StreamSubscription<void>? _sales;
+  StreamSubscription<ConnectivityResult>? _network;
+
+  @override
+  void initState() {
+    super.initState();
+    var changes = widget.salesChanges;
+    if (changes == null && widget.unsentSales == null && getIt.isRegistered<AppDatabase>()) {
+      final database = getIt<AppDatabase>();
+      changes = database.tableUpdates(TableUpdateQuery.onTable(database.orders));
+    }
+    _sales = changes?.listen((_) => _count());
+    _count();
+
+    final connectivity =
+        widget.connectivity ?? (getIt.isRegistered<Connectivity>() ? getIt<Connectivity>() : null);
+    if (connectivity == null) return;
+    connectivity.checkConnectivity().then(_onNetwork);
+    _network = connectivity.onConnectivityChanged.listen(_onNetwork);
+  }
+
+  @override
+  void dispose() {
+    _sales?.cancel();
+    _network?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _count() async {
+    final count = widget.unsentSales ??
+        (getIt.isRegistered<AppDatabase>() ? getIt<AppDatabase>().unsentSales : null);
+    if (count == null) return;
+    final waiting = await count();
+    if (mounted && waiting != _waiting) setState(() => _waiting = waiting);
+  }
+
+  void _onNetwork(ConnectivityResult result) {
+    final none = result == ConnectivityResult.none;
+    if (mounted && none != _noNetwork) setState(() => _noNetwork = none);
+  }
+
   void _onItemTapped(int index) {
+    // A kept tab would keep the keyboard open.
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _selectedIndex = index;
+      _visited.add(index);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final signInToSync = context.watch<AuthBloc>().state is AuthOfflineOnly;
 
     return Scaffold(
-      body: Column(
-        children: [
-          BlocBuilder<AuthBloc, AuthState>(
-            builder: (context, state) => state is AuthOfflineOnly
-                ? const _OfflineOnlyBanner()
-                : const SizedBox.shrink(),
-          ),
-          Expanded(child: _screens[_selectedIndex]),
-        ],
+      body: ValueListenableBuilder<bool>(
+        valueListenable: context.read<OrdersBloc>().serverUnreachable,
+        builder: (context, unreachable, _) {
+          final offline = unreachable || _noNetwork;
+          final banners = signInToSync || offline || _waiting > 0;
+          return Column(
+            children: [
+              if (banners)
+                SafeArea(
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      if (signInToSync) const _OfflineOnlyBanner(),
+                      if (offline || _waiting > 0) _SyncBanner(offline: offline, waiting: _waiting),
+                    ],
+                  ),
+                ),
+              Expanded(
+                // The banners already cover the status bar.
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: banners,
+                  child: IndexedStack(
+                    index: _selectedIndex,
+                    children: [
+                      for (final (i, screen) in _screens.indexed)
+                        _visited.contains(i)
+                            ? TickerMode(enabled: i == _selectedIndex, child: screen)
+                            : const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
       bottomNavigationBar: BottomNavigationBar(
         items: [
@@ -176,20 +274,59 @@ class _OfflineOnlyBanner extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: colors.errorContainer,
-      child: SafeArea(
-        bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            Icon(Icons.cloud_off, color: colors.onErrorContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                AppLocalizations.of(context)!.offlineSignInToSync,
+                style: TextStyle(color: colors.onErrorContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Whether the server is out of reach and how many sales wait; a tap starts a sync.
+class _SyncBanner extends StatelessWidget {
+  const _SyncBanner({required this.offline, required this.waiting});
+
+  final bool offline;
+  final int waiting;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
+    final color = offline ? colors.onErrorContainer : colors.onSecondaryContainer;
+    final style = TextStyle(color: color);
+    return Material(
+      key: const Key('sync-banner'),
+      color: offline ? colors.errorContainer : colors.secondaryContainer,
+      child: InkWell(
+        onTap: () => context.read<OrdersBloc>().add(const OrdersSyncRequested()),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              Icon(Icons.cloud_off, color: colors.onErrorContainer),
+              Icon(offline ? Icons.cloud_off : Icons.cloud_upload_outlined, color: color),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  AppLocalizations.of(context)!.offlineSignInToSync,
-                  style: TextStyle(color: colors.onErrorContainer),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (offline) Text(l10n.serverUnreachable, style: style),
+                    if (waiting > 0) Text(l10n.salesWaiting(waiting), style: style),
+                  ],
                 ),
               ),
+              Icon(Icons.sync, color: color),
             ],
           ),
         ),

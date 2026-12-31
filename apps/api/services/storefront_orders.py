@@ -88,7 +88,8 @@ async def place_order(conn, tenant_id, body: StorefrontOrderCreate) -> tuple:
             raise HTTPException(status_code=422, detail="An address is needed for delivery")
     phone = normal_phone(body.phone)
 
-    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"order:{tenant_id}:{phone}")
+    # One order at a time per shop, or two phones could pass MAX_OPEN_PER_SHOP together.
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"order:{tenant_id}")
     existing = await conn.fetchrow(
         "SELECT id, phone, total FROM tenant_data.storefront_orders WHERE request_id = $1", body.request_id
     )

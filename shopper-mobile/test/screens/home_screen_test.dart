@@ -118,4 +118,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('7'), findsOneWidget);
   });
+
+  testWidgets('New sale starts a sale', (tester) async {
+    var started = 0;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: HomeScreen(
+        loadStats: () async => const HomeStats(salesTotal: 0, salesCount: 0, unsyncedSales: 0, lowStock: 0),
+        loadShopCode: () async => 'demo',
+        loadRole: () async => 'cashier',
+        onNewSale: () => started++,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('New sale'));
+    await tester.tap(find.text('New sale'));
+    expect(started, 1);
+  });
 }

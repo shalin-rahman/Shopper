@@ -114,6 +114,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openCustomer(WidgetTester tester) async {
+    if (find.byKey(const Key('customer-name')).evaluate().isNotEmpty) return;
+    await tester.tap(find.byKey(const Key('customer-fold')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> signInAsManager(WidgetTester tester) async {
     await type(tester, 'manager-user', 'boss');
     await type(tester, 'manager-password', 'secret');
@@ -191,7 +197,9 @@ void main() {
 
   testWidgets('a customer is picked from the list by phone', (tester) async {
     await pump(tester, _Desk());
+    await openCustomer(tester);
     await type(tester, 'customer-phone', '0171');
+    await openCustomer(tester);
     await tester.tap(find.byKey(const Key('customer-cu-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.payCredit));
@@ -206,7 +214,9 @@ void main() {
 
   testWidgets('a credit sale adds a new customer by name and phone', (tester) async {
     await pump(tester, _Desk());
+    await openCustomer(tester);
     await type(tester, 'customer-name', 'Karim');
+    await openCustomer(tester);
     await type(tester, 'customer-phone', '01800000000');
     await tester.tap(find.text(l10n.payCredit));
     await tester.pumpAndSettle();
@@ -218,6 +228,7 @@ void main() {
 
   testWidgets('a paid sale with a typed name stays a walk-in', (tester) async {
     await pump(tester, _Desk());
+    await openCustomer(tester);
     await type(tester, 'customer-name', 'Karim');
     await place(tester);
     final order = placed().single;

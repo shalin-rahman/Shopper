@@ -86,6 +86,12 @@ def test_gateway_error_log_keeps_signatures_out(gateway):
     assert "strict-origin-when-cross-origin" not in conf
 
 
+def test_schema_isolation_mode_refused():
+    # It never set app.tenant_id, so row security hid every shop's rows.
+    with pytest.raises(ValueError, match="tenant_isolation_mode"):
+        _settings(tenant_isolation_mode="schema")
+
+
 def test_testing_mode_allows_default():
     _settings(testing=True, jwt_secret_key=DEFAULT_DEV_JWT_SECRET).assert_safe_for_runtime()
 

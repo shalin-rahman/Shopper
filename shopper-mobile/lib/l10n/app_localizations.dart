@@ -950,6 +950,36 @@ abstract class AppLocalizations {
   /// **'Sync now'**
   String get syncNow;
 
+  /// No description provided for @increaseQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase quantity'**
+  String get increaseQuantity;
+
+  /// No description provided for @decreaseQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease quantity'**
+  String get decreaseQuantity;
+
+  /// No description provided for @clearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get clearSearch;
+
+  /// No description provided for @serverUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Server cannot be reached'**
+  String get serverUnreachable;
+
+  /// No description provided for @salesWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 sale waiting to be sent} other{{count} sales waiting to be sent}}'**
+  String salesWaiting(int count);
+
   /// No description provided for @navHome.
   ///
   /// In en, this message translates to:
@@ -1609,6 +1639,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'For this sale only. The product keeps its price.'**
   String get priceThisSaleOnly;
+
+  /// No description provided for @amountExact.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact amount'**
+  String get amountExact;
+
+  /// No description provided for @showPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get showPassword;
+
+  /// No description provided for @hidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get hidePassword;
+
+  /// No description provided for @weight250g.
+  ///
+  /// In en, this message translates to:
+  /// **'250 g'**
+  String get weight250g;
+
+  /// No description provided for @weight500g.
+  ///
+  /// In en, this message translates to:
+  /// **'500 g'**
+  String get weight500g;
+
+  /// No description provided for @weight1kg.
+  ///
+  /// In en, this message translates to:
+  /// **'1 kg'**
+  String get weight1kg;
 }
 
 class _AppLocalizationsDelegate

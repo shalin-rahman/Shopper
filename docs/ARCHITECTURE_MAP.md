@@ -644,8 +644,8 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | Path | Component / Screen | Purpose |
 |------|-----------|---------|
 | `screens/home_screen.dart` | `HomeScreen` | Activity dashboard & quick actions; stock adjustment only for a manager or admin; `RefusedAdjustmentsNotice` |
-| `screens/products_screen.dart`| `ProductsScreen`| Product catalog with the manufacturer on each tile, searchable by name, code, brand or manufacturer |
-| `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details with brand and manufacturer, choice of pack, add to cart |
+| `screens/products_screen.dart`| `ProductsScreen`| Product catalog with the manufacturer on each tile, searchable by name, code, brand or manufacturer, with a scan button |
+| `screens/scan_screen.dart` | `ScanScreen` | `/scan`: camera or typed code, product details with brand and manufacturer, choice of pack; adds at once when there is nothing to choose, with a button to the cart |
 | `widgets/quantity_pad.dart` | `askQuantity`, `askPrice` | Quantity of weighed goods, or the money to spend; another price for one cart line |
 | `widgets/catalog_age_notice.dart` | `CatalogAgeNotice` | How old the prices are, on products, scan and checkout; Refresh when they are too old |
 | `widgets/phone_sales_note.dart` | `PhoneSalesNote`, `phoneSales`, `phoneSalesText` | How many days of sales are on this phone, and that older ones are on the web (`core/phone_sales.dart`) |

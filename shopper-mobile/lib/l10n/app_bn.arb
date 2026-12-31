@@ -141,6 +141,11 @@
   "themeSystem": "সিস্টেম",
   "outOfStock": "স্টকে নেই",
   "syncNow": "এখন সিঙ্ক করুন",
+  "increaseQuantity": "পরিমাণ বাড়ান",
+  "decreaseQuantity": "পরিমাণ কমান",
+  "clearSearch": "সার্চ মুছুন",
+  "serverUnreachable": "সার্ভারের সাথে সংযোগ হচ্ছে না",
+  "salesWaiting": "{count, plural, other{{count}টি বিক্রি পাঠানো বাকি}}",
   "navHome": "হোম",
   "vatReportTitle": "ভ্যাট রিপোর্ট (মূসক ৬.৩)",
   "amountReceived": "গ্রাহকের দেওয়া টাকা (৳)",
@@ -259,5 +264,11 @@
   "phoneSalesIncomplete": "এর কিছু দিনের বিক্রি আগেই এই ফোন থেকে মুছে গেছে। পুরো হিসাব ওয়েবে দেখুন।",
   "olderSalesOnWeb": "পুরোনো বিক্রি এই ফোনে নেই। ওয়েব থেকে আবার প্রিন্ট বা ফেরত করুন।",
   "showMore": "আরও দেখুন",
-  "priceThisSaleOnly": "শুধু এই বিক্রির জন্য। পণ্যের দাম আগের মতোই থাকবে।"
+  "priceThisSaleOnly": "শুধু এই বিক্রির জন্য। পণ্যের দাম আগের মতোই থাকবে।",
+  "amountExact": "ঠিক টাকা",
+  "showPassword": "পাসওয়ার্ড দেখুন",
+  "hidePassword": "পাসওয়ার্ড লুকান",
+  "weight250g": "২৫০ গ্রাম",
+  "weight500g": "৫০০ গ্রাম",
+  "weight1kg": "১ কেজি"
 }

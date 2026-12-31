@@ -10,6 +10,7 @@ import '../core/money.dart';
 import '../core/di/injection.dart';
 import '../domain/entities/product.dart';
 import '../domain/repositories/product_repository.dart';
+import '../navigation/app_router.dart';
 import '../widgets/index.dart';
 
 /// The product whose barcode or SKU is exactly [code], and its pack when the code is on the box.
@@ -25,7 +26,20 @@ import '../widgets/index.dart';
   return null;
 }
 
-/// Reads a price tag, shows the product and adds it to the sale.
+/// Holds back a code the camera keeps reading, until it has not been seen for 2 seconds.
+class CameraGate {
+  final _seen = <String, DateTime>{};
+
+  /// Whether this read of [code] counts. With [take] false nothing new is taken, but a code already
+  /// taken is still being seen.
+  bool allows(String code, DateTime at, {bool take = true}) {
+    final last = _seen[code];
+    if (take || last != null) _seen[code] = at;
+    return take && (last == null || at.difference(last) >= const Duration(seconds: 2));
+  }
+}
+
+/// Reads a price tag and adds the product to the sale; one with variants waits for a choice.
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key, this.findProducts, this.findVariants, this.camera = true});
 
@@ -44,7 +58,8 @@ class _ScanScreenState extends State<ScanScreen> {
   ProductPack? _pack;
   List<Product> _variants = const [];
   String? _missing;
-  String _last = '';
+  final _gate = CameraGate();
+  bool _busy = false; // the camera takes nothing while a read is handled
 
   @override
   void dispose() {
@@ -73,6 +88,7 @@ class _ScanScreenState extends State<ScanScreen> {
       _pack = found?.pack;
       _missing = found == null ? code.trim() : null;
     });
+    if (found != null && variants.length <= 1) await _add(AppLocalizations.of(context)!, found.product);
   }
 
   String _variantLabel(AppLocalizations l10n, Product p) {
@@ -80,12 +96,15 @@ class _ScanScreenState extends State<ScanScreen> {
     return sizeAndColor.isEmpty ? productName(l10n, p) : sizeAndColor;
   }
 
-  // The camera reports the same tag many times a second; look it up once.
-  void _onDetect(BarcodeCapture capture) {
+  Future<void> _onDetect(BarcodeCapture capture) async {
     final value = capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue;
-    if (value == null || value == _last) return;
-    _last = value;
-    _lookUp(value);
+    if (value == null || !_gate.allows(value, DateTime.now(), take: !_busy)) return;
+    _busy = true;
+    try {
+      await _lookUp(value);
+    } finally {
+      _busy = false;
+    }
   }
 
   Future<void> _add(AppLocalizations l10n, Product product) async {
@@ -94,14 +113,29 @@ class _ScanScreenState extends State<ScanScreen> {
     final quantity = weighed ? await askQuantity(context, product) : 1.0;
     if (quantity == null || !mounted) return;
     context.read<CartBloc>().add(ItemAddedToCart(productId: product.id, quantity: quantity, packId: pack?.id));
-    // Forget the code, so the same tag can be scanned again for a second piece.
-    _last = '';
     _code.clear();
     setState(() => _product = null);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(l10n.scanAdded(productName(l10n, product))), duration: const Duration(seconds: 2)),
     );
   }
+
+  /// The cart's total, to open the cart with; nothing while the cart is empty.
+  Widget _cartButton(AppLocalizations l10n) => BlocBuilder<CartBloc, CartState>(
+        builder: (context, state) => state is CartLoadSuccess && state.cart.items.isNotEmpty
+            ? SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(kSpacing12),
+                  child: FilledButton.icon(
+                    key: const Key('scan-cart'),
+                    onPressed: () => Navigator.pushNamed(context, AppRouter.cart),
+                    icon: Icon(Icons.shopping_cart, semanticLabel: l10n.cart),
+                    label: Text('৳${state.cart.total.toStringAsFixed(2)}'),
+                  ),
+                ),
+              )
+            : const SizedBox.shrink(),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +146,7 @@ class _ScanScreenState extends State<ScanScreen> {
     final sizeAndColor = [product?.size, product?.color].whereType<String>().join(', ');
     return ShopperScreen(
       title: l10n.scanProduct,
+      bottomNavigationBar: _cartButton(l10n),
       body: ListView(
         padding: const EdgeInsets.all(kSpacing16),
         children: [

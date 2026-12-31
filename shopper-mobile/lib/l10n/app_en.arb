@@ -145,6 +145,12 @@
   "themeSystem": "System",
   "outOfStock": "Out of Stock",
   "syncNow": "Sync now",
+  "increaseQuantity": "Increase quantity",
+  "decreaseQuantity": "Decrease quantity",
+  "clearSearch": "Clear search",
+  "serverUnreachable": "Server cannot be reached",
+  "salesWaiting": "{count, plural, =1{1 sale waiting to be sent} other{{count} sales waiting to be sent}}",
+  "@salesWaiting": {"placeholders": {"count": {"type": "int"}}},
   "navHome": "Home",
   "vatReportTitle": "VAT Report (Mushak 6.3)",
   "amountReceived": "Money received (৳)",
@@ -275,5 +281,11 @@
   "phoneSalesIncomplete": "Some of these days were already removed from this phone. See the web for full figures.",
   "olderSalesOnWeb": "Older sales are not on this phone. Reprint or return them on the web.",
   "showMore": "Show more",
-  "priceThisSaleOnly": "For this sale only. The product keeps its price."
+  "priceThisSaleOnly": "For this sale only. The product keeps its price.",
+  "amountExact": "Exact amount",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "weight250g": "250 g",
+  "weight500g": "500 g",
+  "weight1kg": "1 kg"
 }

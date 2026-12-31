@@ -38,6 +38,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   double _total = 0;
   // Blocks a second tap: the cart on screen still holds the items while the sale is saved.
   bool _placing = false;
+  // Customer and notes are folded until opened, or until the sale needs the customer.
+  bool _customerOpen = false;
+  bool _notesOpen = false;
+  double? _numberFrom;
 
   @override
   void initState() {
@@ -49,6 +53,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
     widget.desk.customers().then((customers) {
       if (mounted) setState(() => _customers = customers);
+    });
+    widget.desk.buyerNumberFrom().then((from) {
+      if (mounted) setState(() => _numberFrom = from);
     });
   }
 
@@ -210,6 +217,30 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         .toList();
   }
 
+  // Credit, a part left unpaid, a bill that needs the buyer's number, or a customer already given.
+  bool get _showCustomer =>
+      _customerOpen ||
+      _onCredit ||
+      (_amount != null && _due > 0) ||
+      (_numberFrom != null && _total >= _numberFrom!) ||
+      _picked != null ||
+      _nameController.text.isNotEmpty ||
+      _phoneController.text.isNotEmpty;
+
+  Widget _foldHeader(String key, String title, bool open, VoidCallback onTap) => InkWell(
+        key: Key(key),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+          child: Row(
+            children: [
+              Expanded(child: ShopperSectionHeader(title: title)),
+              Icon(open ? Icons.expand_less : Icons.expand_more),
+            ],
+          ),
+        ),
+      );
+
   Widget _buildCustomerCard(AppLocalizations l10n) {
     final language = Localizations.localeOf(context).languageCode;
     final picked = _picked;
@@ -217,8 +248,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       child: ShopperColumn(
         spacing: kSpacing16,
         children: [
-          ShopperSectionHeader(title: l10n.customerInfo),
-          if (picked != null)
+          _foldHeader('customer-fold', l10n.customerInfo, _showCustomer,
+              () => setState(() => _customerOpen = !_customerOpen)),
+          if (!_showCustomer)
+            const SizedBox.shrink()
+          else if (picked != null)
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(picked.nameIn(language)),
@@ -296,7 +330,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(l10n.total, style: kBodyMedium),
+                Expanded(child: Text(l10n.total, style: kBodyMedium)),
                 Text('৳${_discounted(cart).total.toStringAsFixed(2)}', style: kHeadline6),
               ],
             ),
@@ -304,6 +338,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
     );
   }
+
+  void _setReceived(double amount) => setState(() => _amountPaidController.text = amount.toStringAsFixed(2));
 
   Widget _buildPaymentCard(AppLocalizations l10n) {
     final methods = [
@@ -350,19 +386,49 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
           if (!_onCredit) ...[
             const SizedBox(height: kSpacing8),
-            ShopperInputField(
-              key: const Key('money-received'),
-              label: l10n.amountReceived,
-              controller: _amountPaidController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              hint: '0.00',
-              onChanged: (_) => setState(() {}),
+            // Selected on focus, so that the first digit replaces the total.
+            Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: (focused) {
+                if (!focused) return;
+                // After the tap has placed its cursor.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _amountPaidController.selection =
+                      TextSelection(baseOffset: 0, extentOffset: _amountPaidController.text.length);
+                });
+              },
+              child: ShopperInputField(
+                key: const Key('money-received'),
+                label: l10n.amountReceived,
+                controller: _amountPaidController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                hint: '0.00',
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                ActionChip(
+                  key: const Key('received-exact'),
+                  label: Text(l10n.amountExact),
+                  onPressed: () => _setReceived(_total),
+                ),
+                for (final note in const [500, 1000])
+                  if (note >= _total)
+                    ActionChip(
+                      key: Key('received-$note'),
+                      label: Text('৳$note'),
+                      onPressed: () => _setReceived(note.toDouble()),
+                    ),
+              ],
             ),
             if (_change > 0)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(l10n.changeDue, style: kBodyMedium),
+                  Expanded(child: Text(l10n.changeDue, style: kBodyMedium)),
                   Text(
                     '৳${_change.toStringAsFixed(2)}',
                     style: kHeadline6.copyWith(color: kPrimaryColor, fontWeight: FontWeight.w900),
@@ -380,8 +446,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       child: ShopperColumn(
         spacing: kSpacing16,
         children: [
-          ShopperSectionHeader(title: l10n.orderNotes),
-          ShopperInputField(
+          _foldHeader('notes-fold', l10n.orderNotes, _notesOpen, () => setState(() => _notesOpen = !_notesOpen)),
+          if (_notesOpen) ShopperInputField(
             label: l10n.notes,
             controller: _notesController,
             hint: l10n.specialInstructions,
@@ -422,28 +488,33 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const CatalogAgeNotice(),
-              _buildCustomerCard(l10n),
+              _buildPaymentCard(l10n),
               const SizedBox(height: kSpacing16),
               _buildDiscountCard(l10n),
               const SizedBox(height: kSpacing16),
-              _buildPaymentCard(l10n),
+              _buildCustomerCard(l10n),
               const SizedBox(height: kSpacing16),
               _buildNotesCard(l10n),
-              const SizedBox(height: kSpacing16),
-              BlocBuilder<CartBloc, CartState>(
-                builder: (context, cartState) {
-                  if (cartState is CartLoadSuccess) {
-                    return ShopperPrimaryButton(
-                      text: l10n.placeOrder,
-                      isLoading: _placing,
-                      onPressed: _onPlaceOrder,
-                    );
-                  }
-                  return const SizedBox.shrink();
-                },
-              ),
             ],
           ),
+        ),
+        // Always in view, above the keyboard too.
+        bottomNavigationBar: BlocBuilder<CartBloc, CartState>(
+          builder: (context, cartState) => cartState is CartLoadSuccess
+              ? Padding(
+                  padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(kSpacing16, kSpacing8, kSpacing16, kSpacing8),
+                      child: ShopperPrimaryButton(
+                        text: l10n.placeOrder,
+                        isLoading: _placing,
+                        onPressed: _onPlaceOrder,
+                      ),
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
         ),
       ),
     );

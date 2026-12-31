@@ -130,17 +130,17 @@ The bottom bar has **Home**, **Products**, **Cart**, **Reports** and **Settings*
 Sign in with internet so that products and prices download. To get new prices later, use **Refresh**. If something looks wrong, use **Download all products again**. Selling with old prices is possible; the app tells you their age.
 
 ### Make a sale
-1. Tap **New sale**, or **Scan Product** to point the camera at a price tag. You can also type the code.
+1. Tap **New sale**, or **Scan Product** to point the camera at a price tag. You can also type the code. A scan adds the product at once, unless you must choose a size or a quantity; the cart button on the scan screen opens the cart.
 2. Open **Cart**. Change quantities, a price (for this sale only) or add a discount.
-3. Press **Checkout** and choose the payment method: Cash, bKash, Nagad, Rocket, Bank Card or On Credit.
-4. For cash, enter **Money received** to see the change. If it is less than the total, the rest is recorded as due.
+3. Press **Checkout** and choose the payment method: Cash, bKash, Nagad, Rocket, Bank Card or On Credit. Customer and order notes are folded; tap the heading to open one.
+4. For cash, type **Money received** (the first digit replaces the total), or tap the exact total, ৳500 or ৳1000, to see the change. If it is less than the total, the rest is recorded as due.
 5. For credit, choose a customer or give a name and phone.
 6. Press **Place Order & Print Receipt**.
 
 A discount above the cashier's limit needs a manager's approval, with internet.
 
 ### Selling without internet
-Sales are saved on the phone and sent when the internet comes back. You can also use the sync button in **Reports**.
+Sales are saved on the phone and sent when the internet comes back. A bar at the top of the app shows how many sales are waiting, and says when the server cannot be reached; tap it to send them. You can also use the sync button in **Reports**.
 
 - **Not synced** on the home screen should be 0 at the end of the day.
 - **Do not uninstall the app or delete its data while sales are not synced.** They are lost for good.

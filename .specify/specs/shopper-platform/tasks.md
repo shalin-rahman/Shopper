@@ -20,10 +20,8 @@
 - [ ] Gateway certificates: the Compose gateway now installs `lua-resty-auto-ssl` and starts, but getting a real certificate on a public domain has not been tried (start with `LETSENCRYPT_STAGING=1`). CI runs only `openresty -t`, which does not catch a start failure in `init_by_lua`.
 - [ ] V20 follow-up: check on Render that a visitor cannot set `CF-Connecting-IP` (`docs/DEPLOY.md`, "Render and Neon").
 - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
-- [ ] V33: API: refuse schema mode, one lock per shop for web orders.
-- [ ] V35: Mobile: button labels, tabs keep their state, offline and waiting sales.
+- [ ] Till: with the network up, the server down and nothing waiting to send, no banner says the server cannot be reached (V35).
 - [ ] V36: Web: a list that is loading does not say it is empty.
-- [ ] V37: Mobile: a sale with less typing and fewer taps (the home "New sale" button does nothing).
 - [ ] V38: Web: less typing in the counter sale and forms.
 - [ ] V39: Web and mobile: tighter spacing in every form.
 - [ ] V6: Gate: pilot shop.
@@ -33,7 +31,7 @@
 - [ ] Privacy text: online orders collect the buyer's name, phone and address, which `legal.privacy.*` does not mention. Add it (English and Bangla, new version in `features/legal/legal-info.ts`) before any shop turns ordering on.
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
 - [ ] X4: live host checks, with one SSLCommerz sandbox payment, before the second shop (D37).
-- [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13), error reports (V8), the sign-in limit message (V9).
+- [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13), error reports (V8), the sign-in limit message (V9), the server-unreachable banner and tabs (V35), checkout with the keyboard open and large Bangla text, scan auto-add and login Enter (V37).
 
 ## Waiting on outside input or deferred
 - [ ] After the V11 push: check the first runs of `ci.yml` (now with lint) and `audit.yml` on GitHub; they have run only locally. Then comment `@dependabot recreate` on PR #32.
@@ -42,7 +40,7 @@
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. Details in the master plan, "Blocked and deferred".
 
 ## Latest run
-- 2026-12-31: API unit 1014 passed; integration 554 passed, 0 skipped; web 410 unit, 126 e2e, build passes; mobile 252 passed, `flutter analyze` clean.
+- 2026-12-31: API unit 1014 passed; integration 554 passed, 0 skipped; web 410 unit, 126 e2e, build passes; mobile 274 passed, `flutter analyze` clean.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.

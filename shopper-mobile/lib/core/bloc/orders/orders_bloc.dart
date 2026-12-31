@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../../../domain/entities/order.dart';
 import '../../../domain/entities/cart.dart';
 import '../../../domain/repositories/order_repository.dart';
@@ -185,6 +186,9 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
   /// What the screen last asked for: a refresh reads the same, never all sales.
   GetOrdersParams _params = const GetOrdersParams(limit: kSalesPage, withUnsent: true);
 
+  /// The last sync could not reach the server. The main screen says so.
+  final ValueNotifier<bool> serverUnreachable = ValueNotifier(false);
+
   bool _syncing = false;
   bool _quiet = false;
   bool _soldDuringSync = false;
@@ -316,6 +320,7 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
 
     final result = await syncOrdersUseCase(SyncOrdersParams(automatic: event.automatic));
     _syncing = false;
+    serverUnreachable.value = result.fold((f) => f, (s) => s.stoppedBy) is NetworkFailure;
 
     result.fold(
       (failure) {
