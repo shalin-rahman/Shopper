@@ -60,6 +60,7 @@ export class AdminTenantsComponent implements OnInit {
 
   readonly items = signal<PlatformTenantRow[]>([]);
   readonly loadError = signal<string | null>(null);
+  readonly loading = signal(false);
   readonly notice = signal<string | null>(null);
   readonly keySaved = signal(false);
   readonly owner = signal(platformToken() !== null);
@@ -154,9 +155,14 @@ export class AdminTenantsComponent implements OnInit {
     if (!this.owner() && !adminKey()) {
       return;
     }
+    this.loading.set(true);
     this.adminApi.listTenants().subscribe({
-      next: (rows) => this.items.set(rows),
+      next: (rows) => {
+        this.items.set(rows);
+        this.loading.set(false);
+      },
       error: (err: unknown) => {
+        this.loading.set(false);
         if (!this.ownerExpired(err)) this.loadError.set('admin.loadFailed');
       },
     });

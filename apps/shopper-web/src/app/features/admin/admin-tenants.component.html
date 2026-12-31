@@ -89,6 +89,7 @@
       <app-shopper-data-grid
         title="Global Tenant Fleet"
         [data]="items()"
+        [loading]="loading()"
         [columns]="[
           { key: 'subdomain', header: 'admin.subdomain' | transloco, width: '150px' },
           { key: 'display_name_en', header: 'admin.displayName' | transloco },

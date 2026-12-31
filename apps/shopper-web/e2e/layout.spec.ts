@@ -335,6 +335,9 @@ test.describe('money forms at 360 px, Bangla', () => {
     await form.getByLabel(bn.invoices.counter.discount, { exact: true }).fill('10');
     await form.getByLabel(bn.invoices.counter.discountIn).selectOption('pct');
     await fits(page, 'counter');
+    await form.getByRole('button', { name: bn.invoices.counter.newCustomer }).click();
+    await fits(page, 'new-customer');
+    await form.getByRole('button', { name: bn.common.cancel }).first().click();
     await form.getByTestId('sale-line').last().getByRole('button', { name: bn.invoices.counter.remove }).click();
     const sent = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/v1/tenant/invoices'));
     await form.getByRole('button', { name: bn.invoices.counter.saveDraft }).click();

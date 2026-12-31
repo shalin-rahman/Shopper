@@ -124,3 +124,20 @@ describe('ExpensesPageComponent totals', () => {
     expect(page.loading()).toBeFalse();
   });
 });
+
+describe('ExpensesPageComponent add form', () => {
+  it('starts at the amount', () => {
+    TestBed.configureTestingModule({
+      imports: [ExpensesPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {} },
+        translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+      })],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(ExpensesPageComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleForm();
+    fixture.detectChanges();
+    expect(document.activeElement?.id).toBe('expenses-amount');
+  });
+});

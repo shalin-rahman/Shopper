@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -30,6 +30,7 @@ function safeNext(next: string | null): string {
             {{ 'login.username' | transloco }}
           </label>
           <input
+            #firstField
             id="login-username"
             name="username"
             autocomplete="username"
@@ -72,6 +73,10 @@ function safeNext(next: string | null): string {
   `,
 })
 export class LoginPageComponent {
+  @ViewChild('firstField') set firstField(input: ElementRef<HTMLInputElement> | undefined) {
+    input?.nativeElement.focus();
+  }
+
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);

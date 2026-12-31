@@ -120,7 +120,7 @@ graph TB
 | `ProductUpdate` | `BaseModel` | all optional: `name_en/bn`, `unit`, prices, `is_active` | `PATCH /products/{id}` |
 | `ProductOut` | `BaseModel` | `id`, `tenant_id` + all product fields + `barcode`, `qr_payload`, timestamps | Response |
 | `CustomerBase` | `BaseModel` | `code`, `name_en/bn`, `phone`, `email`, `billing_address_en/bn`, `bin`, `nid`, `tin` | Create |
-| `CustomerCreate` | `CustomerBase` | *(inherits all)* | `POST /customers` |
+| `CustomerCreate` | `CustomerBase` | *(inherits all)*; `code` optional (next `C` number) | `POST /customers` |
 | `CustomerUpdate` | `BaseModel` | all optional customer fields | Update |
 | `CustomerOut` | `BaseModel` | `id`, `tenant_id` + customer fields + `created_at` | Response |
 | `TenantSettingsOut` | `BaseModel` | `tenant_id`, `theme_id`, `default_language`, `logo_url`, `legal_title_en/bn`, `bin`, `default_vat_rate_pct`, `module_access`, timestamps | Response |

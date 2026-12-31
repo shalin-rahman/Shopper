@@ -288,4 +288,18 @@ describe('CustomersPageComponent collections', () => {
     make();
     expect(page.describe({ ...OWN, total_amount: 60, amount_paid: 0, is_opening: true })).toContain('party.kinds.opening_due');
   });
+
+  it('starts the add form at the name, then phone, and leaves the code to the server', () => {
+    make();
+    page.openCreate();
+    fixture.detectChanges();
+    const inputs = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('form input'));
+    expect(inputs.slice(0, 2).map((i) => i.name)).toEqual(['nameEn', 'phone']);
+    expect(document.activeElement).toBe(inputs[0]);
+
+    page.formNameEn = 'Jamal';
+    page.saveCustomer();
+    const { body } = http.expectOne((r) => r.url === BASE && r.method === 'POST').request;
+    expect([body.name_en, 'code' in body]).toEqual(['Jamal', false]);
+  });
 });

@@ -4146,3 +4146,38 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 **Tests:** one for each part; `flutter test`, `flutter analyze`.
 
 **Done 2026-12-31:** Built as written; 274 mobile tests passed, analyze clean. In Scan, a product with packs is added at once when there is nothing to choose (scan the pack's own barcode for a pack). Litre and metre units have no weight buttons. Not checked on a phone.
+
+# V36. Web: a list that is loading does not say it is empty
+
+**Needs:** none. **Files:** `shared/components/shopper-data-grid.component.ts`; the pages that use `<app-shopper-data-grid` (`grep -rl ShopperDataGridComponent`); `en.json`, `bn.json`; the grid's spec (in `apps/shopper-web/src/`).
+
+**Read first:** the grid component; how one list page loads. Test to copy: one component spec.
+
+**Facts (2026-12-31):** the grid has no loading input, so it shows "Nothing to show yet" while the first answer is on the way. 17 pages use it.
+
+**Rules**
+1. The grid takes `loading`; while true it shows a loading line and no empty message.
+2. Every page that uses the grid sets it, also when the request fails.
+
+**Tests:** loading shows no empty message; an empty answer does; `ng test`, `ng build`, `npm run e2e`; 360 px in Bangla.
+
+**Done 2026-12-31:** Built. The grid takes `loading` and shows a loading line; set on the customers collections grid, products, payments and admin tenants. The other grid pages already show their own loading branch in place of the grid, so they do not set it. 418 web unit and 126 e2e tests passed.
+
+# V38. Web: less typing in the counter sale and forms
+
+**Needs:** none. **Files:** `customers/customers-page.component.ts`, `invoices/invoice-form.component.ts` and `.html`, `expenses/expenses-page.component.ts`, `login/login-page.component.ts` (all in `apps/shopper-web/src/app/features/`); `apps/api/schemas/customer.py` and the customer create route; `en.json`, `bn.json`; both user manuals.
+
+**Read first:** `saveCustomer` and the add form in `customers-page.component.ts`; the product and customer search in `invoice-form.component.ts`; `CustomerCreate` in `schemas/customer.py`. Test to copy: the spec beside each component.
+
+**Facts (2026-12-31, from reading the code):** a new customer needs a typed code (web check and API). The counter sale can only pick an existing customer. A click on a product suggestion leaves focus on the button. Only the counter sale's search has `autofocus`.
+
+**Rules**
+1. A customer code is optional on `POST /customers`: when it is left out, the server gives the next `C` number (one above the highest code that is `C` and digits only; till customers have `T…` codes), safe against two creates at once. A typed code works as now. Make it optional in `CustomerCreate` only: `CustomerBase` is also the invoice's `customer_data` (`routers/invoices.py`), which keeps requiring a code.
+2. The add-customer form starts with name, then phone.
+3. In the counter sale a new customer can be added with name and phone, without losing the lines, and is then selected. It is created with `POST /customers`, beside the `app-picker`, not with `customer_data`.
+4. After a suggestion is picked, focus returns to the product search.
+5. The add-customer, expense (amount) and login (username) forms focus their first field when opened.
+
+**Tests:** API: create without a code, two creates, a typed duplicate still refused. Web: unit specs for rules 3 to 5; `ng test`, `ng build`, e2e; check 360 px in Bangla. If the routes' schema changes, rerun `export_openapi.py`.
+
+**Done 2026-12-31:** Built as written. `POST /customers` without a code gives the next `C` number under an advisory lock; `docs/openapi.json` regenerated. 1015 unit and 556 integration tests passed, 418 web unit and 126 e2e; the counter with the new-customer block checked at 360 px in Bangla. Not checked on a phone.

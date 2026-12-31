@@ -7,19 +7,41 @@
     </label>
   }
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <app-picker [heading]="'invoices.cols.customer' | transloco" [placeholder]="'invoices.walkIn' | transloco"
-      [find]="findCustomers" [show]="customerName" [value]="customer()" [disabled]="!!replacing" (picked)="chooseCustomer($event)" />
+    <div class="flex flex-col gap-2">
+      <app-picker [heading]="'invoices.cols.customer' | transloco" [placeholder]="'invoices.walkIn' | transloco"
+        [find]="findCustomers" [show]="customerName" [value]="customer()" [disabled]="!!replacing" (picked)="chooseCustomer($event)" />
+      @if (!replacing && !adding()) {
+        <app-shopper-button class="self-start" variant="outline" (btnClick)="openNewCustomer()">{{ 'invoices.counter.newCustomer' | transloco }}</app-shopper-button>
+      }
+    </div>
     <label class="field">
       <span class="field__label">{{ 'invoices.cols.invoiceNo' | transloco }}</span>
       <input class="field__control" name="invoiceNo" maxlength="128" [(ngModel)]="invoiceNo" [placeholder]="'invoices.counter.numberAuto' | transloco" />
     </label>
   </div>
 
+  @if (adding()) {
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-2xl border border-shopper-border p-3">
+      <label class="field">
+        <span class="field__label">{{ 'customers.cols.nameEn' | transloco }}</span>
+        <input #newNameField class="field__control" name="newName" maxlength="200" [(ngModel)]="newName" (keydown.enter)="saveCustomer($event)" />
+      </label>
+      <label class="field">
+        <span class="field__label">{{ 'customers.phone' | transloco }}</span>
+        <input class="field__control" name="newPhone" type="tel" maxlength="40" [(ngModel)]="newPhone" (keydown.enter)="saveCustomer($event)" />
+      </label>
+      <div class="flex flex-wrap gap-3 md:col-span-2">
+        <app-shopper-button [disabled]="savingCustomer()" (btnClick)="saveCustomer()">{{ 'customers.addTitle' | transloco }}</app-shopper-button>
+        <app-shopper-button variant="outline" (btnClick)="adding.set(false)">{{ 'common.cancel' | transloco }}</app-shopper-button>
+      </div>
+    </div>
+  }
+
   <label class="field">
     <span class="field__label">{{ 'invoices.counter.search' | transloco }}</span>
     <!-- A sale starts with the search or the scanner. -->
     <!-- eslint-disable-next-line @angular-eslint/template/no-autofocus -->
-    <input class="field__control" name="query" data-testid="product-search" autocomplete="off" autofocus [ngModel]="query" (ngModelChange)="type($event)" (keydown.enter)="enter($event)" />
+    <input #search class="field__control" name="query" data-testid="product-search" autocomplete="off" autofocus [ngModel]="query" (ngModelChange)="type($event)" (keydown.enter)="enter($event)" />
   </label>
   @if (matches(); as found) {
     @if (found.length) {

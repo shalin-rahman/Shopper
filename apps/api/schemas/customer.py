@@ -44,6 +44,8 @@ class CreditTerms(BaseModel):
         return self
 
 class CustomerCreate(CustomerBase, CreditTerms):
+    #: Left out: the server gives the next `C` number.
+    code: str | None = Field(default=None, min_length=1, max_length=32)
     customer_type: CustomerType = "retail"
     delivery_address: OptionalText = None
     attributes: Attributes = Field(default_factory=dict)

@@ -182,4 +182,36 @@ describe('InvoiceFormComponent', () => {
     expect(form.lines.length).toBe(1);
     expect(created).toEqual([]);
   });
+
+  it('adds a new customer with name and phone, keeps the lines and selects them', () => {
+    scan('111');
+    form.openNewCustomer();
+    fixture.detectChanges();
+    expect(document.activeElement?.getAttribute('name')).toBe('newName');
+    form.newName = ' Karim ';
+    form.newPhone = '01711000000';
+    form.saveCustomer();
+    const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/customers'));
+    expect(req.request.body).toEqual({ name_en: 'Karim', phone: '01711000000' });
+    req.flush({ id: 'c9', code: 'C9', name_en: 'Karim' });
+    expect([form.customerId, form.lines.length, form.adding()]).toEqual(['c9', 1, false]);
+  });
+
+  it('keeps the new customer fields when the server refuses, and asks for a name', () => {
+    form.openNewCustomer();
+    form.saveCustomer();
+    expect(form.error()).toBe('invoices.counter.nameRequired');
+    form.newName = 'Karim';
+    form.saveCustomer();
+    http.expectOne((r) => r.method === 'POST').flush({ detail: 'No' }, { status: 400, statusText: 'Bad' });
+    expect([form.error(), form.adding(), form.newName]).toEqual(['No', true, 'Karim']);
+  });
+
+  it('returns to the product search after a suggestion is picked', () => {
+    const search = fixture.nativeElement.querySelector('[data-testid="product-search"]') as HTMLInputElement;
+    search.blur();
+    form.add(PRODUCTS[0] as any);
+    http.match(() => true);
+    expect(document.activeElement).toBe(search);
+  });
 });

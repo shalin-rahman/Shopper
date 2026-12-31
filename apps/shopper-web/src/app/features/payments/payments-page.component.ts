@@ -22,6 +22,7 @@ export class PaymentsPageComponent implements OnInit {
   readonly reviews = signal<PaymentReview[]>([]);
   readonly loaded = signal(false);
   readonly loadError = signal<string | null>(null);
+  readonly loading = signal(false);
   readonly rowError = signal<{ id: string; key: string } | null>(null);
   readonly resolving = signal<string | null>(null);
   /** Result of the last refund. `text` is the API's own reason and wins over `key`. */
@@ -36,12 +37,17 @@ export class PaymentsPageComponent implements OnInit {
 
   reload(): void {
     this.loadError.set(null);
+    this.loading.set(true);
     this.reviewsApi.listOpen().subscribe({
       next: (rows) => {
         this.reviews.set(rows);
         this.loaded.set(true);
+        this.loading.set(false);
       },
-      error: () => this.loadError.set('payments.loadFailed'),
+      error: () => {
+        this.loadError.set('payments.loadFailed');
+        this.loading.set(false);
+      },
     });
   }
 

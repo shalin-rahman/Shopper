@@ -21,6 +21,7 @@
     <div class="rounded-3xl border border-shopper-border bg-shopper-bg overflow-hidden shadow-xl">
       <app-shopper-data-grid
         [data]="reviews()"
+        [loading]="loading()"
         [columns]="[
           { key: 'created_at', header: 'payments.received' | transloco, width: '170px' },
           { key: 'gateway', header: 'payments.gateway' | transloco },

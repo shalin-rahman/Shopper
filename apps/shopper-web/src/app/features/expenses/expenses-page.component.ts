@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -73,7 +73,7 @@ export const EXPENSE_PAGE = 50;
           </div>
           <div>
             <label for="expenses-amount" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.amount' | transloco }}</label>
-            <input id="expenses-amount" [(ngModel)]="amount" name="amount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <input #firstField id="expenses-amount" [(ngModel)]="amount" name="amount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
             <label for="expenses-description" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
@@ -243,6 +243,10 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     this.notice.set(null);
     this.range.set(range);
     this.loadExpenses();
+  }
+
+  @ViewChild('firstField') set firstField(input: ElementRef<HTMLInputElement> | undefined) {
+    input?.nativeElement.focus();
   }
 
   toggleForm() {

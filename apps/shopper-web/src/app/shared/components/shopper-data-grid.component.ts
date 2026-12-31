@@ -63,7 +63,8 @@ import { TranslocoPipe } from '@ngneat/transloco';
         </table>
       </div>
       
-      <div *ngIf="data.length === 0" class="flex flex-col items-center justify-center p-20 text-shopper-muted">
+      <p *ngIf="loading" role="status" class="p-8 text-center text-sm text-shopper-muted">{{ 'common.loading' | transloco }}</p>
+      <div *ngIf="!loading && data.length === 0" class="flex flex-col items-center justify-center p-20 text-shopper-muted">
         <span class="text-4xl mb-2">🔭</span>
         <p class="text-sm font-medium italic">{{ 'common.noResults' | transloco }}</p>
       </div>
@@ -77,6 +78,7 @@ import { TranslocoPipe } from '@ngneat/transloco';
 export class ShopperDataGridComponent {
   @Input() data: any[] = [];
   @Input() columns: any[] = [];
+  @Input() loading = false;
   
   @ContentChild('cell') cellTemplate?: TemplateRef<any>;
   @ContentChild('actions') actionsTemplate?: TemplateRef<any>;

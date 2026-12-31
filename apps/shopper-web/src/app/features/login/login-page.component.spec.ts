@@ -135,4 +135,11 @@ describe('LoginPageComponent', () => {
     page.submit();
     expect(auth.login).not.toHaveBeenCalled();
   });
+
+  it('starts at the username', () => {
+    make(null);
+    const fixture = TestBed.createComponent(LoginPageComponent);
+    fixture.detectChanges();
+    expect(document.activeElement?.id).toBe('login-username');
+  });
 });

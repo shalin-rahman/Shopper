@@ -21,8 +21,6 @@
 - [ ] V20 follow-up: check on Render that a visitor cannot set `CF-Connecting-IP` (`docs/DEPLOY.md`, "Render and Neon").
 - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
 - [ ] Till: with the network up, the server down and nothing waiting to send, no banner says the server cannot be reached (V35).
-- [ ] V36: Web: a list that is loading does not say it is empty.
-- [ ] V38: Web: less typing in the counter sale and forms.
 - [ ] V39: Web and mobile: tighter spacing in every form.
 - [ ] V6: Gate: pilot shop.
 
@@ -40,7 +38,7 @@
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. Details in the master plan, "Blocked and deferred".
 
 ## Latest run
-- 2026-12-31: API unit 1014 passed; integration 554 passed, 0 skipped; web 410 unit, 126 e2e, build passes; mobile 274 passed, `flutter analyze` clean.
+- 2026-12-31: API unit 1015 passed; integration 556 passed, 0 skipped; web 418 unit, 126 e2e, build passes; mobile 274 passed, `flutter analyze` clean.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.

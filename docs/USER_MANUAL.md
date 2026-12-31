@@ -85,7 +85,7 @@ To stop selling a product, **Deactivate** it.
 ### Make a sale
 1. **Invoices > New invoice**.
 2. Scan the product, or type its name and press Enter. **Add your own item** is for something not in your list.
-3. Choose the customer, or leave it as a walk-in. Add a discount or note if needed.
+3. Choose the customer, or leave it as a walk-in. For a new customer, choose **New customer** and give the name and phone; the lines stay. Add a discount or note if needed.
 4. Choose one:
    - **Sell and take payment**: enter **Paid now**. If you leave it empty, the sale is on credit.
    - **Save draft**: finish later, then **Issue**.
@@ -156,7 +156,7 @@ Pair a 58 mm or 80 mm Bluetooth printer in the phone's Bluetooth settings. Then 
 - **Reports**: sales, VAT and stock summaries. The phone keeps recent sales only; see older ones on the website.
 
 ## 7. Customers and dues
-- **Customers > Add customer**: code, name, phone, type (retail or wholesale) and credit limit.
+- **Customers > Add customer**: name, phone, type (retail or wholesale) and credit limit. The code may be left empty; the next one is given.
 - **Record collection**: money received against a due.
 - **Statement**: a PDF of the customer's account, in Bangla or English.
 

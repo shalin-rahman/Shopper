@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, ViewChild, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -78,20 +78,20 @@ function creditChoice(row: any): CreditChoice {
       @if (showAddForm()) {
         <form (ngSubmit)="saveCustomer()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
           <div>
-            <label for="customers-code" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'customers.code' | transloco }}</label>
-            <input id="customers-code" [(ngModel)]="formCode" name="code" maxlength="32" [disabled]="!!editingId()" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text disabled:opacity-60" />
-          </div>
-          <div>
             <label for="customers-nameEn" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'customers.cols.nameEn' | transloco }}</label>
-            <input id="customers-nameEn" [(ngModel)]="formNameEn" name="nameEn" maxlength="200" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
-          </div>
-          <div>
-            <label for="customers-nameBn" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'customers.nameBn' | transloco }}</label>
-            <input id="customers-nameBn" [(ngModel)]="formNameBn" name="nameBn" maxlength="200" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+            <input #firstField id="customers-nameEn" [(ngModel)]="formNameEn" name="nameEn" maxlength="200" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
             <label for="customers-phone" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'customers.phone' | transloco }}</label>
             <input id="customers-phone" [(ngModel)]="formPhone" name="phone" type="tel" maxlength="40" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
+          </div>
+          <div>
+            <label for="customers-code" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'customers.code' | transloco }}</label>
+            <input id="customers-code" [(ngModel)]="formCode" name="code" maxlength="32" [placeholder]="editingId() ? '' : ('invoices.counter.numberAuto' | transloco)" [disabled]="!!editingId()" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text disabled:opacity-60" />
+          </div>
+          <div>
+            <label for="customers-nameBn" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'customers.nameBn' | transloco }}</label>
+            <input id="customers-nameBn" [(ngModel)]="formNameBn" name="nameBn" maxlength="200" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
           <div>
             <label for="customers-email" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'customers.email' | transloco }}</label>
@@ -292,7 +292,7 @@ function creditChoice(row: any): CreditChoice {
           {{ 'customers.collectionsHistory' | transloco }}
         </h3>
         <app-list-search class="mb-4 block max-w-xs" [list]="paid" />
-        <app-shopper-data-grid [data]="collections()" [columns]="collectionColumns">
+        <app-shopper-data-grid [data]="collections()" [columns]="collectionColumns" [loading]="paid.loading()">
           <ng-template #cell let-row="row" let-col="col">
             @switch (col.key) {
               @case ('amount') {
@@ -473,6 +473,11 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.onCustomer();
   }
 
+  /** The add form opens ready to type. */
+  @ViewChild('firstField') set firstField(input: ElementRef<HTMLInputElement> | undefined) {
+    input?.nativeElement.focus();
+  }
+
   openCreate() {
     this.editingId.set(null);
     this.formCode = '';
@@ -568,7 +573,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     const nameEn = this.formNameEn.trim();
     const code = this.formCode.trim();
     const id = this.editingId();
-    if (!nameEn || (!id && !code)) {
+    if (!nameEn) {
       this.notice.set({ text: this.i18n.translate('customers.formRequired'), error: true });
       return;
     }
@@ -601,7 +606,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     };
     const call = id
       ? this.http.patch(`${this.base}/${id}`, body)
-      : this.http.post(this.base, { code, ...body });
+      : this.http.post(this.base, { ...(code ? { code } : {}), ...body });
 
     call.subscribe({
       next: () => {

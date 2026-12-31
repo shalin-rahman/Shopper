@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { Observable, Subject, catchError, concatMap, map, of, switchMap } from 'rxjs';
@@ -9,6 +9,7 @@ import { environment } from '../../../environments/environment';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { PickerComponent } from '../../shared/components/picker.component';
 import { lineTotals, vatAfterDiscount } from '../../shared/line-money';
+import { wrongContact } from '../../shared/contact';
 import { PagedList, getPage } from '../../shared/paged-list';
 import { Pack, Product, packLabel, packPrice } from '../products/product.service';
 import { InvoiceRow, InvoiceService, apiError, creditRefusal, newRequestId } from './invoice.service';
@@ -67,6 +68,11 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
   readonly salespeople = signal<{ id: string; name: string }[]>([]);
   readonly error = signal<string | null>(null);
   readonly saving = signal(false);
+  /** The new-customer fields under the picker. */
+  readonly adding = signal(false);
+  readonly savingCustomer = signal(false);
+  newName = '';
+  newPhone = '';
 
   reason = '';
   private readonly requestId = newRequestId();
@@ -191,6 +197,45 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
     this.deliveryAddress = this.customerAddress();
   }
 
+  @ViewChild('newNameField') set newNameField(input: ElementRef<HTMLInputElement> | undefined) {
+    input?.nativeElement.focus();
+  }
+
+  @ViewChild('search') private search?: ElementRef<HTMLInputElement>;
+
+  openNewCustomer(): void {
+    this.newName = '';
+    this.newPhone = '';
+    this.adding.set(true);
+  }
+
+  /** Saved on its own, so the bill's lines stay; the server gives the code. */
+  saveCustomer(event?: Event): void {
+    // Enter in these fields must not save the bill.
+    event?.preventDefault();
+    if (this.savingCustomer()) return;
+    const name = this.newName.trim();
+    const wrong = wrongContact(this.newPhone, '');
+    if (!name || wrong) {
+      this.error.set(this.i18n.translate(wrong ? `common.wrong.${wrong}` : 'invoices.counter.nameRequired'));
+      return;
+    }
+    this.error.set(null);
+    this.savingCustomer.set(true);
+    const body = { name_en: name, phone: this.newPhone.trim() || null };
+    this.http.post<SaleCustomer>(`${this.base}/customers`, body).subscribe({
+      next: (customer) => {
+        this.savingCustomer.set(false);
+        this.adding.set(false);
+        this.chooseCustomer(customer);
+      },
+      error: (err: unknown) => {
+        this.savingCustomer.set(false);
+        this.fail(err);
+      },
+    });
+  }
+
   private customerAddress(): string {
     return this.customer()?.delivery_address ?? '';
   }
@@ -249,6 +294,8 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
   add(product: SaleProduct): void {
     this.clearSearch();
     this.put(product, null);
+    // The click left the focus on the suggestion, which is now gone.
+    this.search?.nativeElement.focus();
   }
 
   private put(product: SaleProduct, pack: Pack | null): void {
@@ -325,7 +372,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
 
   submit(sell: boolean): void {
     // A scanned line still on its way belongs on this bill.
-    if (this.saving() || this.pending) return;
+    if (this.saving() || this.savingCustomer() || this.pending) return;
     const problem = this.problem();
     if (problem) {
       this.error.set(this.i18n.translate(`invoices.counter.${problem}`));
