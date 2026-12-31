@@ -92,6 +92,10 @@ class ThemeProvider extends ChangeNotifier {
       ),
       
       inputDecorationTheme: InputDecorationTheme(
+        // One dense padding for every field; no widget sets its own.
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: kSpacing16, vertical: kSpacing12),
+        constraints: const BoxConstraints(minHeight: kMinTouchTarget),
         filled: true,
         fillColor: palette.surface,
         border: OutlineInputBorder(

@@ -53,7 +53,7 @@ export function quickRange(kind: QuickRange, today = shopToday()): DateRange {
           </button>
         }
       </div>
-      <form (ngSubmit)="apply()" class="flex flex-wrap items-end gap-4">
+      <form (ngSubmit)="apply()" class="form-row">
         <label class="field">
           <span class="field__label">{{ 'reports.startDate' | transloco }}</span>
           <input type="date" name="from" [(ngModel)]="from" class="field__control field__control--figures" />

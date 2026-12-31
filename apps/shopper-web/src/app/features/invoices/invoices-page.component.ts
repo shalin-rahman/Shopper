@@ -91,7 +91,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
       }
 
       @if (returnTarget(); as target) {
-        <form (ngSubmit)="submitReturn()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="submitReturn()" class="form-card form-grid md:grid-cols-4">
           <div class="md:col-span-4 flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-sm font-black uppercase tracking-wider text-shopper-text">
               {{ 'invoices.returnTitle' | transloco }} · {{ target.invoice_no }}
@@ -161,7 +161,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
         </div>
       }
 
-      <form (ngSubmit)="search()" class="flex flex-wrap items-end gap-4">
+      <form (ngSubmit)="search()" class="form-row">
         <label class="field flex-1 min-w-[180px]">
           <span class="field__label">{{ 'invoices.searchLabel' | transloco }}</span>
           <input [(ngModel)]="filter.q" name="q" type="search" maxlength="128" class="field__control" />

@@ -61,7 +61,7 @@ export const EXPENSE_PAGE = 50;
       }
 
       @if (showForm()) {
-        <form (ngSubmit)="submitExpense()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="submitExpense()" class="form-card form-grid md:grid-cols-3">
           <div>
             <label for="expenses-categoryId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.category' | transloco }}</label>
             <select id="expenses-categoryId" [(ngModel)]="categoryId" name="categoryId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
@@ -106,7 +106,7 @@ export const EXPENSE_PAGE = 50;
             <label for="expenses-receipt" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.receipt' | transloco }}</label>
             <input id="expenses-receipt" #photo type="file" accept="image/*" (change)="receipt = photo.files?.[0] ?? null" class="w-full text-sm text-shopper-muted" />
           </div>
-          <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="showForm.set(false)">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>

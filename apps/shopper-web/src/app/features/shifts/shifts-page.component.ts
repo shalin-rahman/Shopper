@@ -46,7 +46,7 @@ import { CASH_LINES, Shift } from './shift.model';
                 <dt>{{ 'shifts.expected' | transloco }}</dt><dd>৳ {{ s.expected_cash | number: '1.2-2' }}</dd>
               </div>
             </dl>
-            <form (ngSubmit)="close(s)" class="flex flex-wrap items-end gap-3">
+            <form (ngSubmit)="close(s)" class="form-row">
               <label class="text-xs font-bold uppercase text-shopper-muted">
                 {{ 'shifts.counted' | transloco }}
                 <input [(ngModel)]="counted" name="counted" type="number" min="0" step="0.01" class="mt-1 block w-40 rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
@@ -60,7 +60,7 @@ import { CASH_LINES, Shift } from './shift.model';
             </form>
           } @else {
             <p class="text-sm text-shopper-muted">{{ 'shifts.none' | transloco }}</p>
-            <form (ngSubmit)="open()" class="flex flex-wrap items-end gap-3">
+            <form (ngSubmit)="open()" class="form-row">
               <label class="text-xs font-bold uppercase text-shopper-muted">
                 {{ 'shifts.openingCash' | transloco }}
                 <input [(ngModel)]="opening" name="opening" type="number" min="0" step="0.01" class="mt-1 block w-40 rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />

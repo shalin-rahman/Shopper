@@ -144,7 +144,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                       if (open != null) ...[
                         Text(l10n.shiftOpenedAt(_time(open.openedAt)), style: kHeadline6),
                         Text(l10n.shiftStartedWith(_money(open.openingCash))),
-                        const SizedBox(height: kSpacing16),
+                        const SizedBox(height: kSpacing12),
                       ],
                       ShopperInputField(
                         controller: _cash,
@@ -156,7 +156,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                         const SizedBox(height: kSpacing12),
                         ShopperInputField(controller: _note, label: l10n.shiftNote),
                       ],
-                      const SizedBox(height: kSpacing16),
+                      const SizedBox(height: kSpacing12),
                       ShopperPrimaryButton(
                         text: open == null ? l10n.shiftOpen : l10n.shiftClose,
                         onPressed: open == null ? _openShift : () => _closeShift(open),
@@ -165,7 +165,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                   ),
                 ),
                 if (open == null && last?.countedCash != null) ...[
-                  const SizedBox(height: kSpacing16),
+                  const SizedBox(height: kSpacing12),
                   ShopperCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

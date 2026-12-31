@@ -25,7 +25,7 @@ export interface PayLine {
   imports: [CommonModule, FormsModule, TranslocoModule, ShopperButtonComponent, BankAccountPickerComponent],
   styles: [':host { display: block; }'],
   template: `
-    <section class="space-y-4 rounded-3xl border border-shopper-border bg-shopper-surface p-4 sm:p-6">
+    <section class="form-card space-y-3">
       <div class="flex flex-wrap items-end justify-between gap-3">
         <h3 class="text-lg font-bold text-shopper-text">{{ 'staff.pay.title' | transloco }}</h3>
         <label class="field">
@@ -53,7 +53,7 @@ export interface PayLine {
       </ul>
 
       @if (paying(); as line) {
-        <form (ngSubmit)="pay()" class="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-shopper-border pt-4">
+        <form (ngSubmit)="pay()" class="form-grid md:grid-cols-3 border-t border-shopper-border pt-3">
           <p class="md:col-span-3 break-words font-bold text-shopper-text">{{ line.full_name }}</p>
           <label class="field">
             <span class="field__label">{{ 'staff.pay.kind' | transloco }}</span>
@@ -77,7 +77,7 @@ export interface PayLine {
           @if (isBank(method)) {
           <app-bank-account-picker [(accountId)]="bankAccount" />
           }
-          <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="paying.set(null)">{{ 'branches.cancel' | transloco }}</app-shopper-button>
             <app-shopper-button type="submit" variant="primary" [loading]="saving()">{{ 'products.save' | transloco }}</app-shopper-button>
           </div>

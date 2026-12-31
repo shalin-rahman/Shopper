@@ -63,7 +63,7 @@ import { BankAccountsComponent } from './bank-accounts.component';
       }
 
       @if (showOpening()) {
-        <form (ngSubmit)="submitOpening()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="submitOpening()" class="form-card form-grid md:grid-cols-4">
           <p class="md:col-span-4 text-sm text-shopper-muted">{{ 'accounting.opening.hint' | transloco }}</p>
           @for (field of openingFields; track field) {
             <div>
@@ -75,7 +75,7 @@ import { BankAccountsComponent } from './bank-accounts.component';
             <label for="opening-date" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.opening.asOf' | transloco }}</label>
             <input id="opening-date" [(ngModel)]="openingDate" name="openingDate" type="date" [max]="today()" required class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
-          <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="showOpening.set(false)">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>
@@ -87,7 +87,7 @@ import { BankAccountsComponent } from './bank-accounts.component';
       }
 
       @if (showJournal()) {
-        <form (ngSubmit)="submitTransfer()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="submitTransfer()" class="form-card form-grid md:grid-cols-4">
           <div>
             <label for="accounting-fromCode" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'accounting.fromAccount' | transloco }}</label>
             <select id="accounting-fromCode" [(ngModel)]="fromCode" name="fromCode" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
@@ -114,7 +114,7 @@ import { BankAccountsComponent } from './bank-accounts.component';
             <label for="accounting-transferDesc" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'expenses.cols.description' | transloco }}</label>
             <input id="accounting-transferDesc" [(ngModel)]="transferDesc" name="transferDesc" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
-          <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="showJournal.set(false)">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>

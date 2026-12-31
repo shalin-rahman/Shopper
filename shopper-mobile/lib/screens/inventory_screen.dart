@@ -78,9 +78,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
             borderRadius: BorderRadius.vertical(top: Radius.circular(kBorderRadiusLarge * 2)),
           ),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(kSpacing24),
+            padding: const EdgeInsets.all(kSpacing16),
             child: ShopperColumn(
-              spacing: kSpacing24,
+              spacing: kSpacing12,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(

@@ -284,6 +284,11 @@ test.describe('expenses and stock log at 360 px, Bangla', () => {
     await page.getByRole('button', { name: bn.expenses.record }).click();
     if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-expenses.png', fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    // The shared form spacing: 12 px card and gap on a small phone, fields a finger can hit.
+    const form = page.locator('form.form-card').first();
+    await expect(form).toHaveCSS('padding-top', '12px');
+    await expect(form).toHaveCSS('row-gap', '12px');
+    expect((await page.locator('#expenses-amount').boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const asked = page.waitForRequest((r) => r.url().includes('/tenant/expenses?'));
     await page.getByRole('button', { name: bn.dateRange.lastMonth }).click();
     expect(new URL((await asked).url()).searchParams.get('date_from')).toMatch(/-01$/);

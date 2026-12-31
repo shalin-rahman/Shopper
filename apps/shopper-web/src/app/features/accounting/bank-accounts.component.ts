@@ -50,7 +50,7 @@ const blank = () => ({ id: '', name: '', bank_name: '', account_no: '', is_defau
       </ul>
 
       @if (form(); as f) {
-        <form (ngSubmit)="save()" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <form (ngSubmit)="save()" class="form-grid md:grid-cols-3">
           <label class="field">
             <span class="field__label">{{ 'accounting.banks.name' | transloco }}</span>
             <input class="field__control" name="name" maxlength="80" [(ngModel)]="f.name" />
@@ -73,7 +73,7 @@ const blank = () => ({ id: '', name: '', bank_name: '', account_no: '', is_defau
               {{ 'accounting.banks.active' | transloco }}
             </label>
           }
-          <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="form.set(null)">{{ 'branches.cancel' | transloco }}</app-shopper-button>
             <app-shopper-button type="submit" variant="primary" [loading]="saving()">{{ 'products.save' | transloco }}</app-shopper-button>
           </div>

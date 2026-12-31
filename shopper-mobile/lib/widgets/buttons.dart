@@ -237,10 +237,6 @@ class ShopperInputField extends StatelessWidget {
                 borderRadius: BorderRadius.circular(kBorderRadiusMedium),
                 borderSide: const BorderSide(color: kErrorColor, width: 2),
               ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: kSpacing16,
-                vertical: kSpacing12,
-              ),
             ),
           ),
         ),

@@ -14,7 +14,7 @@ import { apiError } from '../invoices/invoice.service';
   imports: [FormsModule, TranslocoModule],
   template: `
     @if (mayManage()) {
-      <details class="rounded-3xl border border-shopper-border bg-shopper-surface p-5">
+      <details class="form-card">
         <summary class="cursor-pointer text-sm font-bold">{{ 'expenses.manageCategories' | transloco }}</summary>
         @if (error()) {
           <p class="mt-3 text-sm font-semibold text-shopper-danger" role="alert">{{ error() }}</p>
@@ -29,7 +29,7 @@ import { apiError } from '../invoices/invoice.service';
             </li>
           }
         </ul>
-        <form class="mt-4 flex flex-wrap items-center gap-2" (ngSubmit)="add()">
+        <form class="form-row mt-3 !items-center" (ngSubmit)="add()">
           <input class="field__control !w-44" name="nameEn" maxlength="80" [(ngModel)]="nameEn" [placeholder]="'expenses.nameEn' | transloco" [attr.aria-label]="'expenses.nameEn' | transloco" />
           <input class="field__control !w-44" name="nameBn" maxlength="80" [(ngModel)]="nameBn" [placeholder]="'expenses.nameBn' | transloco" [attr.aria-label]="'expenses.nameBn' | transloco" />
           <button type="submit" class="category-add text-xs font-bold text-shopper-primary">{{ 'expenses.addCategory' | transloco }}</button>

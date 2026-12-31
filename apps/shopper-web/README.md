@@ -19,7 +19,7 @@ Run these in `apps/shopper-web`.
 - A theme also applies to any element with its own `data-theme="name"`. The theme dots in the header and the swatches on /settings use this to show other themes.
 - `tailwind.config.js` maps the `shopper-*` colors to the tokens. Opacity works through `color-mix`, so `bg-shopper-primary/10` and `hover:bg-shopper-primary` are fine to use.
 - Do not hardcode colors the tokens already cover. Every theme must keep working, including the dark ones (midnight, cyberpunk).
-- Shared form parts (`.field`, `.notice`, `.segmented`, `.switch`, `.muted`) live in `src/styles.scss`. Component styles have a 2 kB warning budget and a 4 kB error budget.
+- Shared form parts (`.form-card`, `.form-grid`, `.form-row`, `.form-actions`, `.field`, `.notice`, `.segmented`, `.switch`, `.muted`) live in `src/styles.scss`. The `.form-*` classes set a form's padding, gaps and control height, so do not repeat them per form. Component styles have a 2 kB warning budget and a 4 kB error budget.
 
 ## Layout
 

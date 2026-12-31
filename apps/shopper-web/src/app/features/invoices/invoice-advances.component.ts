@@ -54,7 +54,7 @@ export interface InvoiceAdvance {
         <p class="text-sm text-shopper-muted">{{ 'invoices.noAdvances' | transloco }}</p>
       }
       @if (invoice.status === 'draft') {
-        <form (ngSubmit)="submit()" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <form (ngSubmit)="submit()" class="form-grid md:grid-cols-3">
           @if (returning(); as row) {
             <p class="md:col-span-3 text-sm font-semibold text-shopper-text">{{ 'invoices.advanceGiveBack' | transloco }}: {{ row.advance_no }} · ৳ {{ row.amount | number: '1.2-2' }}</p>
           } @else {
@@ -81,7 +81,7 @@ export interface InvoiceAdvance {
           @if (error(); as text) {
             <p class="field__error md:col-span-3" role="alert">{{ text }}</p>
           }
-          <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             @if (returning()) {
               <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="reset()">{{ 'branches.cancel' | transloco }}</app-shopper-button>
             }

@@ -27,12 +27,12 @@
 
   @if (canManage()) {
   <!-- Modern Add Form Card -->
-  <section class="group relative rounded-3xl border border-shopper-border bg-shopper-bg/80 backdrop-blur-md p-8 shadow-2xl shadow-indigo-500/5 transition-all hover:shadow-indigo-500/10">
-    <div class="absolute -top-3 left-8 rounded-full bg-shopper-primary px-4 py-1 text-[10px] font-bold uppercase tracking-widest text-white shadow-lg">
+  <section class="group relative form-card !bg-shopper-bg/80 backdrop-blur-md shadow-2xl shadow-indigo-500/5 transition-all hover:shadow-indigo-500/10">
+    <div class="absolute -top-3 left-4 rounded-full bg-shopper-primary px-4 py-1 text-[10px] font-bold uppercase tracking-widest text-white shadow-lg">
       {{ 'products.quickActions' | transloco }}
     </div>
     
-    <h3 class="mb-6 text-xl font-bold text-shopper-text flex items-center gap-2">
+    <h3 class="mb-3 text-xl font-bold text-shopper-text flex items-center gap-2">
       <span class="h-2 w-2 rounded-full bg-shopper-primary"></span>
       {{ 'products.addTitle' | transloco }}
     </h3>
@@ -41,55 +41,55 @@
       <p class="mb-4 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-600 animate-pulse">{{ fe | transloco }}</p>
     }
 
-    <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      <div class="space-y-1.5">
+    <div class="form-grid sm:grid-cols-2 lg:grid-cols-3">
+      <div class="space-y-1">
         <label for="product-sku" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.sku' | transloco }}</label>
         <input
           id="product-sku"
-          class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
+          class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-3 py-2 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
           [(ngModel)]="sku"
           [placeholder]="'products.skuHint' | transloco"
         />
       </div>
 
-      <div class="space-y-1.5">
+      <div class="space-y-1">
         <label for="product-sell-price" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.sellPrice' | transloco }}</label>
         <input
           id="product-sell-price"
           type="number"
-          class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
+          class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-3 py-2 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
           [(ngModel)]="sellPrice"
           placeholder="0.00"
         />
       </div>
 
-      <div class="space-y-1.5">
+      <div class="space-y-1">
         <label for="product-vat-rate" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.vatPct' | transloco }}</label>
         <div class="relative">
           <input
             id="product-vat-rate"
             type="number"
-            class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
+            class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-3 py-2 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
             [(ngModel)]="vatRate"
           />
           <span class="absolute right-4 top-1/2 -translate-y-1/2 text-shopper-muted font-bold">%</span>
         </div>
       </div>
 
-      <div class="space-y-1.5 lg:col-span-3">
+      <div class="space-y-1 lg:col-span-3">
         <label for="product-name-en" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.nameEn' | transloco }}</label>
         <input
           id="product-name-en"
-          class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
+          class="w-full rounded-xl border border-shopper-border bg-slate-50/50 px-3 py-2 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
           [(ngModel)]="nameEn"
         />
       </div>
 
-      <div class="space-y-1.5 lg:col-span-3">
+      <div class="space-y-1 lg:col-span-3">
         <label for="product-name-bn" class="text-xs font-semibold uppercase tracking-wider text-shopper-muted">{{ 'products.nameBn' | transloco }}</label>
         <input
           id="product-name-bn"
-          class="w-full font-bengali rounded-xl border border-shopper-border bg-slate-50/50 px-4 py-3 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
+          class="w-full font-bengali rounded-xl border border-shopper-border bg-slate-50/50 px-3 py-2 outline-none transition-all focus:border-shopper-primary focus:bg-white focus:ring-4 focus:ring-shopper-primary/10"
           [(ngModel)]="nameBn"
         />
       </div>
@@ -113,7 +113,7 @@
       </label>
     </div>
 
-    <div class="mt-8 flex justify-end">
+    <div class="form-actions mt-3">
       <app-shopper-button 
         [disabled]="saving()" 
         [loading]="saving()"
@@ -135,10 +135,10 @@
   }
 
   @if (variantOf(); as base) {
-    <section class="rounded-xl border border-shopper-border p-4">
+    <section class="form-card">
       <h3 class="section-title">{{ 'products.variantsOf' | transloco: { name: labelName(base) } }}</h3>
       <p class="muted mt-1 text-sm">{{ 'products.variantsHint' | transloco }}</p>
-      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+      <div class="form-grid mt-3 sm:grid-cols-2">
       <label class="field">
         <span class="field__label">{{ 'products.variantSizes' | transloco }}</span>
         <input class="field__control" [(ngModel)]="variantSizes" />
@@ -148,7 +148,7 @@
         <input class="field__control" [(ngModel)]="variantColors" />
       </label>
       </div>
-      <div class="mt-4 flex flex-wrap justify-end gap-2">
+      <div class="form-actions mt-3">
         <app-shopper-button variant="outline" (btnClick)="variantOf.set(null)">
           {{ 'branches.cancel' | transloco }}
         </app-shopper-button>

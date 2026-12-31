@@ -76,7 +76,7 @@ function creditChoice(row: any): CreditChoice {
       }
 
       @if (showAddForm()) {
-        <form (ngSubmit)="saveCustomer()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="saveCustomer()" class="form-card form-grid md:grid-cols-3">
           <div>
             <label for="customers-nameEn" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'customers.cols.nameEn' | transloco }}</label>
             <input #firstField id="customers-nameEn" [(ngModel)]="formNameEn" name="nameEn" maxlength="200" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
@@ -137,7 +137,7 @@ function creditChoice(row: any): CreditChoice {
             </p>
           }
           <app-custom-fields [fields]="formCustom" />
-          <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="cancelCustomerForm()">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>
@@ -149,7 +149,7 @@ function creditChoice(row: any): CreditChoice {
       }
 
       @if (collectionForm(); as form) {
-        <form #collectionBox (ngSubmit)="submitCollection()" class="grid grid-cols-1 md:grid-cols-2 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form #collectionBox (ngSubmit)="submitCollection()" class="form-card form-grid md:grid-cols-2">
           <app-picker [heading]="'invoices.cols.customer' | transloco" [find]="findCustomers" [show]="customerLabel"
                       [value]="colCustomer()" [disabled]="!!form.applying" (picked)="chooseCustomer($event)" />
           <label class="field">
@@ -206,7 +206,7 @@ function creditChoice(row: any): CreditChoice {
               <input [(ngModel)]="colRef" name="colRef" type="text" class="field__control" />
             </label>
           }
-          <div class="md:col-span-2 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="closeCollection()">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>

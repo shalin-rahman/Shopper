@@ -46,7 +46,7 @@ import { isWeakPassword } from '../../core/auth/weak-password';
       }
 
       @if (showForm() && isAdmin()) {
-        <form (ngSubmit)="saveStaff()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="saveStaff()" class="form-card form-grid md:grid-cols-3">
           @if (!editingId()) {
             <div>
               <label for="staff-username" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'staff.cols.username' | transloco }}</label>
@@ -114,7 +114,7 @@ import { isWeakPassword } from '../../core/auth/weak-password';
               <label for="staff-active" class="text-sm font-semibold text-shopper-text">{{ 'products.active' | transloco }}</label>
             </div>
           }
-          <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="cancelForm()">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>

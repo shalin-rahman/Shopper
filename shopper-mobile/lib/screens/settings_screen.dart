@@ -32,13 +32,13 @@ class SettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.all(kSpacing16),
           children: [
             _buildThemeSection(context, l10n),
-            const SizedBox(height: kSpacing16),
+            const SizedBox(height: kSpacing12),
             _buildLanguageSettings(context, l10n),
-            const SizedBox(height: kSpacing16),
+            const SizedBox(height: kSpacing12),
             _buildPrinterSection(context, l10n),
-            const SizedBox(height: kSpacing16),
+            const SizedBox(height: kSpacing12),
             _buildInfoSection(context, l10n),
-            const SizedBox(height: kSpacing16),
+            const SizedBox(height: kSpacing12),
             ShopperSecondaryButton(
               text: l10n.logout,
               onPressed: () {
@@ -86,7 +86,7 @@ class SettingsScreen extends StatelessWidget {
             title: l10n.appearance,
             subtitle: l10n.customizeLook,
           ),
-          const SizedBox(height: kSpacing16),
+          const SizedBox(height: kSpacing12),
           const ShopperThemeSwitcher(),
         ],
       ),
@@ -105,7 +105,7 @@ class SettingsScreen extends StatelessWidget {
         return ShopperCard(
           padding: const EdgeInsets.all(kSpacing16),
           child: ShopperColumn(
-            spacing: kSpacing16,
+            spacing: kSpacing12,
             children: [
               ShopperSectionHeader(
                 title: l10n.regional,

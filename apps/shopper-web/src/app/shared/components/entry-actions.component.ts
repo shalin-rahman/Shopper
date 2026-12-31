@@ -61,7 +61,7 @@ export function foldEdited<T extends { id: string; replaces_id?: string | null }
     }
     @if (mode(); as m) {
       <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left">
-        <form class="entry-form max-h-full w-full max-w-md space-y-3 overflow-y-auto rounded-3xl border border-shopper-border bg-shopper-bg p-6" (ngSubmit)="submit()">
+        <form class="entry-form max-h-full w-full max-w-md overflow-y-auto form-card form-grid !bg-shopper-bg" (ngSubmit)="submit()">
           <h3 class="text-lg font-black">{{ (m === 'void' ? 'entry.voidTitle' : 'entry.editTitle') | transloco }}</h3>
           @if (m === 'edit') {
             @for (field of fields; track field.key) {
@@ -84,7 +84,7 @@ export function foldEdited<T extends { id: string; replaces_id?: string | null }
           @if (error()) {
             <p class="text-sm font-semibold text-shopper-danger" role="alert">{{ error() }}</p>
           }
-          <div class="flex justify-end gap-4 text-sm font-bold">
+          <div class="form-actions !gap-4 text-sm font-bold">
             <button type="button" (click)="mode.set(null)">{{ 'entry.back' | transloco }}</button>
             <button type="submit" class="text-shopper-primary" [disabled]="saving()">{{ 'entry.confirm' | transloco }}</button>
           </div>

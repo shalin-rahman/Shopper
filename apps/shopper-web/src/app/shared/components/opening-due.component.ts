@@ -19,7 +19,7 @@ import { ShopperButtonComponent } from './shopper-button.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [':host { display: block; }'],
   template: `
-    <form (ngSubmit)="submit()" class="grid grid-cols-1 md:grid-cols-2 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+    <form (ngSubmit)="submit()" class="form-card form-grid md:grid-cols-2">
       <div class="md:col-span-2">
         <h3 class="text-lg font-bold text-shopper-text break-words">{{ 'party.setOpening' | transloco }} · {{ party.name_en }}</h3>
         <p class="text-sm text-shopper-muted">{{ 'party.' + kind + '.openingHint' | transloco }}</p>
@@ -35,7 +35,7 @@ import { ShopperButtonComponent } from './shopper-button.component';
       @if (error(); as text) {
         <p class="field__error md:col-span-2" role="alert">{{ text }}</p>
       }
-      <div class="md:col-span-2 flex flex-wrap justify-end gap-2">
+      <div class="form-actions">
         <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="closed.emit()">
           {{ 'branches.cancel' | transloco }}
         </app-shopper-button>

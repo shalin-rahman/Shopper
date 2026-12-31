@@ -51,14 +51,14 @@ const REFUSALS: Record<number, string> = {
       }
 
       @if (placed(); as order) {
-        <section class="rounded-3xl border border-shopper-border bg-shopper-surface p-5 space-y-2">
+        <section class="form-card space-y-2">
           <h2 class="text-lg font-black">{{ 'shop.sent' | transloco }}</h2>
           <p>{{ 'shop.ref' | transloco }} <strong>{{ order.ref }}</strong> · ৳ {{ order.total | number: '1.2-2' }}</p>
           <p class="muted text-sm">{{ 'shop.sentHint' | transloco }}</p>
           <app-shopper-button (btnClick)="placed.set(null)">{{ 'shop.again' | transloco }}</app-shopper-button>
         </section>
       } @else {
-        <form (ngSubmit)="search()" class="flex gap-2">
+        <form (ngSubmit)="search()" class="form-row !flex-nowrap">
           <input name="q" [(ngModel)]="query" maxlength="100" [placeholder]="'common.search' | transloco"
             [attr.aria-label]="'common.search' | transloco" class="field__control min-w-0 flex-1" />
           <app-shopper-button type="submit" variant="secondary">{{ 'common.search' | transloco }}</app-shopper-button>
@@ -85,7 +85,7 @@ const REFUSALS: Record<number, string> = {
           </ul>
 
           @if (o.orders_enabled && cart().length) {
-            <form #f="ngForm" (ngSubmit)="place()" class="space-y-4 rounded-3xl border border-shopper-border bg-shopper-surface p-4 sm:p-6">
+            <form #f="ngForm" (ngSubmit)="place()" class="form-card form-grid">
               <h2 class="text-lg font-black">{{ 'shop.cart' | transloco }}</h2>
               @for (line of cart(); track line.product.id; let i = $index) {
                 <div class="flex flex-wrap items-center gap-2">

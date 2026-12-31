@@ -65,7 +65,7 @@ function detailsForm(row?: any): Details {
       }
 
       @if (showForm()) {
-        <form (ngSubmit)="saveSupplier()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="saveSupplier()" class="form-card form-grid md:grid-cols-3">
           <div>
             <label for="suppliers-code" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'suppliers.cols.code' | transloco }}</label>
             <input id="suppliers-code" [(ngModel)]="formCode" name="code" maxlength="32" [disabled]="!!editingId()" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text disabled:opacity-60" />
@@ -111,7 +111,7 @@ function detailsForm(row?: any): Details {
             </label>
           }
           <app-custom-fields [fields]="formCustom" />
-          <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="cancelForm()">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>

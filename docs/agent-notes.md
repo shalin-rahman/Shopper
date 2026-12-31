@@ -28,6 +28,7 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 **Web** (runs directly on the host)
 - Run it when the API containers are idle, or Chrome disconnects. Run `npx ngc -p tsconfig.app.json --noEmit` first: a template error makes e2e wait 3 minutes, and `tsc` does not see it.
 - `E2E_SHOTS=1` saves pages to `test-results/shots`: look at them, layout faults pass the tests. The folder is emptied at each run. Unknown tenant routes answer `[]`: stub a route that returns an object.
+- Forms use the shared `.form-card`, `.form-grid`, `.form-row` and `.form-actions` of `styles.scss`, and mobile fields take their padding from `inputDecorationTheme`: no per-form spacing or `contentPadding` (V39).
 - In Git Bash, `npx playwright test -g "/settings"` needs `MSYS_NO_PATHCONV=1`, else no test is found. In a screenshot of a long form, hide `.savebar`, which covers the fields.
 
 **Dependency audit** (`.github/workflows/audit.yml`): a fault that cannot be fixed goes in `EXCEPTIONS` with its ID, a last day at most 90 days ahead, and a reason. After that day the check fails.

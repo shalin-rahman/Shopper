@@ -108,7 +108,7 @@ const CHUNK = 500;
           }
         </ul>
       } @else if (loaded()) {
-        <form class="flex flex-wrap items-end gap-3" (ngSubmit)="start()">
+        <form class="form-row" (ngSubmit)="start()">
           <label class="field">
             <span class="field__label">{{ 'inventory.notes' | transloco }}</span>
             <input class="field__control" name="note" maxlength="200" [(ngModel)]="note" />

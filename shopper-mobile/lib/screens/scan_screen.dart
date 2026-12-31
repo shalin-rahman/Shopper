@@ -164,7 +164,7 @@ class _ScanScreenState extends State<ScanScreen> {
             textInputAction: TextInputAction.search,
             onSubmitted: _lookUp,
           ),
-          const SizedBox(height: kSpacing16),
+          const SizedBox(height: kSpacing12),
           if (_missing != null) ShopperErrorText(error: l10n.scanNotFound(_missing!)),
           if (product != null)
             ShopperCard(

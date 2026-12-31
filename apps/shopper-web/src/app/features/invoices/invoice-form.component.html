@@ -1,4 +1,4 @@
-<form class="space-y-4 p-4 md:p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+<form class="form-card form-grid">
   @if (replacing; as old) {
     <h3 class="text-sm font-black text-shopper-text break-words">{{ 'invoices.replace.title' | transloco: { no: old.invoice_no } }}</h3>
     <label class="field">
@@ -6,8 +6,8 @@
       <input class="field__control" name="reason" maxlength="200" [(ngModel)]="reason" />
     </label>
   }
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <div class="flex flex-col gap-2">
+  <div class="form-grid md:grid-cols-2">
+    <div class="flex flex-col gap-1">
       <app-picker [heading]="'invoices.cols.customer' | transloco" [placeholder]="'invoices.walkIn' | transloco"
         [find]="findCustomers" [show]="customerName" [value]="customer()" [disabled]="!!replacing" (picked)="chooseCustomer($event)" />
       @if (!replacing && !adding()) {
@@ -95,7 +95,7 @@
   }
   <app-shopper-button variant="outline" (btnClick)="addCustom()">{{ 'invoices.counter.addCustom' | transloco }}</app-shopper-button>
 
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+  <div class="form-grid md:grid-cols-3">
     <label class="field">
       <span class="field__label">{{ 'invoices.counter.discount' | transloco }}</span>
       <input class="field__control field__control--figures" type="number" min="0" step="0.01" name="discount" [(ngModel)]="discount" />
@@ -113,7 +113,7 @@
     </label>
   </div>
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+  <div class="form-grid md:grid-cols-2">
     <label class="field">
       <span class="field__label">{{ 'invoices.delivery.address' | transloco }}</span>
       <input class="field__control" name="deliveryAddress" maxlength="300" [(ngModel)]="deliveryAddress" />
@@ -157,7 +157,7 @@
     <p role="alert" class="field__error">{{ message }}</p>
   }
 
-  <div class="flex flex-wrap justify-end gap-2">
+  <div class="form-actions">
     <app-shopper-button variant="outline" (btnClick)="closed.emit()">{{ 'branches.cancel' | transloco }}</app-shopper-button>
     @if (replacing) {
       <app-shopper-button variant="primary" [loading]="saving()" (btnClick)="submit(false)">{{ 'invoices.replace.save' | transloco }}</app-shopper-button>

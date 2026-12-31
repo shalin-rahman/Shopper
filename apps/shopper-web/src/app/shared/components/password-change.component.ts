@@ -14,7 +14,7 @@ import { apiError } from '../../features/invoices/invoice.service';
   imports: [FormsModule, TranslocoModule],
   template: `
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left">
-      <form class="password-form w-full max-w-sm space-y-3 rounded-3xl border border-shopper-border bg-shopper-bg p-6 text-shopper-text" (ngSubmit)="submit()">
+      <form class="password-form w-full max-w-sm form-card form-grid !bg-shopper-bg text-shopper-text" (ngSubmit)="submit()">
         <h3 class="text-lg font-black">{{ 'password.title' | transloco }}</h3>
         <label class="block text-xs font-bold text-shopper-muted">{{ 'password.current' | transloco }}
           <input class="field__control mt-1" type="password" name="current" autocomplete="current-password" [(ngModel)]="current" />
@@ -25,7 +25,7 @@ import { apiError } from '../../features/invoices/invoice.service';
         @if (message()) {
           <p class="text-sm font-semibold" role="alert">{{ message() }}</p>
         }
-        <div class="flex justify-end gap-4 text-sm font-bold">
+        <div class="form-actions !gap-4 text-sm font-bold">
           <button type="button" (click)="closed.emit()">{{ 'entry.back' | transloco }}</button>
           <button type="submit" class="text-shopper-primary" [disabled]="saving() || done()">{{ 'entry.confirm' | transloco }}</button>
         </div>

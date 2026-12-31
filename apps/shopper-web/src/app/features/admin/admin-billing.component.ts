@@ -33,7 +33,7 @@ function dhakaToday(): string {
           <strong>{{ b.subscription?.paid_until ? (b.subscription!.paid_until | date: 'dd/MM/yyyy' : '+0600') : '—' }}</strong>
         </p>
 
-        <form class="flex flex-wrap items-end gap-3" (ngSubmit)="savePlan()">
+        <form class="form-row" (ngSubmit)="savePlan()">
           <label class="field"><span>{{ 'admin.billing.plan' | transloco }}</span>
             <input class="field__control" name="plan" [(ngModel)]="plan" required maxlength="100" /></label>
           <label class="field"><span>{{ 'admin.billing.fee' | transloco }}</span>
@@ -45,7 +45,7 @@ function dhakaToday(): string {
           </app-shopper-button>
         </form>
 
-        <form class="flex flex-wrap items-end gap-3" (ngSubmit)="pay()" (input)="requestId = newId()">
+        <form class="form-row" (ngSubmit)="pay()" (input)="requestId = newId()">
           <label class="field"><span>{{ 'admin.billing.amount' | transloco }}</span>
             <input class="field__control" type="number" min="0.01" step="0.01" name="amount" [(ngModel)]="amount" required /></label>
           <label class="field"><span>{{ 'admin.billing.method' | transloco }}</span>

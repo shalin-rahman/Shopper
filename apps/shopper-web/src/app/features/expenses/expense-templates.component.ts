@@ -79,7 +79,7 @@ const blank = () => ({
               </li>
             }
           </ul>
-          <form (ngSubmit)="save()" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <form (ngSubmit)="save()" class="form-grid md:grid-cols-3">
             <label class="text-xs font-bold text-shopper-muted">{{ 'expenses.cols.category' | transloco }}
               <select [(ngModel)]="form.category_id" name="category_id" class="mt-1 w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
                 <option value="">—</option>
@@ -108,7 +108,7 @@ const blank = () => ({
               <input type="checkbox" [(ngModel)]="form.is_active" name="is_active" />
               {{ 'expenses.monthly.active' | transloco }}
             </label>
-            <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+            <div class="form-actions">
               @if (form.id) {
                 <app-shopper-button variant="outline" (btnClick)="clear()">{{ 'branches.cancel' | transloco }}</app-shopper-button>
               }

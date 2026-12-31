@@ -27,7 +27,7 @@ class ShopperSearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: kMinTouchTarget,
+      constraints: const BoxConstraints(minHeight: kMinTouchTarget),
       decoration: BoxDecoration(
         color: kSurfaceColor,
         borderRadius: BorderRadius.circular(kBorderRadiusMedium),
@@ -52,10 +52,6 @@ class ShopperSearchBar extends StatelessWidget {
                 )
               : trailing,
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: kSpacing16,
-            vertical: kSpacing12,
-          ),
         ),
       ),
     );
@@ -169,7 +165,7 @@ class ShopperDropdown<T> extends StatelessWidget {
       children: [
         if (label != null) ShopperFieldLabel(text: label!, required: required),
         Container(
-          height: kMinTouchTarget,
+          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
           decoration: BoxDecoration(
             border: Border.all(color: hasError ? kErrorColor : Colors.grey[300]!),
             borderRadius: BorderRadius.circular(kBorderRadiusMedium),
@@ -182,10 +178,6 @@ class ShopperDropdown<T> extends StatelessWidget {
             style: kBodyMedium.copyWith(color: kOnSurfaceColor),
             decoration: const InputDecoration(
               border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: kSpacing16,
-                vertical: kSpacing12,
-              ),
             ),
             icon: const Icon(Icons.arrow_drop_down),
             dropdownColor: kSurfaceColor,
@@ -260,7 +252,7 @@ class _ShopperDatePickerState extends State<ShopperDatePicker> {
         InkWell(
           onTap: () => _selectDate(context),
           child: Container(
-            height: kMinTouchTarget,
+            constraints: const BoxConstraints(minHeight: kMinTouchTarget),
             padding: const EdgeInsets.symmetric(
               horizontal: kSpacing16,
               vertical: kSpacing12,

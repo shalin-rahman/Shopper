@@ -15,7 +15,7 @@
     </div>
   }
 
-  <section class="rounded-3xl border border-shopper-border bg-shopper-surface/50 p-6 sm:p-8 space-y-5">
+  <section class="form-card !bg-shopper-surface/50 space-y-3">
     <h3 class="section-title text-shopper-text">{{ 'branches.addTitle' | transloco }}</h3>
 
     @if (createError(); as ce) {
@@ -24,7 +24,7 @@
       </div>
     }
 
-    <form class="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end" (ngSubmit)="create()">
+    <form class="form-grid sm:grid-cols-3 sm:items-end" (ngSubmit)="create()">
       <label class="field min-w-0">
         <span class="field__label">{{ 'branches.name' | transloco }}</span>
         <input
@@ -57,11 +57,11 @@
 
   @for (b of branches(); track b.id) {
     @if (editingId() === b.id) {
-      <section class="rounded-3xl border border-shopper-border bg-shopper-surface/50 p-6 sm:p-8 space-y-5">
+      <section class="form-card !bg-shopper-surface/50 space-y-3">
         <h3 class="section-title text-shopper-text">{{ 'branches.editTitle' | transloco }}: {{ b.code }}</h3>
         <p class="muted text-sm">{{ 'branches.detailsHint' | transloco }}</p>
 
-        <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" (ngSubmit)="saveEdit(b)">
+        <form class="form-grid sm:grid-cols-2" (ngSubmit)="saveEdit(b)">
           <label class="field min-w-0">
             <span class="field__label">{{ 'branches.name' | transloco }}</span>
             <input name="editName" maxlength="120" [(ngModel)]="edit.name" class="field__control" />

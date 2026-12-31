@@ -81,7 +81,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
       }
 
       @if (formMode() !== 'none') {
-        <form (ngSubmit)="submitStockForm()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="submitStockForm()" class="form-card form-grid md:grid-cols-4">
           <div>
             <label for="inventory-sku" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.sku' | transloco }}</label>
             <input id="inventory-sku" [(ngModel)]="sku" (ngModelChange)="skuChanged()" name="sku" list="inv-skus" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
@@ -184,7 +184,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
             <input id="inventory-notes" [(ngModel)]="notes" name="notes" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
 
-          <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>

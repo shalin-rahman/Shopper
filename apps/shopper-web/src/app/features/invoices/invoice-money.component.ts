@@ -26,7 +26,7 @@ const TITLES: Record<MoneyMode, string> = { pay: 'invoices.takePayment', refund:
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [':host { display: block; }'],
   template: `
-    <form (ngSubmit)="submit()" class="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+    <form (ngSubmit)="submit()" class="form-card form-grid md:grid-cols-3">
       <h3 class="md:col-span-3 text-sm font-black text-shopper-text break-words">
         {{ titles[mode] | transloco }} · {{ invoice.invoice_no }}
       </h3>
@@ -58,7 +58,7 @@ const TITLES: Record<MoneyMode, string> = { pay: 'invoices.takePayment', refund:
       @if (error(); as text) {
         <p class="field__error md:col-span-3" role="alert">{{ text }}</p>
       }
-      <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+      <div class="form-actions">
         <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="closed.emit()">
           {{ 'branches.cancel' | transloco }}
         </app-shopper-button>

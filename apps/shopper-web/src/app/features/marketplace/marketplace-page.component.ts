@@ -36,7 +36,7 @@ export interface MarketplaceItem {
           </a>
         </div>
 
-        <form class="flex flex-wrap gap-3" (ngSubmit)="search()">
+        <form class="form-row" (ngSubmit)="search()">
           <input
             type="search"
             name="q"

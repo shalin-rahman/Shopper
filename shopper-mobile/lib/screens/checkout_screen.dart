@@ -246,7 +246,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final picked = _picked;
     return ShopperCard(
       child: ShopperColumn(
-        spacing: kSpacing16,
+        spacing: kSpacing12,
         children: [
           _foldHeader('customer-fold', l10n.customerInfo, _showCustomer,
               () => setState(() => _customerOpen = !_customerOpen)),
@@ -299,7 +299,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final cart = _cart;
     return ShopperCard(
       child: ShopperColumn(
-        spacing: kSpacing16,
+        spacing: kSpacing12,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ShopperSectionHeader(title: l10n.discount),
@@ -353,7 +353,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     return ShopperCard(
       child: ShopperColumn(
-        spacing: kSpacing16,
+        spacing: kSpacing12,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ShopperSectionHeader(title: l10n.paymentDetails),
@@ -444,7 +444,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Widget _buildNotesCard(AppLocalizations l10n) {
     return ShopperCard(
       child: ShopperColumn(
-        spacing: kSpacing16,
+        spacing: kSpacing12,
         children: [
           _foldHeader('notes-fold', l10n.orderNotes, _notesOpen, () => setState(() => _notesOpen = !_notesOpen)),
           if (_notesOpen) ShopperInputField(
@@ -489,11 +489,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             children: [
               const CatalogAgeNotice(),
               _buildPaymentCard(l10n),
-              const SizedBox(height: kSpacing16),
+              const SizedBox(height: kSpacing12),
               _buildDiscountCard(l10n),
-              const SizedBox(height: kSpacing16),
+              const SizedBox(height: kSpacing12),
               _buildCustomerCard(l10n),
-              const SizedBox(height: kSpacing16),
+              const SizedBox(height: kSpacing12),
               _buildNotesCard(l10n),
             ],
           ),

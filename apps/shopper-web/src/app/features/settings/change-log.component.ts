@@ -39,7 +39,7 @@ const ACTORS = { system: 'system', not_recorded: 'notRecorded', other: 'platform
         <p class="muted mt-1">{{ 'changeLog.hint' | transloco }}</p>
       </div>
 
-      <form (ngSubmit)="search()" class="flex flex-wrap items-end gap-4 rounded-2xl border border-shopper-border bg-shopper-surface p-4">
+      <form (ngSubmit)="search()" class="form-card form-row">
         <label class="field">
           <span class="field__label">{{ 'changeLog.who' | transloco }}</span>
           <select name="staff_id" [(ngModel)]="filter.staff_id" class="field__control">

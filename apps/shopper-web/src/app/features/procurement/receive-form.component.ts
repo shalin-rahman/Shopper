@@ -38,9 +38,9 @@ export interface ReceiveRow {
   standalone: true,
   imports: [DecimalPipe, FormsModule, TranslocoPipe, PriceSuggestionComponent, ShopperButtonComponent],
   template: `
-    <form (ngSubmit)="submit()" class="space-y-5 p-4 sm:p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+    <form (ngSubmit)="submit()" class="form-card form-grid">
       <h3 class="text-lg font-bold text-shopper-text">{{ 'procurement.receiving.title' | transloco: { no: po.po_no } }}</h3>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="form-grid sm:grid-cols-3">
         <label class="field">
           <span class="field__label">{{ 'procurement.receiving.invoiceNo' | transloco }}</span>
           <input class="field__control" name="invoiceNo" maxlength="64" [(ngModel)]="invoiceNo" />
@@ -58,7 +58,7 @@ export interface ReceiveRow {
         <p class="text-sm text-shopper-muted">{{ 'procurement.receiving.vatInCost' | transloco }}</p>
       }
       @for (row of rows; track row.id) {
-        <fieldset class="receive-row space-y-3 border-t border-shopper-border pt-4">
+        <fieldset class="receive-row space-y-3 border-t border-shopper-border pt-3">
           <legend class="sr-only">{{ row.name }}</legend>
           <p class="text-sm text-shopper-text">
             <span class="font-bold">{{ row.name }}</span>

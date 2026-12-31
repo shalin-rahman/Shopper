@@ -1,11 +1,11 @@
-<section class="rounded-xl border border-shopper-border p-4">
+<section class="form-card">
   <h3 class="section-title">{{ 'products.edit' | transloco }} · {{ product.sku }}</h3>
 
   @if (error(); as err) {
     <div class="notice notice--error mt-3" role="alert">{{ err | transloco }}</div>
   }
 
-  <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  <div class="form-grid mt-3 sm:grid-cols-2 lg:grid-cols-3">
     @for (field of fields; track field.key) {
       <label class="field">
         <span class="field__label">{{ field.label | transloco }}</span>

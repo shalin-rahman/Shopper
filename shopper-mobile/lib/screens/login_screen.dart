@@ -121,7 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Form(
                 key: _formKey,
                 child: ShopperColumn(
-                  spacing: kSpacing16,
+                  spacing: kSpacing12,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (sessionExpired)

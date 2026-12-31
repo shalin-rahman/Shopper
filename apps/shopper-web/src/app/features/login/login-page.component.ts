@@ -21,11 +21,11 @@ function safeNext(next: string | null): string {
   template: `
     <div class="flex min-h-screen items-center justify-center bg-shopper-bg px-6">
       <form
-        class="w-full max-w-sm space-y-6 rounded-3xl border border-shopper-border bg-shopper-surface p-8 shadow-2xl"
+        class="w-full max-w-sm form-card form-grid shadow-2xl"
         (ngSubmit)="submit()"
       >
         <h1 class="text-2xl font-extrabold tracking-tight text-shopper-text">{{ 'login.title' | transloco }}</h1>
-        <div class="space-y-2">
+        <div class="space-y-1">
           <label for="login-username" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'login.username' | transloco }}
           </label>
@@ -36,10 +36,10 @@ function safeNext(next: string | null): string {
             autocomplete="username"
             required
             [(ngModel)]="username"
-            class="w-full rounded-2xl border border-shopper-border bg-shopper-bg px-5 py-3 text-sm text-shopper-text outline-none focus:border-shopper-primary focus:ring-4 focus:ring-shopper-primary/10"
+            class="w-full rounded-2xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text outline-none focus:border-shopper-primary focus:ring-4 focus:ring-shopper-primary/10"
           />
         </div>
-        <div class="space-y-2">
+        <div class="space-y-1">
           <label for="login-password" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'login.password' | transloco }}
           </label>
@@ -50,7 +50,7 @@ function safeNext(next: string | null): string {
             autocomplete="current-password"
             required
             [(ngModel)]="password"
-            class="w-full rounded-2xl border border-shopper-border bg-shopper-bg px-5 py-3 text-sm text-shopper-text outline-none focus:border-shopper-primary focus:ring-4 focus:ring-shopper-primary/10"
+            class="w-full rounded-2xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text outline-none focus:border-shopper-primary focus:ring-4 focus:ring-shopper-primary/10"
           />
         </div>
         <label class="flex items-center gap-2 text-sm text-shopper-muted">

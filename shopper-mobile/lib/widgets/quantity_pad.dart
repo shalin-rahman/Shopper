@@ -141,7 +141,7 @@ class _QuantityPadState extends State<_QuantityPad> {
                 _text.clear();
               }),
             ),
-            const SizedBox(height: kSpacing16),
+            const SizedBox(height: kSpacing12),
           ],
           TextField(
             key: const Key('quantity-pad'),

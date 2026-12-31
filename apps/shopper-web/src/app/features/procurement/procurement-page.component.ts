@@ -66,7 +66,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
       }
 
       @if (formMode() === 'po') {
-        <form (ngSubmit)="submitPo()" class="grid grid-cols-1 md:grid-cols-5 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="submitPo()" class="form-card form-grid md:grid-cols-5">
           <div>
             <label for="procurement-poNo" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.poNo' | transloco }}</label>
             <input id="procurement-poNo" [(ngModel)]="poNo" name="poNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
@@ -93,7 +93,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
           } @else {
           <p class="md:col-span-3 text-sm text-shopper-muted">{{ 'procurement.manyLines' | transloco }}</p>
           }
-          <div class="md:col-span-5 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>
@@ -105,7 +105,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
       }
 
       @if (formMode() === 'return') {
-        <form (ngSubmit)="submitReturn()" class="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="submitReturn()" class="form-card form-grid md:grid-cols-4">
           <div>
             <app-picker [heading]="'procurement.cols.poRef' | transloco" [find]="findOrders" [show]="orderLabel"
               [value]="retPo" (picked)="retPo = $event; retPoId = $event?.id ?? ''" />
@@ -122,7 +122,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
             <label for="procurement-retReason" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
             <input id="procurement-retReason" [(ngModel)]="retReason" name="retReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
-          <div class="md:col-span-4 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>
@@ -134,7 +134,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
       }
 
       @if (formMode() === 'payment') {
-        <form (ngSubmit)="submitPayment()" class="grid grid-cols-1 md:grid-cols-5 gap-4 p-6 rounded-3xl bg-shopper-surface border border-shopper-border">
+        <form (ngSubmit)="submitPayment()" class="form-card form-grid md:grid-cols-5">
           <div>
             <label for="procurement-payNo" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.paymentNo' | transloco }}</label>
             <input id="procurement-payNo" [(ngModel)]="payNo" name="payNo" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
@@ -173,7 +173,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
               {{ 'procurement.advance' | transloco }}
             </label>
           }
-          <div class="md:col-span-5 flex flex-wrap justify-end gap-2">
+          <div class="form-actions">
             <app-shopper-button variant="outline" (btnClick)="formMode.set('none')">
               {{ 'branches.cancel' | transloco }}
             </app-shopper-button>

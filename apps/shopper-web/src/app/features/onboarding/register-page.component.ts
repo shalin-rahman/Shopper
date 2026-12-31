@@ -18,7 +18,7 @@ import { isWeakPassword } from '../../core/auth/weak-password';
   template: `
     <div class="flex min-h-screen items-center justify-center bg-shopper-bg px-4 py-10">
       <form
-        class="w-full max-w-md space-y-5 rounded-3xl border border-shopper-border bg-shopper-surface p-8 shadow-2xl"
+        class="w-full max-w-md form-card form-grid shadow-2xl"
         (ngSubmit)="submit()"
       >
         <div>
@@ -26,7 +26,7 @@ import { isWeakPassword } from '../../core/auth/weak-password';
           <p class="mt-1 text-sm text-shopper-muted">{{ 'register.subtitle' | transloco }}</p>
         </div>
 
-        <div class="space-y-1.5">
+        <div class="space-y-1">
           <label for="reg-subdomain" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'register.subdomain' | transloco }}
           </label>
@@ -43,28 +43,28 @@ import { isWeakPassword } from '../../core/auth/weak-password';
           />
         </div>
 
-        <div class="space-y-1.5">
+        <div class="space-y-1">
           <label for="reg-en" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'register.companyEn' | transloco }}
           </label>
           <input id="reg-en" name="companyEn" required maxlength="200" [(ngModel)]="companyNameEn" class="field__control" />
         </div>
 
-        <div class="space-y-1.5">
+        <div class="space-y-1">
           <label for="reg-bn" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'register.companyBn' | transloco }}
           </label>
           <input id="reg-bn" name="companyBn" lang="bn" required maxlength="200" [(ngModel)]="companyNameBn" class="field__control" />
         </div>
 
-        <div class="space-y-1.5">
+        <div class="space-y-1">
           <label for="reg-user" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'register.adminUser' | transloco }}
           </label>
           <input id="reg-user" name="adminUser" required maxlength="50" autocomplete="username" [(ngModel)]="adminUsername" class="field__control" />
         </div>
 
-        <div class="space-y-1.5">
+        <div class="space-y-1">
           <label for="reg-pass" class="text-xs font-bold uppercase tracking-widest text-shopper-muted">
             {{ 'register.adminPass' | transloco }}
           </label>
