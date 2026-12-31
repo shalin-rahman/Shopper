@@ -21,7 +21,14 @@
 - [ ] V20 follow-up: check on Render that a visitor cannot set `CF-Connecting-IP` (`docs/DEPLOY.md`, "Render and Neon").
 - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
 - [ ] Till: with the network up, the server down and nothing waiting to send, no banner says the server cannot be reached (V35).
-- [ ] V39: Web and mobile: tighter spacing in every form.
+- [ ] V43: Till: selling and scanning.
+- [ ] V44: Till: logout, sync and screens.
+- [ ] V45: Web: retries and lost responses.
+- [ ] V46: Web: stale forms, panels and responses.
+- [ ] V47: Web: public shop, labels and small faults.
+- [ ] V48: Date of reversals when a record is edited (waits for a decision).
+- [ ] V49: Editing stock-ins and write-offs.
+- [ ] V50: Marketplace search, activity reports and CI paths.
 - [ ] V6: Gate: pilot shop.
 
 ### Waits for something outside

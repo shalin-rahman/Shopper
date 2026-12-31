@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from core.config import Settings
+from core.dependencies import BranchChoice
 from routers.invoice_payments import create_checkout_link
 from routers.storefront import storefront_initiate_payment, storefront_invoice_details
 from services.checkout_link import CHECKOUT_LINK_TTL, sign_checkout, verify_checkout
@@ -57,7 +58,7 @@ class InvoiceConn:
 
     async def fetchrow(self, sql, *args):
         self.queried = True
-        return {"id": INVOICE, "status": self.status} if self.exists else None
+        return {"id": INVOICE, "status": self.status, "branch_id": None} if self.exists else None
 
     async def fetch(self, sql, *args):
         return []
@@ -95,7 +96,7 @@ async def test_checkout_pay_rejects_bad_token():
 
 
 async def test_staff_link_contains_valid_token():
-    link = await create_checkout_link(FakeCtx(InvoiceConn()), INVOICE, _settings(), {"role": "cashier"})
+    link = await create_checkout_link(FakeCtx(InvoiceConn()), INVOICE, _settings(), {"role": "cashier"}, BranchChoice(None))
     assert link.invoice_id == INVOICE
     assert link.path == f"/checkout/{INVOICE}?t={link.token}&e={link.expires}"
     now = datetime.now(timezone.utc)
@@ -105,14 +106,14 @@ async def test_staff_link_contains_valid_token():
 
 async def test_staff_link_unknown_invoice_is_404():
     with pytest.raises(HTTPException) as exc:
-        await create_checkout_link(FakeCtx(InvoiceConn(exists=False)), INVOICE, _settings(), {"role": "cashier"})
+        await create_checkout_link(FakeCtx(InvoiceConn(exists=False)), INVOICE, _settings(), {"role": "cashier"}, BranchChoice(None))
     assert exc.value.status_code == 404
 
 
 @pytest.mark.parametrize("status", ["draft", "cancelled"])
 async def test_staff_link_refuses_unpayable_invoice(status):
     with pytest.raises(HTTPException) as exc:
-        await create_checkout_link(FakeCtx(InvoiceConn(status=status)), INVOICE, _settings(), {"role": "cashier"})
+        await create_checkout_link(FakeCtx(InvoiceConn(status=status)), INVOICE, _settings(), {"role": "cashier"}, BranchChoice(None))
     assert exc.value.status_code == 409
 
 
@@ -121,7 +122,7 @@ async def test_invoice_qr_refuses_unpayable_invoice(status):
     import routers.invoice_payments as invoices
 
     with pytest.raises(HTTPException) as exc:
-        await invoices.get_invoice_qr(FakeCtx(InvoiceConn(status=status)), INVOICE, _settings(), {"role": "cashier"})
+        await invoices.get_invoice_qr(FakeCtx(InvoiceConn(status=status)), INVOICE, _settings(), {"role": "cashier"}, BranchChoice(None))
     assert exc.value.status_code == 409
 
 
@@ -145,7 +146,7 @@ async def test_invoice_qr_carries_signed_link_not_gateway_keys(monkeypatch):
 
     monkeypatch.setattr(invoices.qrcode, "QRCode", FakeQR)
     settings = Settings(_env_file=None, jwt_secret_key=SECRET, storefront_public_base_url="https://shop.example/")
-    await invoices.get_invoice_qr(FakeCtx(InvoiceConn()), INVOICE, settings, {"role": "cashier"})
+    await invoices.get_invoice_qr(FakeCtx(InvoiceConn()), INVOICE, settings, {"role": "cashier"}, BranchChoice(None))
 
     url = captured[0]
     assert url.startswith(f"https://acme.shop.example/checkout/{INVOICE}?t=")
@@ -176,7 +177,7 @@ async def test_invoice_qr_link_lasts_the_printed_days(monkeypatch):
     monkeypatch.setattr(invoices.qrcode, "QRCode", FakeQR)
     settings = Settings(_env_file=None, jwt_secret_key=SECRET, printed_checkout_link_days=90)
     before = datetime.now(timezone.utc)
-    await invoices.get_invoice_qr(FakeCtx(InvoiceConn()), INVOICE, settings, {"role": "cashier"})
+    await invoices.get_invoice_qr(FakeCtx(InvoiceConn()), INVOICE, settings, {"role": "cashier"}, BranchChoice(None))
 
     expires = int(captured[0].split("e=")[1])
     assert int((before + timedelta(days=90)).timestamp()) <= expires <= int((before + timedelta(days=90)).timestamp()) + 2

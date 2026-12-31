@@ -21,7 +21,18 @@ Status: `todo`, `doing`, `done`, `blocked`.
 |---|---|---|---|---|
 | [V3](sessions/V3.md) | VAT consultant review | user | blocked | Answers written 2026-12-29 (D44 to D48). Waits for a VAT consultant. Needed before a VAT-registered shop, not for the pilot (D37). |
 | V39 | Web and mobile: tighter spacing in every form | V37, V38 | done | 2026-12-31: shared form classes on web, dense theme inputs on mobile. |
-| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V29, V33, V34, V35, V36, V37, V38, V39, X7 | blocked | Desk parts done 2026-12-30: status table in `README.landing.md` updated; `infra/backup/test.sh` backed up and restored scratch databases (no real shop's data). Waits for X7 (phone checks), then the owner's two weeks in the shop. |
+| V40 | Access checks and throttles | - | done | 2027-01-01: branch checks and throttles; one item did not reproduce. |
+| V41 | Edited invoices, payments and customer codes | - | done | 2027-01-01: edited invoices, payments, input VAT check, customer codes. |
+| V42 | Platform billing | - | done | 2027-01-01: billing cancel, trial and reused request; migration 083. |
+| [V43](sessions/V43.md) | Till: selling and scanning | - | todo | |
+| [V44](sessions/V44.md) | Till: logout, sync and screens | V43 | todo | |
+| [V45](sessions/V45.md) | Web: retries and lost responses | V41 | todo | |
+| [V46](sessions/V46.md) | Web: stale forms, panels and responses | - | todo | |
+| [V47](sessions/V47.md) | Web: public shop, labels and small faults | V46 | todo | |
+| [V48](sessions/V48.md) | Date of reversals when a record is edited | user | blocked | Accounting decision. |
+| [V49](sessions/V49.md) | Editing stock-ins and write-offs | - | todo | |
+| [V50](sessions/V50.md) | Marketplace search, activity reports and CI paths | - | todo | |
+| [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V29, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, X7 | blocked | Desk parts done 2026-12-30: status table in `README.landing.md` updated; `infra/backup/test.sh` backed up and restored scratch databases (no real shop's data). Waits for X7 (phone checks), then the owner's two weeks in the shop. |
 
 **Done** (notes in the finished sessions file): P0, A1, A2, A3, A4, B1, B2, B3, B4, B5, B6, B7, C1, C2, D1, D2, D3, E1, E2, E3, E4, F1, F2, G1, G2, F3, H3, I0, I1, I2, I3, I4, G3, H1, H4, M1, M2, H2, N1, N2, N3, N4, N5, N6, K1, S1, V4, S10, S2, S5, S3, S4, S6, S7, S8, S9, S11, V5, V7, V1, S12, T1, T2, T3, S13, S14, T4, T5, T6, U1, U2, U3, U17, U18, U19, U7, R1, R2, U4, K2, V7, U8, U9, R7, R8, R5, U13, U14, V8, U15, V17, U16, U10, V2, V9, V10, V11, V12, V13, V14, V15, V16, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V34, V35, V36, V37, V38.
 

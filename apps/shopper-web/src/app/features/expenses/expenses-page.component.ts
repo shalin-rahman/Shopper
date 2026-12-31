@@ -117,11 +117,11 @@ export const EXPENSE_PAGE = 50;
         </form>
       }
 
-      <app-expense-categories [categories]="categories()" (changed)="loadData()" />
+      <app-expense-categories class="block" [categories]="categories()" (changed)="loadData()" />
 
-      <app-expense-templates [categories]="activeCategories()" (recorded)="loadExpenses()" />
+      <app-expense-templates class="block" [categories]="activeCategories()" (recorded)="loadExpenses()" />
 
-      <app-date-range [range]="range()" (rangeChange)="setRange($event)" />
+      <app-date-range class="block" [range]="range()" (rangeChange)="setRange($event)" />
 
       <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
         <div class="lg:col-span-1 space-y-6">

@@ -138,3 +138,35 @@ async def test_branch_details_are_optional_and_the_manager_is_active_staff(shop)
     assert (cleared.json()["phone"], cleared.json()["manager_id"]) == (None, None)
     assert cleared.json()["address_bn"] == "৩ ঘাট"
     assert (await client.patch(url, json={"manager_id": staff_id})).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_branch_staff_cannot_open_another_branchs_papers(shop):  # noqa: F811
+    client, db, _tenant = shop
+    product = await _product(client)
+    branch = await _branch(client)
+    moved = await client.post(f"{T}/inventory/transfer", json={
+        "product_id": product, "to_branch_id": branch["id"], "qty": 10, "request_id": str(uuid4()),
+    })
+    assert moved.status_code in (200, 201), moved.text
+    own = await _sell(client, db, _order(product))
+    client.headers["X-Shopper-Branch"] = branch["id"]
+    theirs = await _sell(client, db, _order(product))
+    del client.headers["X-Shopper-Branch"]
+
+    _, _, cashier = await _staff(client, "cashier")  # no branch set: the main one
+    papers = ("receipts/{}", "receipts/{}/pdf", "receipts/{}/challan", "invoices/{}/mushak",
+              "invoices/{}", "invoices/{}/qr")
+    for path in papers:
+        url = f"{T}/{path.format(theirs['id'])}"
+        refused = await client.get(url, headers=cashier)
+        assert refused.status_code == 403, f"{path}: {refused.status_code}"
+        mine = await client.get(f"{T}/{path.format(own['id'])}", headers=cashier)
+        assert mine.status_code != 403, path
+        assert (await client.get(url)).status_code != 403, path
+    listed = [row["id"] for row in (await client.get(f"{T}/invoices", headers=cashier)).json()]
+    assert listed == [str(own["id"])]
+    assert {row["id"] for row in (await client.get(f"{T}/invoices")).json()} == {str(own["id"]), str(theirs["id"])}
+    link = f"{T}/invoices/{{}}/checkout-link"
+    assert (await client.post(link.format(theirs["id"]), headers=cashier)).status_code == 403
+    assert (await client.post(link.format(own["id"]), headers=cashier)).status_code != 403

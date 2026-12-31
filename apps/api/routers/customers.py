@@ -83,8 +83,12 @@ async def _next_code(conn: asyncpg.Connection, tenant_id: UUID) -> str:
     """One above the highest `C` number. The lock holds other creates until this one is saved."""
     await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"customer_code:{tenant_id}")
     highest = await conn.fetchval(
-        "SELECT max(substring(code from 2)::numeric) FROM tenant_data.customers WHERE code ~ '^C[0-9]+$'")
-    return f"C{int(highest or 0) + 1}"
+        "SELECT max(substring(code from 2)::numeric) FROM tenant_data.customers WHERE code ~ '^C[0-9]{1,9}$'")
+    number = int(highest or 0) + 1
+    # A typed code of ten digits or more is not counted above, and can be the next one.
+    while await conn.fetchval("SELECT 1 FROM tenant_data.customers WHERE code = $1", f"C{number}"):
+        number += 1
+    return f"C{number}"
 
 
 @router.post("", response_model=CustomerOut, status_code=201)
@@ -93,7 +97,7 @@ async def create_customer(ctx: TenantCtxDep, body: CustomerCreate, _auth: StaffD
     name_en = body.name_en.strip()
     name_bn = (body.name_bn or "").strip() or name_en
     async with ctx.transaction() as conn:
-        code = body.code.strip() if body.code else await _next_code(conn, ctx.tenant_id)
+        code = body.code if body.code else await _next_code(conn, ctx.tenant_id)
         try:
             made = await conn.fetchrow(
                 """
@@ -399,9 +403,16 @@ async def edit_collection(
     """Correct a collection: the old one is cancelled and a new one paid against the same invoice."""
     uid = UUID(str(auth["uid"]))
     applied: list = []
+    settled: list = []
 
     async def lock(conn):
         applied.extend(await _lock_applied(conn, branch, collection_id))
+        # Read before the undo: a collection applied in part must not settle more than it did.
+        settled.append(await conn.fetchval(
+            "SELECT sum(amount) FROM tenant_data.invoice_settlements"
+            " WHERE collection_id = $1 AND status = 'completed'",
+            collection_id,
+        ))
 
     async def save(_joined, conn, old):
         if len(applied) > 1:
@@ -425,8 +436,12 @@ async def edit_collection(
             values["reference_no"] or None, values["notes"] or None, old["collected_by"], body.request_id,
             old["collection_date"], old["created_at"],
         )
+        settles = values["amount"]
+        if invoice and settled[0] < old["amount"]:
+            # Applied in part: an edit must not settle more than before.
+            settles = min(settles, settled[0])
         if invoice and not await settle_invoice(
-            conn, invoice["id"], values["amount"], values["payment_method"], "collection",
+            conn, invoice["id"], settles, values["payment_method"], "collection",
             body.request_id, uid, values["reference_no"] or None, new_id,
         ):
             raise request_id_used()

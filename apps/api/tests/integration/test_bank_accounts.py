@@ -71,7 +71,7 @@ async def test_money_goes_to_the_named_bank_and_else_to_the_default(shop):  # no
     off = await client.put(f"{BANKS}/{second['id']}", json={"name": "Brac Bank", "is_active": False})
     assert off.status_code == 200, off.text
     refused = await _pay(client, invoice["id"], "1", payment_method="bank", bank_account_id=second["id"])
-    assert refused.status_code == 422
+    assert (refused.status_code, refused.json()["detail"]) == (422, "This bank account is closed")
     assert (await _move(client, "1001", "1011", "1")).status_code == 409
     assert (await _move(client, "1011", "1001", "60")).status_code == 201
     assert await _balance(db, tenant, "1011") == D("0")

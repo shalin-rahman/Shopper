@@ -4,7 +4,7 @@ For the order of steps in a release (server and phone app), see [RELEASE.md](REL
 
 ## DNS Configuration
 - Set `A`/`AAAA` records for `platform.yourdomain.com` and a wildcard `*.platform.yourdomain.com` to your VPS public IP.
-- OpenResty gets Let's Encrypt certificates only for the root domain and for shops that exist and are not refused (it asks the API, and remembers the answer for a few minutes). Any other host, also `www.<root>`, needs to be listed in `ALLOW_ACME_EXTRA_DOMAINS`.
+- OpenResty gets Let's Encrypt certificates only for the root domain and for shops that exist and are not refused (it asks the API, and remembers the answer for a few minutes; one client address may ask for at most 30 unknown names a minute, a limit kept by each gateway). Any other host, also `www.<root>`, needs to be listed in `ALLOW_ACME_EXTRA_DOMAINS`.
 
 ## Environment Setup
 1. Copy `.env.example` to `.env`.
@@ -57,6 +57,7 @@ For the order of steps in a release (server and phone app), see [RELEASE.md](REL
    - 080 adds the "prices include VAT" setting (off by default); apply it before the new API, and release the web and till builds with it. Turn it on only when every till in the shop has the new build: an older till still adds VAT on top.
    - 081 adds storefront orders (table and settings; ordering is off by default); apply it before the new API. Both nginx configs rate limit `POST /api/v1/storefront/orders` (10 a minute per address), so release them with it.
    - 082 adds advances on draft sales (table, and the `advance` settlement source); apply it before the new API.
+   - 083 adds `previous_status` to billing payments; apply it before the new API, which cannot record a payment without it.
    - The same release makes the API refuse changes to a module a shop has turned off (no migration). Before it, check `module_access` of each shop: a shop that hid a menu but still writes to it will get 403.
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.

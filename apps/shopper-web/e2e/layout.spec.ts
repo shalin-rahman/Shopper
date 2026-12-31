@@ -289,6 +289,13 @@ test.describe('expenses and stock log at 360 px, Bangla', () => {
     await expect(form).toHaveCSS('padding-top', '12px');
     await expect(form).toHaveCSS('row-gap', '12px');
     expect((await page.locator('#expenses-amount').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // A component host is inline by default and would ignore the page's gap.
+    for (const card of ['app-expense-categories', 'app-expense-templates', 'app-date-range']) {
+      const gap = await page.locator(card).evaluate(
+        (el) => el.getBoundingClientRect().top - el.previousElementSibling!.getBoundingClientRect().bottom,
+      );
+      expect(gap, card).toBeGreaterThan(0);
+    }
     const asked = page.waitForRequest((r) => r.url().includes('/tenant/expenses?'));
     await page.getByRole('button', { name: bn.dateRange.lastMonth }).click();
     expect(new URL((await asked).url()).searchParams.get('date_from')).toMatch(/-01$/);

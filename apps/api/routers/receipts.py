@@ -17,7 +17,7 @@ from reportlab.platypus import SimpleDocTemplate, Spacer, Table, TableStyle
 from starlette.concurrency import run_in_threadpool
 
 from core.clock import SHOP_TZ
-from core.dependencies import StaffDep
+from core.dependencies import BranchDep, StaffDep
 from core.tenant_context import TenantCtxDep
 from services.buyer import buyer_on_paper, number_line, refuse_opening
 from services.packs import PAPER_LINES, paper_price, paper_qty
@@ -49,11 +49,13 @@ class Sale(NamedTuple):
     branch: Any = None
 
 
-async def _read_sale(ctx, invoice_id: UUID) -> Sale:
+async def _read_sale(ctx, invoice_id: UUID, branch_choice) -> Sale:
     async with ctx.transaction() as conn:
         invoice = await conn.fetchrow("SELECT * FROM tenant_data.invoices WHERE id = $1", invoice_id)
         if not invoice:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        if invoice["branch_id"]:
+            await branch_choice.check_access(conn, invoice["branch_id"])
         refuse_opening(invoice)
         seller = await conn.fetchrow(
             "SELECT full_name FROM tenant_data.staff WHERE id = $1", invoice.get("created_by")
@@ -342,12 +344,13 @@ async def get_thermal_receipt(
     ctx: TenantCtxDep,
     invoice_id: UUID,
     _auth: StaffDep,
+    branch: BranchDep,
     lang: str = Query("en", pattern="^(en|bn)$")
 ):
     """
     Generates a bilingual receipt for thermal printers (80mm).
     """
-    sale = await _read_sale(ctx, invoice_id)
+    sale = await _read_sale(ctx, invoice_id, branch)
     return Response(content=receipt_text(sale, lang == "bn"), media_type="text/plain; charset=utf-8")
 
 
@@ -356,12 +359,13 @@ async def get_pdf_receipt(
     ctx: TenantCtxDep,
     invoice_id: UUID,
     _auth: StaffDep,
+    branch: BranchDep,
     lang: str = Query("en", pattern="^(en|bn)$")
 ):
     """
     Generates the A4 invoice; for a VAT-registered shop it is the Mushak 6.3.
     """
-    sale = await _read_sale(ctx, invoice_id)
+    sale = await _read_sale(ctx, invoice_id, branch)
     return Response(content=await run_in_threadpool(receipt_pdf, sale, lang == "bn"), media_type="application/pdf")
 
 
@@ -370,10 +374,11 @@ async def get_challan(
     ctx: TenantCtxDep,
     invoice_id: UUID,
     _auth: StaffDep,
+    branch: BranchDep,
     lang: str = Query("en", pattern="^(en|bn)$")
 ):
     """The delivery paper of an issued sale: what goes where, with no prices. It moves no stock."""
-    sale = await _read_sale(ctx, invoice_id)
+    sale = await _read_sale(ctx, invoice_id, branch)
     if sale.invoice["status"] in ("draft", "cancelled"):
         raise HTTPException(status_code=409, detail="A challan is for an issued invoice")
     return Response(

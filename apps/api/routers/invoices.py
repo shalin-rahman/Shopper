@@ -25,6 +25,8 @@ from core.config import get_settings
 from core.dependencies import MANAGER_ROLES, AccountantDep, AdminDep, BranchDep, StaffDep
 from services import advances, voids
 from services.buyer import (
+    FIELDS as BUYER_FIELDS,
+    over as buyer_over,
     NUMBER_MISSING_SQL,
     buyer_number,
     customer_as_buyer,
@@ -89,6 +91,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
 
 async def _create_invoice(
     ctx: TenantCtxDep, body: InvoiceCreate, auth: dict, branch: BranchDep, prices_include_vat: bool | None = None,
+    kept_buyer: dict | None = None,
 ):
     """`prices_include_vat` None means as the shop is set now."""
     customer_id = body.customer_id
@@ -141,7 +144,7 @@ async def _create_invoice(
             customer = await customer_as_buyer(conn, customer_id)
             if customer_id and not customer:
                 raise HTTPException(status_code=404, detail="Customer not found")
-            require_number(total_amount, customer)
+            require_number(total_amount, buyer_over(kept_buyer, customer))
 
             delivery_address, terms = body.delivery_address, body.terms
             if customer_id and "delivery_address" not in body.model_fields_set:
@@ -240,6 +243,7 @@ async def _create_invoice(
 async def list_invoices(
     ctx: TenantCtxDep,
     _auth: StaffDep,
+    branch: BranchDep,
     limit: int = Query(10, ge=1, le=100),
     offset: int = Query(0, ge=0),
     customer_id: UUID | None = None,
@@ -355,6 +359,9 @@ async def list_invoices(
     if date_to:
         where.append(f"created_at < {arg(date_to)}::date + 1")
     async with ctx.transaction() as conn:
+        # Branch-limited staff list only what they may open.
+        if home := await branch.limited_to(conn):
+            where.append(f"(branch_id IS NULL OR branch_id = {arg(home)})")
         page = f"""
             SELECT * FROM tenant_data.invoices
             {"WHERE " + " AND ".join(where) if where else ""}
@@ -388,7 +395,7 @@ async def list_salespeople(ctx: TenantCtxDep, _auth: StaffDep):
 
 
 @router.get("/{id}", response_model=InvoiceOut)
-async def get_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
+async def get_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep):
     from core.config import get_settings
     settings = get_settings()
 
@@ -429,6 +436,8 @@ async def get_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
         if not invoice_row:
             raise HTTPException(status_code=404, detail="Invoice not found")
             
+        if invoice_row["branch_id"]:
+            await branch.check_access(conn, invoice_row["branch_id"])
         line_rows = await conn.fetch(
             "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1", id
         )
@@ -524,7 +533,9 @@ async def issue_draft(
     over_limit = bool(invoice["customer_id"]) and await _check_credit(conn, invoice, body, moved + held)
     # Again, as on creation: the customer may have changed since.
     customer = await customer_as_buyer(conn, invoice["customer_id"])
-    require_number(Decimal(str(invoice["total_amount"])), customer)
+    # A copy made by replacing an invoice already holds its buyer.
+    buyer = buyer_over(dict(invoice), customer)
+    require_number(Decimal(str(invoice["total_amount"])), buyer)
 
     # Drafts made before migration 034 have no branch: they take the issuer's branch, as before.
     if invoice.get("branch_id"):
@@ -569,8 +580,8 @@ async def issue_draft(
             "sale", id, f"Invoice issued: {invoice['invoice_no']}",
         )
 
-    if customer:
-        invoice = await store_buyer(conn, invoice, customer)
+    if buyer:
+        invoice = await store_buyer(conn, invoice, buyer)
     await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("1"), day)
     if not invoice.get("branch_id"):
         # Store it so a later cancel or return restocks the branch the goods left.
@@ -682,9 +693,6 @@ class InvoiceReplace(voids.VoidRequest):
     over_limit: bool = False
 
 
-_BUYER = ("buyer_name_en", "buyer_name_bn", "phone", "buyer_address_en", "buyer_bin", "buyer_nid", "buyer_tin")
-
-
 async def _refuse_replace(conn, invoice) -> None:
     refuse_opening(invoice)
     if invoice["status"] == "draft":
@@ -753,12 +761,13 @@ async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, aut
             await _set_invoice_status(conn, id, "cancelled")
 
             joined = voids.Joined(ctx, conn)
+            kept = {c: old[c] for c in BUYER_FIELDS if old[c]}
             fields = body.model_dump(exclude={"reason", "request_id", "move_payments", "over_limit", "invoice_no"},
                                      exclude_unset=True)
             # The copy keeps the old bill's VAT mode: its prices were typed that way.
             draft = await _create_invoice(
                 joined, InvoiceCreate(**fields, invoice_no=number, customer_id=old["customer_id"]), auth, branch,
-                old["prices_include_vat"],
+                old["prices_include_vat"], kept,
             )
             if draft.total_amount < moved:
                 raise HTTPException(status_code=409, detail="The new total is less than what was already paid")
@@ -767,18 +776,20 @@ async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, aut
                 " replace_request_id = $5 WHERE id = $1",
                 draft.id, old["branch_id"] or draft.branch_id, old["created_at"], id, body.request_id,
             )
-            if not old["customer_id"]:
-                # A walk-in's details are only on the invoice.
-                await conn.execute(
-                    f"UPDATE tenant_data.invoices n SET {', '.join(f'{c} = o.{c}' for c in _BUYER)}"
-                    " FROM tenant_data.invoices o WHERE n.id = $1 AND o.id = $2", draft.id, id,
-                )
+            # A walk-in's details, and a number added after the sale, are only on the invoice.
+            await conn.execute(
+                f"UPDATE tenant_data.invoices n SET {', '.join(f'{c} = o.{c}' for c in BUYER_FIELDS)}"
+                " FROM tenant_data.invoices o WHERE n.id = $1 AND o.id = $2", draft.id, id,
+            )
             await issue_draft(
                 conn, joined, draft.id, InvoiceIssue(over_limit=body.over_limit), auth, branch, day, moved
             )
             await conn.execute(
                 "UPDATE tenant_data.invoice_settlements SET invoice_id = $2"
                 " WHERE invoice_id = $1 AND status = 'completed'", id, draft.id,
+            )
+            await conn.execute(
+                "UPDATE tenant_data.storefront_orders SET invoice_id = $2 WHERE invoice_id = $1", id, draft.id
             )
             await post_sale(
                 conn, ctx, ref_type="sale_cancel", ref_id=id, total=old["total_amount"], vat=_lines_vat(lines),

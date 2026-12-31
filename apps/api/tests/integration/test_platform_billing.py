@@ -250,3 +250,118 @@ async def test_staff_token_is_refused_on_every_admin_route(live_settings):
             for method, url, body in calls:
                 resp = await client.request(method, url, json=body, headers=auth)
                 assert resp.status_code in (401, 403), (url, resp.status_code)
+
+
+async def test_cancelling_the_only_payment_gives_back_the_status(live_settings):
+    async with _seeded_app() as (app, (shop,), dsn):
+        await _sql(dsn, "UPDATE platform.tenants SET status = 'trialing' WHERE id = $1", shop["tenant_id"])
+        base = f"/v1/admin/tenants/{shop['tenant_id']}"
+        async with _client(app, None) as client:
+            paid = await client.post(f"{base}/payments", json=_payment(), headers=ADMIN)
+            assert paid.json()["status"] == "active", paid.text
+            url = f"{base}/payments/{paid.json()['payments'][0]['id']}/cancel"
+            cancelled = await client.post(url, json={"reason": "wrong shop"}, headers=ADMIN)
+        assert cancelled.json()["status"] == "trialing", cancelled.text
+        assert cancelled.json()["subscription"]["paid_until"] is None
+
+
+async def test_cancelling_after_a_lapse_gives_back_the_old_date(live_settings):
+    async with _seeded_app() as (app, (shop,), dsn):
+        base = f"/v1/admin/tenants/{shop['tenant_id']}"
+        async with _client(app, None) as client:
+            first = await client.post(f"{base}/payments", json=_payment(), headers=ADMIN)
+            assert first.status_code == 201, first.text
+            # Move the first payment into the past, so the shop has lapsed.
+            await _sql(
+                dsn,
+                "UPDATE platform.billing_transactions SET transaction_date = transaction_date - interval '90 days',"
+                " extends_from = extends_from - interval '90 days', extends_to = extends_to - interval '90 days'"
+                " WHERE tenant_id = $1",
+                shop["tenant_id"],
+            )
+            await _sql(
+                dsn,
+                "UPDATE platform.subscriptions SET expires_at = expires_at - interval '90 days' WHERE tenant_id = $1",
+                shop["tenant_id"],
+            )
+            old = (await client.get(f"{base}/billing", headers=ADMIN)).json()["subscription"]["paid_until"]
+            second = await client.post(f"{base}/payments", json=_payment(), headers=ADMIN)
+            url = f"{base}/payments/{second.json()['payments'][0]['id']}/cancel"
+            cancelled = await client.post(url, json={"reason": "typed twice"}, headers=ADMIN)
+        assert cancelled.json()["subscription"]["paid_until"] == old, cancelled.text
+
+
+async def test_a_longer_trial_takes_a_never_paid_shop_out_of_past_due(live_settings):
+    async with _seeded_app() as (app, (shop,), dsn):
+        await _sql(
+            dsn,
+            "UPDATE platform.tenants SET status = 'past_due', last_payment_failed_at = now() - interval '15 days',"
+            " trial_ends_at = now() - interval '20 days' WHERE id = $1",
+            shop["tenant_id"],
+        )
+        async with _client(app, None) as client:
+            resp = await client.patch(
+                f"/v1/admin/tenants/{shop['tenant_id']}/billing",
+                json={"plan_name": "Basic", "monthly_fee": "500", "trial_ends_on": "2099-01-01"},
+                headers=ADMIN,
+            )
+            assert resp.json()["status"] == "trialing", resp.text
+            assert shop["subdomain"] not in (await _run_dunning(client))["suspended"]
+
+
+async def test_a_reused_request_id_with_other_money_is_refused(live_settings):
+    async with _seeded_app() as (app, (shop,), dsn):
+        base = f"/v1/admin/tenants/{shop['tenant_id']}"
+        body = _payment()
+        async with _client(app, None) as client:
+            assert (await client.post(f"{base}/payments", json=body, headers=ADMIN)).status_code == 201
+            for other in ({"amount": "600.00"}, {"months": 2}):
+                again = await client.post(f"{base}/payments", json={**body, **other}, headers=ADMIN)
+                assert again.status_code == 409, again.text
+
+
+async def test_an_admin_status_change_outlives_a_later_cancellation(live_settings):
+    async with _seeded_app() as (app, (shop,), dsn):
+        await _sql(dsn, "UPDATE platform.tenants SET status = 'trialing' WHERE id = $1", shop["tenant_id"])
+        base = f"/v1/admin/tenants/{shop['tenant_id']}"
+        async with _client(app, None) as client:
+
+            async def pay_then_cancel(between=None):
+                paid = await client.post(f"{base}/payments", json=_payment(), headers=ADMIN)
+                assert paid.status_code == 201, paid.text
+                if between:
+                    await between()
+                url = f"{base}/payments/{paid.json()['payments'][0]['id']}/cancel"
+                done = await client.post(url, json={"reason": "typed twice"}, headers=ADMIN)
+                return done.json()["status"]
+
+            async def stop_and_restart():
+                for status in ("suspended", "active"):
+                    resp = await client.patch(f"{base}/status", json={"status": status}, headers=ADMIN)
+                    assert resp.status_code == 200, resp.text
+
+            assert await pay_then_cancel(stop_and_restart) == "active"
+            assert await pay_then_cancel() == "active"
+
+
+async def test_cancelling_keeps_the_date_of_a_payment_without_dates(live_settings):
+    async with _seeded_app() as (app, (shop,), dsn):
+        base = f"/v1/admin/tenants/{shop['tenant_id']}"
+        async with _client(app, None) as client:
+            first = await client.post(f"{base}/payments", json=_payment(), headers=ADMIN)
+            assert first.status_code == 201, first.text
+            # As a payment recorded before migration 069, by a shop that has since lapsed.
+            await _sql(
+                dsn,
+                "UPDATE platform.billing_transactions SET extends_from = NULL, extends_to = NULL WHERE tenant_id = $1",
+                shop["tenant_id"],
+            )
+            await _sql(
+                dsn,
+                "UPDATE platform.subscriptions SET expires_at = now() - interval '1 day' WHERE tenant_id = $1",
+                shop["tenant_id"],
+            )
+            second = await client.post(f"{base}/payments", json=_payment(), headers=ADMIN)
+            url = f"{base}/payments/{second.json()['payments'][0]['id']}/cancel"
+            cancelled = await client.post(url, json={"reason": "typed twice"}, headers=ADMIN)
+        assert cancelled.json()["subscription"]["paid_until"] is not None, cancelled.text

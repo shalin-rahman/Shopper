@@ -202,3 +202,36 @@ async def test_wrong_admin_keys_are_limited_per_address(clock, _clean_platform_a
             assert (await open_with(client, "k" * 32, "203.0.113.8")).status_code == 200
             clock(minutes=15, seconds=1)
             assert (await open_with(client, "k" * 32)).status_code == 200
+
+
+async def test_changing_a_password_has_the_same_limit(clock):
+    async with _seeded_app() as (app, (shop,), _):
+        async with _client(app, shop["subdomain"]) as client:
+            signed_in = await _try(client, shop["username"], shop["password"])
+            auth = {"Authorization": f"Bearer {signed_in.json()['access_token']}", "X-Real-IP": HOME}
+
+            async def change(current):
+                return await client.post(
+                    "/v1/tenant/auth/password",
+                    json={"current_password": current, "new_password": "another-secret-9"},
+                    headers=auth,
+                )
+
+            for _ in range(5):
+                assert (await change("nope-nope-1")).status_code == 403
+            refused = await change(shop["password"])
+            assert refused.status_code == 429, refused.text
+            assert int(refused.headers["Retry-After"]) > 0
+            clock(minutes=15, seconds=1)
+            assert (await change(shop["password"])).status_code in (200, 204)
+
+
+async def test_the_server_set_password_is_refused_without_counting_tries(clock):
+    async with _seeded_app() as (app, (shop,), _):
+        async with _client(app, shop["subdomain"]) as client:
+            signed_in = await _try(client, SUPERUSER_NAME, SUPERUSER_PASSWORD)
+            auth = {"Authorization": f"Bearer {signed_in.json()['access_token']}", "X-Real-IP": HOME}
+            body = {"current_password": "nope-nope-1", "new_password": "another-secret-9"}
+            for _ in range(7):
+                refused = await client.post("/v1/tenant/auth/password", json=body, headers=auth)
+                assert refused.status_code == 409, refused.text

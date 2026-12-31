@@ -66,13 +66,15 @@ async def money_account_for(conn, ctx, method: str, bank_account_id: UUID | None
             ctx.tenant_id,
         )
         return code or money_account(method)
-    code = await conn.fetchval(
-        "SELECT account_code FROM tenant_data.bank_accounts WHERE tenant_id = $1 AND id = $2 AND is_active",
+    account = await conn.fetchrow(
+        "SELECT account_code, is_active FROM tenant_data.bank_accounts WHERE tenant_id = $1 AND id = $2",
         ctx.tenant_id, bank_account_id,
     )
-    if not code:
+    if not account:
         raise HTTPException(status_code=422, detail="This bank account is not one that takes money")
-    return code
+    if not account["is_active"]:
+        raise HTTPException(status_code=422, detail="This bank account is closed")
+    return account["account_code"]
 
 
 def _stored(value) -> Decimal:

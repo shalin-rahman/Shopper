@@ -4200,3 +4200,54 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 **Tests:** `ng test`, `ng build` (style budgets), `npm run e2e`, `npm run lint`, `flutter test`, `flutter analyze`; the same screenshots after, compared with those before.
 
 **Done 2026-12-31:** Web: `.form-card`, `.form-grid`, `.form-row`, `.form-actions` in `styles.scss`, used by the forms; `.field` gap 4 px; 418 unit and 126 e2e passed, build and lint clean; before and after screenshots at 360 px (Bangla) and 1280 px, no sideways scroll. The two-column outer form of settings keeps its own classes. Mobile: one dense padding and 48 px minimum in the input theme, 12 px between blocks, fixed heights of the search bar, dropdown and date picker made minimums so large text is not clipped; 276 tests passed, analyze clean. Mobile screens were not viewed by eye or on a phone.
+
+## V40. Access checks and throttles
+
+**Needs:** none. **Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `apps/api/routers/{invoice_payments,receipts,customers,auth}.py`, `infra/openresty/`.
+
+1. Branch staff can open another branch's papers by ID: `get_invoice_mushak_pdf` (`invoice_payments.py:265`) and the thermal, PDF and challan routes (`receipts.py`, `_read_sale`). Call `branch.check_access` as `list_payments` does.
+2. `void_collection`, `edit_collection` (`customers.py:379`) check the branch only through an applied invoice. Check the collection's own branch.
+3. `POST /password` (`auth.py:129`) has no guess limit. Use `services/login_limit` (`start`, `succeeded`) as login does.
+4. `infra/openresty/lua/allow_domain.lua:78`: lookups for any subdomain share the certificate dictionary. Own `lua_shared_dict` and a limit for unknown names, in both gateway configs.
+
+**Verify:** API unit and integration suites; the gateway starts with both configs.
+
+## Do first: one error report can freeze the API
+
+`services/error_reports.py` `_EMAIL` (~24) and `_FRAME` (~28) backtrack quadratically, `stack` may be 100,000 characters (`routers/error_reports.py` ~24), and `clean_stack` runs on the event loop. `_EMAIL` took 3.5 s at 20k characters (about 90 s at 100k); any signed-in staff member can send it. Cut each line short before any regex, lower `max_length`, bound the quantifiers; test that a 100k line is cleaned quickly.
+
+**Done 2027-01-01:** Items 1, 3, 4, 5 fixed with tests (receipt and payment branch checks, login limit, gateway certificate limit). Item 2 (collections branch check) did not reproduce: those routes are manager and admin only.
+
+## V41. Edited invoices, payments and customer codes
+
+**Needs:** none. **Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `apps/api/routers/{invoices,customers}.py`, `services/voids.py`, `scripts/check_books.py`, `schemas/customer.py`.
+
+1. `invoices.py:144`: replacing a walk-in invoice of 200,000 or more, or one whose buyer number was added later, is refused. Carry the old buyer fields into `_create_invoice` before `require_number`; keep them over empty customer values.
+2. `invoices.py:710`: `replace_invoice` leaves `storefront_orders.invoice_id` on the cancelled invoice. Update it in the same transaction.
+3. `invoices.py:685`: `_BUYER` leaves out `buyer_address_bn`.
+4. `customers.py:428`: editing a partly applied collection settles the full new amount. Settle the smaller of the old applied amount and the new amount.
+5. `voids.py:199`: editing a payment into a deactivated bank account moves it to the default one. Keep the account, or refuse with a clear message.
+6. `check_books.py` does not compare input VAT (`1300`) with receipts and debit notes. Add it.
+7. `customers.py:96`: a code of spaces is stored empty; one very long `C<digits>` code makes later automatic codes too long. Strip before the length check; ignore implausible numbers in `_next_code`.
+
+**Verify:** API unit and integration suites, including `test_check_books.py`.
+
+**Done 2027-01-01:** All items fixed with tests: a replaced invoice keeps its buyer and its storefront order; editing a collection applies no more than before; money can be moved out of a closed bank account's old entry; `check_books.py` compares input VAT; customer codes are trimmed and limited.
+
+## V42. Platform billing
+
+**Needs:** none. **Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `apps/api/routers/platform_billing.py`.
+
+1. Line 292: cancelling a shop's only payment leaves it active with no expiry, so it is never suspended. After a lapse, cancelling sets paid-until to the payment date. Restore the previous expiry, and the previous status when no payment remains.
+2. Line 127: a longer trial for a `past_due` shop does not stop suspension. A never-paid shop with a future or empty trial end goes back to `trialing`.
+3. Line 188: a reused `request_id` with another amount or months returns 200. Return 409.
+
+**Verify:** API unit and integration suites.
+
+**Done 2027-01-01:** All three fixed with tests. Migration 083 keeps the status a payment changed, so cancelling the last payment gives it back; the paid date is worked out again from the payments left. Payments made before 083 give no status back.

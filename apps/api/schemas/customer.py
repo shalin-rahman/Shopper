@@ -1,9 +1,9 @@
 from __future__ import annotations
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 from datetime import datetime
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from core.tax_numbers import Bin, Nid, Tin
 from schemas.common import Attributes, OptionalText
@@ -12,11 +12,14 @@ from schemas.party import PartyDues
 # How money is taken or given back at the counter.
 CounterMethod = Literal["cash", "bkash", "nagad", "rocket", "bank", "card"]
 
+# Spaces around a code are dropped before its length is checked.
+CustomerCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
+
 # A label for lists. It changes no price.
 CustomerType = Literal["retail", "wholesale"]
 
 class CustomerBase(BaseModel):
-    code: str = Field(..., min_length=1, max_length=32)
+    code: CustomerCode
     name_en: str = Field(..., min_length=1)
     name_bn: str | None = None
     phone: str | None = None
@@ -45,7 +48,7 @@ class CreditTerms(BaseModel):
 
 class CustomerCreate(CustomerBase, CreditTerms):
     #: Left out: the server gives the next `C` number.
-    code: str | None = Field(default=None, min_length=1, max_length=32)
+    code: CustomerCode | None = None
     customer_type: CustomerType = "retail"
     delivery_address: OptionalText = None
     attributes: Attributes = Field(default_factory=dict)

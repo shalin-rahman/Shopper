@@ -146,6 +146,10 @@ class BranchChoice:
         # A staff member with no branch set works at the main branch.
         return staff["branch_id"] or await main_branch_id(conn)
 
+    async def limited_to(self, conn) -> UUID | None:
+        """The only branch this caller may see, or None when any."""
+        return None if self.staff_uid is None else await self._home_branch(conn)
+
     async def check_access(self, conn, branch_id: UUID) -> None:
         """Refuse a branch-limited caller acting on a record that belongs to another branch."""
         if self.staff_uid is not None and branch_id != await self._home_branch(conn):

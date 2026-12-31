@@ -26,6 +26,10 @@ local EXTRA = split_csv(os.getenv("ALLOW_ACME_EXTRA_DOMAINS"))
 local DOCKER_DNS = "127.0.0.11"
 local API_HOST, API_PORT = "api", 8000
 local YES_SECONDS, NO_SECONDS = 300, 60
+-- Any name under the root can be sent in a handshake. Only this many unknown ones are
+-- asked of the API in a window for each client address, so they cannot load it or push
+-- known shops out of the cache, and one sender cannot use up every other one's share.
+local UNKNOWN_LIMIT, UNKNOWN_SECONDS = 30, 60
 
 local function api_address()
     local resolver = require "resty.dns.resolver"
@@ -73,24 +77,40 @@ local function ask_api(domain)
     return answer
 end
 
+-- One count for each client. A renewal runs in a timer, with no client: nil.
+local function unknown_key()
+    local ok, address = pcall(function()
+        return require("ngx.ssl").raw_client_addr()
+    end)
+    return ok and address and ("unknown-asked:" .. address) or nil
+end
+
 -- Cached, so that TLS handshakes do not reach the database each time.
 local function shop_exists(domain)
-    local cache = ngx.shared.auto_ssl
+    local cache = ngx.shared.shop_certs
     local key = "shop-cert:" .. domain
     local fresh = cache:get(key)
     if fresh ~= nil then
         return fresh
     end
+    local known = cache:get("shop-known:" .. domain) == true
+    local asked = not known and unknown_key()
+    if asked and (cache:get(asked) or 0) >= UNKNOWN_LIMIT then
+        return false
+    end
     local answer = ask_api(domain)
     if answer == nil then
         -- The API is down: a shop that was known keeps its certificate.
-        return cache:get("shop-known:" .. domain) == true
+        return known
     end
     cache:set(key, answer, answer and YES_SECONDS or NO_SECONDS)
     if answer then
         cache:set("shop-known:" .. domain, true)
     else
         cache:delete("shop-known:" .. domain)
+        if asked then
+            cache:incr(asked, 1, 0, UNKNOWN_SECONDS)
+        end
     end
     return answer
 end

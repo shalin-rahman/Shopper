@@ -144,6 +144,10 @@ FAULTS = {
         "UPDATE tenant_data.cost_layers SET unit_cost = unit_cost + 0.01 WHERE tenant_id = $1", {"1200 stock"}),
     "a register line": (
         "DELETE FROM tenant_data.vat_sales_register_lines WHERE tenant_id = $1 AND vat_amount < 0", {"2200 VAT"}),
+    "the VAT of goods received": (
+        "WITH r AS (UPDATE tenant_data.purchase_receipts SET vat_claimed = true WHERE tenant_id = $1)"
+        " UPDATE tenant_data.purchase_receipt_lines SET vat_amount = vat_amount + 1 WHERE tenant_id = $1",
+        {"1300 input VAT"}),
     "money on a cancelled invoice": (
         "UPDATE tenant_data.invoices SET amount_paid = 5 WHERE tenant_id = $1 AND status = 'cancelled'",
         {"2300 customer advances"}),

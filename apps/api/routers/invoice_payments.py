@@ -213,28 +213,34 @@ async def refund_invoice(
         raise request_id_used()
 
 
-async def _check_payable(conn, id: UUID) -> None:
+async def _check_payable(conn, branch: BranchDep, id: UUID) -> None:
     """A customer link only makes sense once the invoice is issued and not cancelled."""
-    row = await conn.fetchrow("SELECT id, status FROM tenant_data.invoices WHERE id = $1", id)
+    row = await conn.fetchrow("SELECT id, status, branch_id FROM tenant_data.invoices WHERE id = $1", id)
     if not row:
         raise HTTPException(status_code=404, detail="Invoice not found")
+    if row["branch_id"]:
+        await branch.check_access(conn, row["branch_id"])
     if row["status"] in ("draft", "cancelled"):
         raise HTTPException(status_code=409, detail=f"A {row['status']} invoice cannot be paid")
 
 
 @router.post("/{id}/checkout-link", response_model=CheckoutLinkOut)
-async def create_checkout_link(ctx: TenantCtxDep, id: UUID, settings: SettingsDep, _auth: StaffDep):
+async def create_checkout_link(
+    ctx: TenantCtxDep, id: UUID, settings: SettingsDep, _auth: StaffDep, branch: BranchDep
+):
     """Signed link a customer can use to view and pay this invoice."""
     async with ctx.transaction() as conn:
-        await _check_payable(conn, id)
+        await _check_payable(conn, branch, id)
     token, expires, path = new_checkout_link(ctx.tenant_id, id, settings.jwt_secret_key)
     return CheckoutLinkOut(invoice_id=id, token=token, expires=expires, path=path)
 
 
 @router.get("/{id}/qr", responses={200: {"content": {"image/png": {}}}})
-async def get_invoice_qr(ctx: TenantCtxDep, id: UUID, settings: SettingsDep, _auth: StaffDep):
+async def get_invoice_qr(
+    ctx: TenantCtxDep, id: UUID, settings: SettingsDep, _auth: StaffDep, branch: BranchDep
+):
     async with ctx.transaction() as conn:
-        await _check_payable(conn, id)
+        await _check_payable(conn, branch, id)
 
     # The QR opens the signed checkout page. It must not carry gateway keys:
     # anyone holding the printed invoice can read it.
@@ -262,13 +268,15 @@ async def get_invoice_qr(ctx: TenantCtxDep, id: UUID, settings: SettingsDep, _au
 
 
 @router.get("/{id}/mushak", responses={200: {"content": {"application/pdf": {}}}})
-async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
+async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep):
     async with ctx.transaction() as conn:
         invoice_row = await conn.fetchrow(
             "SELECT * FROM tenant_data.invoices WHERE id = $1", id
         )
         if not invoice_row:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        if invoice_row["branch_id"]:
+            await branch.check_access(conn, invoice_row["branch_id"])
         refuse_opening(invoice_row)
         buyer = await buyer_on_paper(conn, invoice_row)
 
@@ -277,7 +285,7 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
         tenant_settings = await conn.fetchrow(
             "SELECT * FROM platform.tenant_settings WHERE tenant_id = $1", ctx.tenant_id
         )
-        branch = await conn.fetchrow(
+        branch_row = await conn.fetchrow(
             "SELECT * FROM tenant_data.branches WHERE id = $1", invoice_row.get("branch_id")
         )
 
@@ -301,7 +309,7 @@ async def get_invoice_mushak_pdf(ctx: TenantCtxDep, id: UUID, _auth: StaffDep):
     c.drawCentredString(width / 2.0, height - 0.7 * inch, tenant_name)
     # A long header line wraps clear of the logo.
     y = height - 0.78 * inch
-    for text in header_63(tenant_settings, branch):
+    for text in header_63(tenant_settings, branch_row):
         line = paper.write(text, 8, align=TA_CENTER)
         _, tall = line.wrapOn(c, width - 4 * inch, height)
         y -= tall

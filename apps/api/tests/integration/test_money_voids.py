@@ -361,3 +361,79 @@ async def test_a_stock_change_is_edited_by_an_admin(shop):  # noqa: F811
     assert [row["id"] for row in shown["earlier"]] == [str(change)]
     assert str(change) not in [row["id"] for row in listed]
     await _no_difference(db, tenant_id)
+
+
+def _replacement(product, price="90", **extra):
+    return {"invoice_no": f"E-{uuid4().hex[:8]}", "reason": "Wrong price", "request_id": str(uuid4()),
+            "lines": [{"product_id": product, "description": "A", "qty": "1", "unit_price": price}], **extra}
+
+
+async def test_a_replaced_walk_in_invoice_keeps_its_buyer(shop):  # noqa: F811
+    client, db, _ = shop
+    product = await _product(client)
+    made = await client.post(INVOICES, json={
+        "invoice_no": "W-1", "lines": [{"description": "Freezer", "qty": "1", "unit_price": "100"}]})
+    invoice = made.json()["id"]
+    assert (await client.post(f"{INVOICES}/{invoice}/issue")).status_code == 200
+    await db.execute(
+        "UPDATE tenant_data.invoices SET buyer_name_en = 'Rahim', buyer_nid = '1234567890',"
+        " buyer_address_bn = 'ঢাকা' WHERE id = $1::uuid", invoice)
+
+    replaced = await client.post(f"{INVOICES}/{invoice}/replace", json=_replacement(product, "200000"))
+    assert replaced.status_code == 201, replaced.text
+    kept = await db.fetchrow(
+        "SELECT buyer_name_en, buyer_nid, buyer_address_bn FROM tenant_data.invoices WHERE id = $1::uuid",
+        replaced.json()["id"])
+    assert tuple(kept) == ("Rahim", "1234567890", "ঢাকা")
+
+
+async def test_a_replaced_invoice_keeps_a_number_its_customer_does_not_have(shop):  # noqa: F811
+    client, db, _ = shop
+    product = await _product(client)
+    invoice = await _invoice(client, product, customer=await _customer(client, "C1"))
+    await db.execute("UPDATE tenant_data.invoices SET buyer_nid = '1234567890' WHERE id = $1::uuid", invoice["id"])
+    replaced = await client.post(f"{INVOICES}/{invoice['id']}/replace", json=_replacement(product, "200000"))
+    assert replaced.status_code == 201, replaced.text
+    assert replaced.json()["buyer_nid"] == "1234567890"
+
+
+@pytest.mark.parametrize("amount, applied", [("50", 50), ("80", 60)])
+async def test_editing_a_partly_applied_collection_applies_no_more_than_before(shop, amount, applied):  # noqa: F811
+    client, db, tenant_id = shop
+    await db.execute("SELECT tenant_data.provision_system_accounts($1)", tenant_id)
+    customer = await _customer(client, "C1")
+    invoice = await _invoice(client, await _product(client), customer=customer)
+    # An old collection, made without an invoice: the only kind that can be applied in part.
+    staff = await db.fetchval(
+        "INSERT INTO tenant_data.staff (tenant_id, username, password_hash, full_name, role)"
+        " VALUES ($1, 'old', 'x', 'Old', 'cashier') RETURNING id", tenant_id)
+    collection = await db.fetchval(
+        "INSERT INTO tenant_data.customer_collections (tenant_id, customer_id, amount, payment_method,"
+        " request_id, collected_by) VALUES ($1, $2::uuid, 100, 'cash', $3, $4) RETURNING id",
+        tenant_id, customer, uuid4(), staff)
+    done = await client.post(f"{T}/customers/collections/{collection}/apply", json={
+        "invoice_id": invoice["id"], "amount": "60", "request_id": str(uuid4())})
+    assert done.status_code == 200, done.text
+
+    edited = await _edit(client, "collection", collection, amount=amount)
+    assert edited.status_code == 201, edited.text
+    assert Decimal((await _get(client, invoice["id"]))["amount_paid"]) == applied
+
+
+async def test_an_edit_does_not_move_money_out_of_a_closed_bank_account(shop):  # noqa: F811
+    client, db, tenant_id = shop
+    await db.execute("SELECT tenant_data.provision_system_accounts($1)", tenant_id)
+    first = (await _made(client, "/accounts/banks", {"name": "First"}))["id"]
+    second = (await _made(client, "/accounts/banks", {"name": "Second"}))["id"]
+    invoice = await _invoice(client, await _product(client), qty="2")
+    paid = await _pay(client, invoice["id"], "100", payment_method="bank", bank_account_id=second)
+    assert paid.status_code == 201, paid.text
+    entry = await db.fetchval(
+        "SELECT id FROM tenant_data.invoice_settlements WHERE invoice_id = $1::uuid", invoice["id"])
+    closed = await client.put(f"{T}/accounts/banks/{second}", json={"name": "Second", "is_active": False})
+    assert closed.status_code == 200, closed.text
+    assert first != second
+
+    refused = await _edit(client, "payment", entry)
+    assert refused.status_code == 422, refused.text
+    await _no_difference(db, tenant_id)

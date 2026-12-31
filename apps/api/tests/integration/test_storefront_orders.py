@@ -141,3 +141,17 @@ async def test_what_cannot_be_ordered(shop):  # noqa: F811
     assert (await _place(client, _body(product, fulfilment="delivery", address="x"))).status_code == 409
     assert (await _place(client, _body(product, "1.5"))).status_code == 422
     assert (await _place(client, _body(product, phone="call me"))).status_code == 422
+
+
+@needs_db
+async def test_a_replaced_invoice_stays_the_orders_invoice(shop):  # noqa: F811
+    client, db, tenant = shop
+    product = await _selling(client, db, tenant)
+    order = f"{T}/orders/{(await _place(client, _body(product))).json()['id']}"
+    accepted = (await client.post(f"{order}/accept")).json()
+    replaced = await client.post(f"/v1/tenant/invoices/{accepted['invoice_id']}/replace", json={
+        "invoice_no": "R-1", "reason": "Wrong price", "request_id": str(uuid4()),
+        "lines": [{"product_id": product, "description": "A", "qty": "1", "unit_price": "90"}]})
+    assert replaced.status_code == 201, replaced.text
+    (now,) = (await client.get(f"{T}/orders?status=accepted")).json()
+    assert now["invoice_id"] == replaced.json()["id"] and now["invoice_status"] == "issued"

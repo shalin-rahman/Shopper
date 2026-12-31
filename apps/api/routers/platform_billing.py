@@ -89,6 +89,48 @@ async def _subscription(conn, tenant_id: UUID):
     )
 
 
+async def _set_status(conn, tenant_id: UUID, old: str, new: str) -> None:
+    # A shop that becomes past_due gets its 14 days from today.
+    await conn.execute(
+        "UPDATE platform.tenants SET status = $2,"
+        " last_payment_failed_at = CASE WHEN $2 = 'past_due' THEN now() END, updated_at = now()"
+        " WHERE id = $1",
+        tenant_id,
+        new,
+    )
+    await _audit(conn, tenant_id, "platform.tenants", tenant_id, "UPDATE", {"status": old}, {"status": new})
+
+
+async def _has_payment(conn, tenant_id: UUID) -> bool:
+    return await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM platform.billing_transactions"
+        " WHERE tenant_id = $1 AND cancelled_at IS NULL)",
+        tenant_id,
+    )
+
+
+async def _paid_until(conn, tenant_id: UUID) -> datetime | None:
+    """The paid date as the payments that are not cancelled give it, taken in the order they were made."""
+    payments = await conn.fetch(
+        "SELECT transaction_date, extends_from, months, cancelled_at FROM platform.billing_transactions"
+        " WHERE tenant_id = $1 AND extends_to IS NOT NULL ORDER BY transaction_date, id",
+        tenant_id,
+    )
+    until = None
+    # Time the first payment was added on top of, when the shop already had a date.
+    if payments and payments[0]["extends_from"] > payments[0]["transaction_date"]:
+        until = payments[0]["extends_from"]
+    for p in payments:
+        if p["cancelled_at"] is None:
+            until = await conn.fetchval(
+                "SELECT greatest($1::timestamptz, $2::timestamptz) + make_interval(months => $3)",
+                until,
+                p["transaction_date"],
+                p["months"],
+            )
+    return until
+
+
 def _day(at: datetime | None) -> date | None:
     return None if at is None else at.astimezone(SHOP_TZ).date()
 
@@ -175,6 +217,13 @@ async def set_billing(request: Request, tenant_id: UUID, body: BillingBody, _adm
                 {"trial_ends_at": shop["trial_ends_at"]},
                 {"trial_ends_at": ends},
             )
+            # A shop that never paid, with time left again, is on trial: dunning must not suspend it.
+            if (
+                shop["status"] == "past_due"
+                and (ends is None or ends > datetime.now(SHOP_TZ))
+                and not await _has_payment(conn, tenant_id)
+            ):
+                await _set_status(conn, tenant_id, shop["status"], "trialing")
         return await _view(conn, tenant_id)
 
 
@@ -185,11 +234,16 @@ async def add_payment(
     async with _pool(request).acquire() as conn, conn.transaction():
         shop = await _lock_shop(conn, tenant_id)
         sent = await conn.fetchrow(
-            "SELECT tenant_id FROM platform.billing_transactions WHERE request_id = $1", body.request_id
+            "SELECT tenant_id, amount, months FROM platform.billing_transactions WHERE request_id = $1",
+            body.request_id,
         )
         if sent is not None:
             if sent["tenant_id"] != tenant_id:
                 raise HTTPException(status_code=409, detail="This request_id is another shop's payment")
+            if (sent["amount"], sent["months"]) != (body.amount, body.months):
+                raise HTTPException(
+                    status_code=409, detail="This request_id was used with another amount or months"
+                )
             response.status_code = 200
             return await _view(conn, tenant_id)
 
@@ -217,12 +271,15 @@ async def add_payment(
             sub_id,
             period["stop"],
         )
+        activates = shop["status"] in ("trialing", "past_due") or (
+            shop["status"] == "suspended" and body.reactivate
+        )
         payment_id = await conn.fetchval(
             """
             INSERT INTO platform.billing_transactions
                 (tenant_id, shop_code, amount, method, reference, paid_on, months, request_id,
-                 extends_from, extends_to)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                 extends_from, extends_to, previous_status)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             RETURNING id
             """,
             tenant_id,
@@ -235,6 +292,7 @@ async def add_payment(
             body.request_id,
             period["start"],
             period["stop"],
+            shop["status"] if activates else None,
         )
         await _audit(
             conn,
@@ -245,21 +303,8 @@ async def add_payment(
             None,
             {**body.model_dump(exclude={"request_id", "reactivate"}), "paid_until": period["stop"]},
         )
-        if shop["status"] in ("trialing", "past_due") or (shop["status"] == "suspended" and body.reactivate):
-            await conn.execute(
-                "UPDATE platform.tenants SET status = 'active', last_payment_failed_at = NULL, updated_at = now()"
-                " WHERE id = $1",
-                tenant_id,
-            )
-            await _audit(
-                conn,
-                tenant_id,
-                "platform.tenants",
-                tenant_id,
-                "UPDATE",
-                {"status": shop["status"]},
-                {"status": "active"},
-            )
+        if activates:
+            await _set_status(conn, tenant_id, shop["status"], "active")
         return await _view(conn, tenant_id)
 
 
@@ -268,9 +313,9 @@ async def cancel_payment(
     request: Request, tenant_id: UUID, payment_id: UUID, body: CancelBody, _admin: PlatformAdminDep
 ):
     async with _pool(request).acquire() as conn, conn.transaction():
-        await _lock_shop(conn, tenant_id)
+        shop = await _lock_shop(conn, tenant_id)
         payment = await conn.fetchrow(
-            "SELECT cancelled_at, extends_from, extends_to FROM platform.billing_transactions"
+            "SELECT cancelled_at, extends_from, extends_to, months FROM platform.billing_transactions"
             " WHERE id = $1 AND tenant_id = $2",
             payment_id,
             tenant_id,
@@ -284,22 +329,34 @@ async def cancel_payment(
             payment_id,
             body.reason,
         )
-        # Take off the time this payment added; with no payment left there is no paid date.
+        live = await _has_payment(conn, tenant_id)
         if payment["extends_to"] is not None:
+            # Payments recorded before migration 069 carry no dates: while only those
+            # stand, take the cancelled months back off instead of clearing the date.
             await conn.execute(
-                """
-                UPDATE platform.subscriptions
-                SET expires_at = CASE
-                        WHEN EXISTS (SELECT 1 FROM platform.billing_transactions
-                                      WHERE tenant_id = $1 AND cancelled_at IS NULL)
-                        THEN expires_at - ($2::timestamptz - $3::timestamptz)
-                    END,
-                    updated_at = now()
-                WHERE tenant_id = $1 AND status = 'active'
-                """,
+                "UPDATE platform.subscriptions SET updated_at = now(), expires_at = CASE"
+                " WHEN $2::timestamptz IS NULL AND $3::boolean THEN expires_at - make_interval(months => $4)"
+                " ELSE $2::timestamptz END"
+                " WHERE tenant_id = $1 AND status = 'active'",
                 tenant_id,
-                payment["extends_to"],
-                payment["extends_from"],
+                await _paid_until(conn, tenant_id),
+                live,
+                payment["months"],
+            )
+        # With no payment left, the shop goes back to what it was, unless its status was changed since.
+        if not live and shop["status"] == "active":
+            previous = await conn.fetchval(
+                "SELECT previous_status FROM platform.billing_transactions"
+                " WHERE tenant_id = $1 AND previous_status IS NOT NULL ORDER BY transaction_date DESC LIMIT 1",
+                tenant_id,
+            )
+            if previous:
+                await _set_status(conn, tenant_id, "active", previous)
+        if not live:
+            # What the payments replaced has been given back, or no longer applies.
+            await conn.execute(
+                "UPDATE platform.billing_transactions SET previous_status = NULL WHERE tenant_id = $1",
+                tenant_id,
             )
         await _audit(
             conn,

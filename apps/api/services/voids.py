@@ -196,7 +196,7 @@ async def old_money(conn, ref_type: str, ref_id: UUID, side: str) -> tuple[UUID 
         f"""
         SELECT b.id AS bank_account_id, l.branch_id
         FROM tenant_data.ledger_entries l
-        LEFT JOIN tenant_data.bank_accounts b ON b.account_code = l.account_code AND b.is_active
+        LEFT JOIN tenant_data.bank_accounts b ON b.account_code = l.account_code
         WHERE l.reference_type = $1 AND l.reference_id = $2 AND l.{side} > 0
         ORDER BY l.created_at LIMIT 1
         """,

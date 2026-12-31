@@ -42,3 +42,30 @@ async def test_a_code_left_out_is_the_next_c_number(live_settings):  # noqa: F81
 
             assert (await make(code="C12")).status_code == 409
             assert (await make(code="")).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_blank_and_very_long_codes(live_settings):  # noqa: F811
+    async with _seeded_app() as (app, shops, _dsn):
+        async with _client(app, shops[0]["subdomain"]) as client:
+            client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+
+            blank = await client.post(CUSTOMERS, json={"name_en": "A", "code": "   "})
+            assert blank.status_code == 422, blank.text
+            long = await client.post(CUSTOMERS, json={"name_en": "B", "code": "C" + "9" * 31})
+            assert long.status_code == 201, long.text
+            for _ in range(2):
+                made = await client.post(CUSTOMERS, json={"name_en": "C"})
+                assert made.status_code == 201 and len(made.json()["code"]) <= 11, made.text
+
+
+@pytest.mark.asyncio
+async def test_a_typed_ten_digit_code_is_stepped_over(live_settings):  # noqa: F811
+    async with _seeded_app() as (app, shops, _dsn):
+        async with _client(app, shops[0]["subdomain"]) as client:
+            client.headers.update(await _login(client, shops[0]["username"], shops[0]["password"]))
+
+            for code in ("C999999999", "C1000000000"):
+                assert (await client.post(CUSTOMERS, json={"name_en": "A", "code": code})).status_code == 201
+            made = await client.post(CUSTOMERS, json={"name_en": "B"})
+            assert (made.status_code, made.json().get("code")) == (201, "C1000000001"), made.text

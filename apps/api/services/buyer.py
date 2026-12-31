@@ -42,6 +42,22 @@ def require_number(total: Decimal, buyer: Any | None) -> None:
         )
 
 
+def over(kept: Any, customer: dict | None) -> dict | None:
+    """The customer's details over what the invoice already holds: an empty one erases nothing."""
+    buyer = {key: kept[key] for key in FIELDS if kept and kept.get(key)}
+    # The three numbers belong to one person, and the name goes with them.
+    if buyer_number(customer or {}):
+        for key in ("buyer_bin", "buyer_nid", "buyer_tin"):
+            buyer.pop(key, None)
+    elif buyer_number(buyer):
+        customer = {
+            key: value for key, value in (customer or {}).items()
+            if not (key.startswith("buyer_name") and buyer.get(key))
+        }
+    buyer.update({key: value for key, value in (customer or {}).items() if value})
+    return buyer if buyer or customer else None
+
+
 async def customer_as_buyer(conn, customer_id: UUID | None) -> dict | None:
     if not customer_id:
         return None

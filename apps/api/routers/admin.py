@@ -333,6 +333,12 @@ async def set_tenant_status(
             old_status,
             body.status,
         )
+        if old_status != body.status:
+            # A later payment cancellation must not undo this decision.
+            await conn.execute(
+                "UPDATE platform.billing_transactions SET previous_status = NULL WHERE tenant_id = $1",
+                tenant_id,
+            )
     return _tenant_row(row, settings)
 
 class DeleteTenantBody(BaseModel):

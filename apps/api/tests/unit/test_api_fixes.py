@@ -277,6 +277,7 @@ async def test_pdf_receipt_reads_vat_amount_and_supports_bn_lang():
     inv = {
         "id": UUID(int=1),
         "invoice_no": "INV-100",
+        "branch_id": None,
         "created_at": now,
         "status": "issued",
         "buyer_name_en": "Walk-in",
@@ -302,7 +303,7 @@ async def test_pdf_receipt_reads_vat_amount_and_supports_bn_lang():
         }
     ]
     conn = FakeConn(rows={"invoice": inv, "lines": lines, "settings": {"legal_title_en": "Shop", "legal_title_bn": "দোকান", "bin": "123"}})
-    resp = await get_pdf_receipt(FakeCtx(conn), UUID(int=1), ADMIN, lang="bn")
+    resp = await get_pdf_receipt(FakeCtx(conn), UUID(int=1), ADMIN, BranchChoice(None), lang="bn")
     assert resp.media_type == "application/pdf"
     assert resp.body.startswith(b"%PDF")
 
@@ -320,3 +321,14 @@ def test_export_tables_include_core_financial_and_procurement_tables():
         "audit_log",
     ):
         assert required in TENANT_EXPORT_TABLES
+
+
+def test_a_customers_number_replaces_every_kept_number():
+    from services.buyer import over
+
+    kept = {"buyer_name_en": "Old Trading", "buyer_bin": "111", "phone": "01700000000"}
+    new = over(kept, {"buyer_name_en": "Karim", "buyer_nid": "222"})
+    assert new == {"buyer_name_en": "Karim", "buyer_nid": "222", "phone": "01700000000"}
+    # With no number of its own, the customer changes no name beside the kept number.
+    assert over(kept, {"buyer_name_en": "Karim"}) == kept
+    assert over(None, None) is None

@@ -207,7 +207,7 @@ If your prices already have VAT in them, an admin turns on **Settings > Prices i
 Ask your VAT adviser to check the VAT forms before you file them.
 
 ## 12. Staff and branches
-- **Staff > Add team member**: username, password, role and branch. When editing, leave the password empty to keep it. A new password signs that person out everywhere. A shop needs at least one active admin.
+- **Staff > Add team member**: username, password, role and branch. When editing, leave the password empty to keep it. A new password signs that person out everywhere. A shop needs at least one active admin. A cashier or accountant sees, opens and collects only the invoices and receipts of their own branch.
 - **Salary and advances**: record what you pay each person.
 - **Branches > Add branch**: name, code, address, phone and manager. Each branch has its own stock.
 - **Change log**: who changed what, and when.

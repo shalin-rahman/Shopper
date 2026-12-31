@@ -118,16 +118,24 @@ class PasswordChange(BaseModel):
 async def change_password(ctx: TenantCtxDep, body: PasswordChange, auth: StaffDep):
     """Change your own password. Every older session ends; the answer is the new one."""
     async with ctx.transaction() as conn:
+        username = await conn.fetchval(
+            "SELECT username FROM tenant_data.staff WHERE id = $1", UUID(str(auth["uid"]))
+        )
+    # The super user's password is a server setting, not a staff row. Refused before the
+    # login limit, so that no try is counted against it.
+    if username and is_reserved_username(username, get_settings()):
+        raise HTTPException(status_code=409, detail="This password is set on the server")
+    # A signed-in session must not be a way to guess the password: the login limit applies.
+    attempt = await login_limit.start(ctx.request, ctx.tenant_id, username or str(auth["uid"]))
+    async with ctx.transaction() as conn:
         row = await conn.fetchrow(
             "SELECT username, password_hash FROM tenant_data.staff WHERE id = $1 FOR NO KEY UPDATE",
             UUID(str(auth["uid"])),
         )
-        # The super user's password is a server setting, not this row.
-        if row and is_reserved_username(row["username"], get_settings()):
-            raise HTTPException(status_code=409, detail="This password is set on the server")
         # 403, not 401: the session is fine, and the screens sign out on a 401.
         if not row or not await run_in_threadpool(pwd_context.verify, body.current_password, row["password_hash"]):
             raise HTTPException(status_code=403, detail="The current password is wrong")
+        await attempt.succeeded()
         refuse_weak_password(body.new_password, row["username"], ctx.subdomain)
         changed = datetime.now(timezone.utc)
         await conn.execute(
