@@ -98,7 +98,7 @@ This specification resolves contradictions between multiple planning documents a
 - database/init/01_schema_rls.sql explicitly prevents shopper_app from being superuser or bypassing RLS; tenant-owned tables have tenant policies.
 - apps/api/tests/integration/test_rls_isolation.py covers product isolation and invoice-settlement visibility under shopper_app.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED (RLS integration tests require a configured PostgreSQL app-role connection and were skipped in this environment)
+**Implementation status:** IMPLEMENTED_VERIFIED (RLS and tenant-key tests on PostgreSQL)
 
 ### REQ-BR-003: Product catalog management
 
@@ -121,7 +121,7 @@ This specification resolves contradictions between multiple planning documents a
 - apps/api/routers/products.py and product schemas enforce non-negative pricing/stock values and record initial/manual stock movements.
 - apps/api/routers/pos.py returns active products for POS sync.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED (database-backed lifecycle and tenant-scope integration tests remain pending)
+**Implementation status:** IMPLEMENTED_VERIFIED
 
 ### REQ-BR-004: Sales and invoice lifecycle
 
@@ -146,7 +146,7 @@ This specification resolves contradictions between multiple planning documents a
 - VAT is worked out after the bill discount: the discount is shared over the lines by value before VAT, and each line keeps its share (`invoice_lines.discount_share`). Saved invoices and their returns keep the VAT they charged.
 - VAT register reporting and Mushak export include invoice discounts.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED (database-backed invoice, payment, and return reconciliation tests remain pending)
+**Implementation status:** IMPLEMENTED_VERIFIED
 
 ### REQ-BR-005: Inventory control and stock movement
 
@@ -168,7 +168,7 @@ This specification resolves contradictions between multiple planning documents a
 - apps/api/routers/inventory.py records tenant-scoped receipts, adjustments, and transfers while updating on-hand quantities.
 - database/migrations/013_inventory_valuation.sql applies WAC/FIFO valuation when stock movements are inserted.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED (database-backed stock valuation and rollback tests remain pending)
+**Implementation status:** IMPLEMENTED_VERIFIED
 
 **Known limitation:**
 
@@ -196,7 +196,7 @@ This specification resolves contradictions between multiple planning documents a
 - Offline order and line payloads are validated with Pydantic models; invalid entries receive per-order errors.
 - Successfully synced local order IDs are persisted as idempotency keys; each order uses a savepoint so a failed order rolls back without blocking later orders.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED (database-backed replay, rollback, and sync acceptance tests remain pending)
+**Implementation status:** PARTIALLY_IMPLEMENTED (replay and sync are tested on PostgreSQL; the check on a real phone, X7, has not run)
 
 **Verification note:**
 
@@ -226,7 +226,7 @@ This specification resolves contradictions between multiple planning documents a
 - bKash/Nagad verification must fail closed until approved provider contracts and credentials are configured; callback claims alone are not proof of payment.
 - Rocket is declared in the payment enum but has no gateway implementation and currently returns HTTP 501.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED (provider verification, migration application, and database-backed reconciliation tests remain pending; Rocket gateway support remains incomplete)
+**Implementation status:** PARTIALLY_IMPLEMENTED (provider contracts for Rocket, X1, and a live gateway payment, X4, are pending)
 
 ### REQ-BR-008: Reporting and compliance
 
@@ -246,7 +246,7 @@ This specification resolves contradictions between multiple planning documents a
 - database/migrations include VAT and invoice-related schemas.
 - apps/api/routers/reports.py exists.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED
+**Implementation status:** PARTIALLY_IMPLEMENTED (reports are tested; the VAT consultant review, V3, is pending)
 
 ### REQ-BR-009: Public storefront and marketplace
 
@@ -266,7 +266,7 @@ This specification resolves contradictions between multiple planning documents a
 - apps/api/routers/storefront.py and marketplace.py exist.
 - Requirements docs call for themes and global aggregation.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED
+**Implementation status:** IMPLEMENTED_VERIFIED
 
 ### REQ-BR-010: Admin and platform controls
 
@@ -285,7 +285,7 @@ This specification resolves contradictions between multiple planning documents a
 - apps/api/routers/admin.py and registration flow exist.
 - apps/api/main.py allows /v1/admin and platform routes.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED
+**Implementation status:** IMPLEMENTED_VERIFIED
 
 ## 5. Security, privacy, and compliance requirements
 
@@ -300,7 +300,7 @@ This specification resolves contradictions between multiple planning documents a
 - docs/archive/TODO.md flags redaction of payment credentials and config hardening as required.
 - README and planning docs mention secret extraction and security hardening.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED
+**Implementation status:** PARTIALLY_IMPLEMENTED (live host checks, X4, are pending)
 
 ### REQ-NFR-002: Auditability
 
@@ -311,7 +311,7 @@ This specification resolves contradictions between multiple planning documents a
 
 - database/migrations and architecture docs mention SHA-256 chaining for audit logs.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED
+**Implementation status:** IMPLEMENTED_VERIFIED
 
 ### REQ-NFR-003: Localization and data quality
 
@@ -386,15 +386,15 @@ This section aligns business requirements with verification methods and current 
 Current repository status by major capability:
 
 - Tenant routing and request-scoped context: IMPLEMENTED_UNVERIFIED
-- Product and stock management: PARTIALLY_IMPLEMENTED
-- Sales and invoice processing: PARTIALLY_IMPLEMENTED
+- Product and stock management: IMPLEMENTED_VERIFIED
+- Sales and invoice processing: IMPLEMENTED_VERIFIED
 - Offline POS sync: PARTIALLY_IMPLEMENTED
 - Payment gateway processing: PARTIALLY_IMPLEMENTED
-- Public storefront and marketplace: PARTIALLY_IMPLEMENTED
-- Admin controls: PARTIALLY_IMPLEMENTED
+- Public storefront and marketplace: IMPLEMENTED_VERIFIED
+- Admin controls: IMPLEMENTED_VERIFIED
 - Reporting and compliance: PARTIALLY_IMPLEMENTED
 - Security and audit hardening: PARTIALLY_IMPLEMENTED
-- Web and mobile client alignment: NOT_IMPLEMENTED or PARTIALLY_IMPLEMENTED depending on specific feature area
+- Web and mobile client alignment: PARTIALLY_IMPLEMENTED (device checks, X7)
 
 This document intentionally avoids labeling the platform as production-ready until the required tests and contract alignment are complete.
 
@@ -423,7 +423,7 @@ en language.
 - Ledger for purchases, stock and expenses (2026-12-24, migration 050): each is one balanced entry too. An expense says what it was paid from, and its date. Stock received without a purchase order says who paid: the owner, the shop's cash, bank or mobile wallet, or a supplier on credit; credit adds to what the shop owes that supplier. Damage, expiry and gifts go to stock losses (`5002`); opening stock is the owner's capital (`3000`). A supplier payment above what is owed is refused unless marked as an advance. Transfers move money only between cash, bank, wallet, card and capital.
 - Opening balances (D9, 2026-12-24, migration 051): a shop from before the ledger gets one opening entry for its stock, customer dues, supplier dues and customer advances, against the owner's capital. The owner enters cash, bank and mobile wallet for the whole shop, as they were at the end of a chosen day; only the difference from the books is posted, so entering them again corrects them.
 - Tax numbers (2026-12-24): customers and suppliers may have a BIN (13 digits), NID (10, 13 or 17) and TIN (12); Bangla digits are accepted. An issued invoice keeps the buyer's name, address and number as they were at issue. An invoice of 200,000 or more is not issued without a number. A till sale of that size is accepted, listed as "buyer number missing", and filled in on the web by an accountant or above. A number already stored can be corrected only by a manager; the VAT register and the credit notes of the sale follow, and the old number is not kept until the change log exists (U12). The numbers are never shown on the public payment link.
-- Android app for shops (D12, 2026-12-24): one APK signed with the owner's own key. A release build stops without that key. The application id and the key never change, because a phone would otherwise have to uninstall the app and lose unsynced sales. The build is ready; the owner's key does not exist yet.
+- Android app for shops (D12, 2026-12-24): one APK signed with the owner's own key. A release build stops without that key. The application id and the key never change, because a phone would otherwise have to uninstall the app and lose unsynced sales. The build is ready; the owner made the key on 2026-12-30 (V7).
 - Sales on the phone (decided 2026-12-24, D26; built 2026-12-29, V14, migration 074; phone check not run): each shop sets how long the phone keeps sales that reached the server: 30 days (the default), 90 days, 1 year, or never remove; unsent sales are never removed, and the server keeps every sale. Older sales are looked up, reprinted and returned on the web.
 - Sales by day (D22, 2026-12-24): for any range of up to 366 days, one row per Bangladesh day with sales, returns, net, VAT, money received and refunded, and what is still due, with totals equal to the home page's summary, and as an Excel file. Quick ranges: today, yesterday, this week (from Saturday), this month, last month. For accountants and above.
 - Sales reports (2026-12-26): sales by day, product, category, brand, cashier, branch and payment method, with quantity (not by method), sales without VAT, VAT, cost, profit and returns, for any range and one branch or all, and as Excel files. Sales equal the sales income in the books; a cancelled sale counts back on the day it was cancelled. A list of dues by age (0–30, 31–60, 61–90, over 90 days) as of today. For accountants and above.

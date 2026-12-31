@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/auth/auth_bloc.dart';
-import '../screens/components_demo.dart';
 import '../screens/products_screen.dart';
 import '../screens/cart_screen.dart';
 import '../screens/checkout_screen.dart';
@@ -32,7 +31,6 @@ class AppRouter {
   static const String businessAnalytics = '/business-analytics';
   static const String settings = '/settings';
   static const String inventory = '/inventory';
-  static const String componentsDemo = '/components-demo';
   static const String scan = '/scan';
   static const String shift = '/shift';
 
@@ -66,8 +64,6 @@ class AppRouter {
         return MaterialPageRoute(builder: (_) => const ScanScreen());
       case shift:
         return MaterialPageRoute(builder: (_) => const ShiftScreen());
-      case componentsDemo:
-        return MaterialPageRoute(builder: (_) => const ComponentsDemoScreen());
       default:
         return MaterialPageRoute(
           builder: (_) => Scaffold(

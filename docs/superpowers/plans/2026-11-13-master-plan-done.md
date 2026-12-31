@@ -82,6 +82,43 @@ Moved from the [master plan](2026-11-13-master-plan.md). History only: nothing h
 | U19 | Mobile: the shop's rounding at the till | U3, U18 | done | 2026-12-25, drift schema 8, no migration: `flutter test` 143 passed (6 new), `flutter analyze` clean; the API and web were not changed, so their suites were not rerun. The two settings are read from `/pos/sync` and from the shop settings. Touched outside **Files**: `core/money.dart` (`roundBill`; `lineMoney` takes the decimals), the cart screen, the quantity pad, the receipt text of the sales register and the VAT report ("Rounding" when it is not 0). Not tried on a phone (X7). |
 | U7 | Receipts with the shop's name | U3, U19 | done | 2026-12-26, no migration, drift schema unchanged: API unit 750 passed, 12 skipped (12 new); integration 342 passed; `flutter test` 162 passed (19 new), `flutter analyze` clean; web not rerun (no change there). One builder (`lib/core/receipt.dart`) for checkout and register. `/pos/sync` sends `shop` in English and Bangla; the receipt follows the app's language, and a text with Bangla letters prints as an image. Decided here: the paper width (58 or 80 mm, 58 at first) is a setting of the phone, not of the shop, because each till has its own printer. "Received" on the API's receipts is the amount paid, at most the bill, because the API does not store the cash handed over; the till shows cash received and change at the sale only, and a copy shows paid and due. Limits: a copy shows paid and due as they were at the sale, so a later payment on the web is not in it; a copy of another cashier's sale has no cashier name; a sale from before drift schema 5 shows nothing paid. Touched outside **Files**: `services/shop_print.py` (`till_papers`), the order entity and repository, the settings screen, and two rows that did not fit 360 px (register total, settings info). Not tried on a real printer or phone (X7). |
 | K2 | Cleanup: untranslated and cut-off app text, sync tooltip, seed script, product forms at 360 px | none | done | 2026-12-23, done before S2 at the user's choice; committed in 4bb203e. Mobile 73 passed, analyze clean; web 127 unit, 47 e2e, build ok; API unit 464 passed, 41 skipped. Seed script ran twice with both data files; customers, expenses and staff name were broken too. Also changed `app_router.dart` (first tab is now "Home"). The product forms fit at 360 px, no web change needed. Not tried on a phone. |
+| V7 | Android app signed with the user's own key | none | done | 2026-12-30: the owner's key made and backed up; signed APK 1.0.0+1 built. Not run on a phone. |
+| U8 | Low stock, stock count, cost rules | T6, U2 | done | Decided here (2026-12-26): low is a tracked product with a reorder level above 0 and at most that much at the branch; suggested quantity is twice the level less what is there; a count is one open per branch, over the goods the branch has a stock row for; movements after a line is entered are allowed for by comparing with the stock at entry; approving needs a manager; one journal per count, so check_books.py is unchanged |
+| U9 | Sales reports | T6, U5 | done | 2026-12-26: sales by product, category, brand, cashier, branch and payment method, cost and profit by day, dues by age, branch and Excel; API unit 760, integration 388, web 314 unit and 79 e2e |
+| R7 | Expenses: payee, reference, receipt photo, repeating | U6 | done | 2026-12-27: migration 063, receipt and monthly-expense routes |
+| R8 | Size and colour on the scan card, more than one bank account | U4, U6 | done | 2026-12-27: migration 064, till variant choice |
+| R5 | Sales: delivery challan, salesperson, terms | U4, U7, U17, R1, R4 | done | 2026-12-27: migration 065, challan PDF, sales by salesperson |
+| U13 | DB+API+web: cancel or edit any saved entry, cancel a purchase order, manage categories, change own password | T6, U6, U12, R3, R7 | done | 2026-12-27, migration 066; phone check not run |
+| U14 | API+web: purchase, expense and stock reports; Excel and PDF for every report | U9, U13, R4 | done | 2026-12-28, migration 067; phone check not run |
+| V8 | API+web+mobile: error reports and an outside check | S9 | done | 2026-12-28, migration 068; phone check not run |
+| U15 | DB+API+web: platform billing: trial end and subscription payments | S9, V8 | done | 2026-12-28, with V17 (D34); migration 069 |
+| V17 | DB+API+web: reminder to delete a closed shop's data | V8, with U15 | done | 2026-12-28, with U15 (D34) |
+| U16 | API+web: platform admin reports | U14, U15 | done | 2026-12-28: `/admin/reports` |
+| U10 | Gate: a grocery and a cloth shop | U4, U6, U7, U8, U9, U11, U12, U13, U14, U17, U18, U19, R1, R2, R3, R4, R5, R7, R8 | done | 2026-12-30: a grocery and a cloth shop day, through the API with a check of the books and through the web on a stubbed API; no product fault found. Phone check not run. |
+| V2 | Purchases with supplier invoice and input VAT | V1, T6, U13, U14 | done | 2026-12-28, migration 070 |
+| V9 | API+infra: security headers and a limit per account | U13 | done | 2026-12-28, migration 071; phone check not run |
+| V10 | DB+API+web+mobile: say when prices are old; change a price at the till | U5, U6 | done | 2026-12-29, migration 073; phone check not run |
+| V11 | CI: known security faults and code checks | none | done | 2026-12-28; ruff rule B904 is off (50 hits); the two workflows have not run on GitHub yet |
+| V12 | API+web: privacy and terms pages, consent, sales total for the platform | V8, U16 | done | 2026-12-28, migration 072; legal text approved 2026-12-28 |
+| V13 | Infra: containers do not run as root | V9, V11 | done | 2026-12-29: API and Render images uid 10001, web image uid 101 on 8080; the Compose stack started, signed in and sold once, smoke.sh passed, openresty -t passed. openresty Dockerfile unchanged. CI jobs not run on GitHub |
+| V14 | DB+API+web+mobile: how long sent sales stay on the phone, set per shop | U3, U5, U6, V10 | done | 2026-12-29, migration 074; phone check not run |
+| V15 | API+infra: server limits as settings, old owner accounts | V9, V13 | done | 2026-12-30, migration 079 |
+| V16 | API+web+mobile: operator's details and the buyer-number limit from the server | V12, U5 | done | 2026-12-29; set `OPERATOR_*` on Render before the deploy; phone check not run |
+| V18 | API: checks at the start and at sign-in | U13 | done | 2026-12-29, no migration. Before the deploy: remove `CORS_ALLOW_ORIGINS=*` from the `.env` of a server with a real domain, or the API does not start. After it everyone signs in again once. |
+| V19 | DB+API+web: limits on the public pages | V9 | done | 2026-12-29, migration 075. Also edited outside Files (user agreed): tenant_context.py and the sign-in page; also conftest.py, admin-platform.service.ts and two tests. API unit 908, integration 514, web 382 unit and 115 e2e. The Compose gateway did not install lua-resty-auto-ssl; fixed the same day, real certificate issuance not tried (tasks.md) |
+| V20 | Infra: transport, gateway and Compose hardening | V13 | done | 2026-12-30. What Render sends: not checked live |
+| V21 | API: encrypted gateway secrets and a fixed image | V11, V13 | done | 2026-12-29: gateway secrets encrypted, saved through the settings API (no web form); hashed lock file, no test packages in the images. Also added `scripts/make_keys.py`. Waits for the owner: `SECRETS_KEY` on Render, then `encrypt_secrets.py` |
+| V22 | Mobile: data on the phone | V10 | done | 2026-12-30: release APK built with a throwaway key (60.1 MB, obfuscated, symbol files made). Not run on a phone. |
+| V23 | DB+API: long lists in pages, no query per row, indexes | U13, U14 | done | 2026-12-29, migration 076; release with V24 and V25. |
+| V24 | Web: paged lists and search on the server | V23 | done | 2026-12-29; release with V23 and V25. |
+| V25 | Mobile: a shop with many products | V23, V14, V22 | done | 2026-12-30; release with V23 and V24. A sale the server refuses leaves local stock reduced until "refresh all". |
+| V26 | API+infra: load check and server size | V23, V15 | done | 2026-12-30. 10 users: all under 1 s |
+| V27 | API+web+infra: smaller audit findings | V9, V18 | done | 2026-12-30: common passwords refused, admin key limited and kept in memory, token issuer and audience, encrypted local dumps. |
+| V28 | Web: Angular 19 or later (before 2027-03-28) | V11 | done | 2026-12-29, Angular 21. |
+| V29 | API: "Mushak 6.3" only on a VAT-registered shop's papers (before the pilot) | V2 | done | 2026-12-30, only a registered shop's A4 invoice is Mushak 6.3. |
+| V30 | DB+API+web+mobile: VAT after the bill discount (before a VAT-registered shop) | V10 | done | 2026-12-30, the discount is shared over the lines before VAT; migration 077. |
+| V31 | DB+API+web+mobile: VAT forms, 6.3 on the receipt and its address, set per shop (before a VAT-registered shop) | V29, V30 | done | 2026-12-30, three shop settings and the 6.2.1 book; migration 078. |
+| V32 | DB+API+web: VAT when an advance is received (before a VAT-registered shop) | V30, V31 | done | 2026-12-31, migration 082, not released (D53). Money with no sale named gets no VAT; V3 confirms. |
 
 ## P0. Commit pending work, sync docs and agent memory (done 2026-11-13)
 
@@ -3883,3 +3920,174 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 **Read first:** `test_shop_day.py` (`test_one_shop_day`); `seed.py` (`seed_demo`); `apps/shopper-web/e2e/fixtures.ts`.
 
 **Done (2026-12-30).** `test_a_grocery_day` and `test_a_cloth_shop_day` beside `test_one_shop_day`; five faults put into a copy of the API (expiry order, collections and refunds in the drawer, pack factor, VAT before discount) each fail one of them. `e2e/shop-day.spec.ts` sells through the web screens on a stubbed API, so it checks what the screens send and show, not the money in the database. Verify: API unit 1002, integration 537, ng test 402, e2e 118, ruff, lint and build clean. No product code changed.
+
+# V13. Infra: containers do not run as root
+
+**Needs:** V9 and V11 (they change the same files). **Files:** `apps/api/Dockerfile`; `apps/shopper-web/Dockerfile`, `docker-nginx.conf`; `infra/render/Dockerfile`, `start.py`, `nginx.conf`, `smoke.sh`; `infra/openresty/Dockerfile`, `nginx.conf`; `docker-compose.yml`; `.github/workflows/ci.yml`; `docs/DEPLOY.md`.
+
+**Read first:** the Dockerfiles in **Files** (short); `infra/render/start.py`; `infra/render/smoke.sh`. Test to copy: `test_render_start.py`.
+
+**Facts (2026-12-24):** only the backup image has a `USER` line. The API, the web image and the Render image run as root. OpenResty starts as root and its workers run as `nobody`. CI never checks the OpenResty configuration, and the gzip lines added on 2026-12-24 were not checked either.
+
+**Rules**
+1. The API and Render images run as a user of their own with a fixed number, without a password or a shell. The code belongs to root and cannot be changed by that user. `start.py` writes only under `/tmp`; the Render port is 10000, so it needs no root.
+2. The web image listens on 8080 as the `nginx` user. Compose and the gateway follow; the outside address stays the same.
+3. OpenResty needs ports 80 and 443: the master process keeps root and the workers stay `nobody`. Written down in DEPLOY.md, with the certificate folder that `nobody` must be able to write.
+4. In Compose the API and web services get `security_opt: no-new-privileges:true` and `cap_drop: [ALL]`.
+5. CI runs `openresty -t` in the built image, and `smoke.sh` fails when a process of the Render container runs as root.
+
+**Tests:** `id -u` in the API, web and Render containers is not 0; writing to the code folder fails; `smoke.sh` passes; the whole Compose stack starts, signs in and sells once; a certificate folder from before the change is still readable.
+
+## Where things are
+
+Generated 2026-12-26; search by name, line numbers are left out on purpose.
+
+- apps/shopper-web/docker-nginx.conf: `docker-nginx.conf`
+- infra/render/start.py: `start.py`
+- infra/openresty/nginx.conf, infra/render/nginx.conf: `nginx.conf`
+- infra/render/smoke.sh: `smoke.sh`
+- apps/api/tests/unit/test_render_start.py: `test_render_start.py`
+
+# V19. DB+API+web: limits on the public pages (D35)
+
+**Needs:** V9 (the visitor's address reaches the API, and its limit store). **Files:** new migration and static test; `apps/api/routers/registration.py`, `storefront.py`, `marketplace.py`, `admin.py`; `core/config.py`, `core/host_tenant.py`; `infra/openresty/lua/allow_domain.lua`; platform admin and registration pages, `en.json`, `bn.json`; `.env.example`; `docs/DEPLOY.md`; `docs/openapi.json`.
+
+**Read first:** `routers/registration.py`; `routers/storefront.py` (the checkout pay route); `allow_domain.lua`; `services/login_limit.py` (from V9). Test to copy: V9's `test_login_limit.py`.
+
+**Facts (2026-12-26):** shop creation is public, uses the pool that passes by RLS, has no limit, accepts names such as `www`, `api`, `admin`, and the shop can sign in at once. OpenResty asks for a certificate for any name under the root domain, so anyone can use up the Let's Encrypt limit. `/checkout/{id}/pay` calls the gateway (30 s) inside a transaction that locks the invoice; the pool has 10 connections. Storefront and marketplace search are public; the marketplace queries every own-database shop.
+
+**Rules**
+1. 3 new shops per address per day and a minimum time between tries (429 with `Retry-After`), both server settings.
+2. A fixed list of reserved names (`www`, `api`, `admin`, `app`, `mail`, `static`, `shop`, `support`, the platform's own) is refused. Existing shops are untouched.
+3. Server setting `REGISTRATION_APPROVAL` (default off): a new shop is `pending`, cannot sign in (a clear message, EN and BN) and is approved or refused on the platform admin page.
+4. Certificates only for the root domain and shops that exist and are not refused; the answer is cached so TLS handshakes do not hit the database each time.
+5. The gateway is called outside any transaction: read and check, call, then save in a second transaction that checks again.
+6. Search text has `%` and `_` escaped and at most 100 characters; storefront offset at most 5,000; the marketplace asks at most a fixed number of own-database shops per search, several at once.
+7. The public checkout answer lists its fields; no review flags, cost or staff data.
+
+**Tests:** the 4th shop is 429; a reserved name; pending, approve, refuse; an unknown name gets no certificate; a slow gateway leaves other requests served and two pay clicks make one payment; the checkout fields.
+
+## Where things are
+
+- apps/api/routers/registration.py, storefront.py, marketplace.py, admin.py
+- infra/openresty/lua/allow_domain.lua
+
+# V21. API: encrypted gateway secrets and a fixed image (D36)
+
+**Needs:** V11 (audit in CI), V13 (Dockerfiles). **Files:** new `apps/api/services/secrets_box.py`; `services/payment_gateway.py`, `routers/settings.py`; `core/config.py`; `apps/api/requirements.txt`, new `requirements-dev.txt` and lock file; `apps/api/Dockerfile`, `infra/render/Dockerfile`, new `apps/api/.dockerignore`; new `apps/api/scripts/encrypt_secrets.py`; `.github/workflows/ci.yml`; `render.yaml`, `.env.example`, `docs/DEPLOY.md`.
+
+**Read first:** `services/payment_gateway.py` (where `TenantSettingsInternalOut` is filled); `routers/settings.py` (the update). Test to copy: `test_config_security.py`.
+
+**Facts (2026-12-26):** `sslcommerz_store_password`, `bkash_app_secret`, `bkash_password` and `nagad_private_key` are plain text in the tenant settings, so also in dumps. Requirements are lower bounds only; test packages go into the server image; `apps/api` has no `.dockerignore`, so a local `.env` there would be copied in.
+
+**Rules**
+1. New setting `SECRETS_KEY`. The four values are saved as `enc1:` plus Fernet text and opened only where the gateway is called. A value without the prefix is still read.
+2. A save without the key is refused. A missing or wrong key switches that shop's gateway off with a clear message; it never stops the API.
+3. The script encrypts what is there; safe to run twice. DEPLOY.md says to keep the key apart from the backups.
+4. The API never returns the four values, only whether each is set.
+5. One lock file with hashes, used by both Dockerfiles; test packages only in `requirements-dev.txt`; `.dockerignore` excludes `.env*`, tests and caches.
+
+**Tests:** stored value is not the plain one; the gateway gets the plain one; old plain values work; script twice; no key; settings answer has none of the four; the image has no `pytest` and no `.env`.
+
+## Where things are
+
+- apps/api/services/payment_gateway.py, routers/settings.py, schemas/tenant.py (`TenantSettingsInternalOut`)
+- apps/api/requirements.txt, apps/api/Dockerfile, infra/render/Dockerfile
+
+# V22. Mobile: data on the phone
+
+**Needs:** V10. **Files:** `shopper-mobile/android/app/src/main/AndroidManifest.xml`, `android/app/build.gradle.kts`; `lib/core/config/api_config.dart`; the storage of till customers and shop papers; `shopper-mobile/README.md`.
+
+**Read first:** `api_config.dart`; where `shared_preferences` keeps customers. Test to copy: the existing `api_config` test.
+
+**Facts (2026-12-26):** the manifest has no `allowBackup="false"`, so Android can copy the app's data off the phone. Till customers (names, phones, dues) are plain in `shared_preferences`; the local database is not encrypted. Release builds are not obfuscated. The token is already in secure storage.
+
+**Rules**
+1. No Android backup or device transfer of app data.
+2. A release build refuses an API address that is not `https`; debug builds keep `http`.
+3. Customers move from `shared_preferences` to the local database, which is emptied of them at sign-out; unsent sales are never deleted. The database is not encrypted: Android's own storage encryption is relied on, and the README says so.
+4. Release builds use `--obfuscate --split-debug-info`; the symbol files are kept with the release.
+
+**Tests:** `flutter test` and `analyze`; the address check; the move keeps customers and runs once; sign-out keeps unsent sales. Build a release APK with a throwaway key only.
+
+## Where things are
+
+- shopper-mobile/lib/core/config/api_config.dart, android/app/src/main/AndroidManifest.xml
+
+# V25. Mobile: a shop with many products
+
+**Needs:** V23, V14, V22. **Files:** the local database and its migration; `product_repository_impl.dart`; the sync; product and customer screens.
+
+**Read first:** `product_repository_impl.dart`; the sync download. Test to copy: the repository test.
+
+**Facts (2026-12-26):** one method reads at most 1,000 products, filtering is done in memory, the local database has no index for name, barcode or SKU, and each sync downloads everything.
+
+**Rules**
+1. First check what the 1,000 limit hides and remove it.
+2. Search, barcode and paging are queries in the local database, with indexes.
+3. Long lists use `ListView.builder`.
+4. Sync sends `since`; a full download happens on first use, at sign-in to another shop and on "refresh all". Unsent sales are not touched.
+
+**Tests:** 5,000 products: all found, barcode found; changed and removed rows after sync; `flutter test` and `analyze`.
+
+## Where things are
+
+- shopper-mobile/lib/data/repositories/product_repository_impl.dart
+
+# V27. API+web+infra: smaller audit findings
+
+**Needs:** V9 (limit store, CSP), V18 (token checks). **Files:** new `apps/api/services/password_rules.py` and its word list; `routers/staff.py`, `registration.py`, `admin.py`, `auth.py`; `core/dependencies.py`; platform admin page in `apps/shopper-web`; `en.json`, `bn.json`; `infra/backup/backup.sh`, the restore script and `test.sh`; `docs/DEPLOY.md`.
+
+**Read first:** `routers/admin.py` (`_require_admin`); `services/login_limit.py` (from V9); `admin-tenants.component.ts` (where the key is stored); `backup.sh`. Test to copy: `test_config_security.py`.
+
+**Facts (2026-12-26):** staff passwords need only 8 characters and common ones are accepted. A wrong admin API key can be tried without limit. The web keeps the admin key and the sign-in token in `sessionStorage`. Local backup dumps are plain; only the off-site copy is encrypted. Tokens carry no `iss` or `aud`.
+
+**Rules**
+1. A new or changed password is refused when it is on a list of common ones, or equals the user name or shop address. Old passwords keep working. The message is in EN and BN.
+2. Wrong admin keys count per address, with V9's limits (429 with `Retry-After`).
+3. The web keeps the admin key in memory only; after a reload it is asked again. The sign-in token stays in `sessionStorage`, protected by V9's CSP; DEPLOY.md says so.
+4. With a backup passphrase set, local dumps are encrypted too and restore reads both kinds. Without one, as now, with a warning.
+5. Tokens get `iss` and `aud`, which are checked. A token without them is accepted for one staff session length after release, with a dated comment, so no one is signed out.
+
+**Tests:** common, equal to name, good password; the key limit; reload asks for the key; `test.sh` restores an encrypted and a plain dump; wrong `aud` is 401, an old token works.
+
+## Where things are
+
+- apps/api/routers/admin.py: `_require_admin`
+- apps/api/core/dependencies.py: the token checks
+- apps/shopper-web/src/app: `admin-tenants.component.ts`
+- infra/backup/backup.sh, test.sh
+
+# V32. DB+API+web: VAT when an advance is received
+
+**Done 2026-12-31** (D53, migration 082). The user decided to build before the consultant answers ([V3](sessions/V3.md)): money with no sale named gets no VAT. A different answer changes money posting and the books. **Needs:** V30, V31.
+
+**Rules**
+1. Only for shops with "VAT registered" on, and only for an advance against named goods; other shops see no change.
+2. The advance counts as including VAT: VAT = amount x rate / (100 + rate). A 6.3 is issued for it.
+3. The later invoice charges only the VAT that is left, so none is paid twice. Cancelling or giving back the advance reverses its VAT with a 6.7.
+4. The new posting is added to `check_books.py` and to `KINDS` in `test_check_books.py`.
+
+**Built**
+- An advance is taken on a draft sale (that names the goods). A draft holding money cannot be cancelled; a manager gives the advance back first. An invoice an advance was used on cannot be edited, only returned.
+- Issuing turns each held advance into a settlement (source `advance`) and a negative 6.3 line under the sale's number.
+
+**Files:** `database/migrations/082_invoice_advances.sql`, `apps/api/services/advances.py`, `routers/advances.py`, `routers/invoices.py` (issue, cancel, correct), `scripts/check_books.py`, `apps/shopper-web/src/app/features/invoices/invoice-advances.component.ts`.
+**Read first:** `services/advances.py`, `tests/integration/test_advances.py`.
+**Tests:** `tests/integration/test_advances.py`, `tests/integration/test_check_books.py`, `tests/unit/test_migration_082.py`, `invoice-advances.component.spec.ts`.
+
+# V34. Docs: bring status lines up to date
+
+**Needs:** none. **Files:** `docs/ShopperRequirements.md`; `.specify/specs/shopper-platform/tasks.md`.
+
+**Read first:** `grep -n "Implementation status"` and `grep -n "owner's key"` in the requirements; "Latest run" in `tasks.md`; the baselines in `rules.md`.
+
+**Facts (2026-12-31):** the requirements say the owner's signing key does not exist (V7 made it, 2026-12-30). Several "Implementation status" lines are older than the finished sessions. The latest run in `tasks.md` is from V25 and names migration 079 as next.
+
+**Rules**
+1. Change a status only where a finished session or a test in the tree shows it. What waits for X1, X4, X7 or V3 stays partial.
+2. Latest run: copy the baselines of `rules.md`; leave the migration number to `AGENTS.md`.
+
+**Tests:** none (docs only).
+
+**Done 2026-12-31:** requirement statuses, the signing-key line and the latest run brought up to date; the 2026-12-31 review moved to `docs/archive/`, with every review listed in `docs/archive/reviews.md`.

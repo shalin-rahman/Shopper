@@ -9,6 +9,7 @@ What a coding agent needs beyond [AGENTS.md](../AGENTS.md), the master plan and 
 - Ask open decisions with the options explained, the recommended one first.
 - Read little: search, then read only the functions the session's **Read first** line names, about 150 lines at a time. In a merged session, finish one half before reading for the other.
 - For browser checks use the `agent-browser` CLI (skill in `.claude/skills/agent-browser`), not Playwright. `npm run e2e` stays Playwright.
+- Review reports and where each item went are in `docs/archive/reviews.md`; add a new review there.
 - The first target market is independent shops in Munshiganj municipality, not brand or chain shops: aim pilot and demo data at them.
 
 ## Running and testing without local tools

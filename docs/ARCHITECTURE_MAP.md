@@ -23,7 +23,6 @@
     - [4.4 Core Layer](#44-core-layer)
     - [4.5 BLoC Layer (State Management)](#45-bloc-layer-state-management)
     - [4.6 Data Layer (Sources & Repositories)](#46-data-layer-sources--repositories)
-    - [4.7 Presentation Layer (Screens & Demo)](#47-presentation-layer-screens--demo)
     - [4.8 Global UI Widgets](#48-global-ui-widgets-theming--base)
     - [4.9 Data Display & List Widgets](#49-data-display--list-widgets)
     - [4.10 Layout & Spacer Widgets](#410-layout--spacer-widgets)
@@ -1112,15 +1111,6 @@ Private: `_base()`, `_isConnected()`, `_getHeaders()` (sends `Authorization`, `X
 #### `data/repositories/auth_repository.dart` — `AuthRepository` (impl)
 Dependencies: `ApiClient`, `AppPreferences`
 
-### 4.7 Presentation Layer (Screens & Demo)
-
-**Root:** `shopper-mobile/lib/screens/`
-
-| File | Widget / Class | Purpose |
-|------|---|---|
-| `components_demo.dart` | `ComponentsDemoScreen` | Visual catalog of all custom Shopper widgets |
-| `validation_demo.dart` | `ValidationDemoScreen` | Live demonstration of form validation logic |
-
 ### 4.8 Global UI Widgets (Theming & Base)
 
 **Root:** `shopper-mobile/lib/widgets/`
@@ -1665,9 +1655,7 @@ Routers access via:
 | `shopper-mobile/lib/navigation/` | | |
 | ├── `app_router.dart` | Dart | GoRouter Definitions |
 | `shopper-mobile/lib/screens/` | | |
-| ├── `components_demo.dart` | Dart | UI Style Guide / Demo |
 | ├── `scan_screen.dart` | Dart | Scan product and add to cart |
-| ├── `validation_demo.dart` | Dart | Form Validation Demo |
 | `shopper-mobile/lib/widgets/` | | |
 | ├── `buttons.dart` | Dart | Brand-standard Buttons |
 | ├── `common.dart` | Dart | Shared Scaffold & Headers |

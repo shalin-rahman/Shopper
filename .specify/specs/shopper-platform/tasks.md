@@ -20,6 +20,12 @@
 - [ ] Gateway certificates: the Compose gateway now installs `lua-resty-auto-ssl` and starts, but getting a real certificate on a public domain has not been tried (start with `LETSENCRYPT_STAGING=1`). CI runs only `openresty -t`, which does not catch a start failure in `init_by_lua`.
 - [ ] V20 follow-up: check on Render that a visitor cannot set `CF-Connecting-IP` (`docs/DEPLOY.md`, "Render and Neon").
 - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
+- [ ] V33: API: refuse schema mode, one lock per shop for web orders.
+- [ ] V35: Mobile: button labels, tabs keep their state, offline and waiting sales.
+- [ ] V36: Web: a list that is loading does not say it is empty.
+- [ ] V37: Mobile: a sale with less typing and fewer taps (the home "New sale" button does nothing).
+- [ ] V38: Web: less typing in the counter sale and forms.
+- [ ] V39: Web and mobile: tighter spacing in every form.
 - [ ] V6: Gate: pilot shop.
 
 ### Waits for something outside
@@ -28,14 +34,17 @@
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
 - [ ] X4: live host checks, with one SSLCommerz sandbox payment, before the second shop (D37).
 - [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13), error reports (V8), the sign-in limit message (V9).
+- [ ] Till: the low-stock count stays 0; it never reads the product's `reorder_level` (found on a phone 2026-12-31).
+- [ ] Till: the sales register shows a sale cancelled on the web as a normal synced sale (found on a phone 2026-12-31).
 
 ## Waiting on outside input or deferred
 - [ ] After the V11 push: check the first runs of `ci.yml` (now with lint) and `audit.yml` on GitHub; they have run only locally. Then comment `@dependabot recreate` on PR #32.
 - CI (with the database and browser jobs) and CodeQL are green on 390bf25 (2026-12-24), including the backup test and the image publish. The link check has not run on GitHub.
+- X8: collect a due against the customer's total, oldest invoice first. Only if the owner asks: it changes the approved rule in requirements section 11.
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. Details in the master plan, "Blocked and deferred".
 
 ## Latest run
-- 2026-12-30 (V25, no server migration; till schema 14): mobile 248 passed, `flutter analyze` clean. Other suites as recorded in `AGENTS.md`: API unit 975 passed, 12 skipped; integration 529 passed; web 401 unit, 116 e2e. The next free migration number is 079.
+- 2026-12-31: API unit 1014 passed; integration 554 passed, 0 skipped; web 410 unit, 126 e2e, build passes; mobile 252 passed, `flutter analyze` clean.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.
