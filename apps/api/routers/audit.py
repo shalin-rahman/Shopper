@@ -19,7 +19,7 @@ router = APIRouter(prefix="/v1/tenant/audit", tags=["audit"])
 PAGE = 25
 
 _PAYMENT_TABLES = (
-    "payments", "invoice_settlements", "payment_refunds", "invoice_refunds",
+    "payments", "invoice_settlements", "invoice_advances", "payment_refunds", "invoice_refunds",
     "customer_collections", "supplier_payments", "expenses", "account_transfers",
 )
 

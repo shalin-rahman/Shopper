@@ -431,6 +431,26 @@ test.describe('money forms at 360 px, Bangla', () => {
       expect(pageErrors).toEqual([]);
     });
 
+    test('advances on a draft sale', async ({ page, pageErrors }) => {
+      const draft = { ...INVOICES[0], status: 'draft', amount_paid: '0.00', balance_due: '1558.75', advance_held: '500.00' };
+      await page.route('**/v1/tenant/invoices?*', (route) => route.fulfill({ json: [draft] }));
+      const row = {
+        id: 'a1', advance_no: 'ADV-20261231-0A1B2C3D', amount: '500.00', vat_amount: '34.88',
+        payment_method: 'bkash', status: 'held', created_at: '2026-12-31T06:00:00Z',
+      };
+      await page.route('**/v1/tenant/invoices/i1/advances', (route) =>
+        route.fulfill({ json: [row, { ...row, id: 'a2', status: 'returned' }] }));
+      await page.goto('/invoices');
+      await page.getByRole('button', { name: bn.invoices.advances }).click();
+      const panel = page.locator('app-invoice-advances');
+      await expect(panel).toContainText(bn.invoices.advanceStatus.returned);
+      await fits(page, 'advances');
+      await panel.getByRole('button', { name: bn.invoices.advanceGiveBack }).click();
+      await expect(panel.getByRole('button', { name: bn.branches.cancel })).toBeVisible();
+      await fits(page, 'advance-return');
+      expect(pageErrors).toEqual([]);
+    });
+
     test('say how money left the shop: expense, received stock, supplier payment', async ({ page, pageErrors }) => {
       await page.route(/\/v1\/tenant\/suppliers(\?|$)/, (route) =>
         route.fulfill({ json: { items: [{

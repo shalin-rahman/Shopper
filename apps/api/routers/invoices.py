@@ -23,7 +23,7 @@ from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.config import get_settings
 from core.dependencies import MANAGER_ROLES, AccountantDep, AdminDep, BranchDep, StaffDep
-from services import voids
+from services import advances, voids
 from services.buyer import (
     NUMBER_MISSING_SQL,
     buyer_number,
@@ -520,7 +520,8 @@ async def issue_draft(
         if body.payment and await _issued_before(conn, id, body.payment):
             return await _read_invoice(conn, id)
         raise HTTPException(status_code=409, detail="Only draft invoices can be issued")
-    over_limit = bool(invoice["customer_id"]) and await _check_credit(conn, invoice, body, moved)
+    held = await advances.held_amount(conn, id)
+    over_limit = bool(invoice["customer_id"]) and await _check_credit(conn, invoice, body, moved + held)
     # Again, as on creation: the customer may have changed since.
     customer = await customer_as_buyer(conn, invoice["customer_id"])
     require_number(Decimal(str(invoice["total_amount"])), customer)
@@ -579,6 +580,7 @@ async def issue_draft(
     if over_limit:
         await conn.execute("UPDATE tenant_data.invoices SET over_credit_limit = true WHERE id = $1", id)
     updated = await _set_invoice_status(conn, id, "issued")
+    used = await advances.apply(conn, ctx, invoice, UUID(str(_auth["uid"])), branch_id) if held else []
     settlement_id = body.payment and await settle_invoice(
         conn, id, body.payment.amount, body.payment.payment_method, "counter", body.payment.request_id,
         UUID(str(_auth["uid"])), body.payment.reference_no,
@@ -588,8 +590,10 @@ async def issue_draft(
         entry_date=day or shop_today(), movements="sale", text=f"Sale {invoice['invoice_no']}",
         branch_id=branch_id, created_by=_auth.get("uid"),
     )
+    if used:
+        await advances.post_applied(conn, ctx, used, day or shop_today(), branch_id, UUID(str(_auth["uid"])))
     if not settlement_id:
-        return _row_to_out(updated, lines)
+        return await _read_invoice(conn, id) if used else _row_to_out(updated, lines)
     await post_money(
         conn, ctx, ref_type="payment", ref_id=settlement_id, method=body.payment.payment_method,
         amount=body.payment.amount, entry_date=shop_today(), against=RECEIVABLE, branch_id=branch_id,
@@ -637,6 +641,9 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
             )
             if pending:
                 raise HTTPException(status_code=409, detail="A payment for this invoice is still in progress")
+
+        elif await advances.held_amount(conn, id):
+            raise HTTPException(status_code=409, detail="Give the advance back before cancelling this draft")
 
         lines = await conn.fetch(
             "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1 ORDER BY id", id
@@ -689,6 +696,8 @@ async def _refuse_replace(conn, invoice) -> None:
         " UNION ALL SELECT 1 FROM tenant_data.invoice_refunds WHERE invoice_id = $1 LIMIT 1", invoice["id"]
     ):
         raise HTTPException(status_code=409, detail="An invoice with a return or refund cannot be edited")
+    if await conn.fetchval("SELECT 1 FROM tenant_data.invoice_advances WHERE invoice_id = $1 AND status = 'applied'", invoice["id"]):
+        raise HTTPException(status_code=409, detail="An invoice with an advance cannot be edited. Use a return")
     if await conn.fetchval(
         "SELECT 1 FROM tenant_data.payments WHERE invoice_id = $1 AND (status = 'completed'"
         " OR (status = 'pending' AND created_at > now() - $2::interval)) LIMIT 1",

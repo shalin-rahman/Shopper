@@ -35,15 +35,15 @@ Open <http://localhost> for the web app or <http://localhost:8000/docs> for the 
 
 ## Real output
 
-The API unit tests, run on 2026-12-28 from `apps/api`:
+The API unit tests, run on 2026-12-31 from `apps/api`:
 
 ```text
-$ python -m pytest -q --ignore=tests/integration
+$ python -m pytest -q tests/unit
 ...
-828 passed, 12 skipped
+1010 passed
 ```
 
-The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 506 passed, 0 skipped.
+The integration tests need a scratch PostgreSQL database and run only when `INTEGRATION_TEST=1` is set. The last recorded integration run was 550 passed, 0 skipped.
 
 ## What works today
 
@@ -52,12 +52,13 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Tenant routing from the host, RLS | `apps/api/core/tenant_context.py`, `database/migrations` | Done |
 | Catalog, inventory, procurement, suppliers, customers | `apps/api/routers` | Done |
 | Invoices, returns, receipts, expenses, VAT reports | `apps/api/routers` | Done |
-| Cash payment on an invoice, clearing dues, refunds | `apps/api/routers/invoice_payments.py`, `invoice_returns.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
+| Cash payment on an invoice, clearing dues, refunds, advances on a draft sale with VAT | `apps/api/routers/invoice_payments.py`, `advances.py`, `invoice_returns.py`, `customers.py`; web `features/invoices`, `features/customers` | Done |
 | Customer and supplier statements (PDF in English and Bangla), credit limits, opening dues | `apps/api/services/party.py`, `statement_pdf.py`; web `features/customers`, `features/suppliers` | Done |
 | Accounts | `apps/api/routers`; web `features/accounting`, `features/reports` | Partly: sales, purchases, stock, expenses, transfers and opening balances are posted; profit and loss, balance sheet, trial balance and cash book with Excel and PDF; `scripts/check_books.py` checks that the books match the records |
 | Reports | `apps/api/routers/reports.py`; web `features/reports` | Partly: sales by day, product, category, brand, cashier, branch and payment method, and dues by age, purchases, expenses, stock movements and losses, collections, VAT registers, stock value, aging and monthly totals, with Excel and PDF; platform admin reports over all shops |
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Shifts and day-end report | `apps/api/routers/shifts.py`; web `features/shifts`; till `shift_screen.dart` | Done |
+| Online orders from a shop's `/shop` page | `apps/api/routers/orders.py`; web `features/shop`, `features/orders` | Done, off by default; no online payment before the shop accepts |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
 | Web back office (English and Bangla) | `apps/shopper-web` | Done, 408 unit tests and 125 Playwright checks passed |
 | Flutter POS with offline sync | `shopper-mobile` | Done, 252 tests passed; release builds need the owner's signing key; not yet tried on a real phone |

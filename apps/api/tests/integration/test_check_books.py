@@ -520,6 +520,52 @@ class _Shop:
         assert got.status_code == 200, got.text
         return True
 
+    async def advance(self) -> bool:
+        draft = await self.one_of(
+            "SELECT i.id, i.total_amount - COALESCE((SELECT SUM(a.amount) FROM tenant_data.invoice_advances a"
+            " WHERE a.invoice_id = i.id AND a.status = 'held'), 0) AS open FROM tenant_data.invoices i"
+            " WHERE i.tenant_id = $1 AND i.status = 'draft' ORDER BY i.invoice_no")
+        if not draft or not await self.db.fetchval(
+                "SELECT vat_registered FROM platform.tenant_settings WHERE tenant_id = $1", self.tenant):
+            basket = await self.basket()
+            if not basket:
+                return False
+            branch, items = basket
+            await self.client.patch(f"{T}/settings", json={"vat_registered": True})
+            made = await self.send("/invoices", {
+                "invoice_no": self.name("D"),
+                "lines": [{"product_id": self.goods[sku], "description": sku, "qty": str(qty), "unit_price": GOODS[sku][1],
+                           "vat_rate_pct": GOODS[sku][2]} for sku, qty in items]}, branch)
+            draft = {"id": made["id"], "open": made["total_amount"]}
+        amount = self.money(draft["open"])
+        if not amount:
+            return False
+        await self.send(f"/invoices/{draft['id']}/advances", {
+            "amount": amount, "payment_method": self.rng.choice(METHODS), "request_id": str(uuid4())})
+        return True
+
+    async def _held(self):
+        return await self.one_of(
+            "SELECT a.id, a.invoice_id, a.branch_id, a.amount FROM tenant_data.invoice_advances a"
+            " WHERE a.tenant_id = $1 AND a.status = 'held' ORDER BY a.advance_no")
+
+    async def advance_issued(self) -> bool:
+        held = await self._held()
+        if not held:
+            return False
+        got = await self.client.post(
+            f"{T}/invoices/{held['invoice_id']}/issue", json={}, headers={"X-Shopper-Branch": str(held["branch_id"])})
+        assert got.status_code in (200, 409), got.text  # 409: the goods have sold out
+        return got.status_code == 200
+
+    async def advance_returned(self) -> bool:
+        held = await self._held()
+        if not held:
+            return False
+        await self.send(f"/invoices/{held['invoice_id']}/advances/{held['id']}/return", {
+            "payment_method": self.rng.choice(METHODS), "request_id": str(uuid4())}, str(held["branch_id"]))
+        return True
+
     async def pay_supplier(self, supplier, amount, **extra) -> bool:
         return bool(await self.send("/procurement/payments", {
             "supplier_id": str(supplier), "payment_no": self.name("SP"), "amount": amount,
@@ -668,6 +714,7 @@ KINDS = [
     "stock_paid_cash", "stock_paid_bank", "stock_paid_wallet", "stock_from_owner", "stock_on_credit", "gift_in",
     "gift_out", "damage", "branch_transfer", "expense", "account_transfer", "customer_opening",
     "customer_opening_corrected", "supplier_opening", "supplier_opening_corrected", "rounding_settings", "shift", "stock_count",
+    "advance", "advance_issued", "advance_returned",
 ]
 
 

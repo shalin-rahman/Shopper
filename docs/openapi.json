@@ -3793,6 +3793,85 @@
         "title": "InventoryAgingReportOut",
         "type": "object"
       },
+      "InvoiceAdvanceOut": {
+        "properties": {
+          "advance_no": {
+            "title": "Advance No",
+            "type": "string"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "payment_method": {
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "reference_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference No"
+          },
+          "return_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Method"
+          },
+          "returned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "vat_amount": {
+            "title": "Vat Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "advance_no",
+          "amount",
+          "vat_amount",
+          "payment_method",
+          "status",
+          "created_at"
+        ],
+        "title": "InvoiceAdvanceOut",
+        "type": "object"
+      },
       "InvoiceBuyerUpdate": {
         "description": "The buyer of a sale made without a number, or a correction. An empty name or address keeps the stored one.",
         "properties": {
@@ -4201,6 +4280,11 @@
       },
       "InvoiceOut": {
         "properties": {
+          "advance_held": {
+            "default": "0",
+            "title": "Advance Held",
+            "type": "string"
+          },
           "amount_paid": {
             "title": "Amount Paid",
             "type": "string"
@@ -19243,6 +19327,307 @@
           }
         ],
         "summary": "Get Invoice",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/advances": {
+      "get": {
+        "description": "The advances taken on a sale, returned ones included.",
+        "operationId": "list_advances_v1_tenant_invoices__id__advances_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceAdvanceOut"
+                  },
+                  "title": "Response List Advances V1 Tenant Invoices  Id  Advances Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Advances",
+        "tags": [
+          "invoices"
+        ]
+      },
+      "post": {
+        "description": "Take money on a draft of a VAT registered shop. VAT on it is charged now.",
+        "operationId": "take_advance_v1_tenant_invoices__id__advances_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoicePaymentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take Advance",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/advances/{advance_id}/mushak": {
+      "get": {
+        "description": "The Mushak 6.3 of one advance.",
+        "operationId": "get_advance_mushak_pdf_v1_tenant_invoices__id__advances__advance_id__mushak_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "advance_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Advance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Advance Mushak Pdf",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/v1/tenant/invoices/{id}/advances/{advance_id}/return": {
+      "post": {
+        "description": "Give a held advance back. Its VAT is reversed with a Mushak 6.7 line.",
+        "operationId": "return_advance_v1_tenant_invoices__id__advances__advance_id__return_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "advance_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Advance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnRefund"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Return Advance",
         "tags": [
           "invoices"
         ]

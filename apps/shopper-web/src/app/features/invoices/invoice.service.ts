@@ -49,6 +49,8 @@ export interface InvoiceRow {
   balance_due: string | number;
   /** Money the shop holds above the total, after a return. */
   refund_due?: string | number;
+  /** Advances taken on a draft and not yet taken off the sale. */
+  advance_held?: string | number;
   status: string;
   created_at: string;
   /** The invoice an edit replaced with this one, and the one that replaced this one. */

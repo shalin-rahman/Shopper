@@ -881,6 +881,14 @@
     }
   },
   "invoices": {
+    "advances": "অগ্রিম",
+    "advanceHint": "এই খসড়ার পণ্যের জন্য টাকা। টাকা নেওয়ার সময়েই ভ্যাট ধরা হয়। টাকা জমা থাকলে খসড়া বাতিল করা যায় না।",
+    "advanceVat": "ভ্যাট",
+    "advanceTake": "অগ্রিম নিন",
+    "advanceGiveBack": "ফেরত দিন",
+    "advanceHeld": "জমা অগ্রিম",
+    "noAdvances": "এখনও কোনো অগ্রিম নেওয়া হয়নি।",
+    "advanceStatus": {"held": "জমা আছে", "applied": "বিক্রয়ে সমন্বয় হয়েছে", "returned": "ফেরত দেওয়া হয়েছে"},
     "delivery": {
       "address": "পৌঁছানোর ঠিকানা",
       "by": "পৌঁছে দিচ্ছেন",
@@ -1298,6 +1306,11 @@
         "collection": "বাকি আদায়",
         "refund": "ক্রেতাকে ফেরত",
         "gateway_payment": "অনলাইন পেমেন্ট",
+        "advance": "অগ্রিম গ্রহণ",
+        "advance_vat": "অগ্রিমের ভ্যাট",
+        "advance_used": "অগ্রিম সমন্বয়",
+        "advance_return": "অগ্রিম ফেরত",
+        "advance_return_vat": "ফেরত অগ্রিমের ভ্যাট",
         "gateway_refund": "অনলাইন ফেরত",
         "supplier_payment": "সরবরাহকারীকে পেমেন্ট",
         "stock_in": "পণ্য কেনা",

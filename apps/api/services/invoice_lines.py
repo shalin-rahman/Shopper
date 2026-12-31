@@ -237,7 +237,9 @@ def with_links(query: str) -> str:
     """The invoices of `query`, each with the number it replaces and the one that replaced it."""
     return f"""
         SELECT page.*, old.invoice_no AS replaces_no,
-               new.id AS replaced_by_id, new.invoice_no AS replaced_by_no
+               new.id AS replaced_by_id, new.invoice_no AS replaced_by_no,
+               (SELECT COALESCE(SUM(a.amount), 0) FROM tenant_data.invoice_advances a
+                WHERE a.invoice_id = page.id AND a.status = 'held') AS advance_held
         FROM ({query}) page
         LEFT JOIN tenant_data.invoices old ON old.tenant_id = page.tenant_id AND old.id = page.replaces_id
         LEFT JOIN tenant_data.invoices new ON new.tenant_id = page.tenant_id AND new.replaces_id = page.id

@@ -14,6 +14,7 @@ import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { InvoiceBuyerComponent } from './invoice-buyer.component';
 import { CreatedInvoice, InvoiceFormComponent } from './invoice-form.component';
 import { InvoicePaymentsComponent } from './invoice-payments.component';
+import { InvoiceAdvancesComponent } from './invoice-advances.component';
 import { InvoiceMoneyComponent, MoneyMode } from './invoice-money.component';
 import {
   INVOICE_PAGE, INVOICE_STATUSES, InvoiceFilter, InvoiceLineOut, InvoiceRow, InvoiceService, NO_FILTER, PAY_METHODS,
@@ -25,7 +26,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceFormComponent, InvoiceMoneyComponent, InvoiceBuyerComponent, BankAccountPickerComponent, InvoicePaymentsComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceFormComponent, InvoiceMoneyComponent, InvoiceAdvancesComponent, InvoiceBuyerComponent, BankAccountPickerComponent, InvoicePaymentsComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -64,6 +65,10 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
       @if (paymentsOf(); as target) {
         <app-invoice-payments [invoice]="target" (changed)="loadInvoices()" (closed)="paymentsOf.set(null)" />
+      }
+
+      @if (advancesOf(); as target) {
+        <app-invoice-advances [invoice]="target" (changed)="advanceMoved($event)" (closed)="advancesOf.set(null)" />
       }
 
       @if (money(); as m) {
@@ -212,6 +217,11 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
                     {{ 'invoices.issue' | transloco }}
                   </app-shopper-button>
                 }
+                @if (mayAdvance(row)) {
+                  <app-shopper-button variant="ghost" size="sm" [disabled]="!!busyId()" (btnClick)="openAdvances(row)">
+                    {{ 'invoices.advances' | transloco }}
+                  </app-shopper-button>
+                }
                 @if (can(row).cancel) {
                   <app-shopper-button variant="ghost" [disabled]="!!busyId()" (btnClick)="cancel(row)">
                     {{ 'invoices.cancel' | transloco }}
@@ -285,6 +295,9 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
                   </button>
                 </p>
               }
+              @if (row.status === 'draft' && +(row.advance_held ?? 0) > 0) {
+                <p class="mt-2 text-right text-xs font-semibold">{{ 'invoices.advanceHeld' | transloco }}: ৳ {{ row.advance_held }}</p>
+              }
               @if (row.buyer_number_missing) {
                 <p class="mt-2 text-right text-xs font-semibold text-shopper-danger">{{ 'invoices.buyerMissing' | transloco }}</p>
               }
@@ -338,6 +351,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   /** The API lets these roles fill in a buyer. */
   readonly office = computed(() => (OFFICE_ROLES as string[]).includes(this.auth.role() ?? ''));
   readonly paymentsOf = signal<InvoiceRow | null>(null);
+  readonly advancesOf = signal<InvoiceRow | null>(null);
   readonly replacing = signal<InvoiceRow | null>(null);
   readonly methods = PAY_METHODS;
   bankAccount: string | null = null;
@@ -459,6 +473,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   openMoney(mode: MoneyMode, invoice: InvoiceRow) {
     this.showCreate.set(false);
     this.buyerOf.set(null);
+    this.advancesOf.set(null);
     this.closeReturn();
     this.notice.set(null);
     this.money.set({ mode, invoice });
@@ -466,6 +481,23 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
 
   mayReplace(row: InvoiceRow): boolean {
     return this.auth.role() === 'admin' && !row.is_opening && !['draft', 'cancelled'].includes(row.status);
+  }
+
+  /** A VAT registered shop may take money on a draft; money already held stays reachable. */
+  mayAdvance(row: InvoiceRow): boolean {
+    return row.status === 'draft' ? this.vatRegistered || Number(row.advance_held ?? 0) > 0 : false;
+  }
+
+  openAdvances(row: InvoiceRow) {
+    this.money.set(null);
+    this.advancesOf.set(row);
+    window.scrollTo?.({ top: 0 });
+  }
+
+  advanceMoved(invoice: InvoiceRow) {
+    const updated = this.withCustomerName(invoice);
+    this.advancesOf.set(updated);
+    this.replaceRow(updated);
   }
 
   openPayments(row: InvoiceRow) {

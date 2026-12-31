@@ -32,6 +32,9 @@ const TITLES: Record<MoneyMode, string> = { pay: 'invoices.takePayment', refund:
       </h3>
       @if (mode === 'issue') {
         <p class="md:col-span-3 text-sm text-shopper-muted">{{ 'invoices.issueHint' | transloco: { total: taka(invoice.balance_due) } }}</p>
+        @if (+(invoice.advance_held ?? 0) > 0) {
+          <p class="md:col-span-3 text-sm font-semibold text-shopper-text">{{ 'invoices.advanceHeld' | transloco }}: {{ taka(invoice.advance_held ?? 0) }}</p>
+        }
       }
       <label class="field">
         <span class="field__label">{{ (mode === 'issue' ? 'invoices.paidNow' : 'invoices.moneyAmount') | transloco }}</span>
@@ -115,7 +118,9 @@ export class InvoiceMoneyComponent implements OnChanges {
   }
 
   private limit(): number {
-    return Number(this.mode === 'refund' ? this.invoice.refund_due : this.invoice.balance_due);
+    if (this.mode === 'refund') return Number(this.invoice.refund_due);
+    // Money already held on the draft comes off when it is issued.
+    return Number((Number(this.invoice.balance_due) - Number(this.invoice.advance_held ?? 0)).toFixed(2));
   }
 
   taka(amount: string | number): string {

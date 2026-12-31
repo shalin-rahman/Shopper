@@ -57,7 +57,13 @@ _EVENTS_SQL = """
                CASE WHEN s.source = 'counter' THEN s.created_at ELSE i.created_at END AS at, i.branch_id
         FROM tenant_data.invoice_settlements s
         JOIN tenant_data.invoices i ON i.id = s.invoice_id
-        WHERE s.source <> 'collection' AND s.status = 'completed' AND i.status <> 'cancelled'
+        WHERE s.source NOT IN ('collection', 'advance') AND s.status = 'completed' AND i.status <> 'cancelled'
+        UNION ALL
+        -- An advance counts on the day it was taken, and its return on the day it was given back.
+        SELECT payment_method, amount, 0, created_at, branch_id FROM tenant_data.invoice_advances
+        UNION ALL
+        SELECT return_method, 0, amount, returned_at, branch_id FROM tenant_data.invoice_advances
+        WHERE status = 'returned'
         UNION ALL
         -- A collection has no branch of its own: its journal has.
         SELECT payment_method, amount, 0, collection_date::timestamptz,

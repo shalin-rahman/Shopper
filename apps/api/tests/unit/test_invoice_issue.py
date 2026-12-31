@@ -110,6 +110,8 @@ class Conn:
             return await self.stock.fetchval(sql, *args)
         if "SELECT branch_id FROM tenant_data.stock_transactions" in " ".join(sql.split()):
             return self.sale_branch
+        if "FROM tenant_data.invoice_advances" in sql:
+            return Decimal("0")
         if "FROM tenant_data.credit_notes" in sql:
             return self.credit_notes
         if "FROM tenant_data.payments" in sql:

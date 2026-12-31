@@ -881,6 +881,14 @@
     }
   },
   "invoices": {
+    "advances": "Advances",
+    "advanceHint": "Money for the goods on this draft. VAT is charged when it is taken. While money is held the draft cannot be cancelled.",
+    "advanceVat": "VAT",
+    "advanceTake": "Take advance",
+    "advanceGiveBack": "Give back",
+    "advanceHeld": "Advance held",
+    "noAdvances": "No advance taken yet.",
+    "advanceStatus": {"held": "Held", "applied": "Taken off the sale", "returned": "Given back"},
     "delivery": {
       "address": "Delivery address",
       "by": "Delivered by",
@@ -1298,6 +1306,11 @@
         "collection": "Due collected",
         "refund": "Refund to customer",
         "gateway_payment": "Online payment",
+        "advance": "Advance received",
+        "advance_vat": "VAT on advance",
+        "advance_used": "Advance used",
+        "advance_return": "Advance returned",
+        "advance_return_vat": "VAT on returned advance",
         "gateway_refund": "Online refund",
         "supplier_payment": "Payment to supplier",
         "stock_in": "Goods bought",

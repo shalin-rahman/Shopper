@@ -215,6 +215,8 @@ EXCEPTIONS = {
     ("POST", f"{T}/auth/password"): "everyone, own password (U13, test_money_voids.py)",
     ("POST", f"{T}/customers/collections/{{collection_id}}/void"): "by role (U13, test_money_voids.py)",
     ("PATCH", f"{T}/customers/collections/{{collection_id}}"): "admin (U13, test_money_voids.py)",
+    ("POST", f"{T}/invoices/{{id}}/advances"): "everyone, part of selling",
+    ("POST", f"{T}/invoices/{{id}}/advances/{{advance_id}}/return"): "manager",
     ("POST", f"{T}/invoices/payments/{{settlement_id}}/void"): "by role (U13, test_money_voids.py)",
     ("PATCH", f"{T}/invoices/payments/{{settlement_id}}"): "admin (U13, test_money_voids.py)",
     ("POST", f"{T}/expenses/{{expense_id}}/void"): "by role (U13, test_money_voids.py)",

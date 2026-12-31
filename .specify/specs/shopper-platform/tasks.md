@@ -25,7 +25,6 @@
 ### Waits for something outside
 - [ ] V3: VAT consultant review, before the first VAT-registered shop (not the pilot, D37). The answers of 2026-12-29 and the forms to print are in [V3](../../../docs/superpowers/plans/sessions/V3.md).
 - [ ] Privacy text: online orders collect the buyer's name, phone and address, which `legal.privacy.*` does not mention. Add it (English and Bangla, new version in `features/legal/legal-info.ts`) before any shop turns ordering on.
-- [ ] V32: VAT when an advance is received (D48); waits for the consultant.
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
 - [ ] X4: live host checks, with one SSLCommerz sandbox payment, before the second shop (D37).
 - [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13), error reports (V8), the sign-in limit message (V9).

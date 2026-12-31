@@ -67,6 +67,11 @@ _PAPER_SQL = """
         WHEN 'sale' THEN p.reference_id
         WHEN 'sale_cancel' THEN p.reference_id
         WHEN 'payment' THEN (SELECT invoice_id FROM tenant_data.invoice_settlements WHERE id = p.reference_id)
+        WHEN 'advance' THEN (SELECT invoice_id FROM tenant_data.invoice_advances WHERE id = p.reference_id)
+        WHEN 'advance_vat' THEN (SELECT invoice_id FROM tenant_data.invoice_advances WHERE id = p.reference_id)
+        WHEN 'advance_used' THEN (SELECT invoice_id FROM tenant_data.invoice_advances WHERE id = p.reference_id)
+        WHEN 'advance_return' THEN (SELECT invoice_id FROM tenant_data.invoice_advances WHERE id = p.reference_id)
+        WHEN 'advance_return_vat' THEN (SELECT invoice_id FROM tenant_data.invoice_advances WHERE id = p.reference_id)
         WHEN 'refund' THEN (SELECT invoice_id FROM tenant_data.invoice_refunds WHERE id = p.reference_id)
         WHEN 'credit_note' THEN (SELECT invoice_id FROM tenant_data.credit_notes WHERE id = p.reference_id)
         WHEN 'gateway_payment' THEN (SELECT invoice_id FROM tenant_data.payments WHERE id = p.reference_id)

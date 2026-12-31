@@ -21,6 +21,7 @@ from redis_client import close_redis, connect_redis
 from routers.customers import router as customers_router
 from core.host_tenant import subdomain_from_host as host_subdomain
 from routers.invoices import router as invoices_router
+from routers.advances import router as advances_router
 from routers.invoice_payments import router as invoice_payments_router
 from routers.invoice_returns import router as invoice_returns_router
 
@@ -319,6 +320,7 @@ app.include_router(orders_router)
 app.include_router(invoices_router)
 app.include_router(invoice_returns_router)
 app.include_router(invoice_payments_router)
+app.include_router(advances_router)
 app.include_router(inventory_router)
 app.include_router(suppliers_router)
 app.include_router(registration_router)

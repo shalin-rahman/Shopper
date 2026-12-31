@@ -85,6 +85,8 @@ class InvoiceOut(BaseModel):
     total_amount: Decimal
     amount_paid: Decimal
     balance_due: Decimal
+    # Money held on a draft, not yet part of amount_paid.
+    advance_held: Decimal = Decimal("0")
     status: str
     # What the customer owed before the shop used Shopper. Not a sale.
     is_opening: bool = False

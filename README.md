@@ -28,6 +28,9 @@ This repository is a multi-tenant ERP/POS platform in active implementation. It 
 - Counter payments on an invoice, collecting a due on a chosen invoice, and refunds after a return, in the API and on the web.
 - Nightly database backups with a restore check (Docker Compose).
 - A signed Android build for shops. The owner still has to make the signing key: [shopper-mobile/README.md](shopper-mobile/README.md), "Release build".
+- Online orders from the shop's own `/shop` page, pickup or delivery, which staff accept or reject (off by default).
+- A shop setting for sale prices that include VAT (off by default).
+- For VAT-registered shops, advances on a draft sale, with VAT and a Mushak 6.3 when the money is received.
 
 ## Current repo status
 
@@ -92,7 +95,7 @@ Database-backed API tests need the environment described in the [deployment guid
 
 ## Verification status
 
-Latest recorded checks (2026-12-28): API unit tests (without `tests/integration`) had 828 passes and 12 skips; API integration tests had 506 passes and no skips on a scratch database. One of them runs a whole shop day and then checks what customers owe, the stock per branch, the VAT register and the books; another checks the books after 200 random events. The same check runs on a live database with `apps/api/scripts/check_books.py` (read only, see [DEPLOY.md](docs/DEPLOY.md)). Web: 375 unit tests passed, the build passed, and 115 Playwright checks passed. Mobile: 187 Flutter tests passed and `flutter analyze` found no issues. CI (with the database, browser and backup jobs) and CodeQL last passed on record at commit da4d5bb, and CI published the Docker images.
+Latest recorded checks (2026-12-31): API unit tests (without `tests/integration`) had 1014 passes; API integration tests had 554 passes and no skips on a scratch database. One of them runs a whole shop day and then checks what customers owe, the stock per branch, the VAT register and the books; another checks the books after 200 random events. The same check runs on a live database with `apps/api/scripts/check_books.py` (read only, see [DEPLOY.md](docs/DEPLOY.md)). Web: 410 unit tests passed, the build passed, and 126 Playwright checks passed. Mobile: 252 Flutter tests passed and `flutter analyze` found no issues. CI (with the database, browser and backup jobs) and CodeQL last passed on record at commit da4d5bb, and CI published the Docker images.
 
 Remaining work, in order, with tests and acceptance criteria: [master plan](docs/superpowers/plans/2026-11-13-master-plan.md). Agents start with [AGENTS.md](AGENTS.md).
 

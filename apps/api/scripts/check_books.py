@@ -82,6 +82,9 @@ _RECORDS = """
            WHERE tenant_id = $1 AND status = 'cancelled')
         - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.payments
            WHERE tenant_id = $1 AND invoice_id IS NULL AND status = 'completed' AND upper(currency) = 'BDT')
+        -- Advances on drafts, without the VAT already charged on them.
+        - (SELECT COALESCE(SUM(amount - vat_amount), 0) FROM tenant_data.invoice_advances
+           WHERE tenant_id = $1 AND status = 'held')
             AS advances,
         -- VAT from before the first journal is in the register only. Empty for a shop without journals.
         (SELECT -COALESCE(SUM(v.vat_amount), 0) FROM tenant_data.vat_sales_register_lines v

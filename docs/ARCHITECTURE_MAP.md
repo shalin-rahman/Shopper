@@ -379,6 +379,14 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `POST` | `/{id}/buyer` | `set_missing_buyer` | Fills in the buyer of a sale without a number (accountant or above); a manager may also correct a stored number. Follows into the 6.3 and 6.7 register lines |
 | `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id`; an issued invoice needs a manager |
 
+#### `advances.py` — prefix `/v1/tenant/invoices`
+| Method | Path | Handler |
+|---|---|---|
+| `GET` | `/{id}/advances` | `list_advances` |
+| `POST` | `/{id}/advances` | `take_advance` (draft of a VAT registered shop; `request_id`) |
+| `POST` | `/{id}/advances/{advance_id}/return` | `return_advance` (manager; reverses the VAT) |
+| `GET` | `/{id}/advances/{advance_id}/mushak` | `get_advance_mushak_pdf` |
+
 #### `invoice_returns.py` — prefix `/v1/tenant/invoices`
 | Method | Path | Function | Notes |
 |--------|------|----------|-------|
@@ -526,7 +534,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `app.component.html` | Template | Main layout, `<router-outlet>`, navigation links |
 | `app.component.scss` | Styles | Global root styles |
 | `app.config.ts` | Config | Providers: `provideRouter`, `provideHttpClient`, `provideTransloco` |
-| `app.routes.ts` | `routes` | `/login` and `/` load eagerly; every other page is a lazy `loadComponent` chunk. Public: `/register`, `/marketplace`, `/checkout/*`, `/admin/tenants`, `/admin/reports`. Staff: products, invoices, inventory, payments, procurement, suppliers, expenses, accounting, reports, customers, staff, branches, settings |
+| `app.routes.ts` | `routes` | `/login` and `/` load eagerly; every other page is a lazy `loadComponent` chunk. Public: `/register`, `/marketplace`, `/shop`, `/checkout/*`, `/admin/tenants`, `/admin/reports`. Staff: products, orders, invoices, inventory, payments, procurement, suppliers, expenses, accounting, reports, customers, staff, branches, settings |
 
 ### 3.2 Core Services & Interceptors
 
@@ -1331,6 +1339,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `079_owner_staff.sql` | only the current platform owner's staff row stays active in a shop |
 | `080_prices_include_vat.sql` | the shop's "prices include VAT" setting, kept on each invoice |
 | `081_storefront_orders.sql` | `storefront_orders` (RLS, audited) and the shop's online order and delivery settings |
+| `082_invoice_advances.sql` | `invoice_advances` (RLS, audited, shift), settlement source `advance` |
 
 ### 5.4 RLS Policies
 

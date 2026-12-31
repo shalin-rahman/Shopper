@@ -20,7 +20,7 @@ export type Book = (typeof BOOKS)[number];
 export const MONEY_ACCOUNTS = ['1000', '1001', '1002', '1003'] as const;
 /** What can move money. Any other type is shown as the API sends it. */
 export const MOVE_TYPES = [
-  'payment', 'collection', 'refund', 'gateway_payment', 'gateway_refund', 'supplier_payment', 'stock_in', 'expense',
+  'payment', 'collection', 'refund', 'gateway_payment', 'gateway_refund', 'advance', 'advance_vat', 'advance_used', 'advance_return', 'advance_return_vat', 'supplier_payment', 'stock_in', 'expense',
   'transfer', 'opening', 'legacy',
 ] as const;
 /** Only these descriptions say more than the type does. */

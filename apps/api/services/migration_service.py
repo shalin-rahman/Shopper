@@ -46,6 +46,7 @@ TENANT_EXPORT_TABLES: tuple[str, ...] = (
     "payment_refunds",
     "customer_collections",
     "invoice_settlements",
+    "invoice_advances",
     "invoice_refunds",
     "expense_categories",
     "expense_templates",

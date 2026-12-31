@@ -104,6 +104,13 @@ You can print the invoice (Mushak 6.3 for VAT shops) and a delivery challan. A l
 
 A sale above a customer's credit limit needs a manager: **Issue above the limit**.
 
+### Advance on a sale (VAT shops)
+1. Make the sale and press **Save draft**.
+2. On the draft, press **Advances**, enter the amount and how it was paid, then **Take advance**. VAT on it is counted now; print its Mushak 6.3 from the list.
+3. **Issue** the sale when the goods go. The advance comes off what is due and off the VAT.
+
+A draft holding an advance cannot be cancelled. A manager presses **Give back** first.
+
 ### Online orders
 1. In **Settings**, turn on **Take orders online**. For home delivery also turn on **Deliver to the customer** and set the fee and its VAT.
 2. Mark the products to show in **Products** (the marketplace switch), then share your shop page: your shop's address followed by `/shop`.

@@ -102,7 +102,10 @@ class DayEndOut(BaseModel):
 _CASH_SQL = """
     SELECT
         (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.invoice_settlements
-          WHERE shift_id = $1 AND source <> 'collection' AND payment_method <> ALL($2::text[]))
+          WHERE shift_id = $1 AND source NOT IN ('collection', 'advance') AND payment_method <> ALL($2::text[]))
+        -- An advance is counted when it is taken, not again when the sale is issued.
+        + (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.invoice_advances
+          WHERE shift_id = $1 AND payment_method <> ALL($2::text[]))
         -- A collection is counted whole, however it is tied to invoices.
         + (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.customer_collections
           WHERE shift_id = $1 AND payment_method <> ALL($2::text[]))
@@ -112,7 +115,9 @@ _CASH_SQL = """
         - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.customer_collections
           WHERE void_shift_id = $1 AND payment_method <> ALL($2::text[])) AS received,
         (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.invoice_refunds
-          WHERE shift_id = $1 AND payment_method <> ALL($2::text[])) AS refunded,
+          WHERE shift_id = $1 AND payment_method <> ALL($2::text[]))
+        + (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.invoice_advances
+          WHERE return_shift_id = $1 AND return_method <> ALL($2::text[])) AS refunded,
         (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.expenses
           WHERE shift_id = $1 AND payment_method <> ALL($2::text[]))
         - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.expenses
@@ -312,7 +317,13 @@ _DAY_SQL = """
         FROM tenant_data.invoice_settlements s
         JOIN tenant_data.invoices i ON i.id = s.invoice_id
         LEFT JOIN tenant_data.shifts h ON h.id = s.shift_id
-        WHERE s.source <> 'collection' AND s.status = 'completed' AND i.status <> 'cancelled'
+        WHERE s.source NOT IN ('collection', 'advance') AND s.status = 'completed' AND i.status <> 'cancelled'
+        UNION ALL
+        SELECT a.branch_id, a.received_by, a.payment_method, a.amount, a.created_at
+        FROM tenant_data.invoice_advances a
+        UNION ALL
+        SELECT a.branch_id, a.returned_by, a.return_method, -a.amount, a.returned_at
+        FROM tenant_data.invoice_advances a WHERE a.status = 'returned'
         UNION ALL
         SELECT COALESCE(h.branch_id, t.branch_id), COALESCE(h.staff_id, t.received_by), c.payment_method,
                c.amount, c.collection_date::timestamptz
