@@ -88,7 +88,7 @@ class Product extends Equatable {
   final String? manufacturer;
   final String? imageUrl;
   final double stockQuantity;
-  final int? minStockLevel;
+  final double? minStockLevel;
   final bool isActive;
   final bool isTaxable;
   final double? taxRate;
@@ -226,7 +226,7 @@ class Product extends Equatable {
     validations.add(ValidationUtils.validateNonNegativeNumber(stockQuantity, 'Stock quantity'));
 
     if (minStockLevel != null) {
-      validations.add(ValidationUtils.validateNonNegativeInteger(minStockLevel!, 'Minimum stock level'));
+      validations.add(ValidationUtils.validateNonNegativeNumber(minStockLevel!, 'Minimum stock level'));
     }
 
     // Tax validations

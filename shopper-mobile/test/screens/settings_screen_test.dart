@@ -52,7 +52,7 @@ void main() {
     expect(find.text('কাগজের মাপ', findRichText: true), findsOneWidget);
     await tester.tap(find.byKey(const Key('paper-width')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('80 মিমি').last);
+    await tester.tap(find.text('৮০ মিমি').last);
     await tester.pumpAndSettle();
     verify(() => settings.add(SettingsUpdated(saved.copyWith(paperWidthMm: 80)))).called(1);
     expect(tester.takeException(), isNull);

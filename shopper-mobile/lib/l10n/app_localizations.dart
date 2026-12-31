@@ -752,6 +752,12 @@ abstract class AppLocalizations {
   /// **'OFFLINE'**
   String get offlineBadge;
 
+  /// No description provided for @cancelledBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'CANCELLED'**
+  String get cancelledBadge;
+
   /// No description provided for @itemsCount.
   ///
   /// In en, this message translates to:
@@ -1493,7 +1499,7 @@ abstract class AppLocalizations {
   /// No description provided for @shiftUnsent.
   ///
   /// In en, this message translates to:
-  /// **'{count} sales are not sent yet. Send them before closing.'**
+  /// **'{count, plural, =1{1 sale is not sent yet. Send it before closing.} other{{count} sales are not sent yet. Send them before closing.}}'**
   String shiftUnsent(int count);
 
   /// No description provided for @shiftBadAmount.

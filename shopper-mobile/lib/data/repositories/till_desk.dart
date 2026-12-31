@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../core/di/injection.dart';
 import '../../core/error/failures.dart';
+import '../../core/money.dart';
 import '../sources/local/database/app_database.dart';
 import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
@@ -53,9 +54,18 @@ class TillDesk {
 
   Future<List<TillCustomer>> customers() async {
     if (!getIt.isRegistered<AppDatabase>()) return const [];
+    final database = getIt<AppDatabase>();
+    final unsent = await database.unsentDues();
     return [
-      for (final row in await getIt<AppDatabase>().customers())
-        TillCustomer(id: row.id, code: row.code, name: row.nameEn, nameBn: row.nameBn, phone: row.phone, due: row.due),
+      for (final row in await database.customers())
+        TillCustomer(
+          id: row.id,
+          code: row.code,
+          name: row.nameEn,
+          nameBn: row.nameBn,
+          phone: row.phone,
+          due: roundMoney(row.due + (unsent[row.id] ?? 0)),
+        ),
     ];
   }
 

@@ -21,7 +21,8 @@ class AppPreferences {
   static const String _discountLimitKey = 'cashier_discount_limit_pct';
   static const String _buyerNumberFromKey = 'buyer_number_from';
   static const String _catalogTimeKey = 'catalog_time';
-  static const String _catalogSinceKey = 'catalog_since';
+  // A new name makes the next download a whole one: needed when products get a field (2: low-stock level).
+  static const String _catalogSinceKey = 'catalog_since_2';
   static const String _catalogSinceBranchKey = 'catalog_since_branch';
   static const String _catalogNoteHoursKey = 'catalog_note_hours';
   static const String _catalogWarnHoursKey = 'catalog_warn_hours';

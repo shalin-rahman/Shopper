@@ -372,6 +372,7 @@ class ApiClient {
               taxRate: taxRate,
               isTaxable: (taxRate ?? 0) > 0,
               stockQuantity: toDouble(p['stock_quantity']),
+              minStockLevel: p['reorder_level'] == null ? null : toDouble(p['reorder_level']),
               unit: p['unit']?.toString(),
               allowDecimal: p['allow_decimal'] == true,
               packs: [

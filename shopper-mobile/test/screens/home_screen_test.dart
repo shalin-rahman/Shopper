@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shopper_mobile/data/sources/local/database/app_database.dart';
@@ -93,5 +95,27 @@ void main() {
 
     expect(downloads, 1);
     expect(find.text('৳40.00'), findsOneWidget);
+  });
+
+  testWidgets('the numbers are counted again when the data changes', (tester) async {
+    final changes = StreamController<void>();
+    addTearDown(changes.close);
+    var low = 0;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: HomeScreen(
+        changes: changes.stream,
+        loadStats: () async => HomeStats(salesTotal: 0, salesCount: 0, unsyncedSales: 0, lowStock: low),
+        loadShopCode: () async => 'demo',
+        loadRole: () async => 'manager',
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    low = 7;
+    changes.add(null);
+    await tester.pumpAndSettle();
+    expect(find.text('7'), findsOneWidget);
   });
 }

@@ -3,6 +3,7 @@ import 'dart:math' show min;
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import '../../../../core/money.dart';
 
 part 'app_database.g.dart';
 
@@ -27,7 +28,7 @@ class Products extends Table {
   TextColumn get imageUrl => text().nullable()();
   TextColumn get images => text().nullable()(); // JSON string of image URLs
   RealColumn get stockQuantity => real()();
-  IntColumn get minStockLevel => integer().nullable()();
+  RealColumn get minStockLevel => real().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   BoolColumn get isTaxable => boolean().withDefault(const Constant(false))();
   RealColumn get taxRate => real().nullable()();
@@ -184,7 +185,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -267,6 +268,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 15) {
         await m.addColumn(orders, orders.pricesIncludeVat);
+      }
+      // Version 16: A low-stock level can be a part of a unit. Version 7 copies the table with it already.
+      if (from >= 7 && from < 16) {
+        await m.alterTable(TableMigration(products));
       }
     },
   );
@@ -534,6 +539,19 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<List<TillCustomerRow>> customers() => select(tillCustomers).get();
+
+  /// What each customer still owes on sales that are not sent yet; the server's dues do not have them.
+  Future<Map<String, double>> unsentDues() async {
+    final unsent = await (select(orders)
+          ..where((t) => t.isSynced.equals(false) & t.status.equals('completed') & t.customerId.isNotNull()))
+        .get();
+    final dues = <String, double>{};
+    for (final o in unsent) {
+      final owed = roundMoney(o.total - o.amountPaid);
+      if (owed > 0) dues[o.customerId!] = roundMoney((dues[o.customerId!] ?? 0) + owed);
+    }
+    return dues;
+  }
 
   /// [sent] is the whole list as the server sends it, or only the changed ones when [whole] is false.
   /// Marks the sales the server has cancelled. In parts, since SQLite limits the values in one query.

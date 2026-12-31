@@ -337,6 +337,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineBadge => 'OFFLINE';
 
   @override
+  String get cancelledBadge => 'CANCELLED';
+
+  @override
   String get itemsCount => 'items';
 
   @override
@@ -757,7 +760,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String shiftUnsent(int count) {
-    return '$count sales are not sent yet. Send them before closing.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sales are not sent yet. Send them before closing.',
+      one: '1 sale is not sent yet. Send it before closing.',
+    );
+    return '$_temp0';
   }
 
   @override

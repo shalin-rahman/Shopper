@@ -238,6 +238,7 @@ async def test_weighed_goods_sell_print_and_come_back_in_part(live_settings):
             sync = await _ok(await client.get("/v1/tenant/pos/sync"))
             assert {p["sku"]: p["allow_decimal"] for p in sync["products"] if p["sku"] in ("RICE", "PEN")} == {
                 "RICE": True, "PEN": False}
+            assert all("reorder_level" in p for p in sync["products"])
 
             # A piece cannot be cut. That order is refused by itself, the others are saved.
             sold = _weighed_order(rice, 1.5, "134.25", "20.14")

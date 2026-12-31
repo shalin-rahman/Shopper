@@ -108,6 +108,7 @@
   "noSalesMessage": "এখনো কোনো বিক্রি লেখা হয়নি",
   "syncedBadge": "সিঙ্কড",
   "offlineBadge": "অফলাইন",
+  "cancelledBadge": "বাতিল",
   "itemsCount": "টি পণ্য",
   "printReceipt": "রসিদ প্রিন্ট",
   "offlineSignInToSync": "অফলাইন। বিক্রি এই ডিভাইসে জমা থাকছে। সিঙ্ক করতে সাইন ইন করুন।",

@@ -1068,7 +1068,7 @@ Methods: `copyWith(...)`, `validate()`
 |--------|------------------|---------|
 | `ApiConfig.baseFor` | `String Function(String tenant)` | Resolves `SHOPPER_API_URL` (for example `https://{tenant}.shop.example/api`; no default) |
 | `login` | `({tenant, username, password}) -> Either<Failure, AuthToken>` | Saves `tenant_code`, POST `/v1/tenant/auth/login`, decodes JWT claims |
-| `fetchPosCatalog` | `({String? since}) -> Either<Failure, PosCatalog>` | GET `/v1/tenant/pos/sync` (with `since`: only what changed, plus removed ids), marks the till sales in `cancelled_invoices` as cancelled, saves `branch_id` and `shop` (header, payment lines and footer for receipts), maps categories, brand, manufacturer & Decimal prices |
+| `fetchPosCatalog` | `({String? since}) -> Either<Failure, PosCatalog>` | GET `/v1/tenant/pos/sync` (with `since`: only what changed, plus removed ids), marks the till sales in `cancelled_invoices` as cancelled, saves `branch_id` and `shop` (header, payment lines and footer for receipts), maps categories, brand, manufacturer, low-stock level (`reorder_level`) & Decimal prices |
 | `offlinePunchOrders` | `(orders) -> Either<Failure, Map>` | POST `/v1/tenant/pos/offline-punch` |
 | `adjustStock` | `({adjustmentData}) -> Either<Failure, void>` | POST `/v1/tenant/inventory/adjust` |
 

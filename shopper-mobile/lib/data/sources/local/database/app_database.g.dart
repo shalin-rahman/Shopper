@@ -106,9 +106,9 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
   static const VerificationMeta _minStockLevelMeta =
       const VerificationMeta('minStockLevel');
   @override
-  late final GeneratedColumn<int> minStockLevel = GeneratedColumn<int>(
+  late final GeneratedColumn<double> minStockLevel = GeneratedColumn<double>(
       'min_stock_level', aliasedName, true,
-      type: DriftSqlType.int, requiredDuringInsert: false);
+      type: DriftSqlType.double, requiredDuringInsert: false);
   static const VerificationMeta _isActiveMeta =
       const VerificationMeta('isActive');
   @override
@@ -449,7 +449,7 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
       stockQuantity: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}stock_quantity'])!,
       minStockLevel: attachedDatabase.typeMapping
-          .read(DriftSqlType.int, data['${effectivePrefix}min_stock_level']),
+          .read(DriftSqlType.double, data['${effectivePrefix}min_stock_level']),
       isActive: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
       isTaxable: attachedDatabase.typeMapping
@@ -505,7 +505,7 @@ class Product extends DataClass implements Insertable<Product> {
   final String? imageUrl;
   final String? images;
   final double stockQuantity;
-  final int? minStockLevel;
+  final double? minStockLevel;
   final bool isActive;
   final bool isTaxable;
   final double? taxRate;
@@ -600,7 +600,7 @@ class Product extends DataClass implements Insertable<Product> {
     }
     map['stock_quantity'] = Variable<double>(stockQuantity);
     if (!nullToAbsent || minStockLevel != null) {
-      map['min_stock_level'] = Variable<int>(minStockLevel);
+      map['min_stock_level'] = Variable<double>(minStockLevel);
     }
     map['is_active'] = Variable<bool>(isActive);
     map['is_taxable'] = Variable<bool>(isTaxable);
@@ -730,7 +730,7 @@ class Product extends DataClass implements Insertable<Product> {
       imageUrl: serializer.fromJson<String?>(json['imageUrl']),
       images: serializer.fromJson<String?>(json['images']),
       stockQuantity: serializer.fromJson<double>(json['stockQuantity']),
-      minStockLevel: serializer.fromJson<int?>(json['minStockLevel']),
+      minStockLevel: serializer.fromJson<double?>(json['minStockLevel']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       isTaxable: serializer.fromJson<bool>(json['isTaxable']),
       taxRate: serializer.fromJson<double?>(json['taxRate']),
@@ -768,7 +768,7 @@ class Product extends DataClass implements Insertable<Product> {
       'imageUrl': serializer.toJson<String?>(imageUrl),
       'images': serializer.toJson<String?>(images),
       'stockQuantity': serializer.toJson<double>(stockQuantity),
-      'minStockLevel': serializer.toJson<int?>(minStockLevel),
+      'minStockLevel': serializer.toJson<double?>(minStockLevel),
       'isActive': serializer.toJson<bool>(isActive),
       'isTaxable': serializer.toJson<bool>(isTaxable),
       'taxRate': serializer.toJson<double?>(taxRate),
@@ -804,7 +804,7 @@ class Product extends DataClass implements Insertable<Product> {
           Value<String?> imageUrl = const Value.absent(),
           Value<String?> images = const Value.absent(),
           double? stockQuantity,
-          Value<int?> minStockLevel = const Value.absent(),
+          Value<double?> minStockLevel = const Value.absent(),
           bool? isActive,
           bool? isTaxable,
           Value<double?> taxRate = const Value.absent(),
@@ -1044,7 +1044,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<String?> imageUrl;
   final Value<String?> images;
   final Value<double> stockQuantity;
-  final Value<int?> minStockLevel;
+  final Value<double?> minStockLevel;
   final Value<bool> isActive;
   final Value<bool> isTaxable;
   final Value<double?> taxRate;
@@ -1153,7 +1153,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<String>? imageUrl,
     Expression<String>? images,
     Expression<double>? stockQuantity,
-    Expression<int>? minStockLevel,
+    Expression<double>? minStockLevel,
     Expression<bool>? isActive,
     Expression<bool>? isTaxable,
     Expression<double>? taxRate,
@@ -1225,7 +1225,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       Value<String?>? imageUrl,
       Value<String?>? images,
       Value<double>? stockQuantity,
-      Value<int?>? minStockLevel,
+      Value<double?>? minStockLevel,
       Value<bool>? isActive,
       Value<bool>? isTaxable,
       Value<double?>? taxRate,
@@ -1333,7 +1333,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       map['stock_quantity'] = Variable<double>(stockQuantity.value);
     }
     if (minStockLevel.present) {
-      map['min_stock_level'] = Variable<int>(minStockLevel.value);
+      map['min_stock_level'] = Variable<double>(minStockLevel.value);
     }
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
@@ -5303,7 +5303,7 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   Value<String?> imageUrl,
   Value<String?> images,
   required double stockQuantity,
-  Value<int?> minStockLevel,
+  Value<double?> minStockLevel,
   Value<bool> isActive,
   Value<bool> isTaxable,
   Value<double?> taxRate,
@@ -5338,7 +5338,7 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<String?> imageUrl,
   Value<String?> images,
   Value<double> stockQuantity,
-  Value<int?> minStockLevel,
+  Value<double?> minStockLevel,
   Value<bool> isActive,
   Value<bool> isTaxable,
   Value<double?> taxRate,
@@ -5416,7 +5416,7 @@ class $$ProductsTableFilterComposer
   ColumnFilters<double> get stockQuantity => $composableBuilder(
       column: $table.stockQuantity, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get minStockLevel => $composableBuilder(
+  ColumnFilters<double> get minStockLevel => $composableBuilder(
       column: $table.minStockLevel, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<bool> get isActive => $composableBuilder(
@@ -5527,7 +5527,7 @@ class $$ProductsTableOrderingComposer
       column: $table.stockQuantity,
       builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get minStockLevel => $composableBuilder(
+  ColumnOrderings<double> get minStockLevel => $composableBuilder(
       column: $table.minStockLevel,
       builder: (column) => ColumnOrderings(column));
 
@@ -5637,7 +5637,7 @@ class $$ProductsTableAnnotationComposer
   GeneratedColumn<double> get stockQuantity => $composableBuilder(
       column: $table.stockQuantity, builder: (column) => column);
 
-  GeneratedColumn<int> get minStockLevel => $composableBuilder(
+  GeneratedColumn<double> get minStockLevel => $composableBuilder(
       column: $table.minStockLevel, builder: (column) => column);
 
   GeneratedColumn<bool> get isActive =>
@@ -5723,7 +5723,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<String?> imageUrl = const Value.absent(),
             Value<String?> images = const Value.absent(),
             Value<double> stockQuantity = const Value.absent(),
-            Value<int?> minStockLevel = const Value.absent(),
+            Value<double?> minStockLevel = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
             Value<bool> isTaxable = const Value.absent(),
             Value<double?> taxRate = const Value.absent(),
@@ -5793,7 +5793,7 @@ class $$ProductsTableTableManager extends RootTableManager<
             Value<String?> imageUrl = const Value.absent(),
             Value<String?> images = const Value.absent(),
             required double stockQuantity,
-            Value<int?> minStockLevel = const Value.absent(),
+            Value<double?> minStockLevel = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
             Value<bool> isTaxable = const Value.absent(),
             Value<double?> taxRate = const Value.absent(),

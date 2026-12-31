@@ -34,8 +34,6 @@
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
 - [ ] X4: live host checks, with one SSLCommerz sandbox payment, before the second shop (D37).
 - [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13), error reports (V8), the sign-in limit message (V9).
-- [ ] Till: the low-stock count stays 0; it never reads the product's `reorder_level` (found on a phone 2026-12-31).
-- [ ] Till: the sales register shows a sale cancelled on the web as a normal synced sale (found on a phone 2026-12-31).
 
 ## Waiting on outside input or deferred
 - [ ] After the V11 push: check the first runs of `ci.yml` (now with lint) and `audit.yml` on GitHub; they have run only locally. Then comment `@dependabot recreate` on PR #32.

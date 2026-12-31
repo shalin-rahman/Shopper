@@ -339,6 +339,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get offlineBadge => 'অফলাইন';
 
   @override
+  String get cancelledBadge => 'বাতিল';
+
+  @override
   String get itemsCount => 'টি পণ্য';
 
   @override

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter/material.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
@@ -42,7 +45,7 @@ class RefusedAdjustmentsNotice extends StatelessWidget {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.loadStats, this.loadShopCode, this.loadRole, this.download});
+  const HomeScreen({super.key, this.loadStats, this.loadShopCode, this.loadRole, this.download, this.changes});
 
   // Tests pass these; the app reads the local database and preferences.
   final Future<HomeStats> Function()? loadStats;
@@ -52,6 +55,9 @@ class HomeScreen extends StatefulWidget {
   /// Gets what changed on the server; false when it could not.
   final Future<bool> Function()? download;
 
+  /// Fires when the saved sales or products change.
+  final Stream<void>? changes;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -60,11 +66,24 @@ class _HomeScreenState extends State<HomeScreen> {
   HomeStats? _stats;
   String? _shopCode;
   bool _mayAdjust = false;
+  StreamSubscription<void>? _changes;
 
   @override
   void initState() {
     super.initState();
     _load();
+    var changes = widget.changes;
+    if (changes == null && widget.loadStats == null) {
+      final database = getIt<AppDatabase>();
+      changes = database.tableUpdates(TableUpdateQuery.onAllTables([database.orders, database.products]));
+    }
+    _changes = changes?.listen((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _changes?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {

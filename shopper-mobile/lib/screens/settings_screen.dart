@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/auth/auth_bloc.dart';
 import '../core/bloc/printer/printer_bloc.dart';
@@ -154,7 +155,7 @@ class SettingsScreen extends StatelessWidget {
                     value: current.paperWidthMm,
                     items: [
                       for (final mm in const [58, 80])
-                        DropdownMenuItem(value: mm, child: Text(l10n.paperWidthMm('$mm'))),
+                        DropdownMenuItem(value: mm, child: Text(l10n.paperWidthMm(NumberFormat.decimalPattern(l10n.localeName).format(mm)))),
                     ],
                     onChanged: (mm) {
                       if (mm == null || mm == current.paperWidthMm) return;

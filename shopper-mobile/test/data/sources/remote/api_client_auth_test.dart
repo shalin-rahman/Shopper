@@ -635,6 +635,7 @@ void main() {
                   'vat_rate_pct': '15.0',
                   'barcode': '89012345',
                   'stock_quantity': '12.5000',
+                  'reorder_level': '2.5000',
                   'unit': 'kg',
                   'allow_decimal': true,
                   'packs': [
@@ -680,6 +681,7 @@ void main() {
       expect(products.length, 2);
 
       expect(products[0].nameEn, 'Green Tea');
+      expect((products[0].minStockLevel, products[1].minStockLevel), (2.5, null));
       expect(products[0].nameBn, 'সবুজ চা');
       expect(products[0].category, 'Beverages');
       expect((products[0].brand, products[0].manufacturer), ('Mirzapore', 'Ispahani'));

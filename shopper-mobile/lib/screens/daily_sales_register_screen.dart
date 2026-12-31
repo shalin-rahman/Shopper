@@ -136,6 +136,11 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                 if (index == orders.length + top) return _buildEnd(l10n, more: !state.hasReachedMax);
                 final order = orders[index - top];
                 final isSynced = order.isSynced;
+                final (badge, badgeColor) = order.status == OrderStatus.cancelled
+                    ? (l10n.cancelledBadge, kErrorColor)
+                    : isSynced
+                        ? (l10n.syncedBadge, Colors.green)
+                        : (l10n.offlineBadge, Colors.orange);
 
                 return ShopperCard(
                   padding: const EdgeInsets.all(kSpacing16),
@@ -170,13 +175,13 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: isSynced ? Colors.green.withValues(alpha: 0.1) : Colors.orange.withValues(alpha: 0.1),
+                                  color: badgeColor.withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
-                                  isSynced ? l10n.syncedBadge : l10n.offlineBadge,
+                                  badge,
                                   style: TextStyle(
-                                    color: isSynced ? Colors.green : Colors.orange,
+                                    color: badgeColor,
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: 1,

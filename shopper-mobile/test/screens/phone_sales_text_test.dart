@@ -73,6 +73,26 @@ void main() {
     return orders;
   }
 
+  testWidgets('the register marks a cancelled sale', (tester) async {
+    await show(tester, const DailySalesRegisterScreen(),
+        OrdersLoadSuccess(orders: [
+          Order(
+            id: 'o2',
+            orderNumber: '2',
+            items: const [],
+            subtotal: 30,
+            total: 30,
+            status: OrderStatus.cancelled,
+            paymentStatus: PaymentStatus.paid,
+            isSynced: true,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ]));
+    expect(find.text('CANCELLED'), findsOneWidget);
+    expect(find.text('SYNCED'), findsNothing);
+  });
+
   for (final screen in const [VatReportScreen(), BusinessAnalyticsScreen()]) {
     for (final full in [true, false]) {
       testWidgets('${screen.runtimeType} says which days it covers (${full ? 'data' : 'empty'})', (tester) async {

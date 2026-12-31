@@ -323,7 +323,7 @@ async def sync_payload(ctx, branch, since: datetime | None = None) -> dict:
             f"""
             SELECT p.id, p.category_id, p.sku, p.name_en, p.name_bn, p.sell_price, p.vat_rate_pct,
                    p.barcode, p.qr_payload, p.brand, p.manufacturer, p.unit, p.size, p.color, p.variant_group,
-                   COALESCE(sl.quantity, 0) AS stock_quantity
+                   p.reorder_level, COALESCE(sl.quantity, 0) AS stock_quantity
             FROM tenant_data.products p
             LEFT JOIN tenant_data.stock_levels sl ON sl.product_id = p.id AND sl.branch_id = $1
             WHERE {sellable if since is None else f"{sellable} AND {_PRODUCT_CHANGED}"}
