@@ -70,7 +70,8 @@
     "payments": "Payments",
     "branches": "Branches",
     "reports": "Reports",
-    "settings": "Settings"
+    "settings": "Settings",
+    "orders": "Orders"
   },
   "footer": {
     "rights": "Shopper Enterprise Platform. All rights reserved."
@@ -170,7 +171,9 @@
       "catalogHint": "A till works without internet on the product list it last downloaded. After the first time it shows the time of its prices; after the second it warns and offers a refresh. A sale is never stopped.",
       "phoneSales": "Sales kept on the phone",
       "phoneSalesHint": "The phone keeps a copy of each sale. A sale that the server has is removed from the phone after this time; a sale not sent yet is never removed. All sales stay here on the web. Sales already removed do not come back to the phone.",
-      "profitHint": "When goods arrive, a sale price is suggested from their cost. It is saved only when you agree."
+      "profitHint": "When goods arrive, a sale price is suggested from their cost. It is saved only when you agree.",
+      "orders": "Online orders",
+      "ordersHint": "Customers order from your shop page without an account. It shows the products marked for the marketplace."
     },
     "preview": {
       "title": "Receipt preview",
@@ -239,6 +242,8 @@
     "salesAfterReturnsHint": "Sales reports and the home totals take returns off the sales. When off, they show sales before returns.",
     "vatRegistered": "VAT registered",
     "vatRegisteredHint": "On: VAT paid to suppliers is kept apart, to claim back. Off: it is part of what the goods cost.",
+    "pricesIncludeVat": "Prices include VAT",
+    "pricesIncludeVatHint": "On: the sale price you type has the VAT in it; the bill shows how much. Off: VAT is added on top. Past bills do not change.",
     "profitType": "Default profit",
     "profitTypes": {
       "none": "None",
@@ -246,7 +251,12 @@
       "amount": "Amount for each unit"
     },
     "profitValue": "Profit",
-    "profitRange": "The default profit cannot be below 0."
+    "profitRange": "The default profit cannot be below 0.",
+    "ordersEnabled": "Take orders online",
+    "deliveryEnabled": "Deliver to the customer",
+    "deliveryFee": "Delivery fee (৳)",
+    "deliveryVat": "VAT on delivery (%)",
+    "deliveryVatDefault": "Shop's standard rate"
   },
   "admin": {
     "reports": {
@@ -1881,5 +1891,54 @@
     "price": "New sale price",
     "now": "Now {{price}}",
     "failed": "The goods are in stock, but the sale price could not be changed."
+  },
+  "orders": {
+    "subtitle": "Orders from your public shop page. Accepting one makes an unpaid invoice and takes the stock.",
+    "show": "Show",
+    "pickup": "Pickup",
+    "delivery": "Delivery",
+    "accept": "Accept",
+    "reject": "Reject",
+    "confirmReject": "Reject this order?",
+    "due": "Due",
+    "progressLabel": "Progress",
+    "failed": "That did not work. Try again.",
+    "status": {
+      "new": "New",
+      "accepted": "Accepted",
+      "rejected": "Rejected"
+    },
+    "progress": {
+      "preparing": "Preparing",
+      "ready": "Ready",
+      "on_the_way": "On the way",
+      "done": "Done"
+    }
+  },
+  "shop": {
+    "title": "Order from this shop",
+    "otherLanguage": "বাংলা",
+    "add": "Add",
+    "cart": "Your order",
+    "qty": "Quantity",
+    "remove": "Remove",
+    "name": "Your name",
+    "phone": "Mobile number",
+    "fulfilment": "How to get it",
+    "address": "Delivery address",
+    "fee": "Delivery fee",
+    "note": "Note (optional)",
+    "total": "Total",
+    "payHint": "No payment now. Pay when you receive the goods, or online after the shop accepts.",
+    "send": "Send order",
+    "sent": "Order sent",
+    "sentHint": "The shop will call you. Nothing is reserved until the shop accepts it.",
+    "ref": "Order number",
+    "again": "Order again",
+    "off": "This shop does not take orders online.",
+    "changed": "Something in your order can no longer be ordered this way. Reload the page.",
+    "invalid": "Check the mobile number, address and quantities. For a very large order, call the shop.",
+    "tooMany": "Too many orders are waiting. Please call the shop.",
+    "failed": "The order was not sent. Try again."
   }
 }

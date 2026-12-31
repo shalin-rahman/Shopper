@@ -11,7 +11,8 @@ from pydantic import BaseModel
 
 from core.config import Settings
 from core.dependencies import SettingsDep
-from schemas import StorefrontProductListResponse, StorefrontProductOut, PaymentCreate, PaymentOut
+from schemas import PaymentCreate, PaymentOut, StorefrontProductListResponse, StorefrontProductOut
+from services.storefront_orders import ordering_settings
 from core.tenant_context import TenantCtxDep
 from services.payment_gateway import get_gateway, get_tenant_settings, payment_row_to_out
 from services.payment_settlement import reserve_invoice_payment
@@ -109,9 +110,10 @@ async def storefront_products(
             offset,
             pattern,
         )
+        ordering = await ordering_settings(conn, ctx.tenant_id)
 
     products = [_storefront_row(r) for r in rows]
-    return StorefrontProductListResponse(tenant=ctx.subdomain, products=products, total=int(total or 0))
+    return StorefrontProductListResponse(tenant=ctx.subdomain, products=products, total=int(total or 0), ordering=ordering)
 
 
 def _require_checkout_token(ctx, invoice_id: UUID, settings: Settings, t: str | None, e: int | None) -> None:

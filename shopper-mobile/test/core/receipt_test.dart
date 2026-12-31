@@ -36,6 +36,7 @@ void main() {
     String? customer = 'Karim',
     double riceVat = 13.5,
     bool vatAfterDiscount = false,
+    bool pricesIncludeVat = false,
   }) => Order(
         id: 'o1',
         orderNumber: 'ORD-261225-090500-AB12',
@@ -49,6 +50,7 @@ void main() {
         subtotal: 570,
         taxAmount: riceVat,
         vatAfterDiscount: vatAfterDiscount,
+        pricesIncludeVat: pricesIncludeVat,
         total: total,
         rounding: rounding,
         status: OrderStatus.completed,
@@ -60,6 +62,21 @@ void main() {
       );
 
   String line(String left, String right) => left + right.padLeft(32 - left.length);
+
+  test('with VAT inside the prices it is shown, not added, and a 6.3 states values before VAT', () {
+    // 90 of rice with 11.74 VAT inside, and 480 of soap: 570, no discount.
+    final order = sale(total: 570, rounding: 0, paid: 570, riceVat: 11.74, pricesIncludeVat: true);
+    final plain = receiptText(buildReceipt(order: order, l10n: en, products: {'p1': rice}), 58);
+    expect(plain, contains(line('VAT (included)', '11.74')));
+    expect(plain, contains(line('Subtotal', '570.00')));
+    expect(plain, isNot(contains('Discount')));
+
+    final mushak = receiptText(
+      buildReceipt(order: order, l10n: en, shop: {...shop, 'header_63': ['BIN']}, products: {'p1': rice}), 58);
+    expect(mushak, contains('78.26'));
+    expect(mushak, contains(line('Subtotal', '558.26')));
+    expect(mushak, isNot(contains('Discount')));
+  });
 
   test('a sale prints the shop, the sale, the lines without VAT, and the money', () {
     final text = receiptText(

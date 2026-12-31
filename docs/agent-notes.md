@@ -63,6 +63,8 @@ These add to "Rules that broke things before" in AGENTS.md.
 
 - Every staff sign-in costs one bcrypt check; the platform owner's hash is checked only for that username. A till sync computes dues only for changed customers. Keep both (D50, `scripts/load_check.py`).
 - The nginx error log cannot be reformatted and prints the request line and referrer: signed links have their own `location` with `error_log ... crit`, refused requests log at `info`, and `Referrer-Policy` stays `strict-origin`. A new signed path goes into those locations and the access-log map.
+- Do not rewrite `en.json`/`bn.json` with `JSON.stringify`: it expands the one-line objects. Edit the lines.
+- Storefront orders (`/shop`, `routers/orders.py`): the public POST has its own nginx rate zone in both gateway configs; an order takes no stock until staff accept.
 
 ## Not tried
 Besides the phone checks (X7 in `tasks.md`): receipts on a real printer (Bangla image slices of at most 360 px, 80 mm), backups with a real S3 provider, the link check on GitHub. Before merging `drift_flutter` 0.3 (it moves to `sqlite3` 3), update over the old version on a phone and check saved data, an offline sale and sync.

@@ -105,6 +105,8 @@ from routers.activity_reports import router as activity_reports_router
 from routers.receipts import router as receipt_router
 from routers.settings import router as settings_router
 from routers.storefront import router as storefront_router
+from routers.orders import public_router as order_requests_router
+from routers.orders import router as orders_router
 from routers.inventory import router as inventory_router
 from routers.suppliers import router as suppliers_router
 from routers.registration import router as registration_router
@@ -311,6 +313,8 @@ app.include_router(activity_reports_router)
 app.include_router(receipt_router)
 app.include_router(customers_router)
 app.include_router(storefront_router)
+app.include_router(order_requests_router)
+app.include_router(orders_router)
 # Payment session endpoint added below in payments_router
 app.include_router(invoices_router)
 app.include_router(invoice_returns_router)

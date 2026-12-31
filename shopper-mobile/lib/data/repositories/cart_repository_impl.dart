@@ -53,6 +53,8 @@ class CartRepositoryImpl implements CartRepository {
     final lineDecimals = await preferences?.getSaleLineDecimals() ?? 2;
     final totalDecimals = await preferences?.getBillTotalDecimals() ?? 2;
 
+    final inclusive = await preferences?.getPricesIncludeVat() ?? false;
+
     // Changing the pack of a line saves it anew; it keeps its place.
     rows = [...rows]..sort((a, b) => a.addedAt.compareTo(b.addedAt));
     final items = <CartItem>[];
@@ -90,7 +92,7 @@ class CartRepositoryImpl implements CartRepository {
         addedAt: row.addedAt,
         lineDecimals: lineDecimals,
       );
-      final vatAmount = vatOf(item.amount, vatRatePct);
+      final vatAmount = vatOf(item.amount, vatRatePct, inclusive);
       items.add(item.copyWith(taxAmount: vatAmount, vatRatePct: vatRatePct, vatAmount: vatAmount));
     }
 
@@ -99,6 +101,7 @@ class CartRepositoryImpl implements CartRepository {
       items: items,
       lineDecimals: lineDecimals,
       totalDecimals: totalDecimals,
+      pricesIncludeVat: inclusive,
       createdAt: createdAt,
       updatedAt: updatedAt,
     );

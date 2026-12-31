@@ -97,12 +97,19 @@ To stop selling a product, **Deactivate** it.
 | Take goods back | **Return**: choose product, quantity and reason |
 | Give money back | **Refund** |
 | Fix a wrong invoice | Correct it and **Save correction**. The old one is cancelled and a new number is made. |
-| Stop an invoice | **Cancel invoice**. A till sale stops counting on the phone at its next product refresh. |
+| Stop an invoice | **Cancel invoice**. A till sale stops counting on the phone when you pull down on its home screen (or at its next product refresh). |
 | Send a pay link | **Copy pay link** or the QR code |
 
 You can print the invoice (Mushak 6.3 for VAT shops) and a delivery challan. A large sale may need the buyer's BIN, NID or TIN: **Add buyer number**.
 
 A sale above a customer's credit limit needs a manager: **Issue above the limit**.
+
+### Online orders
+1. In **Settings**, turn on **Take orders online**. For home delivery also turn on **Deliver to the customer** and set the fee and its VAT.
+2. Mark the products to show in **Products** (the marketplace switch), then share your shop page: your shop's address followed by `/shop`.
+3. Customers order with their name and mobile number, without an account. They pay nothing yet.
+4. Open **Orders**. Call the customer, then **accept** (an invoice is made and stock goes down) or **reject**.
+5. Mark the order as it moves. Take payment on the invoice, or send its pay link.
 
 ### Shifts
 - **Open shift** and enter the cash at the start.
@@ -188,6 +195,8 @@ Open **Reports**, pick a report, choose the start and end dates, press **Apply**
 | Money | Profit and loss, balance sheet, cash book, dues, collections, expenses |
 | VAT | VAT register (Mushak 6.3), Mushak 6.1, 6.2.1, 6.10 |
 
+If your prices already have VAT in them, an admin turns on **Settings > Prices include VAT** before selling: the bill then shows the VAT inside the price and does not add it. Past bills do not change. Update every phone first.
+
 Ask your VAT adviser to check the VAT forms before you file them.
 
 ## 12. Staff and branches
@@ -201,7 +210,8 @@ Ask your VAT adviser to check the VAT forms before you file them.
 |---|---|
 | Shop details, logo, bank and mobile banking | Printed on invoices |
 | Look and language | Colour theme and default language |
-| Modules | Turn off the parts you do not use |
+| Modules | Turn off the parts you do not use. Their records can still be read, but nothing in them can be changed. With the till off, phones stop getting product updates; sales already made are still sent |
+| Online orders | Whether customers can order from your shop page, delivery, its fee and VAT |
 | Selling on credit | Default credit limit |
 | Cashier discount limit | Above this, a manager approves |
 | Rounding, suggested sale price | How totals and prices are worked out |

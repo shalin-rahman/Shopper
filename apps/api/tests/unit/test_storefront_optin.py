@@ -15,9 +15,13 @@ class CapturingConn:
         self.sql.append(sql)
         return []
 
+    async def fetchrow(self, sql, *args):
+        return None  # no settings row: ordering is off
+
 
 class FakeCtx:
     subdomain = "acme"
+    tenant_id = None
 
     def __init__(self, conn):
         self.conn = conn

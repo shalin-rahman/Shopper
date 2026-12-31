@@ -30,6 +30,8 @@ Future<double?> askQuantity(
   }
   final lineDecimals =
       getIt.isRegistered<AppPreferences>() ? await getIt<AppPreferences>().getSaleLineDecimals() : 2;
+  final inclusive =
+      getIt.isRegistered<AppPreferences>() && await getIt<AppPreferences>().getPricesIncludeVat();
   if (!context.mounted) return null;
   return showDialog<double>(
     context: context,
@@ -39,6 +41,7 @@ Future<double?> askQuantity(
       price: price,
       vatRatePct: rate ?? 0,
       lineDecimals: lineDecimals,
+      pricesIncludeVat: inclusive,
       byMoney: byMoney && !whole,
       whole: whole,
       unit: unit,
@@ -53,6 +56,7 @@ class _QuantityPad extends StatefulWidget {
     this.price,
     required this.vatRatePct,
     required this.lineDecimals,
+    required this.pricesIncludeVat,
     required this.byMoney,
     this.whole = false,
     this.unit,
@@ -63,6 +67,7 @@ class _QuantityPad extends StatefulWidget {
   final double? price;
   final double vatRatePct;
   final int lineDecimals;
+  final bool pricesIncludeVat;
   final bool byMoney;
   final bool whole;
   final String? unit;
@@ -86,7 +91,7 @@ class _QuantityPadState extends State<_QuantityPad> {
   double get _quantity {
     final value = parseNumber(_text.text) ?? 0;
     if (widget.whole) return value == value.roundToDouble() && value <= 9999 ? value : 0;
-    return _money ? qtyForMoney(value, _price, widget.vatRatePct) : roundQty(value);
+    return _money ? qtyForMoney(value, _price, widget.vatRatePct, widget.pricesIncludeVat) : roundQty(value);
   }
 
   void _done() {
@@ -98,7 +103,7 @@ class _QuantityPadState extends State<_QuantityPad> {
     final l10n = AppLocalizations.of(context)!;
     final unit = widget.unit ?? widget.product.unit ?? '';
     final amount = lineMoney(_quantity, _price, widget.lineDecimals);
-    final total = amount + vatOf(amount, widget.vatRatePct);
+    final total = widget.pricesIncludeVat ? amount : amount + vatOf(amount, widget.vatRatePct);
     return AlertDialog(
       title: Text(productName(l10n, widget.product)),
       scrollable: true,

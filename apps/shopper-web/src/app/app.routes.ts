@@ -18,6 +18,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/marketplace/marketplace-page.component').then((m) => m.MarketplacePageComponent),
   },
   {
+    path: 'shop',
+    loadComponent: () => import('./features/shop/shop-page.component').then((m) => m.ShopPageComponent),
+  },
+  {
     path: 'privacy',
     data: { doc: 'privacy' },
     loadComponent: () => import('./features/legal/legal-page.component').then((m) => m.LegalPageComponent),
@@ -42,6 +46,7 @@ export const routes: Routes = [
       { path: 'products', loadComponent: () => import('./features/products/products-page.component').then((m) => m.ProductsPageComponent) },
       { path: 'products/catalog', loadComponent: () => import('./features/products/catalog-page.component').then((m) => m.CatalogPageComponent), canActivate: [roleGuard(MANAGER_ROLES)] },
       { path: 'import', loadComponent: () => import('./features/settings/import-page.component').then((m) => m.ImportPageComponent), canActivate: [roleGuard(MANAGER_ROLES)] },
+      { path: 'orders', loadComponent: () => import('./features/orders/orders-page.component').then((m) => m.OrdersPageComponent) },
       { path: 'invoices', loadComponent: () => import('./features/invoices/invoices-page.component').then((m) => m.InvoicesPageComponent) },
       { path: 'inventory', loadComponent: () => import('./features/inventory/inventory-page.component').then((m) => m.InventoryPageComponent), canActivate: [roleGuard(OFFICE_ROLES), moduleGuard('inventory')] },
       { path: 'inventory/count', loadComponent: () => import('./features/inventory/stock-count-page.component').then((m) => m.StockCountPageComponent), canActivate: [roleGuard(OFFICE_ROLES), moduleGuard('inventory')] },

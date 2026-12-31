@@ -30,7 +30,8 @@ def _lines_vat(lines) -> Decimal:
 
 
 def _calculate_invoice_totals(
-    lines: list[InvoiceLineCreate], discount: Decimal = Decimal("0"), decimals: int = 2
+    lines: list[InvoiceLineCreate], discount: Decimal = Decimal("0"), decimals: int = 2,
+    inclusive: bool = False,
 ) -> tuple[Decimal, Decimal, Decimal, list[dict]]:
     """Subtotal, VAT, the total before the bill is rounded, and the lines. Each line keeps `decimals`."""
     amounts = [line.amount(decimals) for line in lines]
@@ -38,19 +39,31 @@ def _calculate_invoice_totals(
     if discount > subtotal:
         raise HTTPException(status_code=400, detail="Discount cannot exceed the invoice subtotal")
 
-    total_vat = Decimal("0")
+    total_vat = net_total = net_discount = Decimal("0")
     processed_lines = []
     for line, amount, share in zip(lines, amounts, share_discount(amounts, discount), strict=True):
-        line_vat = _money((amount - share) * Decimal(str(line.vat_rate_pct)) / Decimal("100"))
+        rate = Decimal(str(line.vat_rate_pct))
+        if inclusive:
+            # The price holds the VAT. What is stored is still "before VAT" plus VAT.
+            line_vat = _money((amount - share) * rate / (Decimal("100") + rate))
+            net = amount - _money(amount * rate / (Decimal("100") + rate))
+            share = net - (amount - share - line_vat)
+        else:
+            line_vat = _money((amount - share) * rate / Decimal("100"))
+            net = amount
         total_vat += line_vat
+        net_total += net
+        net_discount += share
         processed_lines.append({
             **line.model_dump(),
             "vat_amount": line_vat,
-            "line_total": amount + line_vat,
+            "line_total": net + line_vat,
             "discount_share": share,
         })
 
-    return subtotal, total_vat, subtotal + total_vat - discount, processed_lines
+    # An exclusive bill keeps the discount as typed; an inclusive one keeps it before VAT, like its lines.
+    stored_discount = net_discount if inclusive else discount
+    return net_total, total_vat, net_total + total_vat - stored_discount, processed_lines
 
 
 def share_discount(values: list[Decimal], discount: Decimal) -> list[Decimal]:

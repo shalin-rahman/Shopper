@@ -12,16 +12,16 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - **Read little.** Search first (`grep -n`), then read only the function you need. Never print a whole file over about 300 lines, nor long test or build output: take the end of it. Read one example test, not several. A plan session's **Read first** line names both.
 
 ## Commands
-- API: `cd apps/api && python -m pytest -q` (recorded 2026-12-30: 1002 passed in `tests/unit`).
-- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-30: 537 passed, 0 skipped).
-- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-30: 402 unit tests, 118 e2e passed).
+- API: `cd apps/api && python -m pytest -q` (recorded 2026-12-31: 1010 passed in `tests/unit`).
+- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2026-12-31: 550 passed, 0 skipped).
+- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2026-12-31: 408 unit tests, 125 e2e passed).
 - Lint (CI runs both): `cd apps/api && pip install -r requirements-dev.txt && ruff check .`; `cd apps/shopper-web && npm run lint`.
-- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-30: 248 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
+- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2026-12-31: 252 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
 - Backups: `docker build -t shopper-backup infra/backup && bash infra/backup/test.sh shopper-backup` (own throwaway servers, about 1 minute; CI job `backup-restore`).
 
 ## Rules that broke things before
 - Never use the `shopper`, `ShoppersDB` or any Neon database. Only the scratch DB `shopper_verify`. The Render deployment keeps its data on Neon; agents and tests never connect to it.
-- Migrations: `002` to `079` are used (`079` is `owner_staff`); the next free number is `080`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
+- Migrations: `002` to `081` are used (`081` is `storefront_orders`); the next free number is `082`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
 - Lock all product rows a request will touch (`services.stock.lock_products`) once, before `lock_levels` and before the first audited insert. An invoice or purchase order is locked before its customer or supplier, and those before products. A tenant-row lock before an audit insert must be `FOR NO KEY UPDATE` (the audit trigger takes an advisory lock).
 - Write `ledger_entries` only through `services/ledger.py` (a unit test checks this), last in the transaction: after products and stock levels. A test shop needs `provision_system_accounts`, or every sale is refused. Migrations 049 to 051 and their API are released together, with the old API stopped (`docs/DEPLOY.md`); a push to `dev` can deploy to Render.
 - An opening due is an invoice or purchase order with `is_opening`: leave it out of every sales, purchase, VAT and Mushak query, but not out of what is owed. Read what is owed through `services/party.py`.

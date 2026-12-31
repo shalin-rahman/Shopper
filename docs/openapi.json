@@ -4386,6 +4386,11 @@
             ],
             "title": "Phone"
           },
+          "prices_include_vat": {
+            "default": false,
+            "title": "Prices Include Vat",
+            "type": "boolean"
+          },
           "refund_due": {
             "description": "Money the shop holds above the invoice total, after a return or an overpayment.",
             "readOnly": true,
@@ -5216,6 +5221,221 @@
           "request_id"
         ],
         "title": "OpeningDueSet",
+        "type": "object"
+      },
+      "OrderLineOut": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "string"
+          },
+          "vat_rate_pct": {
+            "title": "Vat Rate Pct",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "qty",
+          "unit_price",
+          "vat_rate_pct"
+        ],
+        "title": "OrderLineOut",
+        "type": "object"
+      },
+      "OrderOut": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "balance_due": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Due"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "fulfilment": {
+            "enum": [
+              "pickup",
+              "delivery"
+            ],
+            "title": "Fulfilment",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "invoice_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Status"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OrderLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "prices_include_vat": {
+            "title": "Prices Include Vat",
+            "type": "boolean"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "enum": [
+                  "preparing",
+                  "ready",
+                  "on_the_way",
+                  "done"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "accepted",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ref",
+          "customer_name",
+          "phone",
+          "fulfilment",
+          "lines",
+          "prices_include_vat",
+          "total",
+          "status",
+          "created_at"
+        ],
+        "title": "OrderOut",
+        "type": "object"
+      },
+      "OrderProgressUpdate": {
+        "properties": {
+          "progress": {
+            "enum": [
+              "preparing",
+              "ready",
+              "on_the_way",
+              "done"
+            ],
+            "title": "Progress",
+            "type": "string"
+          }
+        },
+        "required": [
+          "progress"
+        ],
+        "title": "OrderProgressUpdate",
         "type": "object"
       },
       "POCreate": {
@@ -9903,8 +10123,175 @@
         "title": "StockValuationReportOut",
         "type": "object"
       },
+      "StorefrontOrderCreate": {
+        "description": "A request from the public page. Prices are the shop's, never the sender's.",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 0,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "fulfilment": {
+            "default": "pickup",
+            "enum": [
+              "pickup",
+              "delivery"
+            ],
+            "title": "Fulfilment",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StorefrontOrderLineIn"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 0,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "phone": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Phone",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "name",
+          "phone",
+          "lines"
+        ],
+        "title": "StorefrontOrderCreate",
+        "type": "object"
+      },
+      "StorefrontOrderLineIn": {
+        "properties": {
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Qty"
+          }
+        },
+        "required": [
+          "product_id",
+          "qty"
+        ],
+        "title": "StorefrontOrderLineIn",
+        "type": "object"
+      },
+      "StorefrontOrderPlacedOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ref",
+          "total"
+        ],
+        "title": "StorefrontOrderPlacedOut",
+        "type": "object"
+      },
+      "StorefrontOrderingOut": {
+        "properties": {
+          "delivery_enabled": {
+            "default": false,
+            "title": "Delivery Enabled",
+            "type": "boolean"
+          },
+          "delivery_fee": {
+            "default": "0",
+            "title": "Delivery Fee",
+            "type": "string"
+          },
+          "delivery_vat_rate_pct": {
+            "default": "0",
+            "title": "Delivery Vat Rate Pct",
+            "type": "string"
+          },
+          "orders_enabled": {
+            "default": false,
+            "title": "Orders Enabled",
+            "type": "boolean"
+          },
+          "prices_include_vat": {
+            "default": false,
+            "title": "Prices Include Vat",
+            "type": "boolean"
+          }
+        },
+        "title": "StorefrontOrderingOut",
+        "type": "object"
+      },
       "StorefrontProductListResponse": {
         "properties": {
+          "ordering": {
+            "$ref": "#/components/schemas/StorefrontOrderingOut",
+            "default": {
+              "delivery_enabled": false,
+              "delivery_fee": "0",
+              "delivery_vat_rate_pct": "0",
+              "orders_enabled": false,
+              "prices_include_vat": false
+            }
+          },
           "products": {
             "items": {
               "$ref": "#/components/schemas/StorefrontProductOut"
@@ -11337,6 +11724,27 @@
             "title": "Default Vat Rate Pct",
             "type": "string"
           },
+          "delivery_enabled": {
+            "default": false,
+            "title": "Delivery Enabled",
+            "type": "boolean"
+          },
+          "delivery_fee": {
+            "default": "0",
+            "title": "Delivery Fee",
+            "type": "string"
+          },
+          "delivery_vat_rate_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Vat Rate Pct"
+          },
           "email": {
             "anyOf": [
               {
@@ -11446,6 +11854,11 @@
             ],
             "title": "Nagad Public Key"
           },
+          "orders_enabled": {
+            "default": false,
+            "title": "Orders Enabled",
+            "type": "boolean"
+          },
           "pay_bkash_no": {
             "anyOf": [
               {
@@ -11494,6 +11907,11 @@
             "default": 30,
             "title": "Phone Sale Days",
             "type": "integer"
+          },
+          "prices_include_vat": {
+            "default": false,
+            "title": "Prices Include Vat",
+            "type": "boolean"
           },
           "purchase_line_decimals": {
             "default": 2,
@@ -11934,6 +12352,48 @@
             ],
             "title": "Default Vat Rate Pct"
           },
+          "delivery_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Enabled"
+          },
+          "delivery_fee": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Fee"
+          },
+          "delivery_vat_rate_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Vat Rate Pct"
+          },
           "email": {
             "anyOf": [
               {
@@ -12066,6 +12526,17 @@
             ],
             "title": "Nagad Public Key"
           },
+          "orders_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orders Enabled"
+          },
           "pay_bkash_no": {
             "anyOf": [
               {
@@ -12130,6 +12601,17 @@
               }
             ],
             "title": "Phone Sale Days"
+          },
+          "prices_include_vat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices Include Vat"
           },
           "purchase_line_decimals": {
             "anyOf": [
@@ -14276,6 +14758,48 @@
           }
         },
         "summary": "Storefront Initiate Payment",
+        "tags": [
+          "storefront"
+        ]
+      }
+    },
+    "/v1/storefront/orders": {
+      "post": {
+        "description": "Ask the shop for goods. No account; nothing is sold or reserved until the shop accepts.",
+        "operationId": "create_order_v1_storefront_orders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorefrontOrderCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontOrderPlacedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Order",
         "tags": [
           "storefront"
         ]
@@ -19423,6 +19947,252 @@
         "summary": "Reconcile Ledger Balances",
         "tags": [
           "ops"
+        ]
+      }
+    },
+    "/v1/tenant/orders": {
+      "get": {
+        "operationId": "list_orders_v1_tenant_orders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "accepted",
+                    "rejected"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrderOut"
+                  },
+                  "title": "Response List Orders V1 Tenant Orders Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Orders",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/v1/tenant/orders/{order_id}/accept": {
+      "post": {
+        "description": "Make the sale: an issued, unpaid invoice. If stock is short nothing changes.",
+        "operationId": "accept_order_v1_tenant_orders__order_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Accept Order",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/v1/tenant/orders/{order_id}/progress": {
+      "post": {
+        "operationId": "set_progress_v1_tenant_orders__order_id__progress_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderProgressUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Progress",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/v1/tenant/orders/{order_id}/reject": {
+      "post": {
+        "operationId": "reject_order_v1_tenant_orders__order_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reject Order",
+        "tags": [
+          "orders"
         ]
       }
     },

@@ -38,11 +38,25 @@ export interface LineTotals {
   total: number;
 }
 
-/** One line with its VAT (on the rounded line, always 2 decimals), and the bill it makes. */
-export function lineTotals(qty: Num, price: Num, vatPct: Num = 0, lineDecimals = 2, billDecimals = 2): LineTotals {
+/** The VAT on an amount in poisha; `inclusive`: the VAT that is already inside it, r / (100 + r). */
+function vatOf(amount: bigint, vatPct: Num, inclusive: boolean): bigint {
+  const [p, ps] = digits(vatPct);
+  const hundred = 100n * 10n ** BigInt(ps);
+  if (!inclusive) return times(taka(amount).toFixed(2), vatPct, 2, 2);
+  const whole = hundred + p;
+  return (2n * amount * p + whole) / (2n * whole);
+}
+
+/**
+ * One line with its VAT (on the rounded line, always 2 decimals), and the bill it makes. `inclusive`: the price has
+ * the VAT in it, so nothing is added.
+ */
+export function lineTotals(
+  qty: Num, price: Num, vatPct: Num = 0, lineDecimals = 2, billDecimals = 2, inclusive = false,
+): LineTotals {
   const line = times(qty, price, lineDecimals);
-  const vat = times(taka(line).toFixed(2), vatPct, 2, 2);
-  const exact = line + vat;
+  const vat = vatOf(line, vatPct, inclusive);
+  const exact = inclusive ? line : line + vat;
   const total = round(exact, 2, billDecimals) * 10n ** BigInt(2 - billDecimals);
   return { line: taka(line), vat: taka(vat), rounding: taka(total - exact), total: taka(total) };
 }
@@ -51,7 +65,9 @@ export function lineTotals(qty: Num, price: Num, vatPct: Num = 0, lineDecimals =
  * The bill discount shared over the lines by value, then each line's VAT on what is left (D44), as the API's
  * `share_discount` does; the cases are in apps/api/tests/unit/discount_vat.json. Values and discount in taka.
  */
-export function vatAfterDiscount(lines: { value: number; vatPct: Num }[], discount: number): { share: number; vat: number }[] {
+export function vatAfterDiscount(
+  lines: { value: number; vatPct: Num }[], discount: number, inclusive = false,
+): { share: number; vat: number }[] {
   const values = lines.map((l) => times(1, l.value, 2));
   const total = values.reduce((a, b) => a + b, 0n);
   const off = times(1, discount, 2);
@@ -69,7 +85,7 @@ export function vatAfterDiscount(lines: { value: number; vatPct: Num }[], discou
   }
   return lines.map((l, i) => ({
     share: taka(shares[i]),
-    vat: taka(times(taka(values[i] - shares[i]).toFixed(2), l.vatPct, 2, 2)),
+    vat: taka(vatOf(values[i] - shares[i], l.vatPct, inclusive)),
   }));
 }
 

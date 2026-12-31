@@ -95,6 +95,8 @@ class Orders extends Table {
   TextColumn get shiftId => text().nullable()();
   // VAT was worked out after the bill discount (D44). A sale queued before this keeps the old rule.
   BoolColumn get vatAfterDiscount => boolean().withDefault(const Constant(false))();
+  // Sold at prices with the VAT inside.
+  BoolColumn get pricesIncludeVat => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -182,7 +184,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -262,6 +264,9 @@ class AppDatabase extends _$AppDatabase {
         await m.createIndex(productsBarcode);
         await m.createIndex(productsSku);
         await m.createIndex(productsName);
+      }
+      if (from < 15) {
+        await m.addColumn(orders, orders.pricesIncludeVat);
       }
     },
   );

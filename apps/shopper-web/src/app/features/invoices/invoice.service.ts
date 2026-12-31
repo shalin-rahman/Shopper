@@ -42,6 +42,8 @@ export interface InvoiceRow {
   delivered_by?: string | null;
   salesperson_id?: string | null;
   terms?: string | null;
+  prices_include_vat?: boolean;
+  rounding?: string | number;
   total_amount: string | number;
   amount_paid: string | number;
   balance_due: string | number;

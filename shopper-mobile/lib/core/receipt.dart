@@ -55,15 +55,24 @@ List<ReceiptRow> buildReceipt({
       ? order.subtotal
       : roundMoney(order.items.fold(0.0, (sum, item) => sum + item.amount));
   final vat = order.taxAmount ?? 0;
-  final discount = roundMoney(subtotal + vat + order.rounding - order.total);
+  final inclusive = order.pricesIncludeVat;
+  // With the VAT inside the prices it is not added to them.
+  final discount = roundMoney(subtotal + (inclusive ? 0 : vat) + order.rounding - order.total);
   final balance = roundMoney((received ?? order.amountPaid) - order.total);
 
   final header63 = _lines(shop?['header_63']);
   final mushak = header63.isNotEmpty && order.total <= _buyerParticularsOver;
+  // A 6.3 states prices and values without VAT.
+  double net(OrderItem item, double value) =>
+      inclusive ? roundMoney(value - vatOf(value, item.vatRatePct, true)) : value;
+  final netSubtotal =
+      mushak && inclusive ? roundMoney(order.items.fold(0.0, (sum, item) => sum + net(item, item.amount))) : subtotal;
+  final netDiscount =
+      mushak && inclusive ? roundMoney(netSubtotal + vat + order.rounding - order.total) : discount;
   // Each line's part of the bill discount, where VAT was worked out on what is left (D44).
   final shares = mushak && order.vatAfterDiscount
       ? vatAfterDiscount(
-          [for (final i in order.items) (value: i.amount, vatRatePct: i.vatRatePct)], discount)
+          [for (final i in order.items) (value: i.amount, vatRatePct: i.vatRatePct)], discount, inclusive)
       : null;
 
   return [
@@ -79,15 +88,15 @@ List<ReceiptRow> buildReceipt({
     for (final (i, item) in order.items.indexed) ...[
       ReceiptRow.text(_itemName(l10n, item, products[item.productId])),
       ReceiptRow.pair(
-        '  ${_quantity(l10n, item, products[item.productId])} x ${money(item.countPrice)}',
-        money(item.amount),
+        '  ${_quantity(l10n, item, products[item.productId])} x ${money(mushak ? net(item, item.countPrice) : item.countPrice)}',
+        money(mushak ? net(item, item.amount) : item.amount),
       ),
-      if (mushak) _vatRow(l10n, item, item.amount - (shares?[i].share ?? 0)),
+      if (mushak) _vatRow(l10n, item, item.amount - (shares?[i].share ?? 0) - (inclusive ? item.vatAmount : 0)),
     ],
     const ReceiptRow.rule(),
-    ReceiptRow.pair(l10n.subtotal, money(subtotal)),
-    if (discount > 0) ReceiptRow.pair(l10n.receiptDiscount, money(-discount)),
-    ReceiptRow.pair(l10n.receiptVat, money(vat)),
+    ReceiptRow.pair(l10n.subtotal, money(netSubtotal)),
+    if (netDiscount > 0) ReceiptRow.pair(l10n.receiptDiscount, money(-netDiscount)),
+    ReceiptRow.pair(inclusive && !mushak ? l10n.vatIncluded : l10n.receiptVat, money(vat)),
     if (order.rounding != 0) ReceiptRow.pair(l10n.rounding, money(order.rounding)),
     ReceiptRow.pair(l10n.total, money(order.total), bold: true),
     const ReceiptRow.rule(),

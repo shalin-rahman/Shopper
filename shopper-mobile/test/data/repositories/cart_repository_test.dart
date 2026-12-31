@@ -140,5 +140,14 @@ void main() {
       cart = await load();
       expect((cart.subtotal, cart.taxAmount, cart.total, cart.rounding), (34, 2.55, 37, 0.45));
     });
+
+    test('with VAT inside the prices it is shown and not added', () async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage());
+      await preferences.setPricesIncludeVat(true);
+      repository = CartRepositoryImpl(database, preferences);
+      final cart = (await repository.addToCart(productId: 'prod-1', quantity: 2)).getOrElse(() => fail('cart'));
+      expect((cart.subtotal, cart.taxAmount, cart.total), (180, 23.48, 180));
+    });
   });
 }

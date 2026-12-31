@@ -19,6 +19,7 @@ from schemas import (
     StatementOut,
 )
 from schemas.customer import CounterMethod, CreditTerms, CustomerType
+from core.modules import require_module
 from core.clock import shop_today
 from core.paging import PageDep, fetch_page
 from core.tenant_context import TenantCtxDep
@@ -32,7 +33,7 @@ from services.party import (
 from services.payment_settlement import drawer_branch, lock_invoice, request_id_used, settle_invoice, reverse_settlement
 from services.statement_pdf import StatementDep, answer_statement
 
-router = APIRouter(prefix="/v1/tenant/customers", tags=["customers"])
+router = APIRouter(prefix="/v1/tenant/customers", tags=["customers"], dependencies=[require_module("customers")])
 
 
 @router.get("", response_model=list[CustomerOut])

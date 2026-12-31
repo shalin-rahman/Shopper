@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, Response
+from core.modules import require_module
 from core.dependencies import AccountantDep, AdminDep, BranchDep, ManagerDep
 from schemas import (
     POCreate, POOut, POLineOut, 
@@ -20,7 +21,7 @@ from services.purchase_receipts import ReceivedLine, goods_value, is_vat_registe
 from services.stock import lock_products, record_movement
 from services.units import require_qty, shop_rounding
 
-router = APIRouter(prefix="/v1/tenant/procurement", tags=["procurement"])
+router = APIRouter(prefix="/v1/tenant/procurement", tags=["procurement"], dependencies=[require_module("procurement")])
 
 @router.post("/po", response_model=POOut, status_code=201)
 async def create_purchase_order(ctx: TenantCtxDep, body: POCreate, _auth: AccountantDep):

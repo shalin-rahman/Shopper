@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 import asyncpg
 from fastapi import APIRouter, HTTPException, Response
 from schemas import OpeningDueSet, PurchaseReturnCreate, DebitNoteOut, StatementOut, SupplierCreate, SupplierOut, SupplierUpdate
+from core.modules import require_module
 from core.clock import shop_now
 from core.paging import PageDep, fetch_page
 from core.tenant_context import TenantCtxDep
@@ -15,7 +16,7 @@ from services.statement_pdf import StatementDep, answer_statement
 from services.stock import lock_products, record_movement, return_items, same_qty
 from services.units import require_qty
 
-router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"])
+router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"], dependencies=[require_module("procurement")])
 
 # Several returns of one order may each be rounded by half a paisa.
 _TOTAL_SLACK = Decimal("0.05")

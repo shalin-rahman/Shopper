@@ -69,6 +69,12 @@ class TenantSettingsOut(BaseModel):
     sales_after_returns: bool = False
     # Input VAT is claimed back only when this is on. Off: it is part of what the goods cost.
     vat_registered: bool = False
+    prices_include_vat: bool = False
+    # Orders from the public page. No VAT rate of its own: the delivery fee takes the standard one.
+    orders_enabled: bool = False
+    delivery_enabled: bool = False
+    delivery_fee: Decimal = Decimal("0")
+    delivery_vat_rate_pct: Decimal | None = None
     # What the purchase pages add to the cost when they suggest a sale price.
     default_profit_type: Literal["none", "percent", "amount"] = "none"
     default_profit_value: Decimal = Decimal("0")
@@ -131,6 +137,11 @@ class TenantSettingsUpdate(BaseModel):
     # Only the admin may change it.
     sales_after_returns: bool | None = None
     vat_registered: bool | None = None
+    prices_include_vat: bool | None = None
+    orders_enabled: bool | None = None
+    delivery_enabled: bool | None = None
+    delivery_fee: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    delivery_vat_rate_pct: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
     default_profit_type: Literal["none", "percent", "amount"] | None = None
     default_profit_value: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     purchase_line_decimals: int | None = Field(default=None, ge=0, le=2)

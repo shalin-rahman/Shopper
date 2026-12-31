@@ -12,7 +12,7 @@ const PNG =
 
 const PAGES = [...new Set([
   ...NAV_ITEMS.map((n) => n.path), '/settings', '/products/catalog', '/import', '/inventory/count',
-  '/login', '/register', '/marketplace', '/privacy', '/terms', '/checkout/i1', '/checkout/result', '/admin/tenants', '/admin/reports',
+  '/login', '/register', '/marketplace', '/shop', '/privacy', '/terms', '/checkout/i1', '/checkout/result', '/admin/tenants', '/admin/reports',
 ])];
 
 test.use({ authRole: 'admin' });

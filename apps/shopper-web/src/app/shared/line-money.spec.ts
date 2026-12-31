@@ -46,3 +46,17 @@ describe('vatAfterDiscount', () => {
     });
   }
 });
+
+describe('prices with their VAT inside', () => {
+  it('adds nothing on top and shows the VAT that is in the line', () => {
+    expect(lineTotals(1, 115, 15, 2, 2, true)).toEqual({ line: 115, vat: 15, rounding: 0, total: 115 });
+    expect(lineTotals(3, '33.33', '7.5', 2, 0, true)).toEqual({ line: 99.99, vat: 6.98, rounding: 0.01, total: 100 });
+  });
+
+  it('takes the VAT from what is left after the discount', () => {
+    expect(vatAfterDiscount([{ value: 100, vatPct: 15 }, { value: 25, vatPct: 15 }], 12.5, true)).toEqual([
+      { share: 10, vat: 11.74 },
+      { share: 2.5, vat: 2.93 },
+    ]);
+  });
+});

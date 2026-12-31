@@ -3,6 +3,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
 import '../core/di/injection.dart';
 import '../data/repositories/auth_repository.dart';
+import '../domain/repositories/product_repository.dart';
 import '../data/sources/local/database/app_database.dart';
 import '../data/sources/local/preferences/app_preferences.dart';
 import '../widgets/index.dart';
@@ -41,12 +42,15 @@ class RefusedAdjustmentsNotice extends StatelessWidget {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.loadStats, this.loadShopCode, this.loadRole});
+  const HomeScreen({super.key, this.loadStats, this.loadShopCode, this.loadRole, this.download});
 
   // Tests pass these; the app reads the local database and preferences.
   final Future<HomeStats> Function()? loadStats;
   final Future<String?> Function()? loadShopCode;
   final Future<String?> Function()? loadRole;
+
+  /// Gets what changed on the server; false when it could not.
+  final Future<bool> Function()? download;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -75,21 +79,43 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  static Future<bool> _downloadCatalog() async {
+    final preferences = getIt<AppPreferences>();
+    final before = await preferences.getCatalogTime();
+    await getIt<ProductRepository>().getProducts();
+    return await preferences.getCatalogTime() != before;
+  }
+
+  /// Pull to refresh: new products and prices, and sales cancelled on the web, then the counts again.
+  Future<void> _refresh() async {
+    final done = await (widget.download ?? _downloadCatalog)();
+    if (!mounted) return;
+    if (!done) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.pricesRefreshFailed)));
+    }
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return ShopperScreen(
       title: l10n.appTitle,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(kSpacing16),
-        child: ShopperColumn(
-          spacing: kSpacing24,
-          children: [
-            const RefusedAdjustmentsNotice(),
-            _buildHero(l10n),
-            _buildMetricsGrid(l10n),
-            _buildShortcuts(context, l10n),
-          ],
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(kSpacing16),
+          child: ShopperColumn(
+            spacing: kSpacing24,
+            children: [
+              const RefusedAdjustmentsNotice(),
+              _buildHero(l10n),
+              _buildMetricsGrid(l10n),
+              _buildShortcuts(context, l10n),
+            ],
+          ),
         ),
       ),
     );

@@ -31,6 +31,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/', label: 'nav.home', exact: true },
   { path: '/products', label: 'nav.products' },
   { path: '/invoices', label: 'nav.invoices' },
+  { path: '/orders', label: 'nav.orders' },
   { path: '/inventory', label: 'nav.inventory', roles: OFFICE_ROLES, module: 'inventory' },
   { path: '/procurement', label: 'nav.procurement', roles: OFFICE_ROLES, module: 'procurement' },
   { path: '/suppliers', label: 'nav.suppliers', roles: OFFICE_ROLES, module: 'procurement' },

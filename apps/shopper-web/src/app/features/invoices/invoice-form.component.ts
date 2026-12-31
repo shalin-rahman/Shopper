@@ -73,6 +73,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
   private defaultVat = 0;
   private lineDecimals = 2;
   private billDecimals = 2;
+  private inclusive = false;
 
   query = '';
   /** What the server offers for the words typed so far. */
@@ -115,6 +116,8 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
         this.defaultVat = num(settings?.default_vat_rate_pct);
         this.lineDecimals = settings?.sale_line_decimals ?? 2;
         this.billDecimals = settings?.bill_total_decimals ?? 2;
+        // A replacing bill keeps the old one's way, taken in `copy`.
+        if (!this.replacing) this.inclusive = !!settings?.prices_include_vat;
         this.defaultTerms = settings?.invoice_terms ?? '';
         if (!this.replacing) this.terms ||= this.defaultTerms;
       },
@@ -150,6 +153,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
 
   /** The same lines, customer and date: the admin changes only what was wrong. */
   private copy(old: InvoiceRow, products: SaleProduct[]): void {
+    this.inclusive = !!old.prices_include_vat;
     this.notes = old.notes ?? '';
     this.discount = num(old.discount) || null;
     this.deliveryAddress = old.delivery_address ?? '';
@@ -162,16 +166,23 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
           ?? ({ id: l.product_id, sku: '', name_en: l.description, unit: '', packs: [] } as unknown as SaleProduct)
         : null;
       const pack = product?.packs?.find((p) => p.id === l.pack_id) ?? null;
+      // The pack price is not stored: it is the line before VAT, with the VAT put back if typed so, over the packs.
+      const net = poisha(num(l.line_total)) - poisha(num(l.vat_amount));
+      const typed = this.inclusive ? Math.round(net * (100 + num(l.vat_rate_pct)) / 100) : net;
       return {
         product,
         description: l.description,
         pack,
         qty: num(pack ? l.pack_qty : l.qty),
-        // The pack price is not stored: it is the line before VAT over the number of packs.
-        price: pack ? Math.round((poisha(num(l.line_total)) - poisha(num(l.vat_amount))) / num(l.pack_qty)) / 100 : num(l.unit_price),
+        price: pack ? Math.round(typed / num(l.pack_qty)) / 100 : num(l.unit_price),
         vatPct: num(l.vat_rate_pct),
       };
     });
+    if (this.inclusive && this.discount) {
+      // The bill keeps the discount before VAT; the form takes it off the prices as typed.
+      const goods = this.lines.reduce((sum, line) => sum + poisha(this.lineAmount(line)), 0);
+      this.discount = (goods - poisha(num(old.total_amount)) + poisha(num(old.rounding))) / 100 || null;
+    }
   }
 
   chooseCustomer(customer: SaleCustomer | null): void {
@@ -278,7 +289,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
   }
 
   private amounts(line: FormLine) {
-    return lineTotals(num(line.qty), num(line.price), line.vatPct, this.lineDecimals);
+    return lineTotals(num(line.qty), num(line.price), line.vatPct, this.lineDecimals, 2, this.inclusive);
   }
 
   lineAmount(line: FormLine): number {
@@ -294,8 +305,9 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
     const discount = poisha(
       this.discountMode === 'pct' ? lineTotals(1, subtotal / 100, value).vat : lineTotals(1, value).line,
     );
-    const vat = vatAfterDiscount(lines, discount / 100).reduce((sum, line) => sum + poisha(line.vat), 0);
-    const bill = lineTotals(1, (subtotal + vat - discount) / 100, 0, 2, this.billDecimals);
+    const vat = vatAfterDiscount(lines, discount / 100, this.inclusive).reduce((sum, line) => sum + poisha(line.vat), 0);
+    const added = this.inclusive ? 0 : vat;
+    const bill = lineTotals(1, (subtotal + added - discount) / 100, 0, 2, this.billDecimals);
     return {
       subtotal: subtotal / 100, discount: discount / 100, vat: vat / 100, rounding: bill.rounding, total: bill.total,
     };

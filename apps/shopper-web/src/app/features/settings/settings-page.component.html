@@ -65,6 +65,14 @@
               </span>
               <input type="checkbox" role="switch" class="switch" name="vat_registered" [(ngModel)]="f.vat_registered" />
             </label>
+            <label class="switch-row mt-5">
+              <span>
+                {{ 'settings.pricesIncludeVat' | transloco }}
+                <span class="muted block text-sm">{{ 'settings.pricesIncludeVatHint' | transloco }}</span>
+              </span>
+              <input type="checkbox" role="switch" class="switch" name="prices_include_vat"
+                [(ngModel)]="f.prices_include_vat" />
+            </label>
           }
           @if (f.vat_registered) {
             @if (isAdmin()) {
@@ -97,6 +105,37 @@
               </span>
               <input type="checkbox" role="switch" class="switch" name="till_receipt_63" [(ngModel)]="f.till_receipt_63" />
             </label>
+          }
+        </section>
+
+        <section aria-labelledby="settings-orders">
+          <h3 id="settings-orders" class="section-title">{{ 'settings.sections.orders' | transloco }}</h3>
+          <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.ordersHint' | transloco }}</p>
+          <label class="switch-row mt-5">
+            <span>{{ 'settings.ordersEnabled' | transloco }}</span>
+            <input type="checkbox" role="switch" class="switch" name="orders_enabled" [(ngModel)]="f.orders_enabled" />
+          </label>
+          @if (f.orders_enabled) {
+            <p class="mt-2 text-sm break-all"><a href="/shop" target="_blank" class="underline">{{ shopLink }}</a></p>
+            <label class="switch-row mt-5">
+              <span>{{ 'settings.deliveryEnabled' | transloco }}</span>
+              <input type="checkbox" role="switch" class="switch" name="delivery_enabled" [(ngModel)]="f.delivery_enabled" />
+            </label>
+            @if (f.delivery_enabled) {
+              <div class="mt-5 grid gap-5 sm:grid-cols-2">
+                <label class="field">
+                  <span class="field__label">{{ 'settings.deliveryFee' | transloco }}</span>
+                  <input name="delivery_fee" type="number" min="0" step="0.01" [(ngModel)]="f.delivery_fee"
+                    class="field__control field__control--figures" />
+                </label>
+                <label class="field">
+                  <span class="field__label">{{ 'settings.deliveryVat' | transloco }}</span>
+                  <input name="delivery_vat_rate_pct" type="number" min="0" max="100" step="0.01"
+                    [placeholder]="'settings.deliveryVatDefault' | transloco" [(ngModel)]="f.delivery_vat_rate_pct"
+                    class="field__control field__control--figures" />
+                </label>
+              </div>
+            }
           }
         </section>
 

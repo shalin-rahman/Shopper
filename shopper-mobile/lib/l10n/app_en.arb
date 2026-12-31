@@ -29,6 +29,7 @@
   "subtotal": "Subtotal",
   "taxVat": "Tax (VAT)",
   "rounding": "Rounding",
+  "vatIncluded": "VAT (included)",
   "total": "Total",
   "orderPlacedSuccess": "Order placed successfully!",
   "placeOrder": "Place Order & Print Receipt",

@@ -93,6 +93,7 @@ void main() {
     expect((sent['total'], sent['soldBy']), ('34.27', 'cashier-1'));
     // Sold before the update: VAT by the old rule, so the server is not told otherwise.
     expect(sent.containsKey('vatAfterDiscount'), false);
+    expect(sent.containsKey('pricesIncludeVat'), false);
     expect((sent['lineDecimals'], sent['totalDecimals'], sent['rounding']), (2, 2, '0.00'));
     expect((sent.containsKey('customerId'), sent.containsKey('newCustomer')), (false, false));
     expect((await database.getAllProducts()).single.variantGroup, isNull);

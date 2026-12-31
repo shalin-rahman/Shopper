@@ -8,6 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
+from core.modules import require_module
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AdminDep, BranchDep, ManagerDep, StaffDep
@@ -17,7 +18,7 @@ from services import voids
 from services.ledger import BANK_METHODS, EXPENSES, money_account_for, post_pair
 from services.payment_settlement import once_per_request, request_id_used
 
-router = APIRouter(prefix="/v1/tenant/expenses", tags=["finance"])
+router = APIRouter(prefix="/v1/tenant/expenses", tags=["finance"], dependencies=[require_module("expenses")])
 
 _VOIDED_BY = """(SELECT COALESCE(v.full_name, v.username) FROM tenant_data.staff v WHERE v.id = e.voided_by)"""
 

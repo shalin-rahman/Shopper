@@ -11,6 +11,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import inch
 
+from core.modules import require_module
 from core.clock import SHOP_TZ, shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, AdminDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
@@ -24,7 +25,7 @@ from services.stock import (
 )
 from services.units import QTY_LIMIT, format_qty, line_money, require_qty, shop_rounding
 
-router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"])
+router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"], dependencies=[require_module("inventory")])
 
 
 class StockReceiveRequest(BaseModel):

@@ -99,6 +99,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get rounding => 'রাউন্ডিং';
 
   @override
+  String get vatIncluded => 'মূসক (দামের মধ্যে)';
+
+  @override
   String get total => 'মোট';
 
   @override

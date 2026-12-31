@@ -8,9 +8,9 @@ The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If t
 |---|---|---|
 | D1 | The Admin link leaves the staff nav. The platform admin opens `/admin/tenants` directly with the platform API key. | B2 |
 | D2 | Account transfers and supplier payments need accountant, manager or admin. Expenses stay open to all staff. Staff create stays admin only. | A3 |
-| D3 | `module_access` only hides web nav links and routes. A missing key means the module is on. The API does not enforce modules (deferred X3). | B2 |
+| D3 | `module_access` hides web nav links and routes, and (user, 2026-12-31, X3) the API refuses changes to a module that is off. Reads stay open, since other pages use them. With `pos` off the till gets no product download, but sales already made are still accepted. A missing key means the module is on. | B2 |
 | D4 | Theme: the user's own saved choice wins. The tenant theme applies only when the user has not picked one. | B1 |
-| D5 | Per-branch FIFO costing is deferred (X2). The QR link expiry stays an app setting (closed, no work). | none |
+| D5 | (user, 2026-12-31) FIFO cost layers stay shop-wide; no per-branch costing (X2 closed). The QR link expiry stays an app setting (closed, no work). | none |
 | D6 | Mobile login takes a shop code (tenant subdomain), username and password. | E1, E2 |
 | D7 | (user, 2026-12-23) A cashier sells, takes payments, collects dues and takes returns with refunds. Price, stock and product changes, deletes and cancelling an issued invoice need a manager. Buying price is hidden from cashiers. | S5, S6, S7 |
 | D8 | (user, 2026-12-23) Staff always picks the invoice when collecting a due. No automatic "oldest first". | S3, S4 |
@@ -56,3 +56,5 @@ The user confirmed D2, D3, D4 and D6 on 2026-11-13. D1 and D5 are defaults. If t
 | D48 | (user, 2026-12-29) A VAT-registered shop owes VAT when it takes an advance for named goods; the later invoice charges the rest. Built after the consultant answers on money with no sale named. | V32 |
 | D49 | (user, 2026-12-30) The API's own access log is off: it printed checkout link signatures. The gateways log requests. | V20 |
 | D50 | (user, 2026-12-30) To meet the load target, V26 may change `routers/auth.py` (the platform owner's password is checked only for the owner's name, so a sign-in costs one bcrypt check) and `routers/pos.py` (a till sync works out dues only for the changed customers). | V26 |
+| D51 | (user, 2026-12-31) Whether sale prices include VAT is a setting of the shop, off by default. Built (migration 080); the consultant still has to confirm the method (V3). | none |
+| D52 | (user, 2026-12-31, X5) Storefront orders: a request by name and phone, no account; any staff accepts, and stock moves only then; pickup or delivery, the delivery fee its own invoice line with a fee and VAT rate set by the shop; pay on handover, or an online link after accepting. Built (migration 081). | X5 |

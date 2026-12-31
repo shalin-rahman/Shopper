@@ -54,6 +54,12 @@ interface SettingsForm extends Record<ProfileField | GatewayId, string>, Record<
   till_receipt_63: boolean;
   sales_after_returns: boolean;
   vat_registered: boolean;
+  prices_include_vat: boolean;
+  orders_enabled: boolean;
+  delivery_enabled: boolean;
+  delivery_fee: number | null;
+  /** Null: the shop's standard rate. */
+  delivery_vat_rate_pct: number | null;
   default_profit_type: ProfitType;
   default_profit_value: number | null;
   module_access: Record<string, boolean>;
@@ -88,6 +94,11 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     till_receipt_63: s.till_receipt_63 ?? true,
     sales_after_returns: s.sales_after_returns ?? false,
     vat_registered: s.vat_registered ?? false,
+    prices_include_vat: s.prices_include_vat ?? false,
+    orders_enabled: s.orders_enabled ?? false,
+    delivery_enabled: s.delivery_enabled ?? false,
+    delivery_fee: Number(s.delivery_fee ?? 0),
+    delivery_vat_rate_pct: s.delivery_vat_rate_pct == null ? null : Number(s.delivery_vat_rate_pct),
     default_profit_type: s.default_profit_type ?? 'none',
     default_profit_value: Number(s.default_profit_value ?? 0),
     module_access: modules,
@@ -195,6 +206,7 @@ import { ShopBillingComponent } from '../admin/shop-billing.component';
   styleUrl: './settings-page.component.scss',
 })
 export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
+  readonly shopLink = `${location.origin}/shop`;
   private readonly api = inject(TenantSettingsService);
   private readonly auth = inject(AuthService);
   readonly isAdmin = computed(() => this.auth.role() === 'admin');
@@ -367,6 +379,11 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
     if (f.till_receipt_63 !== o.till_receipt_63) out.till_receipt_63 = f.till_receipt_63;
     if (f.sales_after_returns !== o.sales_after_returns) out.sales_after_returns = f.sales_after_returns;
     if (f.vat_registered !== o.vat_registered) out.vat_registered = f.vat_registered;
+    if (f.prices_include_vat !== o.prices_include_vat) out.prices_include_vat = f.prices_include_vat;
+    if (f.orders_enabled !== o.orders_enabled) out.orders_enabled = f.orders_enabled;
+    if (f.delivery_enabled !== o.delivery_enabled) out.delivery_enabled = f.delivery_enabled;
+    if (f.delivery_fee !== o.delivery_fee) out.delivery_fee = f.delivery_fee ?? 0;
+    if (f.delivery_vat_rate_pct !== o.delivery_vat_rate_pct) out.delivery_vat_rate_pct = f.delivery_vat_rate_pct;
     if (f.default_profit_type !== o.default_profit_type) out.default_profit_type = f.default_profit_type;
     if (f.default_profit_value !== o.default_profit_value) out.default_profit_value = f.default_profit_value ?? 0;
     for (const key of ROUNDING_FIELDS) {

@@ -278,6 +278,8 @@ class ApiClient {
     final total = data['bill_total_decimals'];
     if (line != null) await preferences.setSaleLineDecimals(toDouble(line).toInt());
     if (total != null) await preferences.setBillTotalDecimals(toDouble(total).toInt());
+    final inclusive = data['prices_include_vat'];
+    if (inclusive is bool) await preferences.setPricesIncludeVat(inclusive);
     final days = int.tryParse('${data['phone_sale_days']}');
     if (days != null) await preferences.setPhoneSaleDays(days);
   }

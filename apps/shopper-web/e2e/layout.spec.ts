@@ -828,3 +828,57 @@ test.describe('platform reports at 360 px, Bangla', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test.describe('online ordering at 360 px, Bangla', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  const noSidewaysScroll = async (page: import('@playwright/test').Page) => {
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(extra, 'page is too wide').toBeLessThanOrEqual(0);
+  };
+
+  test('the shop page takes a cart and a delivery order', async ({ page, pageErrors }) => {
+    const sent: unknown[] = [];
+    await page.route('**/v1/storefront/products?*', (route) =>
+      route.fulfill({
+        json: {
+          products: [{ id: 'p1', name_en: 'Tea', name_bn: 'প্রিমিয়াম সবুজ চা পাতা বড় প্যাকেট', unit: 'box', sell_price: '123456.0000', vat_rate_pct: '15.00' }],
+          ordering: { orders_enabled: true, delivery_enabled: true, delivery_fee: '50.00', delivery_vat_rate_pct: '15.00', prices_include_vat: false },
+        },
+      }),
+    );
+    await page.route('**/v1/storefront/orders', (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { ref: 'W-1', total: '142.00' } });
+    });
+    await page.goto('/shop');
+    await page.getByRole('button', { name: bn.shop.add }).first().click();
+    await page.getByLabel(bn.shop.fulfilment).selectOption('delivery');
+    await page.getByLabel(bn.shop.name).fill('রহিম');
+    await page.getByLabel(bn.shop.phone).fill('01700000000');
+    await page.getByLabel(bn.shop.address).fill('মুন্সিগঞ্জ');
+    await noSidewaysScroll(page);
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-shop.png', fullPage: true });
+    await page.getByRole('button', { name: bn.shop.send }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('the orders list fits with a long order', async ({ page, pageErrors }) => {
+    await page.route('**/v1/tenant/orders?*', (route) =>
+      route.fulfill({
+        json: [{
+          id: 'o1', ref: 'W-20261231-0001', customer_name: 'মোহাম্মদ আব্দুর রহমান চৌধুরী', phone: '01700000000',
+          fulfilment: 'delivery', address: 'উত্তর ইসলামপুর, মুন্সিগঞ্জ সদর, মুন্সিগঞ্জ', note: null,
+          lines: [{ description: 'প্রিমিয়াম সবুজ চা পাতা বড় প্যাকেট', qty: '2', unit_price: '123456.00' }],
+          total: '283948.80', status: 'new', progress: null, invoice_no: null, balance_due: null, created_at: '2026-12-31T10:00:00Z',
+        }],
+      }),
+    );
+    await page.goto('/orders');
+    await expect(page.getByRole('button', { name: bn.orders.accept })).toBeVisible();
+    await noSidewaysScroll(page);
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-orders.png', fullPage: true });
+    expect(pageErrors).toEqual([]);
+  });
+});

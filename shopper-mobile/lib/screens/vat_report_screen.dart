@@ -9,6 +9,10 @@ import '../core/money.dart';
 import '../domain/entities/order.dart';
 import '../widgets/index.dart';
 
+/// The value without VAT, after the discount.
+double _taxable(Order o) =>
+    roundMoney(o.subtotal - (o.discount ?? 0) - (o.pricesIncludeVat ? o.taxAmount ?? 0 : 0));
+
 class VatReportScreen extends StatefulWidget {
   const VatReportScreen({super.key});
 
@@ -74,7 +78,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
 
             final taxableTotal = activeOrders.fold<double>(
               0.0,
-              (sum, o) => sum + (o.subtotal - (o.discount ?? 0.0)),
+              (sum, o) => sum + _taxable(o),
             );
             final vatTotal = activeOrders.fold<double>(
               0.0,
@@ -111,7 +115,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
                 ),
                 const SizedBox(height: kSpacing16),
                 ...activeOrders.map((order) {
-                  final taxable = order.subtotal - (order.discount ?? 0.0);
+                  final taxable = _taxable(order);
                   final vat = order.taxAmount ?? 0.0;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: kSpacing12),

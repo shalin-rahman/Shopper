@@ -278,6 +278,12 @@ abstract class AppLocalizations {
   /// **'Rounding'**
   String get rounding;
 
+  /// No description provided for @vatIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT (included)'**
+  String get vatIncluded;
+
   /// No description provided for @total.
   ///
   /// In en, this message translates to:

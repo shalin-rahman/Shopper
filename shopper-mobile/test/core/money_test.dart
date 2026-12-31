@@ -35,6 +35,15 @@ void main() {
     }
   });
 
+  test('VAT inside a price is taken out half up, and a price for money is not raised again', () {
+    expect(vatOf(115, 15, true), 15);
+    expect(vatOf(100, 15, true), 13.04);
+    expect(vatOf(0.1, 5, true), 0);
+    expect(vatOf(100, 0, true), 0);
+    expect(qtyForMoney(100, 50, 15, true), 2);
+    expect(vatAfterDiscount([(value: 115.0, vatRatePct: 15.0)], 15, true).single, (share: 15.0, vat: 13.04));
+  });
+
   test('an amount in a text has the digits and commas of the language', () {
     expect(wholeTaka(200000, 'en'), '৳200,000');
     expect(wholeTaka(200000, 'bn'), '৳২,০০,০০০');

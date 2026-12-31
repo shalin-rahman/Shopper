@@ -112,6 +112,9 @@ class Order extends Equatable {
 
   /// VAT was worked out after the bill discount (D44): the server is told when the sale is sent.
   final bool vatAfterDiscount;
+
+  /// Sold at prices with the VAT inside: [subtotal] has the VAT in it.
+  final bool pricesIncludeVat;
   final OrderStatus status;
   final PaymentStatus paymentStatus;
   final String? customerName;
@@ -140,6 +143,7 @@ class Order extends Equatable {
     this.totalDecimals = 2,
     this.rounding = 0.0,
     this.vatAfterDiscount = false,
+    this.pricesIncludeVat = false,
     required this.status,
     required this.paymentStatus,
     this.customerName,
@@ -170,6 +174,7 @@ class Order extends Equatable {
         totalDecimals,
         rounding,
         vatAfterDiscount,
+        pricesIncludeVat,
         status,
         paymentStatus,
         customerName,

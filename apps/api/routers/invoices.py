@@ -84,15 +84,25 @@ async def _next_invoice_no(conn, tenant_id) -> str:
 
 @router.post("", response_model=InvoiceOut, status_code=201)
 async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep, branch: BranchDep):
+    return await _create_invoice(ctx, body, auth, branch)
+
+
+async def _create_invoice(
+    ctx: TenantCtxDep, body: InvoiceCreate, auth: dict, branch: BranchDep, prices_include_vat: bool | None = None,
+):
+    """`prices_include_vat` None means as the shop is set now."""
     customer_id = body.customer_id
     discount = _money(body.discount)
 
     try:
         async with ctx.transaction() as conn:
             decimals = await shop_rounding(conn, ctx.tenant_id)
+            inclusive = decimals.prices_include_vat if prices_include_vat is None else prices_include_vat
             subtotal, total_vat, exact, processed_lines = _calculate_invoice_totals(
-                body.lines, discount, decimals.sale_line
+                body.lines, discount, decimals.sale_line, inclusive
             )
+            # An inclusive bill keeps its discount before VAT, like its lines.
+            discount = subtotal + total_vat - exact
             total_amount, rounding = round_bill(exact, decimals.bill_total)
             invoice_no = body.invoice_no.strip() or await _next_invoice_no(conn, ctx.tenant_id)
 
@@ -173,8 +183,8 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 INSERT INTO tenant_data.invoices (
                     tenant_id, branch_id, customer_id, invoice_no, subtotal, discount, total_vat,
                     total_amount, amount_paid, balance_due, status, notes, created_by, rounding,
-                    delivery_address, delivered_by, salesperson_id, terms
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9, $10, $11, $12, $13, $14, $15)
+                    delivery_address, delivered_by, salesperson_id, terms, prices_include_vat
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9, $10, $11, $12, $13, $14, $15, $16)
                 RETURNING *
                 """,
                 ctx.tenant_id,
@@ -192,6 +202,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
                 body.delivered_by,
                 body.salesperson_id,
                 terms,
+                inclusive,
             )
 
             line_rows = []
@@ -735,8 +746,10 @@ async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, aut
             joined = voids.Joined(ctx, conn)
             fields = body.model_dump(exclude={"reason", "request_id", "move_payments", "over_limit", "invoice_no"},
                                      exclude_unset=True)
-            draft = await create_invoice(
-                joined, InvoiceCreate(**fields, invoice_no=number, customer_id=old["customer_id"]), auth, branch
+            # The copy keeps the old bill's VAT mode: its prices were typed that way.
+            draft = await _create_invoice(
+                joined, InvoiceCreate(**fields, invoice_no=number, customer_id=old["customer_id"]), auth, branch,
+                old["prices_include_vat"],
             )
             if draft.total_amount < moved:
                 raise HTTPException(status_code=409, detail="The new total is less than what was already paid")

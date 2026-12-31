@@ -24,6 +24,7 @@
 
 ### Waits for something outside
 - [ ] V3: VAT consultant review, before the first VAT-registered shop (not the pilot, D37). The answers of 2026-12-29 and the forms to print are in [V3](../../../docs/superpowers/plans/sessions/V3.md).
+- [ ] Privacy text: online orders collect the buyer's name, phone and address, which `legal.privacy.*` does not mention. Add it (English and Bangla, new version in `features/legal/legal-info.ts`) before any shop turns ordering on.
 - [ ] V32: VAT when an advance is received (D48); waits for the consultant.
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
 - [ ] X4: live host checks, with one SSLCommerz sandbox payment, before the second shop (D37).
@@ -33,7 +34,6 @@
 - [ ] After the V11 push: check the first runs of `ci.yml` (now with lint) and `audit.yml` on GitHub; they have run only locally. Then comment `@dependabot recreate` on PR #32.
 - CI (with the database and browser jobs) and CodeQL are green on 390bf25 (2026-12-24), including the backup test and the image publish. The link check has not run on GitHub.
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. Details in the master plan, "Blocked and deferred".
-- Deferred by decision: X2 per-branch FIFO costing, X3 API enforcement of module_access, X5 storefront ordering.
 
 ## Latest run
 - 2026-12-30 (V25, no server migration; till schema 14): mobile 248 passed, `flutter analyze` clean. Other suites as recorded in `AGENTS.md`: API unit 975 passed, 12 skipped; integration 529 passed; web 401 unit, 116 e2e. The next free migration number is 079.

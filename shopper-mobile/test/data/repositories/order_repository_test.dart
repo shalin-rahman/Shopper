@@ -250,6 +250,7 @@ void main() {
       expect((sent['items'] as List).single['vatAmount'], '135.00');
       expect(sent['total'], '1035.00');
       expect(sent['vatAfterDiscount'], true);
+      expect(sent.containsKey('pricesIncludeVat'), false);
     });
 
     test('updateOrderStatus persists new status and returns BusinessLogicFailure when missing', () async {

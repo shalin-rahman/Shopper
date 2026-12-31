@@ -3,6 +3,7 @@ from uuid import UUID
 
 import asyncpg
 from fastapi import APIRouter, HTTPException
+from core.modules import require_module
 from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, AdminDep, BranchDep, ManagerDep, StaffDep
@@ -12,7 +13,7 @@ from services.ledger import EQUITY, money_account, post, post_pair, signed_line
 from services.payment_settlement import once_per_request, request_id_used
 from services.stock import main_branch_id
 
-router = APIRouter(prefix="/v1/tenant/accounts", tags=["accounting"])
+router = APIRouter(prefix="/v1/tenant/accounts", tags=["accounting"], dependencies=[require_module("accounting")])
 
 @router.get("")
 async def list_accounts(ctx: TenantCtxDep, _auth: AccountantDep):

@@ -101,6 +101,8 @@ class InvoiceOut(BaseModel):
     delivered_by: str | None = None
     salesperson_id: UUID | None = None
     terms: str | None = None
+    # The unit prices were typed with VAT inside; the amounts here are still before VAT, plus VAT.
+    prices_include_vat: bool = False
     created_at: datetime
     updated_at: datetime
     lines: list[InvoiceLineOut] = []

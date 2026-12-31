@@ -37,7 +37,9 @@ export class FormTotalsComponent {
     const s = this.shop.settings();
     return this.purchase
       ? lineTotals(qty, price, 0, s?.purchase_line_decimals ?? 2)
-      : lineTotals(qty, price, this.vatPct, s?.sale_line_decimals ?? 2, s?.bill_total_decimals ?? 2);
+      : lineTotals(
+          qty, price, this.vatPct, s?.sale_line_decimals ?? 2, s?.bill_total_decimals ?? 2, s?.prices_include_vat,
+        );
   }
 
   rows(t: LineTotals): { key: string; amount: number }[] {

@@ -71,12 +71,13 @@ class Rounding(NamedTuple):
     sale_line: int = 2
     purchase_line: int = 2
     bill_total: int = 2
+    prices_include_vat: bool = False
 
 
 async def shop_rounding(conn, tenant_id) -> Rounding:
     """The decimals the shop keeps now. They count for new papers only."""
     row = await conn.fetchrow(
-        "SELECT sale_line_decimals, purchase_line_decimals, bill_total_decimals "
+        "SELECT sale_line_decimals, purchase_line_decimals, bill_total_decimals, prices_include_vat "
         "FROM platform.tenant_settings WHERE tenant_id = $1",
         tenant_id,
     )

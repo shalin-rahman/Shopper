@@ -15,7 +15,9 @@ from services.units import format_qty
 
 # A line on paper. Its pack still has the name it was sold under: a used pack cannot be renamed.
 PAPER_LINES = """
-    SELECT l.*, p.name_en, p.name_bn, p.sku, p.unit, k.name_en AS pack_name_en, k.name_bn AS pack_name_bn
+    SELECT l.*,
+           (SELECT i.prices_include_vat FROM tenant_data.invoices i WHERE i.id = l.invoice_id) AS price_has_vat,
+           p.name_en, p.name_bn, p.sku, p.unit, k.name_en AS pack_name_en, k.name_bn AS pack_name_bn
     FROM tenant_data.invoice_lines l
     LEFT JOIN tenant_data.products p ON p.id = l.product_id
     LEFT JOIN tenant_data.product_packs k ON k.id = l.pack_id
@@ -71,7 +73,8 @@ def paper_qty(line, is_bn: bool = False) -> str:
 
 def paper_price(line) -> Decimal:
     """The price of what the quantity counts: one pack, or one base unit."""
-    if not line.get("pack_id"):
+    if not line.get("pack_id") and not line.get("price_has_vat"):
         return line["unit_price"]
+    # Mushak 6.3 shows the price before VAT, and the stored line value is that.
     before_vat = line["line_total"] - line["vat_amount"]
-    return (before_vat / line["pack_qty"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return (before_vat / line["pack_qty" if line.get("pack_id") else "qty"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)

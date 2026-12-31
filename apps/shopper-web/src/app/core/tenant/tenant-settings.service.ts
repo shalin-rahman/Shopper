@@ -63,6 +63,13 @@ export interface TenantSettingsDto
   bill_total_decimals?: number;
   /** Registered: VAT paid on purchases is claimed back. Not: it is part of what the goods cost. */
   vat_registered?: boolean;
+  /** Sale prices are typed with their VAT inside. */
+  prices_include_vat?: boolean;
+  /** The public page takes orders; with delivery, for the fee and its VAT rate (null: the shop's rate). */
+  orders_enabled?: boolean;
+  delivery_enabled?: boolean;
+  delivery_fee?: string;
+  delivery_vat_rate_pct?: string | null;
   /** What is added to a cost when a sale price is suggested. */
   default_profit_type?: ProfitType;
   default_profit_value?: string;
@@ -98,6 +105,11 @@ export interface TenantSettingsUpdate extends Partial<Record<ProfileField | Gate
   bill_total_decimals?: number;
   /** Admin only. */
   vat_registered?: boolean;
+  prices_include_vat?: boolean;
+  orders_enabled?: boolean;
+  delivery_enabled?: boolean;
+  delivery_fee?: number;
+  delivery_vat_rate_pct?: number | null;
   default_profit_type?: ProfitType;
   default_profit_value?: number;
   module_access?: Record<string, boolean>;

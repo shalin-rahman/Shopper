@@ -13,6 +13,7 @@ class AppPreferences {
   static const String _branchIdKey = 'branch_id';
   static const String _defaultVatRateKey = 'default_vat_rate_pct';
   static const String _saleLineDecimalsKey = 'sale_line_decimals';
+  static const String _pricesIncludeVatKey = 'prices_include_vat';
   static const String _billTotalDecimalsKey = 'bill_total_decimals';
   static const String _shopPapersKey = 'shop_papers';
   static const String _usernameKey = 'username';
@@ -101,6 +102,13 @@ class AppPreferences {
 
   Future<void> setSaleLineDecimals(int decimals) async {
     await _sharedPreferences.setInt(_saleLineDecimalsKey, decimals);
+  }
+
+  /// Whether this shop's prices have their VAT inside.
+  Future<bool> getPricesIncludeVat() async => _sharedPreferences.getBool(_pricesIncludeVatKey) ?? false;
+
+  Future<void> setPricesIncludeVat(bool value) async {
+    await _sharedPreferences.setBool(_pricesIncludeVatKey, value);
   }
 
   /// The decimals this shop rounds the total of a bill to: 0, 1 or 2.
@@ -211,6 +219,7 @@ class AppPreferences {
     await _sharedPreferences.remove(_branchIdKey);
     await _sharedPreferences.remove(_defaultVatRateKey);
     await _sharedPreferences.remove(_saleLineDecimalsKey);
+    await _sharedPreferences.remove(_pricesIncludeVatKey);
     await _sharedPreferences.remove(_billTotalDecimalsKey);
     await _sharedPreferences.remove(_shopPapersKey);
     await _sharedPreferences.remove(_tillCustomersKey);

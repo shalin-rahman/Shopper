@@ -42,7 +42,8 @@ _COLUMNS = (
     "sale_line_decimals, purchase_line_decimals, bill_total_decimals, "
     "cashier_discount_limit_pct, catalog_note_hours, catalog_warn_hours, phone_sale_days, "
     "vat_forms, address_on_63, till_receipt_63, sales_after_returns, "
-    "vat_registered, default_profit_type, default_profit_value, "
+    "vat_registered, prices_include_vat, default_profit_type, default_profit_value, "
+    "orders_enabled, delivery_enabled, delivery_fee, delivery_vat_rate_pct, "
     "terms_version, terms_accepted_at, created_at, updated_at, "
     + ", ".join(PROFILE_FIELDS)
     + "".join(f", {column}" for column in GATEWAY_IDS)
@@ -53,7 +54,8 @@ _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_acc
              "sale_line_decimals", "purchase_line_decimals", "bill_total_decimals",
              "cashier_discount_limit_pct", "catalog_note_hours", "catalog_warn_hours",
              "phone_sale_days", "vat_forms", "address_on_63", "till_receipt_63",
-             "sales_after_returns", "vat_registered", "default_profit_type", "default_profit_value")
+             "sales_after_returns", "vat_registered", "prices_include_vat", "default_profit_type", "default_profit_value",
+             "orders_enabled", "delivery_enabled", "delivery_fee")
 
 def _row_to_out(row: asyncpg.Record, auth: dict) -> TenantSettingsOut:
     d = dict(row)
@@ -105,6 +107,8 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
         raise HTTPException(status_code=403, detail="Only the admin chooses how sales are shown")
     if "vat_registered" in fields and _auth.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only the admin says whether the shop is registered for VAT")
+    if "prices_include_vat" in fields and _auth.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Only the admin says whether prices include VAT")
     if "vat_forms" in fields and _auth.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only the admin chooses the VAT forms")
     if fields.keys() & {"catalog_note_hours", "catalog_warn_hours"} and _auth.get("role") != "admin":

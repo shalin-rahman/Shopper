@@ -10,6 +10,7 @@ from fastapi import APIRouter, Query, Response
 from fastapi.encoders import jsonable_encoder
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from core.modules import require_pos_module
 from core.clock import sale_time, shop_now
 from core.tax_numbers import HIGH_VALUE
 from core.tenant_context import TenantCtxDep
@@ -106,6 +107,10 @@ class OfflinePunchOrder(BaseModel):
     vat_after_discount: bool = Field(
         default=False, validation_alias=AliasChoices("vatAfterDiscount", "vat_after_discount")
     )
+    # The till's prices held the VAT when it made this sale. Its amounts are then as typed, with VAT inside.
+    prices_include_vat: bool = Field(
+        default=False, validation_alias=AliasChoices("pricesIncludeVat", "prices_include_vat")
+    )
     items: list[OfflinePunchLine] = Field(default_factory=list)
     notes: str | None = None
     created_at: datetime | None = Field(default=None, validation_alias=AliasChoices("createdAt", "created_at"))
@@ -146,6 +151,21 @@ class OfflinePunchOrder(BaseModel):
         # An older till, VAT on the full value: split as before, the last line takes the remainder.
         return _split_discount(amounts, self.discount)
 
+    def stored_lines(self) -> list[tuple[Decimal, Decimal]]:
+        """Each item's amount before VAT and its share of the discount, in the same terms."""
+        lines = []
+        for item, share in zip(self.items, self.discount_shares(), strict=True):
+            amount = item.amount(self.line_decimals)
+            if self.prices_include_vat:
+                held = (amount * item.vat_rate_pct / (Decimal("100") + item.vat_rate_pct)).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                net = amount - held
+                lines.append((net, net - (amount - share - item.vat_amount)))
+            else:
+                lines.append((amount, share))
+        return lines
+
     @model_validator(mode="after")
     def validate_totals(self):
         if self.items and self.subtotal < Decimal("0"):
@@ -158,6 +178,8 @@ class OfflinePunchOrder(BaseModel):
             raise ValueError("amount_paid cannot exceed order total")
         if self.payment_method == "credit" and self.collected_amount != 0:
             raise ValueError("credit orders cannot include a collected amount")
+        if self.prices_include_vat and not (self.items and self.vat_after_discount):
+            raise ValueError("a VAT-inclusive order needs its items, with VAT after the discount")
         if self.items:
             expected_subtotal = sum((item.amount(self.line_decimals) for item in self.items), Decimal("0"))
             if abs(self.subtotal - expected_subtotal) > Decimal("0.01"):
@@ -166,7 +188,8 @@ class OfflinePunchOrder(BaseModel):
             shares = self.discount_shares() if self.vat_after_discount else [Decimal("0")] * len(self.items)
             for item, share in zip(self.items, shares, strict=True):
                 taxed = item.amount(self.line_decimals) - share
-                calculated_vat = (taxed * item.vat_rate_pct / Decimal("100")).quantize(
+                base = Decimal("100") + (item.vat_rate_pct if self.prices_include_vat else 0)
+                calculated_vat = (taxed * item.vat_rate_pct / base).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
                 if abs(item.vat_amount - calculated_vat) > Decimal("0.01"):
@@ -174,7 +197,8 @@ class OfflinePunchOrder(BaseModel):
                 expected_tax += item.vat_amount
             if abs(self.tax_amount - expected_tax) > Decimal("0.01"):
                 raise ValueError("tax amount does not match item VAT amounts")
-            expected_total = (self.subtotal + self.tax_amount) - self.discount
+            added_tax = Decimal("0") if self.prices_include_vat else self.tax_amount
+            expected_total = (self.subtotal + added_tax) - self.discount
             rounded_total, expected_rounding = round_bill(expected_total, self.total_decimals)
             if self.total_decimals == 2:
                 # The total may be 0.01 away from its parts here, as from the first tills.
@@ -262,7 +286,7 @@ async def _sync_customers(conn, since: datetime | None) -> list:
     return [c for c in await parties_with_dues(conn, CUSTOMER, "code") if c["id"] in changed]
 
 
-@router.get("/sync")
+@router.get("/sync", dependencies=[require_pos_module])
 async def pos_sync_data(
     ctx: TenantCtxDep, _auth: StaffDep, branch: BranchDep,
     since: Annotated[datetime | None, Query(description="server_time of the last sync")] = None,
@@ -343,6 +367,7 @@ async def sync_payload(ctx, branch, since: datetime | None = None) -> dict:
         # The till applies this rate to products that have none of their own.
         "default_vat_rate_pct": settings and settings["default_vat_rate_pct"],
         "sale_line_decimals": decimals.sale_line,
+        "prices_include_vat": decimals.prices_include_vat,
         "bill_total_decimals": decimals.bill_total,
         "shop": till_papers(settings, ctx.subdomain or "", own_branch),
         # Above this share of the bill the till asks for a manager.
@@ -541,14 +566,23 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                     if role not in MANAGER_ROLES and order.discount > round(order.subtotal * limit / 100, 2):
                         flags.append("discount_above_limit")
 
+                    stored = order.stored_lines()
+                    # What is stored is always "before VAT" plus VAT, so an inclusive order is turned into that.
+                    subtotal, discount, tax = order.subtotal, order.discount, order.tax_amount
+                    if order.prices_include_vat:
+                        subtotal = sum((net for net, _ in stored), Decimal("0"))
+                        discount = sum((share for _, share in stored), Decimal("0"))
+                        tax = sum((item.vat_amount for item in order.items), Decimal("0"))
+
                     invoice_id = await conn.fetchval(
                         """
                         INSERT INTO tenant_data.invoices (
                             tenant_id, branch_id, invoice_no, source_order_id, total_amount, subtotal, discount,
                             total_vat, buyer_name_en, phone, status, amount_paid, balance_due, notes, pos_tender,
-                            created_at, created_by, over_credit_limit, rounding, review_flags, shift_id
+                            created_at, created_by, over_credit_limit, rounding, review_flags, shift_id,
+                            prices_include_vat
                         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'issued', 0, $5, $11, $12, $13, $14, $15,
-                                  $16, $17::jsonb, $18)
+                                  $16, $17::jsonb, $18, $19)
                         RETURNING id
                         """,
                         ctx.tenant_id,
@@ -556,9 +590,9 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         invoice_no,
                         order.order_id,
                         order.total,
-                        order.subtotal,
-                        order.discount,
-                        order.tax_amount,
+                        subtotal,
+                        discount,
+                        tax,
                         order.customer_name,
                         order.customer_phone,
                         order.notes,
@@ -569,6 +603,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         order.rounding,
                         json.dumps(flags) if flags else None,
                         shift_id,
+                        order.prices_include_vat,
                     )
                     settlement_id = None
                     if order.collected_amount > 0:
@@ -587,8 +622,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             shift_id,
                         )
 
-                    for item, line_discount in zip(order.items, order.discount_shares(), strict=True):
-                        line_subtotal = item.amount(order.line_decimals)
+                    for item, (line_subtotal, line_discount) in zip(order.items, stored, strict=True):
 
                         await conn.execute(
                             """
@@ -605,7 +639,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             item.stored_price,
                             item.vat_rate_pct,
                             item.vat_amount,
-                            item.line_total(order.line_decimals),
+                            line_subtotal + item.vat_amount,
                             item.pack_id,
                             item.pack_qty,
                             item.pack_factor,
@@ -636,7 +670,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             line_subtotal - line_discount if order.vat_after_discount else line_subtotal,
                             item.vat_amount,
                             line_discount,
-                            item.line_total(order.line_decimals) - line_discount,
+                            line_subtotal + item.vat_amount - line_discount,
                             item.product_id,
                         )
 

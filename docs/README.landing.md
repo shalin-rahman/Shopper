@@ -59,8 +59,8 @@ The integration tests need a scratch PostgreSQL database and run only when `INTE
 | Branches, staff, settings | `apps/api/routers` | Done |
 | Shifts and day-end report | `apps/api/routers/shifts.py`; web `features/shifts`; till `shift_screen.dart` | Done |
 | Owner shop deletion | migration `036_tenant_deletions.sql` | Done |
-| Web back office (English and Bangla) | `apps/shopper-web` | Done, 402 unit tests and 118 Playwright checks passed |
-| Flutter POS with offline sync | `shopper-mobile` | Done, 248 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
+| Web back office (English and Bangla) | `apps/shopper-web` | Done, 408 unit tests and 125 Playwright checks passed |
+| Flutter POS with offline sync | `shopper-mobile` | Done, 252 tests passed; release builds need the owner's signing key; not yet tried on a real phone |
 | GitHub Actions CI | `.github/workflows/ci.yml` | Runs on every push, with database and browser jobs; green on c6ef4e0 (2026-12-30) |
 | Published Docker images | GitHub Packages, from `.github/workflows/ci.yml` | Published by the CI run of 2026-12-30 |
 | Deployment to Render with a Neon database | `render.yaml`, `infra/render` | A test deployment runs; live checks of an own domain, gateway and QR are open |

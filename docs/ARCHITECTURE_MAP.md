@@ -226,10 +226,19 @@ graph TB
 #### `storefront.py` — prefix `/v1/storefront`
 | Method | Path | Function | Query Params |
 |--------|------|----------|------|
-| `GET` | `/products` | `storefront_products` | `q`, `limit`, `offset` |
+| `GET` | `/products` | `storefront_products` | `q`, `limit`, `offset`; also returns the shop's ordering settings |
+| `POST` | `/orders` | `place_order` (`orders.py`) | public; name and phone, no account |
 | `GET` | `/checkout/{invoice_id}` | `get_checkout_invoice` | `t`, `e` |
 | `POST` | `/checkout/{invoice_id}/pay` | `initiate_checkout_payment` | — |
 | `POST` | `/checkout/return/{status}` | `checkout_gateway_return` | redirects to `/checkout/result` |
+
+#### `orders.py` — prefix `/v1/tenant/orders`
+| Method | Path | Auth |
+|--------|------|------|
+| `GET` | `` | any staff; `status` filter |
+| `POST` | `/{id}/accept` | any staff; makes and issues the invoice, takes stock |
+| `POST` | `/{id}/reject` | any staff |
+| `POST` | `/{id}/progress` | any staff |
 
 #### `branches.py` — prefix `/v1/tenant/branches`
 | Method | Path | Function | Auth |
@@ -470,6 +479,11 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/ledger.py` | `post`, `post_sale`, `post_money`, `post_pair`, `post_stock`, `post_purchase_return`, `money_account`, `LedgerError` | One balanced journal per event, posted last in the transaction. When money is taken at another branch than the invoice's, `1900` balances each branch |
 | `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `drawer_branch`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
 | `services/checkout_link.py` | `new_checkout_link` | Signed pay-link tokens |
+
+#### `core/modules.py`
+| Symbol | Description |
+|--------|-------------|
+| `require_module(key)`, `require_pos_module` | Refuse changes (403) to a module the shop turned off; reads stay open. The `pos` one guards only the till's product download |
 
 #### `core/storefront_url.py` & `scripts/`
 | Symbol | Description |
@@ -1315,6 +1329,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `077_discount_share.sql` | the bill discount shared over sale lines, for VAT after the discount |
 | `078_vat_forms.sql` | the VAT forms a shop uses, the address on Mushak 6.3, 6.3 on the till receipt |
 | `079_owner_staff.sql` | only the current platform owner's staff row stays active in a shop |
+| `080_prices_include_vat.sql` | the shop's "prices include VAT" setting, kept on each invoice |
+| `081_storefront_orders.sql` | `storefront_orders` (RLS, audited) and the shop's online order and delivery settings |
 
 ### 5.4 RLS Policies
 
@@ -1520,7 +1536,9 @@ Routers access via:
 | `PATCH /v1/admin/tenants/{id}/status` | `AdminPlatformService.setTenantStatus()` -> `AdminTenantsComponent` | *(no mobile admin)* |
 | `POST /v1/tenant/payments` | *(not wired yet)* | *(not wired yet)* |
 | `POST /v1/tenant/payments/ipn/{gw}` | *(server-to-server webhook)* | *(N/A)* |
-| `GET /v1/storefront/products` | *(not wired yet)* | *(not wired yet)* |
+| `GET /v1/storefront/products` | `features/shop/shop-page.component.ts` (`/shop`) | *(not wired yet)* |
+| `POST /v1/storefront/orders` | `features/shop/shop-page.component.ts` (`/shop`) | *(not wired yet)* |
+| `/v1/tenant/orders` | `features/orders/orders-page.component.ts` (`/orders`) | *(not wired yet)* |
 | `GET /v1/tenant/reports/summary` | `HomeComponent` | *(home uses the phone's own data)* |
 | `GET /v1/tenant/reports/sales`, `/due-ages` | `SalesBreakdownComponent`, `DueAgesComponent` | *(web only)* |
 | `GET /v1/tenant/reports/sales-by-day` | `SalesByDayComponent` (Reports page, first tab) | *(web only)* |

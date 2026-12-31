@@ -104,6 +104,8 @@ Acceptance criteria:
 - Purchases, stock receipts, adjustments, transfers and returns follow the same quantity rule by unit. A return may always bring back all that is left of a line, and a product's unit cannot change to pieces while its stock is not whole (U1).
 - Stock is counted in the product's own unit only; a purchase or sale line may be given in packs, such as 2 boxes of 24 (U2, migration 053, `test_product_packs.py`, tested on PostgreSQL 2026-12-25).
 - Rounding is a setting of each shop: 0, 1 or 2 decimals for sale lines, purchase lines and the bill total; the difference on a bill is part of sales income (U18, migrations 054 and 055, `test_rounding.py`, tested on PostgreSQL 2026-12-25). The till rounds the same way, and a sale keeps the rounding it was made with, also when it is sent later (U19, `money_test.dart`, `order_sync_test.dart`).
+- A shop may sell at prices with VAT inside (off by default): VAT is taken out of the price, each invoice keeps its rule, and Mushak 6.3 states values before VAT (migration 080, `test_vat_inclusive.py`, `money_test.dart`, `receipt_test.dart`).
+- A module a shop has turned off (`module_access`) refuses changes through the API; reads stay open. With the till off there is no product download, but sales already made are accepted (`test_module_access.py`).
 - A customer is retail or wholesale (a label and filter, no price change) and may have a delivery address; a supplier may have a trade licence number, bank account and mobile wallet, shown on the payment form; both may have up to 20 custom fields (R1, R2, migration 056, `test_party_details.py`, tested on PostgreSQL 2026-12-26).
 - Data on the phone (V22): no Android backup or device transfer; a release build accepts only `https`; till customers are in the local database, emptied at sign-out, while unsent sales stay.
 - A shop with many products (V25): the phone has no product limit, searches its own database, and downloads only what changed since the last sync.
@@ -175,6 +177,8 @@ Acceptance criteria:
 - Product listings require explicit product-level public opt-in and use a constrained RLS-safe public query path.
 
 Tested on PostgreSQL (2026-11-27): `test_public_and_lifecycle.py` (marketplace search returns only opted-in products, and a storefront lists only its own) and `test_rls_isolation.py`. Active, trialing and past_due shops are listed (migration 035).
+
+Storefront orders (2026-12-31): when a shop turns them on, a customer orders by name and phone without an account; only opted-in products can be ordered; stock moves only when staff accept. Open orders are capped per phone and per shop. Tested in `test_storefront_orders.py`.
 
 ### REQ-BR-010: Admin and platform controls
 - Super admin functions shall provide tenant lifecycle management and platform controls.

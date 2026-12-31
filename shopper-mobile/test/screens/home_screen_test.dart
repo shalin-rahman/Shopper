@@ -69,4 +69,29 @@ void main() {
     await tester.pump();
     expect(find.textContaining('waiting on this phone: 2. A manager must sign in'), findsOneWidget);
   });
+
+  testWidgets('pull to refresh downloads, then counts again', (tester) async {
+    var downloads = 0;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: HomeScreen(
+        loadStats: () async =>
+            HomeStats(salesTotal: downloads == 0 ? 100 : 40, salesCount: 1, unsyncedSales: 0, lowStock: 0),
+        loadShopCode: () async => 'demo',
+        loadRole: () async => 'manager',
+        download: () async {
+          downloads++;
+          return true;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.fling(find.text('demo'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+
+    expect(downloads, 1);
+    expect(find.text('৳40.00'), findsOneWidget);
+  });
 }

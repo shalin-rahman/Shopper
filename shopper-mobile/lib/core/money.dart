@@ -20,13 +20,20 @@ double _halfUp(BigInt value, int scale, int decimals) {
 double lineMoney(double count, double price, [int decimals = 2]) =>
     _halfUp(_scaled(count, 1000) * _scaled(price, 10000), 7, decimals);
 
-/// The VAT on an amount that is already in whole paisa, rounded half up to paisa.
-double vatOf(double amount, double ratePct) => _halfUp(_scaled(amount, 100) * _scaled(ratePct, 10000), 8, 2);
+/// The VAT on an amount that is already in whole paisa, rounded half up to paisa. With [inclusive] the
+/// amount has the VAT inside it: the part of the amount that is VAT.
+double vatOf(double amount, double ratePct, [bool inclusive = false]) {
+  final rate = _scaled(ratePct, 10000);
+  final product = _scaled(amount, 100) * rate;
+  if (!inclusive) return _halfUp(product, 8, 2);
+  final whole = BigInt.from(1000000) + rate;
+  return ((BigInt.two * product + whole) ~/ (BigInt.two * whole)).toInt() / 100;
+}
 
 /// The bill discount shared over the lines by value, then each line's VAT on what is left (D44), as the
 /// API's `share_discount` does; the cases are in apps/api/tests/unit/discount_vat.json.
 List<({double share, double vat})> vatAfterDiscount(
-    List<({double value, double vatRatePct})> lines, double discount) {
+    List<({double value, double vatRatePct})> lines, double discount, [bool inclusive = false]) {
   final values = [for (final l in lines) _scaled(l.value, 100).toInt()];
   final total = values.fold(0, (a, b) => a + b);
   final off = _scaled(discount, 100).toInt();
@@ -48,7 +55,7 @@ List<({double share, double vat})> vatAfterDiscount(
   }
   return [
     for (var i = 0; i < lines.length; i++)
-      (share: shares[i] / 100, vat: vatOf((values[i] - shares[i]) / 100, lines[i].vatRatePct)),
+      (share: shares[i] / 100, vat: vatOf((values[i] - shares[i]) / 100, lines[i].vatRatePct, inclusive)),
   ];
 }
 
@@ -77,9 +84,10 @@ double? parseNumber(String text) {
   return value != null && value.isFinite && value >= 0 ? value : null;
 }
 
-/// How much one gets for [money] with VAT, at 3 decimals. 0 when the price is 0.
-double qtyForMoney(double money, double price, double vatRatePct) =>
-    price <= 0 ? 0 : roundQty(money / (price * (1 + vatRatePct / 100)));
+/// How much one gets for [money] with VAT, at 3 decimals. 0 when the price is 0. With [inclusive] the
+/// price has the VAT in it already.
+double qtyForMoney(double money, double price, double vatRatePct, [bool inclusive = false]) =>
+    price <= 0 ? 0 : roundQty(money / (price * (inclusive ? 1 : 1 + vatRatePct / 100)));
 
 /// ৳200,000 in English, ৳২,০০,০০০ in Bangla.
 String wholeTaka(double amount, String language) => '৳${NumberFormat.decimalPattern(language).format(amount.round())}';
@@ -103,6 +111,6 @@ mixin SaleLine {
   /// The shop's setting when the line was made.
   int get lineDecimals;
 
-  /// Before VAT and discount.
+  /// Before discount, and before VAT unless the shop's prices include it.
   double get amount => lineMoney(count, countPrice, lineDecimals);
 }

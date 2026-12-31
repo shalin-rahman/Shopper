@@ -156,6 +156,9 @@ class Cart extends Equatable {
   final int lineDecimals;
   final int totalDecimals;
 
+  /// The shop's prices have their VAT inside: it is shown, not added.
+  final bool pricesIncludeVat;
+
   /// The discount on the whole bill, in taka. Set at checkout.
   final double billDiscount;
   final DateTime createdAt;
@@ -166,6 +169,7 @@ class Cart extends Equatable {
     required this.items,
     this.lineDecimals = 2,
     this.totalDecimals = 2,
+    this.pricesIncludeVat = false,
     this.billDiscount = 0,
     required this.createdAt,
     required this.updatedAt,
@@ -192,7 +196,7 @@ class Cart extends Equatable {
   List<CartItem> get pricedItems {
     if (discount == 0) return items;
     final shared = vatAfterDiscount(
-        [for (final item in items) (value: item.amount, vatRatePct: item.vatRatePercent)], discount);
+        [for (final item in items) (value: item.amount, vatRatePct: item.vatRatePercent)], discount, pricesIncludeVat);
     return [
       for (var i = 0; i < items.length; i++) items[i].copyWith(taxAmount: shared[i].vat, vatAmount: shared[i].vat),
     ];
@@ -200,7 +204,8 @@ class Cart extends Equatable {
 
   double get taxAmount => roundMoney(pricedItems.fold(0, (sum, item) => sum + item.taxAmountValue));
 
-  ({double total, double rounding}) get _bill => roundBill(subtotal + taxAmount - discount, totalDecimals);
+  ({double total, double rounding}) get _bill => 
+      roundBill(subtotal + (pricesIncludeVat ? 0 : taxAmount) - discount, totalDecimals);
 
   double get total => _bill.total;
 
@@ -223,6 +228,7 @@ class Cart extends Equatable {
       items: items ?? this.items,
       lineDecimals: lineDecimals,
       totalDecimals: totalDecimals,
+      pricesIncludeVat: pricesIncludeVat,
       billDiscount: billDiscount ?? this.billDiscount,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -283,5 +289,5 @@ class Cart extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, items, lineDecimals, totalDecimals, createdAt, updatedAt, billDiscount];
+  List<Object?> get props => [id, items, lineDecimals, totalDecimals, pricesIncludeVat, createdAt, updatedAt, billDiscount];
 }
