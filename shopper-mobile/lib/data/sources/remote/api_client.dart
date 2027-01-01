@@ -284,6 +284,20 @@ class ApiClient {
     if (days != null) await preferences.setPhoneSaleDays(days);
   }
 
+  /// Whether the API answers. Any answer of its own does: `/v1/ping` is not a route, so the
+  /// database behind it is not woken. A gateway error means the API is down.
+  Future<bool> isServerReachable() async {
+    if (!await _isConnected()) return false;
+    try {
+      final response = await client
+          .get(Uri.parse('${await _base()}/ping'))
+          .timeout(const Duration(seconds: 10));
+      return response.statusCode < 502 || response.statusCode > 504;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // POS Catalog Sync
   Future<Either<Failure, PosCatalog>> fetchPosCatalog({String? since}) async {
     if (!await _isConnected()) {
@@ -294,6 +308,7 @@ class ApiClient {
     }
 
     try {
+      final session = preferences.shopSession;
       final headers = await _getHeaders();
       final url = Uri.parse('${await _base()}/tenant/pos/sync');
       final response = await client.get(
@@ -311,6 +326,7 @@ class ApiClient {
       return await parsed.fold(
         (failure) async => Left(failure),
         (data) async {
+          if (preferences.shopSession != session) return const Left(AuthFailure('Signed out during the download'));
           final branchId = data['branch_id']?.toString();
           if (branchId != null && branchId.isNotEmpty) {
             await preferences.setBranchId(branchId);

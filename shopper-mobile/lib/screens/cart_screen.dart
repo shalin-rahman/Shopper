@@ -28,7 +28,12 @@ class _CartScreenState extends State<CartScreen> {
     final l10n = AppLocalizations.of(context)!;
     return ShopperScreen(
       title: l10n.cart,
-      body: BlocBuilder<CartBloc, CartState>(
+      body: BlocConsumer<CartBloc, CartState>(
+        listener: (context, state) {
+          if (state is CartError) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(l10n, state.message))));
+          }
+        },
         builder: (context, state) {
           if (state is CartLoading) {
             return const Center(child: ShopperLoadingIndicator());

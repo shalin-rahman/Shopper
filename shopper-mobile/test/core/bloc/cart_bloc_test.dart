@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:dartz/dartz.dart';
 import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
+import 'package:shopper_mobile/core/error/failures.dart';
 import 'package:shopper_mobile/core/usecase/usecase.dart';
 import 'package:shopper_mobile/domain/entities/cart.dart';
 import 'package:shopper_mobile/domain/usecases/cart/add_to_cart_usecase.dart';
@@ -53,6 +54,28 @@ void main() {
   }
 
   group('CartBloc', () {
+    final kept = Cart(id: 'kept', items: const [], createdAt: DateTime(2026), updatedAt: DateTime(2026));
+    blocTest<CartBloc, CartState>(
+      'a failed action says why and leaves the cart as it was',
+      build: () {
+        when(() => mockGetCart(any())).thenAnswer((_) async => Right(kept));
+        when(() => mockAddToCart(any())).thenAnswer((_) async => const Left(CacheFailure('gone')));
+        return buildBloc();
+      },
+      act: (bloc) async {
+        bloc.add(CartLoaded());
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(const ItemAddedToCart(productId: '1', quantity: 1));
+      },
+      expect: () => [
+        isA<CartLoading>(),
+        CartLoadSuccess(kept),
+        isA<CartLoading>(),
+        const CartError('gone'),
+        CartLoadSuccess(kept),
+      ],
+    );
+
     test('initial state is CartInitial', () {
       expect(buildBloc().state, isA<CartInitial>());
     });

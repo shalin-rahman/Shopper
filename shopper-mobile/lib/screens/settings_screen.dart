@@ -8,6 +8,7 @@ import '../core/bloc/settings/settings_bloc.dart';
 import '../domain/entities/settings.dart' show AppSettings, Language;
 import '../widgets/index.dart';
 import '../core/design_system.dart';
+import '../core/error/error_reporter.dart';
 import '../core/localized_text.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -239,7 +240,7 @@ class SettingsScreen extends StatelessWidget {
       padding: const EdgeInsets.all(kSpacing16),
       child: Column(
         children: [
-          _buildInfoRow(l10n.versionLabel, '2.0.0'),
+          _buildInfoRow(l10n.versionLabel, kAppVersion),
           const Divider(),
           _buildInfoRow(l10n.engineLabel, 'Flutter 3.x'),
           const Divider(),

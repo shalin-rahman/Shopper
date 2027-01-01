@@ -48,7 +48,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
       ],
       body: BlocBuilder<OrdersBloc, OrdersState>(
         builder: (context, ordersState) {
-          return BlocBuilder<ProductsBloc, ProductsState>(
+          return AllProducts(
             builder: (context, productsState) {
               if ((ordersState is OrdersLoading || productsState is ProductsLoading) &&
                   ordersState is! OrdersLoadSuccess &&
@@ -103,9 +103,11 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
 
               final totalRevenue = orders.fold<double>(0.0, (sum, o) => sum + o.total);
               final avgOrderValue = orders.isEmpty ? 0.0 : totalRevenue / orders.length;
+              // Without every cost, these three would be made up of sale prices or zeros.
+              final costsKnown = products.isNotEmpty && products.every((p) => p.costPrice != null);
               final inventoryCostValue = products.fold<double>(
                 0.0,
-                (sum, p) => sum + (p.stockQuantity * (p.costPrice ?? p.effectivePrice)),
+                (sum, p) => sum + (p.stockQuantity * (p.costPrice ?? 0)),
               );
               final itr = inventoryCostValue > 0 ? estimatedCogs / inventoryCostValue : 0.0;
 
@@ -130,9 +132,11 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                     childAspectRatio: 1.1,
                     children: [
                       _metricTile(l10n.avgSale, '৳${avgOrderValue.toStringAsFixed(2)}', Colors.indigo),
-                      _metricTile(l10n.stockValueCost, '৳${inventoryCostValue.toStringAsFixed(2)}', Colors.green),
-                      _metricTile(l10n.costOfSales, '৳${estimatedCogs.toStringAsFixed(2)}', kPrimaryColor),
-                      _metricTile(l10n.stockTurnover, '${itr.toStringAsFixed(2)}x', Colors.teal),
+                      if (costsKnown) ...[
+                        _metricTile(l10n.stockValueCost, '৳${inventoryCostValue.toStringAsFixed(2)}', Colors.green),
+                        _metricTile(l10n.costOfSales, '৳${estimatedCogs.toStringAsFixed(2)}', kPrimaryColor),
+                        _metricTile(l10n.stockTurnover, '${itr.toStringAsFixed(2)}x', Colors.teal),
+                      ],
                     ],
                   ),
                   const SizedBox(height: kSpacing24),

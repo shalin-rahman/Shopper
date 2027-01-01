@@ -184,6 +184,8 @@ class Order extends Equatable {
         soldBy,
         createdAt,
         updatedAt,
+        isSynced,
+        serverInvoiceId,
       ];
 }
 

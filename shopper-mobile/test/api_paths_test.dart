@@ -23,6 +23,8 @@ void main() {
 
     for (final match in matches) {
       final path = match.group(1)!;
+      // The reachability check: meant to be no route, any answer proves the API is up.
+      if (path == '/ping') continue;
       final fullPath = '/v1$path';
       expect(
         normalizedSpecPaths.contains(_normalizePath(fullPath)),

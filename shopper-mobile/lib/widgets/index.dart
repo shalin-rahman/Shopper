@@ -1,3 +1,4 @@
+export 'all_products.dart';
 // Export all widget components
 export 'buttons.dart';
 export 'common.dart';

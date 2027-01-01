@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shopper_mobile/core/bloc/auth/auth_bloc.dart';
 import 'package:shopper_mobile/core/bloc/printer/printer_bloc.dart';
 import 'package:shopper_mobile/core/bloc/settings/settings_bloc.dart';
+import 'package:shopper_mobile/core/error/error_reporter.dart';
 import 'package:shopper_mobile/core/theme_provider.dart';
 import 'package:shopper_mobile/domain/entities/settings.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
@@ -49,6 +50,7 @@ void main() {
     ));
     await tester.pump();
 
+    expect(find.text(kAppVersion), findsOneWidget);
     expect(find.text('কাগজের মাপ', findRichText: true), findsOneWidget);
     await tester.tap(find.byKey(const Key('paper-width')));
     await tester.pumpAndSettle();

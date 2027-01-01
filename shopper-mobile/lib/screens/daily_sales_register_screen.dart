@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/bloc/orders/orders_bloc.dart';
@@ -155,7 +156,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                               children: [
                                 Text(order.orderNumber, style: kHeadline6.copyWith(fontSize: 16, fontWeight: FontWeight.w900)),
                                 Text(
-                                  '${order.createdAt.hour}:${order.createdAt.minute.toString().padLeft(2, '0')} • ${order.items.length} ${l10n.itemsCount}',
+                                  '${DateFormat('d MMM, h:mm a', l10n.localeName).format(order.createdAt)} • ${order.items.length} ${l10n.itemsCount}',
                                   style: kBodySmall.copyWith(color: Colors.grey),
                                 ),
                               ],

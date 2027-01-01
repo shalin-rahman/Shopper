@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -163,6 +164,53 @@ void main() {
         (_) => fail('Expected AuthFailure'),
       );
       expect(await preferences.getAuthToken(), isNull);
+    });
+
+    test('any answer of the API counts as reachable, a gateway error or none does not', () async {
+      Future<bool> reachable(Future<http.Response> Function(http.Request) server) => ApiClient(
+            client: MockClient(server),
+            preferences: preferences,
+            connectivity: connectivity,
+          ).isServerReachable();
+      await preferences.setTenantCode('demo');
+      Uri? asked;
+
+      expect(await reachable((r) async {
+        asked = r.url;
+        return http.Response('{}', 404);
+      }), isTrue);
+      expect(asked!.path, endsWith('/v1/ping'));
+      expect(await reachable((_) async => http.Response('', 502)), isFalse);
+      expect(await reachable((_) async => throw const SocketException('down')), isFalse);
+    });
+
+    test('a catalog answer that arrives after logout keeps nothing', () async {
+      await preferences.setTenantCode('shop-a');
+      final database = createTestDatabase();
+      addTearDown(database.close);
+      final apiClient = ApiClient(
+        client: MockClient((_) async {
+          await preferences.clearTenantContext();
+          return http.Response(
+            json.encode({
+              'server_time': '2026-12-29T09:00:00Z',
+              'branch_id': 'old-branch',
+              'customers': [
+                {'id': 'c1', 'code': 'C1', 'name_en': 'Old', 'phone': '01700000000', 'due': 5}
+              ],
+              'products': <dynamic>[],
+            }),
+            200,
+          );
+        }),
+        preferences: preferences,
+        connectivity: connectivity,
+        database: database,
+      );
+
+      expect((await apiClient.fetchPosCatalog()).isLeft(), isTrue);
+      expect(await preferences.getBranchId(), isNull);
+      expect(await database.select(database.tillCustomers).get(), isEmpty);
     });
 
     test('failed login does not overwrite existing tenant_code', () async {

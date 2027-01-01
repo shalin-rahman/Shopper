@@ -199,4 +199,37 @@ void main() {
     await tester.pumpAndSettle();
     verify(() => bloc.add(const CartItemUpdated(cartItemId: 'soap', price: 85.5))).called(1);
   });
+
+  testWidgets('a failed change is said, and the cart stays', (tester) async {
+    final now = DateTime(2026);
+    final cart = CartLoadSuccess(Cart(
+      id: 'c',
+      items: [
+        CartItem(
+          id: 'soap',
+          product: Product(
+              id: 'p1', nameEn: 'Soap', price: 10, stockQuantity: 9, isActive: true, isTaxable: false,
+              createdAt: now, updatedAt: now),
+          quantity: 1,
+          unitPrice: 10,
+          addedAt: now,
+        ),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    ));
+    final bloc = _MockCartBloc();
+    whenListen(bloc, Stream<CartState>.fromIterable([const CartError('Not saved'), cart]), initialState: cart);
+    await tester.pumpWidget(BlocProvider<CartBloc>.value(
+      value: bloc,
+      child: const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: CartScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Soap'), findsOneWidget);
+  });
 }

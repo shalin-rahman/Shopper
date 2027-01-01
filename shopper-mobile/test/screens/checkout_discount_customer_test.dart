@@ -186,6 +186,17 @@ void main() {
     expect(placed().single.cart.discount, 100);
   });
 
+  testWidgets('the customer header does nothing while the section has to be open', (tester) async {
+    await pump(tester, _Desk());
+    await tester.tap(find.text(l10n.payCredit));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('customer-fold')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.payCash));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('customer-name')), findsNothing);
+  });
+
   testWidgets('credit without a customer is refused', (tester) async {
     await pump(tester, _Desk());
     await tester.tap(find.text(l10n.payCredit));

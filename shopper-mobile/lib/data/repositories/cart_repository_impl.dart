@@ -160,6 +160,18 @@ class CartRepositoryImpl implements CartRepository {
     double? discount,
     String? notes,
     required DateTime addedAt,
+  }) =>
+      // Read and write together, so that two quick taps count twice.
+      database.transaction(() => _addLine(
+          productId: productId, packId: packId, count: count, discount: discount, notes: notes, addedAt: addedAt));
+
+  Future<bool> _addLine({
+    required String productId,
+    String? packId,
+    required double count,
+    double? discount,
+    String? notes,
+    required DateTime addedAt,
   }) async {
     final row = await database.getProductById(productId);
     if (row == null) return false;

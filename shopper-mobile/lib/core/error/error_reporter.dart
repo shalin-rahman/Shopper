@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../data/sources/local/preferences/app_preferences.dart';
 import '../../data/sources/remote/api_client.dart';
 
 /// The version in pubspec.yaml (a test compares them).
@@ -42,7 +43,10 @@ class ErrorReporter {
           'stack': _cut(trace, 20000),
         };
         if (await _api.sendError(entry)) return;
-        final kept = [...?_preferences.getStringList(_key), json.encode(entry)];
+        final kept = [
+          ...?_preferences.getStringList(_key),
+          json.encode({...entry, 'shop': _shop}),
+        ];
         await _preferences.setStringList(
             _key, kept.length > _keep ? kept.sublist(kept.length - _keep) : kept);
       });
@@ -50,11 +54,15 @@ class ErrorReporter {
   Future<void> flush() => _inTurn(() async {
         final kept = [...?_preferences.getStringList(_key)];
         while (kept.isNotEmpty) {
-          if (!await _api.sendError(json.decode(kept.first) as Map<String, dynamic>)) return;
+          final entry = json.decode(kept.first) as Map<String, dynamic>;
+          // Another shop's report is dropped: the server would file it under this one.
+          if (entry.remove('shop') == _shop && !await _api.sendError(entry)) return;
           kept.removeAt(0);
           await _preferences.setStringList(_key, kept);
         }
       });
+
+  String? get _shop => _preferences.getString(AppPreferences.tenantCodeKey);
 
   // One at a time, so a kept report is never sent twice. Nothing here may throw.
   Future<void> _inTurn(Future<void> Function() work) =>

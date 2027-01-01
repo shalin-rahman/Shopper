@@ -4251,3 +4251,45 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 **Verify:** API unit and integration suites.
 
 **Done 2027-01-01:** All three fixed with tests. Migration 083 keeps the status a payment changed, so cancelling the last payment gives it back; the paid date is worked out again from the payments left. Payments made before 083 give no status back.
+
+## V43. Till: selling and scanning
+
+**Needs:** none. **Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `shopper-mobile/lib/`: `domain/entities/product.dart`, `screens/{scan_screen,cart_screen,checkout_screen}.dart`, `data/repositories/cart_repository_impl.dart`.
+
+1. `product.dart:226,288`: checkout refuses a product with a reorder level and stock 0, or with negative stock. Sale validation checks only what the sale needs, not catalog fields.
+2. `scan_screen.dart:157`: the camera adds items while the cart or checkout is on top. Ignore detections when the route is not current.
+3. `scan_screen.dart:165`: a second USB scan goes into the weighed-item quantity pad as kilograms. Guard `_lookUp` with `_busy`; cap the pad quantity.
+4. `scan_screen.dart:164`: after a not-found or variant code the field keeps the text and loses focus. Clear and refocus after every lookup.
+5. `scan_screen.dart:118`: "added" shows before the add succeeds.
+6. `cart_screen.dart:119`: one failed cart action leaves the tab on an error page. Keep the cart and show a snackbar.
+7. `cart_repository_impl.dart:175`: two quick taps can count once. Read and write in one transaction.
+8. `checkout_screen.dart:252`: the customer header toggle does nothing while the section is forced open. Disable it.
+
+**Verify:** `flutter test`, `flutter analyze`.
+
+**Done 2027-01-01:** All eight reproduced and fixed with tests (mobile 286 passed, analyze clean). Sale checks no longer run the product's catalog rules; a lookup already running drops the next code; a failed cart change shows a message and the cart stays. Camera behaviour was tested through the widget only, not on a phone (X7).
+
+# V44. Till: logout, sync and screens
+
+**Needs:** V43. **Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `shopper-mobile/lib/`, `shopper-mobile/android/`.
+
+1. `product_repository_impl.dart:94`: a catalog download finishing after logout writes the old shop's products, customers and cursor for the next shop. Capture the tenant before the request and discard on change; clear the cursor at logout.
+2. `order.dart:165`: `Order.props` lacks `isSynced` and `serverInvoiceId`, so sent sales stay "waiting".
+3. `orders_bloc.dart:323`: the unreachable banner stays after the connection returns. Also the open item: server down with nothing to send shows no banner.
+4. `app_router.dart:313`: tapping the sync banner gives no feedback outside Sales.
+5. `app_database.dart:566`: a delta sync never removes deleted customers (needs `/pos/sync` to send their ids).
+6. `orders_bloc.dart:229`: `hasReachedMax` counts unsent orders.
+7. `inventory_summary_screen.dart:24`, `business_analytics_screen.dart:28`: totals cover only the last product search or category. `inventory_summary_screen.dart:67`: "value at cost" shows sale value (no cost synced): hide or relabel.
+8. `data_display.dart:49`: the search clear button leaves the list filtered.
+9. `inventory_screen.dart:203,280`: success shown before the adjustment saves and a failure drops the list; low stock uses a fixed 5, not the reorder level.
+10. `daily_sales_register_screen.dart:158`: rows show time without date. `settings_screen.dart:242`: shows 2.0.0; use `kAppVersion`. `home_screen.dart:75`: "today" goes stale.
+11. `error_reporter.dart:19`: unsent crash reports go out under the next shop.
+12. `android/gradlew*`: committed though ignored, not executable, no distribution checksum.
+
+**Verify:** `flutter test`, `flutter analyze`.
+
+**Done 2027-01-01:** Items 1-4 and 7-12 fixed (mobile 301 passed, analyze clean; against the old code the 7-9 screen tests fail and the bloc test does not compile; 12 is checked with `git check-ignore`, and `./gradlew --version` in an empty Gradle home accepted the checksum). Dropped, do not reproduce: 5 (the API cannot delete a customer, only a whole shop) and 6 (the sales register never filters, so unsent sales are listed). Cost is not synced to the till, so the value-at-cost, cost-of-sales and turnover tiles stay hidden. A crash report kept for another shop is dropped. `gradlew` is now executable in the index. Not tried on a phone (X7); no APK was built with the new checksum.

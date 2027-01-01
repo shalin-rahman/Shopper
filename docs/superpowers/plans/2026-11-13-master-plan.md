@@ -24,8 +24,8 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | V40 | Access checks and throttles | - | done | 2027-01-01: branch checks and throttles; one item did not reproduce. |
 | V41 | Edited invoices, payments and customer codes | - | done | 2027-01-01: edited invoices, payments, input VAT check, customer codes. |
 | V42 | Platform billing | - | done | 2027-01-01: billing cancel, trial and reused request; migration 083. |
-| [V43](sessions/V43.md) | Till: selling and scanning | - | todo | |
-| [V44](sessions/V44.md) | Till: logout, sync and screens | V43 | todo | |
+| V43 | Till: selling and scanning | - | done | 2027-01-01: selling, scanning, cart and checkout faults fixed. |
+| V44 | Till: logout, sync and screens | V43 | done | 2027-01-01; items 5 and 6 did not reproduce. |
 | [V45](sessions/V45.md) | Web: retries and lost responses | V41 | todo | |
 | [V46](sessions/V46.md) | Web: stale forms, panels and responses | - | todo | |
 | [V47](sessions/V47.md) | Web: public shop, labels and small faults | V46 | todo | |

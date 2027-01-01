@@ -218,8 +218,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   // Credit, a part left unpaid, a bill that needs the buyer's number, or a customer already given.
-  bool get _showCustomer =>
-      _customerOpen ||
+  bool get _showCustomer => _customerOpen || _customerNeeded;
+
+  bool get _customerNeeded =>
       _onCredit ||
       (_amount != null && _due > 0) ||
       (_numberFrom != null && _total >= _numberFrom!) ||
@@ -227,7 +228,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _nameController.text.isNotEmpty ||
       _phoneController.text.isNotEmpty;
 
-  Widget _foldHeader(String key, String title, bool open, VoidCallback onTap) => InkWell(
+  Widget _foldHeader(String key, String title, bool open, VoidCallback? onTap) => InkWell(
         key: Key(key),
         onTap: onTap,
         child: ConstrainedBox(
@@ -235,7 +236,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           child: Row(
             children: [
               Expanded(child: ShopperSectionHeader(title: title)),
-              Icon(open ? Icons.expand_less : Icons.expand_more),
+              if (onTap != null) Icon(open ? Icons.expand_less : Icons.expand_more),
             ],
           ),
         ),
@@ -249,7 +250,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         spacing: kSpacing12,
         children: [
           _foldHeader('customer-fold', l10n.customerInfo, _showCustomer,
-              () => setState(() => _customerOpen = !_customerOpen)),
+              _customerNeeded ? null : () => setState(() => _customerOpen = !_customerOpen)),
           if (!_showCustomer)
             const SizedBox.shrink()
           else if (picked != null)

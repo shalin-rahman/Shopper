@@ -20,9 +20,6 @@
 - [ ] Gateway certificates: the Compose gateway now installs `lua-resty-auto-ssl` and starts, but getting a real certificate on a public domain has not been tried (start with `LETSENCRYPT_STAGING=1`). CI runs only `openresty -t`, which does not catch a start failure in `init_by_lua`.
 - [ ] V20 follow-up: check on Render that a visitor cannot set `CF-Connecting-IP` (`docs/DEPLOY.md`, "Render and Neon").
 - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
-- [ ] Till: with the network up, the server down and nothing waiting to send, no banner says the server cannot be reached (V35).
-- [ ] V43: Till: selling and scanning.
-- [ ] V44: Till: logout, sync and screens.
 - [ ] V45: Web: retries and lost responses.
 - [ ] V46: Web: stale forms, panels and responses.
 - [ ] V47: Web: public shop, labels and small faults.
@@ -36,7 +33,7 @@
 - [ ] Privacy text: online orders collect the buyer's name, phone and address, which `legal.privacy.*` does not mention. Add it (English and Bangla, new version in `features/legal/legal-info.ts`) before any shop turns ordering on.
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
 - [ ] X4: live host checks, with one SSLCommerz sandbox payment, before the second shop (D37).
-- [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13), error reports (V8), the sign-in limit message (V9), the server-unreachable banner and tabs (V35), checkout with the keyboard open and large Bangla text, scan auto-add and login Enter (V37).
+- [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13), error reports (V8), the sign-in limit message (V9), the server-unreachable banner and tabs (V35), checkout with the keyboard open and large Bangla text, scan auto-add and login Enter (V37), no scan behind the cart or checkout (V43), logout and shop change, reload on resume (V44).
 
 ## Waiting on outside input or deferred
 - [ ] After the V11 push: check the first runs of `ci.yml` (now with lint) and `audit.yml` on GitHub; they have run only locally. Then comment `@dependabot recreate` on PR #32.

@@ -97,7 +97,9 @@ class _QuantityPadState extends State<_QuantityPad> {
   double get _quantity {
     final value = parseNumber(_text.text) ?? 0;
     if (widget.whole) return value == value.roundToDouble() && value <= 9999 ? value : 0;
-    return _money ? qtyForMoney(value, _price, widget.vatRatePct, widget.pricesIncludeVat) : roundQty(value);
+    final quantity = _money ? qtyForMoney(value, _price, widget.vatRatePct, widget.pricesIncludeVat) : roundQty(value);
+    // More than a line can hold: a barcode scanned into the pad, not a quantity.
+    return quantity <= 999999 ? quantity : 0;
   }
 
   void _done() {

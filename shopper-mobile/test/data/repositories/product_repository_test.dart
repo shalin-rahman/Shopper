@@ -380,6 +380,24 @@ void main() {
       expect(await preferences.getCatalogTime(), before);
     });
 
+    test('a download that ends after logout writes nothing', () async {
+      await preferences.setTenantCode('shop-a');
+      when(() => mockApiClient.fetchPosCatalog(since: any(named: 'since'))).thenAnswer((_) async {
+        await preferences.clearTenantContext();
+        return Right(PosCatalog(full: true, products: DemoData.sampleProducts, serverTime: '2026-12-29T09:00:00Z'));
+      });
+      await repository.getProducts();
+      expect(await database.hasProducts(), isFalse);
+      expect(preferences.catalogSince, isNull);
+      expect(await preferences.getCatalogTime(), isNull);
+    });
+
+    test('logout forgets where the last download ended', () async {
+      await preferences.setCatalogSince('2026-12-29T09:00:00Z', 'b1');
+      await preferences.clearTenantContext();
+      expect(preferences.catalogSince, isNull);
+    });
+
     test('goes with a change of shop, and the hours of the shop too', () async {
       await preferences.setTenantCode('shop-a');
       await preferences.setCatalogTime(before);

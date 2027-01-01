@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:equatable/equatable.dart';
@@ -171,7 +173,10 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     required this.createOrderUseCase,
     required this.getOrdersUseCase,
     required this.syncOrdersUseCase,
+    this.serverReachable,
+    this.checkEvery = const Duration(minutes: 1),
   }) : super(OrdersInitial()) {
+    serverUnreachable.addListener(_watchServer);
     on<OrdersLoaded>(_onOrdersLoaded);
     on<OrdersMoreRequested>(_onMoreRequested);
     on<OrderCreated>(_onOrderCreated);
@@ -182,6 +187,29 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
   final CreateOrderUseCase createOrderUseCase;
   final GetOrdersUseCase getOrdersUseCase;
   final SyncOrdersUseCase syncOrdersUseCase;
+
+  /// Asks the server whether it answers; null takes it that it does.
+  final Future<bool> Function()? serverReachable;
+  final Duration checkEvery;
+  Timer? _check;
+
+  /// Only while the banner is up: nothing else tells the till that the server is back.
+  void _watchServer() {
+    _check?.cancel();
+    final ask = serverReachable;
+    if (!serverUnreachable.value || ask == null) return;
+    _check = Timer.periodic(checkEvery, (timer) async {
+      if (!await ask() || !timer.isActive || isClosed) return;
+      serverUnreachable.value = false;
+      add(const OrdersSyncRequested(automatic: true));
+    });
+  }
+
+  @override
+  Future<void> close() {
+    _check?.cancel();
+    return super.close();
+  }
 
   /// What the screen last asked for: a refresh reads the same, never all sales.
   GetOrdersParams _params = const GetOrdersParams(limit: kSalesPage, withUnsent: true);
@@ -319,8 +347,16 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     if (!_quiet) emit(OrdersLoading());
 
     final result = await syncOrdersUseCase(SyncOrdersParams(automatic: event.automatic));
+    final stopped = result.fold((f) => f, (s) => s.stoppedBy);
+    // With nothing sent or refused, no request may have gone out at all.
+    final ask = stopped == null &&
+        result.fold((_) => false, (s) => s.synced == 0 && s.rejected.isEmpty);
+    if (!ask) serverUnreachable.value = stopped is NetworkFailure;
+    // Asked before the result is told: the button must not say "done" to a server that is away.
+    final away = ask && !(await serverReachable?.call() ?? true);
+    if (ask) serverUnreachable.value = away;
     _syncing = false;
-    serverUnreachable.value = result.fold((f) => f, (s) => s.stoppedBy) is NetworkFailure;
+    if (isClosed) return;
 
     result.fold(
       (failure) {
@@ -344,6 +380,8 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
           if (!_quiet) emit(OrdersSyncFailure(stoppedBy.message));
         } else if (_quiet && sync.synced == 0) {
           return;
+        } else if (away) {
+          emit(const OrdersSyncFailure(kNoConnectionMessage));
         } else {
           emit(OrdersSyncSuccess());
         }

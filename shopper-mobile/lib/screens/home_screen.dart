@@ -65,16 +65,19 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   HomeStats? _stats;
   String? _shopCode;
   bool _mayAdjust = false;
   StreamSubscription<void>? _changes;
+  Timer? _midnight;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+    _countAtMidnight();
     var changes = widget.changes;
     if (changes == null && widget.loadStats == null) {
       final database = getIt<AppDatabase>();
@@ -85,8 +88,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnight?.cancel();
     _changes?.cancel();
     super.dispose();
+  }
+
+  // "Today" moves on with nothing saved: the app left open over midnight, or brought back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    _load();
+    _countAtMidnight();
+  }
+
+  void _countAtMidnight() {
+    final now = DateTime.now();
+    _midnight?.cancel();
+    _midnight = Timer(DateTime(now.year, now.month, now.day + 1, 0, 0, 1).difference(now), () {
+      _load();
+      _countAtMidnight();
+    });
   }
 
   Future<void> _load() async {

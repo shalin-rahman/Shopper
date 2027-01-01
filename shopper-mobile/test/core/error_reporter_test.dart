@@ -25,6 +25,7 @@ void main() {
   late bool serverFails;
   late ApiClient api;
   late ErrorReporter reporter;
+  late AppPreferences preferences;
 
   setUp(() async {
     sent = [];
@@ -42,7 +43,7 @@ void main() {
     when(() => connectivity.checkConnectivity())
         .thenAnswer((_) async => online ? ConnectivityResult.wifi : ConnectivityResult.none);
     final shared = await SharedPreferences.getInstance();
-    final preferences = AppPreferences(shared, secure);
+    preferences = AppPreferences(shared, secure);
     await preferences.setTenantCode('demo');
     await preferences.saveAuthToken(AuthToken(
       accessToken: 'token',
@@ -91,6 +92,15 @@ void main() {
     await api.offlinePunchOrders(const []);
     await pumpEventQueue();
     expect(sent, hasLength(20));
+  });
+
+  test('a kept report is not sent under the next shop', () async {
+    online = false;
+    await reporter.report(StateError('broken in demo'), null);
+    online = true;
+    await preferences.setTenantCode('other');
+    await reporter.flush();
+    expect(sent, isEmpty);
   });
 
   test('reports the version in pubspec.yaml', () {

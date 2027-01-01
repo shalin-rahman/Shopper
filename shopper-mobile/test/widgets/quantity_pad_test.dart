@@ -31,6 +31,15 @@ void main() {
   TextEditingController field(WidgetTester tester) =>
       tester.widget<TextField>(find.byKey(const Key('quantity-pad'))).controller!;
 
+  testWidgets('a barcode scanned into the pad is not taken as a quantity', (tester) async {
+    final answers = await open(tester, 'kg');
+    await tester.enterText(find.byKey(const Key('quantity-pad')), '8901234567890');
+    await tester.pump();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(answers, isEmpty);
+  });
+
   testWidgets('an existing quantity is selected', (tester) async {
     await open(tester, 'kg', initial: 1.25);
     expect(field(tester).selection, const TextSelection(baseOffset: 0, extentOffset: 4));

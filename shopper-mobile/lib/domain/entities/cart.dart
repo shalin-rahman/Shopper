@@ -88,8 +88,9 @@ class CartItem extends Equatable with SaleLine {
     validations.add(ValidationUtils.validateRequired(id, 'Cart item ID'));
     // Other fields are non-nullable and validated below
 
-    // Product validation
-    validations.add(product.validate());
+    // Only what a sale needs of the product: stock and reorder level never stop a sale.
+    validations.add(ValidationUtils.validateRequired(product.id, 'Product ID'));
+    validations.add(ValidationUtils.validateRequired(product.nameEn, 'Product name'));
 
     // Quantity validation
     if (quantity <= 0) {

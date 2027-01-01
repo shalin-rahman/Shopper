@@ -47,6 +47,7 @@ class ShopperSearchBar extends StatelessWidget {
                   tooltip: AppLocalizations.of(context)?.clearSearch,
                   onPressed: () {
                     controller?.clear();
+                    onChanged?.call('');
                     onClear?.call();
                   },
                 )

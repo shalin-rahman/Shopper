@@ -66,12 +66,16 @@ class AdjustStockRequested extends ProductsEvent {
   final String? notes;
   final String? reasonCode;
 
+  /// Told once the adjustment is saved (null) or could not be (the reason).
+  final void Function(String? error)? onDone;
+
   const AdjustStockRequested({
     required this.sku,
     required this.quantity,
     required this.type,
     this.notes,
     this.reasonCode,
+    this.onDone,
   });
 
   @override
@@ -265,8 +269,14 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
     );
 
     result.fold(
-      (failure) => emit(ProductsError(failure.message)),
-      (_) => add(SyncAdjustmentsRequested()),
+      (failure) {
+        _failed(failure, emit);
+        event.onDone?.call(failure.message);
+      },
+      (_) {
+        event.onDone?.call(null);
+        add(SyncAdjustmentsRequested());
+      },
     );
   }
 
@@ -277,8 +287,15 @@ class ProductsBloc extends Bloc<ProductsEvent, ProductsState> {
     final result = await syncAdjustmentsUseCase(NoParams());
     
     result.fold(
-      (failure) => emit(ProductsError(failure.message)),
-      (_) => add(const ProductsRefreshed()),
+      (failure) => _failed(failure, emit),
+      (_) {},
     );
+    // Sent or not, the list shows the stock as this phone now has it.
+    if (state is ProductsLoadSuccess || result.isRight()) add(ProductsRefreshed(query: _query));
+  }
+
+  // A list on the screen is not taken away by a failed adjustment.
+  void _failed(Failure failure, Emitter<ProductsState> emit) {
+    if (state is! ProductsLoadSuccess) emit(ProductsError(failure.message));
   }
 }

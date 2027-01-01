@@ -12,6 +12,8 @@ import 'package:shopper_mobile/domain/usecases/products/search_products_usecase.
 import 'package:shopper_mobile/domain/usecases/products/adjust_stock_usecase.dart';
 import 'package:shopper_mobile/domain/usecases/products/sync_adjustments_usecase.dart';
 
+import 'package:shopper_mobile/core/usecase/usecase.dart';
+
 import '../../helpers/demo_data.dart';
 
 class MockGetProductsUseCase extends Mock implements GetProductsUseCase {}
@@ -90,6 +92,34 @@ void main() {
       bloc.add(const ProductsRefreshed(query: 'x'));
       await pumpEventQueue();
       expect((bloc.state as ProductsLoadSuccess).products, [DemoData.sampleProduct2]);
+      await bloc.close();
+    });
+
+    test('a failed adjustment or send keeps the list and tells why', () async {
+      registerFallbackValue(const SearchProductsParams(''));
+      registerFallbackValue(const AdjustStockParams(sku: 's', quantity: 1, type: 'count'));
+      registerFallbackValue(NoParams());
+      when(() => mockSearchProducts(any())).thenAnswer((_) async => Right([DemoData.sampleProduct1]));
+      when(() => mockGetProducts(any())).thenAnswer((_) async => Right(DemoData.sampleProducts));
+      when(() => mockAdjustStock(any())).thenAnswer((_) async => const Left(CacheFailure('disk full')));
+      final bloc = buildBloc()..add(const ProductsSearched('lap'));
+      await pumpEventQueue();
+
+      final told = <String?>[];
+      AdjustStockRequested adjust() =>
+          AdjustStockRequested(sku: 's', quantity: 1, type: 'count', onDone: told.add);
+      bloc.add(adjust());
+      await pumpEventQueue();
+      expect(told, ['disk full']);
+      expect((bloc.state as ProductsLoadSuccess).products, [DemoData.sampleProduct1]);
+
+      when(() => mockAdjustStock(any())).thenAnswer((_) async => const Right(null));
+      when(() => mockSyncAdjustments(any())).thenAnswer((_) async => const Left(NetworkFailure('offline')));
+      bloc.add(adjust());
+      await pumpEventQueue();
+      expect(told, ['disk full', null]);
+      // Still the search, not the whole catalog.
+      expect((bloc.state as ProductsLoadSuccess).products, [DemoData.sampleProduct1]);
       await bloc.close();
     });
 

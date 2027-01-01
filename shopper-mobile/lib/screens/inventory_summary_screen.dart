@@ -39,7 +39,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
           onPressed: () => context.read<ProductsBloc>().add(const ProductsRefreshed()),
         ),
       ],
-      body: BlocBuilder<ProductsBloc, ProductsState>(
+      body: AllProducts(
         builder: (context, state) {
           if (state is ProductsLoading) {
             return const Center(child: ShopperLoadingIndicator());
@@ -62,10 +62,10 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
               0.0,
               (sum, p) => sum + (p.stockQuantity * p.effectivePrice),
             );
-            final costValuation = products.fold<double>(
-              0.0,
-              (sum, p) => sum + (p.stockQuantity * (p.costPrice ?? p.effectivePrice)),
-            );
+            // Without every cost, a total "at cost" would show sale value.
+            final costValuation = products.any((p) => p.costPrice == null)
+                ? null
+                : products.fold<double>(0.0, (sum, p) => sum + (p.stockQuantity * p.costPrice!));
             final lowOrOutCount = products.where((p) {
               if (p.isOutOfStock) return true;
               if (p.minStockLevel != null) return p.isLowStock;
@@ -86,7 +86,8 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                   mainAxisSpacing: kSpacing12,
                   childAspectRatio: 1.2,
                   children: [
-                    _summaryTile(l10n.stockValueCost, '৳${costValuation.toStringAsFixed(2)}', Colors.indigo),
+                    if (costValuation != null)
+                      _summaryTile(l10n.stockValueCost, '৳${costValuation.toStringAsFixed(2)}', Colors.indigo),
                     _summaryTile(l10n.stockValueRetail, '৳${retailValuation.toStringAsFixed(2)}', Colors.green),
                     _summaryTile(l10n.unitsInStock, l10n.unitsOfProducts(formatQty(totalUnits), products.length), kPrimaryColor),
                     _summaryTile(l10n.lowOrOut, '$lowOrOutCount ${l10n.itemsCount}', lowOrOutCount > 0 ? Colors.orange : Colors.teal),

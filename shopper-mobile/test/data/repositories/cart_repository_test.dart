@@ -41,6 +41,15 @@ void main() {
   });
 
   group('CartRepositoryImpl', () {
+    test('two quick taps count twice', () async {
+      await Future.wait([
+        repository.addToCart(productId: 'prod-1', quantity: 1),
+        repository.addToCart(productId: 'prod-1', quantity: 1),
+      ]);
+      final cart = (await repository.getCart()).getOrElse(() => throw AssertionError());
+      expect(cart.items.single.quantity, 2);
+    });
+
     test('addToCart inserts and increments quantity cleanly with 2-decimal VAT', () async {
       final first = await repository.addToCart(productId: 'prod-1', quantity: 2);
       expect(first.isRight(), isTrue);

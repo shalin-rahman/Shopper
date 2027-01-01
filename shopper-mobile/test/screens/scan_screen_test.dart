@@ -2,6 +2,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
 import 'package:shopper_mobile/domain/entities/cart.dart';
@@ -142,6 +143,54 @@ void main() {
     expect(see('B', 1600), isTrue);
     expect(see('A', 3000), isFalse);
     expect(see('A', 5100), isTrue);
+  });
+
+  testWidgets('the camera adds nothing while another page is on top', (tester) async {
+    final bloc = cartBloc(total: 130);
+    await tester.pumpWidget(BlocProvider<CartBloc>.value(
+      value: bloc,
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routes: {'/cart': (_) => const Text('the cart')},
+        home: ScanScreen(findProducts: (_) async => [_rice]),
+      ),
+    ));
+    await tester.pump();
+    final detect = tester.widget<MobileScanner>(find.byType(MobileScanner)).onDetect;
+    await tester.tap(find.byKey(const Key('scan-cart')));
+    await tester.pumpAndSettle();
+    detect(BarcodeCapture(barcodes: const [Barcode(rawValue: 'STDRIC001')]));
+    await tester.pumpAndSettle();
+    verifyNever(() => bloc.add(any()));
+  });
+
+  testWidgets('a scan while the quantity pad is open is ignored', (tester) async {
+    final bloc = cartBloc();
+    await pumpScan(tester, bloc, loose);
+    final submit = tester.widget<TextField>(find.byType(TextField)).onSubmitted!;
+    await typeCode(tester, 'DAL');
+    submit('DAL');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quantity-pad')), findsOneWidget);
+  });
+
+  testWidgets('the code field is empty and focused after every lookup', (tester) async {
+    await pumpScan(tester, cartBloc(), shirt('s', 'M'));
+    for (final code in ['NOPE', 'SHIRT-M']) {
+      await typeCode(tester, code);
+      final field = tester.widget<EditableText>(find.byType(EditableText));
+      expect(field.controller.text, isEmpty, reason: code);
+      expect(field.focusNode.hasFocus, isTrue, reason: code);
+    }
+  });
+
+  testWidgets('a refused add does not say added', (tester) async {
+    final bloc = cartBloc();
+    when(() => bloc.stream).thenAnswer((_) => Stream.value(const CartError('Not in the catalog')));
+    await pumpScan(tester, bloc, _rice);
+    await typeCode(tester, 'STDRIC001');
+    expect(find.textContaining('Miniket rice added'), findsNothing);
   });
 
   testWidgets('a button with the cart total opens the cart', (tester) async {

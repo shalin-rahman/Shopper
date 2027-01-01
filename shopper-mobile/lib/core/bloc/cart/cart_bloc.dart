@@ -173,13 +173,10 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     );
 
     result.fold(
-      (failure) {
-        if (failure is ValidationFailure) {
-          emit(CartError(failure.errors?.isNotEmpty == true ? failure.errors!.first : failure.message));
-        } else {
-          emit(CartError(failure.message));
-        }
-      },
+      (failure) => _fail(
+        emit,
+        failure is ValidationFailure && failure.errors?.isNotEmpty == true ? failure.errors!.first : failure.message,
+      ),
       (cart) => emit(CartLoadSuccess(cart)),
     );
   }
@@ -201,7 +198,7 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     );
 
     result.fold(
-      (failure) => emit(CartError(failure.message)),
+      (failure) => _fail(emit, failure.message),
       (cart) => emit(CartLoadSuccess(cart)),
     );
   }
@@ -217,7 +214,7 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     );
 
     result.fold(
-      (failure) => emit(CartError(failure.message)),
+      (failure) => _fail(emit, failure.message),
       (cart) => emit(CartLoadSuccess(cart)),
     );
   }
@@ -233,7 +230,7 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     );
 
     result.fold(
-      (failure) => emit(CartError(failure.message)),
+      (failure) => _fail(emit, failure.message),
       (cart) => emit(CartLoadSuccess(cart)),
     );
   }
@@ -247,8 +244,24 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     final result = await clearCartUseCase(NoParams());
 
     result.fold(
-      (failure) => emit(CartError(failure.message)),
+      (failure) => _fail(emit, failure.message),
       (cart) => emit(CartLoadSuccess(cart)),
     );
+  }
+
+  /// Says why a change failed, then shows the cart as it was.
+  void _fail(Emitter<CartState> emit, String message) {
+    emit(CartError(message));
+    final cart = _lastCart;
+    if (cart != null) emit(CartLoadSuccess(cart));
+  }
+
+  Cart? _lastCart;
+
+  @override
+  void onChange(Change<CartState> change) {
+    super.onChange(change);
+    final next = change.nextState;
+    if (next is CartLoadSuccess) _lastCart = next.cart;
   }
 }

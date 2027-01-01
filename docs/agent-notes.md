@@ -35,6 +35,8 @@ For a machine with Docker and Node but no Flutter, PostgreSQL, Android SDK or th
 
 **Mobile**
 - Image `ghcr.io/cirruslabs/flutter:3.41.5` (3.50.4 does not resolve): `flutter pub get && flutter analyze && flutter test` on a copy of the tracked files, with `docs/openapi.json`, `apps/api/tests/unit/line_money.json` and `discount_vat.json`. `app_database.g.dart` is tracked: after a table change run `dart run build_runner build --delete-conflicting-outputs` in that container and copy it back.
+- To test an uncommitted tree without filling C:, keep one container running with tmpfs at `/work` and `/tmp` and `shopper-mobile`, `docs` and `apps/api/tests/unit` mounted read-only; copy them into `/work` before each run (the copy keeps files deleted at the source).
+- Traps: a new field on synced products needs a new `catalog_since` preference name, or tills never fetch it again; a widget test builds a lazy list only as far as the view, so enlarge `tester.view.physicalSize`; `test/api_paths_test.dart` checks every API path of the till against `docs/openapi.json`.
 - A release APK there takes 7 to 15 minutes and 14 GB of Docker disk: `GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx3g"`, 3 Gradle workers. With little space on C:, use `-Xmx2g` and 2 workers (a larger heap grew Windows' page file until C: was full) and stop the container if C: drops under 900 MB. To install over an earlier APK, first copy its debug key to `/root/.android/`: each container makes its own.
 
 **Whole Compose stack:** use a throwaway project (`-p`), an `--env-file` and an override that moves the ports (`!override`); set `SHOPPER_POSTGRES_DB=shopper_verify`, both database URLs (registration needs `SHOPPER_MIGRATE_DATABASE_URL`) and `down -v` after.

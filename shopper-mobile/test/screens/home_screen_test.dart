@@ -119,6 +119,33 @@ void main() {
     expect(find.text('7'), findsOneWidget);
   });
 
+  testWidgets('today is counted again at midnight and on coming back to the app', (tester) async {
+    var loads = 0;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: HomeScreen(
+        loadStats: () async {
+          loads++;
+          return const HomeStats(salesTotal: 0, salesCount: 0, unsyncedSales: 0, lowStock: 0);
+        },
+        loadShopCode: () async => 'demo',
+        loadRole: () async => 'cashier',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(loads, 1);
+
+    // The clock of the test moves the timer but not DateTime.now(), so it may fire more than once.
+    await tester.pump(const Duration(hours: 25));
+    expect(loads, greaterThan(1));
+    final counted = loads;
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(loads, counted + 1);
+  });
+
   testWidgets('New sale starts a sale', (tester) async {
     var started = 0;
     await tester.pumpWidget(MaterialApp(

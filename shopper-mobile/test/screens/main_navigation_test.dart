@@ -164,4 +164,31 @@ void main() {
     expect(tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex, 1);
     verify(() => products.add(const ProductsLoaded())).called(1);
   });
+
+  testWidgets('a banner tap tells how the sync went, on any tab', (tester) async {
+    final results = StreamController<OrdersState>.broadcast();
+    addTearDown(results.close);
+    whenListen(orders, results.stream, initialState: OrdersInitial());
+    waiting = 1;
+    final l10n = await pump(tester);
+
+    // A sync the till started by itself says nothing here.
+    results.add(OrdersSyncSuccess());
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+
+    await tester.tap(banner);
+    results.add(OrdersSyncSuccess());
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SnackBar, l10n.syncComplete), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    unreachable.value = true;
+    await tester.pump();
+    await tester.tap(banner);
+    results.add(const OrdersSyncFailure('x'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SnackBar, l10n.serverUnreachable), findsOneWidget);
+  });
 }

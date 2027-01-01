@@ -197,11 +197,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       type: type,
                       notes: notes,
                       reasonCode: type.toUpperCase(),
+                      onDone: (error) => scaffoldMessenger.showSnackBar(
+                        SnackBar(
+                          content: Text(error == null ? l10n.adjustmentRecordedSyncing : errorText(l10n, error)),
+                        ),
+                      ),
                     ));
                     Navigator.pop(modalContext);
-                    scaffoldMessenger.showSnackBar(
-                      SnackBar(content: Text(l10n.adjustmentRecordedSyncing)),
-                    );
                   },
                 ),
               ],
@@ -277,7 +279,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                   Text(
                                     '${l10n.stockLabel}: ${formatQty(product.stockQuantity)}',
                                     style: TextStyle(
-                                      color: product.stockQuantity < 5 ? Colors.red : Colors.green,
+                                      color: product.isOutOfStock ||
+                                              (product.minStockLevel != null
+                                                  ? product.isLowStock
+                                                  : product.stockQuantity < 5)
+                                          ? Colors.red
+                                          : Colors.green,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 12,
                                     ),

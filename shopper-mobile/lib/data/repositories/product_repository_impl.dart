@@ -83,6 +83,7 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   Future<Failure?> _fetchCatalog(bool refreshAll) async {
+    final session = preferences?.shopSession;
     final last = preferences?.catalogSince;
     final since = !refreshAll && await database.hasProducts() ? last?.since : null;
     var result = await apiClient.fetchPosCatalog(since: since);
@@ -91,6 +92,8 @@ class ProductRepositoryImpl implements ProductRepository {
       result = await apiClient.fetchPosCatalog();
     }
     return result.fold((failure) async => failure, (catalog) async {
+      // Logged out meanwhile: these are the old shop's products.
+      if (preferences?.shopSession != session) return null;
       await _saveCatalog(catalog);
       await preferences?.setCatalogSince(catalog.serverTime, catalog.branchId);
       await preferences?.setCatalogTime(clock());

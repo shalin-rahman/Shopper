@@ -8,7 +8,7 @@ import '../database/app_database.dart';
 
 class AppPreferences {
   static const String _authTokenKey = 'auth_token';
-  static const String _tenantCodeKey = 'tenant_code';
+  static const String tenantCodeKey = 'tenant_code';
   static const String _lastTenantCodeKey = 'last_tenant_code';
   static const String _branchIdKey = 'branch_id';
   static const String _defaultVatRateKey = 'default_vat_rate_pct';
@@ -49,22 +49,28 @@ class AppPreferences {
 
   Stream<void> get sessionInvalidated => _sessionInvalidatedController.stream;
 
+  int _shopSession = 0;
+
+  /// Changes at logout and on a change of shop: a download begun before that must not be kept.
+  int get shopSession => _shopSession;
+
   // Tenant & Branch Context
   Future<String?> getTenantCode() async =>
-      _sharedPreferences.getString(_tenantCodeKey);
+      _sharedPreferences.getString(tenantCodeKey);
 
   Future<void> setTenantCode(String tenant) async {
     final trimmed = tenant.trim();
     // Another shop: its products were never downloaded here.
-    if (trimmed != _sharedPreferences.getString(_tenantCodeKey)) {
+    if (trimmed != _sharedPreferences.getString(tenantCodeKey)) {
+      _shopSession++;
       await _sharedPreferences.remove(_catalogTimeKey);
-    await setCatalogSince(null, null);
+      await setCatalogSince(null, null);
       await _clearPhoneSales();
     }
     if (trimmed.isEmpty) {
-      await _sharedPreferences.remove(_tenantCodeKey);
+      await _sharedPreferences.remove(tenantCodeKey);
     } else {
-      await _sharedPreferences.setString(_tenantCodeKey, trimmed);
+      await _sharedPreferences.setString(tenantCodeKey, trimmed);
     }
   }
 
@@ -216,7 +222,9 @@ class AppPreferences {
   }
 
   Future<void> clearTenantContext() async {
-    await _sharedPreferences.remove(_tenantCodeKey);
+    _shopSession++;
+    await setCatalogSince(null, null);
+    await _sharedPreferences.remove(tenantCodeKey);
     await _sharedPreferences.remove(_branchIdKey);
     await _sharedPreferences.remove(_defaultVatRateKey);
     await _sharedPreferences.remove(_saleLineDecimalsKey);

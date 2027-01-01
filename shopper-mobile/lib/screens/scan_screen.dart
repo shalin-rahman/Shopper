@@ -59,11 +59,13 @@ class _ScanScreenState extends State<ScanScreen> {
   List<Product> _variants = const [];
   String? _missing;
   final _gate = CameraGate();
-  bool _busy = false; // the camera takes nothing while a read is handled
+  final _focus = FocusNode();
+  bool _busy = false; // nothing else is looked up while a read is handled
 
   @override
   void dispose() {
     _code.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -78,6 +80,19 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   Future<void> _lookUp(String code) async {
+    // A USB scanner types its next code into an empty field, even while this one is still handled.
+    _code.clear();
+    if (_busy) return;
+    _busy = true;
+    try {
+      await _show(code);
+    } finally {
+      _busy = false;
+      if (mounted) _focus.requestFocus();
+    }
+  }
+
+  Future<void> _show(String code) async {
     final found = productForCode(await (widget.findProducts ?? _search)(code.trim()), code);
     final group = found?.product.variantGroup;
     final variants = group == null ? const <Product>[] : await (widget.findVariants ?? _variantsOf)(group);
@@ -98,13 +113,10 @@ class _ScanScreenState extends State<ScanScreen> {
 
   Future<void> _onDetect(BarcodeCapture capture) async {
     final value = capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue;
-    if (value == null || !_gate.allows(value, DateTime.now(), take: !_busy)) return;
-    _busy = true;
-    try {
-      await _lookUp(value);
-    } finally {
-      _busy = false;
-    }
+    // The camera keeps reading while the cart or checkout lies on top of this page.
+    if (value == null || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (!_gate.allows(value, DateTime.now(), take: !_busy)) return;
+    await _lookUp(value);
   }
 
   Future<void> _add(AppLocalizations l10n, Product product) async {
@@ -112,11 +124,15 @@ class _ScanScreenState extends State<ScanScreen> {
     final weighed = pack == null && product.allowDecimal;
     final quantity = weighed ? await askQuantity(context, product) : 1.0;
     if (quantity == null || !mounted) return;
-    context.read<CartBloc>().add(ItemAddedToCart(productId: product.id, quantity: quantity, packId: pack?.id));
-    _code.clear();
+    final bloc = context.read<CartBloc>();
+    final result = bloc.stream.firstWhere((s) => s is CartLoadSuccess || s is CartError, orElse: () => CartInitial());
+    bloc.add(ItemAddedToCart(productId: product.id, quantity: quantity, packId: pack?.id));
+    final answer = await result;
+    if (!mounted) return;
     setState(() => _product = null);
+    final text = answer is CartError ? errorText(l10n, answer.message) : l10n.scanAdded(productName(l10n, product));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.scanAdded(productName(l10n, product))), duration: const Duration(seconds: 2)),
+      SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
     );
   }
 
@@ -160,6 +176,7 @@ class _ScanScreenState extends State<ScanScreen> {
           // A USB or Bluetooth scanner types into this field and presses Enter.
           TextField(
             controller: _code,
+            focusNode: _focus,
             decoration: InputDecoration(labelText: l10n.scanCode, prefixIcon: const Icon(Icons.qr_code)),
             textInputAction: TextInputAction.search,
             onSubmitted: _lookUp,

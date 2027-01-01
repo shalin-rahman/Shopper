@@ -216,6 +216,7 @@ Future<void> setupDependencyInjection() async {
       createOrderUseCase: getIt<CreateOrderUseCase>(),
       getOrdersUseCase: getIt<GetOrdersUseCase>(),
       syncOrdersUseCase: getIt<SyncOrdersUseCase>(),
+      serverReachable: getIt<ApiClient>().isServerReachable,
     ),
   );
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shopper_mobile/core/bloc/orders/orders_bloc.dart';
@@ -111,6 +112,11 @@ void main() {
       });
     }
   }
+
+  testWidgets('a sale in the list shows its day, not only its time', (tester) async {
+    await show(tester, const DailySalesRegisterScreen(), OrdersLoadSuccess(orders: [sale]));
+    expect(find.textContaining(DateFormat('d MMM').format(sale.createdAt)), findsOneWidget);
+  });
 
   testWidgets('the sales list reads a page, offers more, and sends older sales to the web', (tester) async {
     final orders = await show(tester, const DailySalesRegisterScreen(), OrdersLoadSuccess(orders: [sale]));

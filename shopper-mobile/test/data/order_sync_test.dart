@@ -299,6 +299,53 @@ void main() {
     expect(bloc.serverUnreachable.value, isFalse);
   });
 
+  OrdersBloc checking(Future<bool> Function() reachable) => OrdersBloc(
+        createOrderUseCase: CreateOrderUseCase(repository),
+        getOrdersUseCase: GetOrdersUseCase(repository),
+        syncOrdersUseCase: SyncOrdersUseCase(repository),
+        serverReachable: reachable,
+        checkEvery: const Duration(milliseconds: 20),
+      );
+
+  test('the server is checked until it answers again, and the waiting sales go', () async {
+    await storeSale('a');
+    var up = false;
+    final checked = checking(() async => up);
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+        .thenAnswer((_) async => const Left(NetworkFailure(kNoConnectionMessage)));
+    checked.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    expect(checked.serverUnreachable.value, isTrue);
+
+    answer({'synced_local_ids': <String>['a'], 'rejected': <dynamic>[]});
+    up = true;
+    await settle();
+    expect(checked.serverUnreachable.value, isFalse);
+    expect(await database.unsentSales(), 0);
+    await checked.close();
+  });
+
+  test('with nothing to send, a server that does not answer is still noticed', () async {
+    var asked = 0;
+    var up = false;
+    final checked = checking(() async {
+      asked++;
+      return up;
+    });
+    checked.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    expect(checked.serverUnreachable.value, isTrue);
+
+    up = true;
+    await settle();
+    expect(checked.serverUnreachable.value, isFalse);
+    // No checks while it answers: the database behind it may sleep.
+    final before = asked;
+    await settle();
+    expect(asked, before);
+    await checked.close();
+  });
+
   test('an automatic sync that sends sales gives no loading state', () async {
     await storeSale('a');
     answer({'synced_local_ids': ['a'], 'rejected': <dynamic>[]});

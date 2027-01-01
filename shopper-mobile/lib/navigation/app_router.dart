@@ -8,6 +8,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/auth/auth_bloc.dart';
 import '../core/bloc/orders/orders_bloc.dart';
 import '../core/di/injection.dart';
+import '../core/localized_text.dart';
 import '../data/sources/local/database/app_database.dart';
 import '../screens/products_screen.dart';
 import '../screens/cart_screen.dart';
@@ -192,8 +193,41 @@ class _MainNavigationState extends State<MainNavigation> {
     });
   }
 
+  /// The banner was tapped: its sync says how it went, whichever tab is open.
+  bool _asked = false;
+
+  void _syncNow() {
+    _asked = true;
+    context.read<OrdersBloc>().add(const OrdersSyncRequested());
+  }
+
+  void _onOrders(BuildContext context, OrdersState state) {
+    if (!_asked) return;
+    final l10n = AppLocalizations.of(context)!;
+    final message = switch (state) {
+      OrdersSyncSuccess() => l10n.syncComplete,
+      OrdersSyncPartial(:final result) => l10n.syncRejected(result.rejected.length),
+      OrdersSyncFailure(:final message) => context.read<OrdersBloc>().serverUnreachable.value
+          ? l10n.serverUnreachable
+          : errorText(l10n, message),
+      _ => null,
+    };
+    if (message == null) return;
+    _asked = false;
+    final messenger = ScaffoldMessenger.of(context);
+    // After the open screen's own listener, so that only one message shows.
+    WidgetsBinding.instance.addPostFrameCallback((_) => messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message))));
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   @override
   Widget build(BuildContext context) {
+    return BlocListener<OrdersBloc, OrdersState>(listener: _onOrders, child: _scaffold(context));
+  }
+
+  Widget _scaffold(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final signInToSync = context.watch<AuthBloc>().state is AuthOfflineOnly;
 
@@ -211,7 +245,7 @@ class _MainNavigationState extends State<MainNavigation> {
                   child: Column(
                     children: [
                       if (signInToSync) const _OfflineOnlyBanner(),
-                      if (offline || _waiting > 0) _SyncBanner(offline: offline, waiting: _waiting),
+                      if (offline || _waiting > 0) _SyncBanner(offline: offline, waiting: _waiting, onTap: _syncNow),
                     ],
                   ),
                 ),
@@ -295,10 +329,11 @@ class _OfflineOnlyBanner extends StatelessWidget {
 
 /// Whether the server is out of reach and how many sales wait; a tap starts a sync.
 class _SyncBanner extends StatelessWidget {
-  const _SyncBanner({required this.offline, required this.waiting});
+  const _SyncBanner({required this.offline, required this.waiting, required this.onTap});
 
   final bool offline;
   final int waiting;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -310,7 +345,7 @@ class _SyncBanner extends StatelessWidget {
       key: const Key('sync-banner'),
       color: offline ? colors.errorContainer : colors.secondaryContainer,
       child: InkWell(
-        onTap: () => context.read<OrdersBloc>().add(const OrdersSyncRequested()),
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
