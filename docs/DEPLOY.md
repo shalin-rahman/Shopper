@@ -260,7 +260,7 @@ A shop with its own database cannot be deleted from the page. As the database ow
 - Make the key once: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Set it in `.env`, or on Render under Environment.
 - **Keep a copy of the key apart from the database backups.** Whoever has both can read the secrets. A lost key means every shop enters its secrets again.
 - Without the key, or with another one, saving a secret is refused and online payment is switched off for shops with a saved one. The rest works.
-- Secrets saved before the key existed still work. Encrypt them once; running it again changes nothing:
+- Secrets saved before the key existed still work. Encrypt them once; running it again changes nothing. For a shop with its own database it also encrypts the old copy left in the shared one:
   - Compose: `docker compose exec -e MIGRATE_DATABASE_URL=<owner URL, as in "Apply Migrations"> api python scripts/encrypt_secrets.py`
   - Render, in the service's Shell: `MIGRATE_DATABASE_URL=$(python -c "import os, sys; sys.path.insert(0, '/srv/render'); import start; print(start.api_env(dict(os.environ))['MIGRATE_DATABASE_URL'])") python scripts/encrypt_secrets.py`
 

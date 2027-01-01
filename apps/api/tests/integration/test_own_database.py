@@ -12,7 +12,9 @@ from uuid import uuid4
 
 import asyncpg
 import pytest
+from cryptography.fernet import Fernet
 
+from services import secrets_box
 from services.migration_service import TENANT_EXPORT_TABLES, _target_admin_dsn, find_database_dir
 from services.tenant_delete import child_first_tables
 from tests.integration.test_invoice_money import _collect, _customer
@@ -38,10 +40,10 @@ pytestmark = pytest.mark.skipif(
 KEY = {"X-Shopper-Admin-Key": ADMIN_API_KEY}
 
 
-async def _script(*args, **env) -> subprocess.CompletedProcess:
-    """scripts/check_books.py, run as on a server."""
+async def _script(*args, name="check_books.py", **env) -> subprocess.CompletedProcess:
+    """A script of scripts/, run as on a server."""
     return await asyncio.to_thread(
-        subprocess.run, [sys.executable, "scripts/check_books.py", *args], cwd=Path(__file__).resolve().parents[2],
+        subprocess.run, [sys.executable, f"scripts/{name}", *args], cwd=Path(__file__).resolve().parents[2],
         env={**os.environ, **env}, capture_output=True, text=True,
     )
 
@@ -116,6 +118,10 @@ async def test_a_shop_with_sales_moves_whole_and_keeps_working(live_settings):  
                     f"/v1/tenant/expenses/{spent.json()['id']}/receipt", files={"file": ("r.jpg", photo)})
                 assert sent.status_code == 204, sent.text
 
+                # Saved before SECRETS_KEY, so the move copies it as plain text.
+                assert await main.fetchval(
+                    "UPDATE platform.tenant_settings SET bkash_password = 'old-plain' WHERE tenant_id = $1 RETURNING 1", tid)
+
                 refused = await provision()
                 assert refused.status_code == 409, refused.text
 
@@ -131,6 +137,27 @@ async def test_a_shop_with_sales_moves_whole_and_keeps_working(live_settings):  
                 assert moved.json()["copied_rows"] == {t: len(r) for t, r in before.items()}
                 own = await asyncpg.connect(_target_admin_dsn(db_name))
                 assert await _rows(own, tables, tid) == before
+
+                # Gateway secrets are encrypted in both copies; one that cannot be read does not stop the other.
+                key = Fernet.generate_key().decode()
+                secret = "SELECT bkash_password FROM platform.tenant_settings WHERE tenant_id = $1"
+                change = "UPDATE platform.tenant_settings SET bkash_password = $2 WHERE tenant_id = $1"
+                encrypt = {"name": "encrypt_secrets.py", "SECRETS_KEY": key, "MIGRATE_DATABASE_URL": dsn}
+                assert [await c.fetchval(secret, tid) for c in (main, own)] == ["old-plain"] * 2
+                done = await _script("--shop", shop["subdomain"], **encrypt)
+                assert done.returncode == 0 and "values encrypted: 2" in done.stdout, done.stderr
+                assert "old-plain" not in done.stdout + done.stderr
+                for conn in (main, own):
+                    assert secrets_box.reveal(await conn.fetchval(secret, tid), key) == "old-plain"
+                foreign = secrets_box.seal("kept", Fernet.generate_key().decode())
+                await main.execute(change, tid, foreign)
+                await own.execute(change, tid, "old-plain")
+                done = await _script("--shop", shop["subdomain"], **encrypt)
+                assert done.returncode == 1 and "(shared database): left as it is" in done.stderr, done.stderr
+                assert await main.fetchval(secret, tid) == foreign
+                assert secrets_box.reveal(await own.fetchval(secret, tid), key) == "old-plain"
+                for conn in (main, own):
+                    await conn.execute(change, tid, None)
 
                 # Nothing is copied twice, and the shop cannot be moved again.
                 again = await admin.post(

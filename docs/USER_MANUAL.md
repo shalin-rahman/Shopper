@@ -76,9 +76,25 @@ To stop selling a product, **Deactivate** it.
 - **Excel:** **Excel import > Download the template**, fill it, choose the file, check the result, **Save all**. Up to 1 MB and 2,000 rows a sheet. It also imports customers and suppliers.
 
 ### Other tools
-- **Print price tags**: on an A4 sheet (24 tags) or a label printer. The phone can scan them.
 - **Sizes and colours > Make variants**: one product in several sizes or colours.
 - **Boxes and other packs**: sell or buy by the box. Say how many pieces are in it and its price.
+
+### Price tags, so that selling is a scan
+1. In **Products**, tick the items. If you tick none, every product on the page is printed.
+2. Set **Copies of each**, choose the **Paper** and press **Print price tags**. A PDF downloads.
+3. Print it at **100% (actual size)**, not "fit to page".
+
+A tag shows the shop name, brand, English product name, SKU, price and a barcode (the product's barcode, or its SKU if it has none). Bangla names are not printed on tags. The phone scans a tag with **Scan Product**; on the website, a USB or Bluetooth barcode scanner can be used in **New invoice**.
+
+| To print cheaply | You need | Good for |
+|---|---|---|
+| **A4 sheet (24 tags)** on plain paper, cut and taped | any printer or print shop | trying it out |
+| **A4 sheet (24 tags)** on sticker paper, 3 × 8, 70 × 37 mm | any printer or print shop | a small shop |
+| **Label printer**, 2 × 1 inch rolls | a thermal label printer (no ink) | tagging many items often |
+
+- Before buying stickers or a printer, print one page on plain paper and scan it.
+- If goods already have a factory barcode, no tag is needed: put that barcode on the product and scan the pack.
+- For loose goods such as rice or dal, keep a printed sheet of tags at the counter.
 
 ## 5. Selling on the website
 

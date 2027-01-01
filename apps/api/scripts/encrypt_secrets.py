@@ -71,26 +71,29 @@ async def run(only: str | None) -> int:
             print(f"There is no shop {only}", file=sys.stderr)
             return 2
         for shop in shops:
-            try:
-                if shop["own"]:
-                    other = await asyncpg.connect(_target_admin_dsn(shop["own"]), timeout=30)
-                    try:
-                        count = await _shop(other, shop, key)
-                    finally:
-                        await other.close()
+            # A moved shop leaves its old settings in the shared database: both copies are encrypted.
+            for own in (None, shop["own"]) if shop["own"] else (None,):
+                name = f"{shop['subdomain']} ({'own' if own else 'shared'} database)" if shop["own"] else shop["subdomain"]
+                try:
+                    if own:
+                        other = await asyncpg.connect(_target_admin_dsn(own), timeout=30)
+                        try:
+                            count = await _shop(other, shop, key)
+                        finally:
+                            await other.close()
+                    else:
+                        count = await _shop(conn, shop, key)
+                except secrets_box.SecretUnreadable as exc:
+                    print(f"{name}: left as it is. {exc}", file=sys.stderr)
+                    status = max(status, 1)
+                except Exception as exc:
+                    # Not the message: a database error can quote the values.
+                    print(f"{name}: not done ({type(exc).__name__})", file=sys.stderr)
+                    status = 2
                 else:
-                    count = await _shop(conn, shop, key)
-            except secrets_box.SecretUnreadable as exc:
-                print(f"{shop['subdomain']}: left as it is. {exc}", file=sys.stderr)
-                status = max(status, 1)
-            except Exception as exc:
-                # Not the message: a database error can quote the values.
-                print(f"{shop['subdomain']}: not done ({type(exc).__name__})", file=sys.stderr)
-                status = 2
-            else:
-                changed += count
-                if count:
-                    print(f"{shop['subdomain']}: {count} encrypted")
+                    changed += count
+                    if count:
+                        print(f"{name}: {count} encrypted")
     finally:
         await conn.close()
     print(f"Shops read: {len(shops)}, values encrypted: {changed}")
