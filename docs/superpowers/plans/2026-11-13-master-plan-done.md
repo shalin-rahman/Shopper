@@ -4351,3 +4351,24 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 **Verify:** `ng test`, `ng build`, `npm run e2e`.
 
 **Done 2027-01-01:** All 14 items reproduced (their tests fail without the fix) and are fixed. Web 454 unit and 126 e2e passed, build and lint clean.
+
+# V47. Web: public shop, labels and small faults
+
+**Needs:** V46. **Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `apps/shopper-web/src/`.
+
+1. `app.component.ts:31`: `/shop` shows the staff header and footer.
+2. Change history: labels missing for delivery, VAT-inclusive, order and terms fields; raw values with underscores; hardcoded `/api/v1` (`change-log.component.ts:142`).
+3. `reports/activity-reports.component.ts`: a failed export replaces the report; "products" view does nothing with a filter set.
+4. `reports/books.component.ts`: a failed bank load is never retried; transfers show account codes.
+5. Bangla dates and money in transfers, template due date and orders page.
+6. `list-controls` eats a space while typing; `price-suggestion` keeps a typed price after product or cost changes.
+7. `products/catalog-page.component.ts:143`: empty VAT imports at 0%, not the shop default.
+8. `onboarding/register-page`: form stays usable after "pending approval".
+9. `core/http/shopper-admin.interceptor.ts:18`: guard `sessionStorage`. `core/i18n/locale.service.ts:45`: comment moved from its method.
+10. Smaller: bank-account load error swallowed and its POST has no `request_id`; branch edit of A closes B's form; admin-errors failed finish says "load failed"; expense-category add has no busy guard and clearing `name_bn` keeps it.
+
+**Verify:** `ng test`, `ng build`, `npm run e2e`.
+
+**Done 2027-01-01:** Fixed with tests that failed first (the change-history address was already right). Dropped: the bank account POST `request_id` (the API already refuses a duplicate name with 409). `ng test` 472 passed, build clean, e2e 125 of 126 in the full run; the one (`csp.spec.ts` `/invoices`) passed alone.

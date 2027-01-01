@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
@@ -141,7 +142,7 @@ export class ChangeLogComponent implements OnInit {
   private asked = { ...this.filter };
 
   ngOnInit(): void {
-    this.http.get<{ id: string; full_name?: string; username: string }[]>('/api/v1/tenant/staff').subscribe({
+    this.http.get<{ id: string; full_name?: string; username: string }[]>(`${environment.apiBaseUrl}/v1/tenant/staff`).subscribe({
       next: (rows) => this.staff.set(rows),
       error: () => this.staff.set([]),
     });
@@ -160,7 +161,7 @@ export class ChangeLogComponent implements OnInit {
     }
     this.failed.set(false);
     this.reading?.unsubscribe();
-    this.reading = this.http.get<{ total: number; items: Entry[] }>('/api/v1/tenant/audit', { params }).subscribe({
+    this.reading = this.http.get<{ total: number; items: Entry[] }>(`${environment.apiBaseUrl}/v1/tenant/audit`, { params }).subscribe({
       next: (res) => {
         this.page.set(page);
         this.total.set(res.total);
@@ -196,7 +197,7 @@ export class ChangeLogComponent implements OnInit {
       }
     }
     const key = 'changeLog.value.' + value;
-    const word = /^[a-z]+$/.test(value) ? this.transloco.translate(key) : key;
+    const word = /^[a-z]+(_[a-z]+)*$/.test(value) ? this.transloco.translate(key) : key;
     return word === key ? value : word;
   }
 

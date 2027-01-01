@@ -17,6 +17,7 @@ import { isWeakPassword } from '../../core/auth/weak-password';
   imports: [CommonModule, FormsModule, RouterLink, TranslocoPipe, LegalLinksComponent, ShopperButtonComponent],
   template: `
     <div class="flex min-h-screen items-center justify-center bg-shopper-bg px-4 py-10">
+      @if (!createdSubdomain()) {
       <form
         class="w-full max-w-md form-card form-grid shadow-2xl"
         (ngSubmit)="submit()"
@@ -105,6 +106,7 @@ import { isWeakPassword } from '../../core/auth/weak-password';
           <a routerLink="/marketplace" class="text-shopper-muted hover:text-shopper-text">{{ 'marketplace.link' | transloco }}</a>
         </div>
       </form>
+      }
     </div>
   `,
 })
@@ -126,6 +128,7 @@ export class RegisterPageComponent {
   readonly pending = signal(false);
 
   submit(): void {
+    if (this.createdSubdomain()) return;
     const sub = this.subdomain.trim().toLowerCase();
     if (!sub || !this.companyNameEn.trim() || !this.companyNameBn.trim() || this.adminUsername.trim().length < 3 || this.adminPassword.length < 8) {
       this.error.set(this.i18n.translate('register.validation'));

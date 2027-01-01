@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { provideTransloco } from '@ngneat/transloco';
 
 import { AppComponent } from './app.component';
@@ -40,5 +40,13 @@ describe('AppComponent', () => {
     app.changingPassword = true;
     app.logout();
     expect(app.changingPassword).toBeFalse();
+  });
+
+  it('shows the public shop without the staff header', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'shop', children: [] }]);
+    const app = TestBed.createComponent(AppComponent).componentInstance;
+    await router.navigateByUrl('/shop');
+    expect(app.bare()).toBeTrue();
   });
 });

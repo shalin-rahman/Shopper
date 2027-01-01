@@ -19,6 +19,9 @@ import { AdminPlatformService, PlatformErrorRow } from './admin-platform.service
       } @else if (!items().length) {
         <p class="text-shopper-muted">{{ 'admin.errors.empty' | transloco }}</p>
       }
+      @if (finishFailed()) {
+        <p role="alert">{{ 'admin.errors.finishFailed' | transloco }}</p>
+      }
       <ul>
         @for (row of items(); track row.id) {
           <li [class.done]="row.done_at">
@@ -60,6 +63,7 @@ export class AdminErrorsComponent implements OnInit {
   readonly items = signal<PlatformErrorRow[]>([]);
   readonly open = signal(0);
   readonly failed = signal(false);
+  readonly finishFailed = signal(false);
 
   ngOnInit(): void {
     this.load();
@@ -77,6 +81,7 @@ export class AdminErrorsComponent implements OnInit {
   }
 
   finish(row: PlatformErrorRow): void {
-    this.api.finishError(row.id).subscribe({ next: () => this.load(), error: () => this.failed.set(true) });
+    this.finishFailed.set(false);
+    this.api.finishError(row.id).subscribe({ next: () => this.load(), error: () => this.finishFailed.set(true) });
   }
 }

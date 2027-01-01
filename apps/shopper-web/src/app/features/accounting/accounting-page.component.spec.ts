@@ -1,3 +1,4 @@
+import { TranslocoService } from '@ngneat/transloco';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -118,5 +119,33 @@ describe('AccountingPageComponent sending again', () => {
     const first = send(10);
     expect(send(10)).toBe(first);
     expect(send(20)).not.toBe(first);
+  });
+
+  it('names the accounts of a transfer, in the language of the page', () => {
+    TestBed.configureTestingModule({
+      imports: [AccountingPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {}, bn: {} },
+        translocoConfig: { availableLangs: ['en', 'bn'], defaultLang: 'en' },
+      })],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: AuthService, useValue: { role: () => 'accountant' } },
+      ],
+    });
+    TestBed.inject(TranslocoService).setActiveLang('bn');
+    const fixture = TestBed.createComponent(AccountingPageComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.match((r) => r.url === '/api/v1/tenant/accounts').forEach((r) => r.flush([
+      { code: '1000', name_en: 'Cash', name_bn: 'নগদ', account_type: 'asset', current_balance: '0' },
+      { code: '1001', name_en: 'Bank', name_bn: 'ব্যাংক', account_type: 'asset', current_balance: '0' },
+    ]));
+    http.match('/api/v1/tenant/accounts/transfers').forEach((r) => r.flush({ items: [
+      { id: 't1', from_account_code: '1000', to_account_code: '1001', amount: '250.00', created_at: '2026-12-31T10:00:00Z', description: '' },
+    ] }));
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('নগদ → ব্যাংক');
+    expect(text).toContain('২৫০');
   });
 });

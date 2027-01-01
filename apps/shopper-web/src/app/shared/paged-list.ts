@@ -55,7 +55,7 @@ export class PagedList<T> {
       debounce((ask) => (ask.wait ? timer(SEARCH_WAIT_MS) : of(0))),
       switchMap(({ page }) => {
         this.loading.set(true);
-        return defer(() => this.fetch({ q: this.q, limit: this.size, offset: page * this.size })).pipe(
+        return defer(() => this.fetch({ q: this.q.trim(), limit: this.size, offset: page * this.size })).pipe(
           map((result) => ({ page, result })),
           catchError(() => of({ page, result: null })),
         );
@@ -77,7 +77,7 @@ export class PagedList<T> {
   }
 
   search(q: string): void {
-    this.q = q.trim();
+    this.q = q;
     this.asks.next({ page: 0, wait: true });
   }
 

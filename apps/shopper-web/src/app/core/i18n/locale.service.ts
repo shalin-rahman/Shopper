@@ -42,13 +42,13 @@ export class LocaleService {
     return lang === 'bn' ? 'bn' : 'en';
   }
 
-  /** Bangladesh Taka (৳) with locale-aware digits and grouping. */
   /** For an amount in a sentence: ৳200,000 in English, ৳২,০০,০০০ in Bangla. */
   formatWholeTaka(value: number): string {
     const locale = this.activeLang() === 'bn' ? 'bn-BD' : 'en-BD';
     return `৳${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)}`;
   }
 
+  /** Bangladesh Taka (৳) with locale-aware digits and grouping. */
   formatCurrency(value: number): string {
     const lang = this.activeLang();
     const locale = lang === 'bn' ? 'bn-BD' : 'en-BD';

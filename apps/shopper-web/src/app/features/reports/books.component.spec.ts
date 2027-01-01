@@ -138,4 +138,18 @@ describe('BooksComponent', () => {
       expect(Object.keys(books.types).sort()).toEqual([...MOVE_TYPES].sort());
     }
   });
+
+  it('asks for the bank accounts again after a failed load, and names the accounts of a transfer', () => {
+    const { http, page, asked, show, text } = make();
+    asked('profit-loss');
+    const banks = () => http.expectOne('/api/v1/tenant/accounts/banks');
+    page.open('ledger');
+    banks().error(new ProgressEvent('error'));
+    show('ledger', ledger(0));
+    page.open('ledger');
+    banks().flush({ items: [{ id: 'b1', name: 'City Bank', account_code: '1010' }] });
+    show('ledger', ledger(0));
+    expect(page.told('Transfer from 1000 to 1010')).toBe('Transfer from Cash to City Bank');
+    expect(text()).toBeDefined();
+  });
 });

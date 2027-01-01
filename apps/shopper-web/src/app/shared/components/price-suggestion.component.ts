@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, Output, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, SimpleChanges, Output, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@ngneat/transloco';
 
@@ -59,9 +59,16 @@ export class PriceSuggestionComponent implements OnChanges {
     return typed === undefined ? this.suggested() : typed;
   });
 
-  ngOnChanges(): void {
+  ngOnChanges(changes: SimpleChanges): void {
+    // Another product, or its price was saved: nothing typed or agreed carries over.
+    if (changes['current'] && !changes['current'].firstChange) {
+      this.typed.set(undefined);
+      this.agreed.set(false);
+      this.priceChange.emit(null);
+    }
     if (this.cost === this.costNow()) return;
     this.costNow.set(this.cost);
+    this.typed.set(undefined);
     if (this.agreed()) this.send();
   }
 

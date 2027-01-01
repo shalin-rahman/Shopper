@@ -1,3 +1,4 @@
+import { TranslocoService } from '@ngneat/transloco';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -61,5 +62,24 @@ describe('OrdersPageComponent', () => {
     page.filter = 'accepted';
     page.load();
     expect(old.cancelled).toBeTrue();
+  });
+
+  it('writes dates and amounts in the digits of the language', () => {
+    TestBed.configureTestingModule({
+      imports: [OrdersPageComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {}, bn: {} },
+        translocoConfig: { availableLangs: ['en', 'bn'], defaultLang: 'en' },
+      })],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    TestBed.inject(TranslocoService).setActiveLang('bn');
+    const fixture = TestBed.createComponent(OrdersPageComponent);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/tenant/orders?status=new').flush([ORDER]);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('২০০');
+    expect(text).not.toContain('200.00');
+    expect(text).not.toContain('12/31/26');
   });
 });

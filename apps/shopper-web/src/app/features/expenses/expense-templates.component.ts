@@ -55,7 +55,7 @@ const blank = () => ({
           <div class="due flex flex-wrap items-center gap-2 text-sm">
             <span class="flex-1 basis-40 text-shopper-text">
               <b>{{ name(t) }}</b> {{ t.payee }}
-              <span class="block text-xs text-shopper-muted">{{ 'expenses.monthly.dueOn' | transloco }} {{ t.due_date | date:'mediumDate' }}</span>
+              <span class="block text-xs text-shopper-muted">{{ 'expenses.monthly.dueOn' | transloco }} {{ day(t.due_date) }}</span>
             </span>
             <input type="number" min="0.01" step="0.01" [(ngModel)]="amounts[t.id]" [attr.aria-label]="'expenses.cols.amount' | transloco"
               class="w-32 rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-shopper-text" />
@@ -74,7 +74,7 @@ const blank = () => ({
           <ul class="divide-y divide-shopper-border text-sm">
             @for (t of all(); track t.id) {
               <li class="flex items-center justify-between gap-2 py-2" [class.opacity-50]="!t.is_active">
-                <span class="text-shopper-text">{{ name(t) }} {{ t.payee }} · ৳ {{ t.amount | number:'1.2-2' }} · {{ t.day_of_month }}</span>
+                <span class="text-shopper-text">{{ name(t) }} {{ t.payee }} · ৳ {{ money(t.amount) }} · {{ t.day_of_month }}</span>
                 <button type="button" class="font-bold text-shopper-primary" (click)="edit(t)">{{ 'expenses.monthly.edit' | transloco }}</button>
               </li>
             }
@@ -144,6 +144,14 @@ export class ExpenseTemplatesComponent implements OnInit {
   error = signal('');
   amounts: Record<string, number | null> = {};
   form = blank();
+
+  money(value: string | number | null | undefined): string {
+    return this.locale.formatDecimal(Number(value ?? 0));
+  }
+
+  day(value: string | null | undefined): string {
+    return value ? this.locale.formatDate(new Date(value)) : '';
+  }
 
   ngOnInit() {
     this.load();

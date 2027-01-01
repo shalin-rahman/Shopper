@@ -97,4 +97,25 @@ describe('ActivityReportsComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain(en.reports.sales.tooLong);
   });
+
+  it('keeps the report when an export fails', () => {
+    const fixture = make('purchases');
+    next('purchases').flush({ columns: [], rows: [], count: 0, page: 1, page_size: 50, totals: { amount: 5 } });
+    fixture.componentInstance.download('pdf');
+    next('purchases').error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(en.reports.loadFailed);
+    expect(fixture.nativeElement.querySelector('dl')).not.toBeNull();
+  });
+
+  it('drops the reason and staff filters when asked for the products view', () => {
+    const fixture = make('stock-movements');
+    next('stock-movements');
+    const page = fixture.componentInstance;
+    page.setFilter('reason', 'damage');
+    expect(next('stock-movements').request.params.get('view')).toBe('lines');
+    page.setFilter('view', 'products');
+    const again = next('stock-movements').request.params;
+    expect([again.get('view'), again.has('reason')]).toEqual(['products', false]);
+  });
 });

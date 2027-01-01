@@ -135,8 +135,8 @@ export class BranchesPageComponent implements OnInit {
     this.api.update(branch.id, body).subscribe({
       next: (updated) => {
         this.branches.update((rows) => rows.map((r) => (r.id === updated.id ? updated : r)));
-        this.editingId.set(null);
-        this.savingId.set(null);
+        if (this.editingId() === branch.id) this.editingId.set(null);
+        if (this.savingId() === branch.id) this.savingId.set(null);
       },
       error: (err: unknown) => {
         this.rowError.set({ id: branch.id, key: 'branches.saveFailed', text: apiDetail(err) });

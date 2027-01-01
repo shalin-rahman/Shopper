@@ -1,7 +1,9 @@
+import bn from '../../../assets/i18n/bn.json';
+import en from '../../../assets/i18n/en.json';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { TranslocoTestingModule } from '@ngneat/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@ngneat/transloco';
 
 import { CHANGE_PAGE, ChangeLogComponent } from './change-log.component';
 
@@ -74,5 +76,18 @@ describe('ChangeLogComponent', () => {
     const first = audit();
     page.search();
     expect(first.cancelled).toBeTrue();
+  });
+
+  it('has words in both languages for the audited tables, columns and values', () => {
+    for (const words of [en.changeLog, bn.changeLog]) {
+      const has = (block: object, keys: string[]) => expect(keys.filter((k) => !(k in block))).toEqual([]);
+      has(words.table, ['bank_accounts', 'expense_templates', 'invoice_advances', 'purchase_receipts', 'storefront_orders']);
+      has(words.field, ['orders_enabled', 'delivery_fee', 'prices_include_vat', 'terms_version', 'fulfilment', 'decided_by']);
+      has(words.value, ['partially_paid', 'on_the_way', 'return_in', 'branch_transfer', 'pickup']);
+    }
+    const page = open().componentInstance;
+    TestBed.inject(TranslocoService).setTranslation(en, 'en');
+    expect(page.show('return_in')).toBe((en.changeLog.value as Record<string, string>)['return_in']);
+    audit().flush({ total: 0, items: [] });
   });
 });

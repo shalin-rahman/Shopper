@@ -31,7 +31,7 @@ export class AppComponent {
   readonly bare = toSignal(
     this.router.events.pipe(
       filter((e): e is NavigationEnd => e instanceof NavigationEnd),
-      map((e) => /^\/(login|register|marketplace|checkout|privacy|terms)(\/|\?|$)/.test(e.urlAfterRedirects)),
+      map((e) => /^\/(login|register|marketplace|shop|checkout|privacy|terms)(\/|\?|$)/.test(e.urlAfterRedirects)),
     ),
     { initialValue: false },
   );

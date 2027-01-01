@@ -28,8 +28,8 @@ Status: `todo`, `doing`, `done`, `blocked`.
 | V44 | Till: logout, sync and screens | V43 | done | 2027-01-01; items 5 and 6 did not reproduce. |
 | V45 | Web: retries and lost responses | V41 | done | 2027-01-01: a retry no longer repeats money or drafts; migration 084. |
 | V46 | Web: stale forms, panels and responses | - | done | 2027-01-01: stale forms, panels and responses fixed. |
-| [V47](sessions/V47.md) | Web: public shop, labels and small faults | V46 | todo | |
-| [V48](sessions/V48.md) | Date of reversals when a record is edited | user | blocked | Accounting decision. |
+| V47 | Web: public shop, labels and small faults | V46 | done | 2027-01-01 |
+| [V48](sessions/V48.md) | Date of reversals when a record is edited | - | todo | Decided (D54): reversal dated as the old entry. |
 | [V49](sessions/V49.md) | Editing stock-ins and write-offs | - | todo | |
 | [V50](sessions/V50.md) | Marketplace search, activity reports and CI paths | - | todo | |
 | [V6](sessions/V6.md) | Gate: pilot shop | S11, U10, U15, U16, V2, V4, V5, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V29, V33, V34, V35, V51, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, X7 | blocked | Desk parts done 2026-12-30: status table in `README.landing.md` updated; `infra/backup/test.sh` backed up and restored scratch databases (no real shop's data). Waits for X7 (phone checks), then the owner's two weeks in the shop. |

@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, Output, inject, signal } from '@angular
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
+import { finalize } from 'rxjs/operators';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
@@ -50,13 +51,15 @@ export class ExpenseCategoriesComponent {
   readonly error = signal('');
   nameEn = '';
   nameBn = '';
+  private adding = false;
 
   mayManage(): boolean {
     return this.auth.role() === 'admin' || this.auth.role() === 'manager';
   }
 
   add(): void {
-    if (!this.nameEn.trim()) return;
+    if (!this.nameEn.trim() || this.adding) return;
+    this.adding = true;
     this.send(this.http.post(this.base, { name_en: this.nameEn.trim(), name_bn: this.nameBn.trim() }), () => {
       this.nameEn = '';
       this.nameBn = '';
@@ -65,13 +68,14 @@ export class ExpenseCategoriesComponent {
 
   change(id: string, body: { name_en?: string; name_bn?: string; is_active?: boolean }): void {
     if (body.name_en !== undefined && !body.name_en.trim()) return;
-    if (!body.name_bn?.trim()) delete body.name_bn;
+    // A cleared Bangla name falls back to the English one.
+    if (body.name_bn !== undefined && !body.name_bn.trim()) body.name_bn = body.name_en;
     this.send(this.http.patch(`${this.base}/${id}`, body));
   }
 
   private send(call: Observable<unknown>, done?: () => void): void {
     this.error.set('');
-    call.subscribe({
+    call.pipe(finalize(() => (this.adding = false))).subscribe({
       next: () => {
         done?.();
         this.changed.emit();

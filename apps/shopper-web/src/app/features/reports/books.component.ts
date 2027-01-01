@@ -270,11 +270,17 @@ export class BooksComponent implements OnChanges, OnDestroy {
   told(text: string): string {
     if (text === 'Business Expense') return this.i18n.translate('reports.books.told.expense');
     const moved = /^Transfer from (\S+) to (\S+)$/.exec(text);
-    if (moved) return this.i18n.translate('reports.books.told.transfer', { from: moved[1], to: moved[2] });
+    if (moved) return this.i18n.translate('reports.books.told.transfer', { from: this.accountLabel(moved[1]), to: this.accountLabel(moved[2]) });
     const received = /^(.+): received \((cash|bank|wallet|supplier_credit|owner)\)$/.exec(text);
     if (!received) return text;
     const by = this.i18n.translate(`reports.books.told.by.${received[2]}`);
     return this.i18n.translate('reports.books.told.received', { item: received[1], by });
+  }
+
+  /** The name of a money account; its code while the name is not known. */
+  private accountLabel(code: string): string {
+    if ((MONEY_ACCOUNTS as readonly string[]).includes(code)) return this.i18n.translate(`reports.books.money.${code}`);
+    return this.banks().find((b) => b.account_code === code)?.name ?? code;
   }
 
   open(book: Book): void {
@@ -352,7 +358,9 @@ export class BooksComponent implements OnChanges, OnDestroy {
         line('liabilitiesAndEquity', Number(r.total_liabilities) + Number(r.total_equity), true),
       ]);
     } else if (book === 'ledger') {
-      this.cashBook.set(res as Ledger);
+      const ledger = res as Ledger;
+      this.cashBook.set(ledger);
+      if (ledger.lines?.some((l) => l.description?.startsWith('Transfer from'))) this.loadBanks();
     } else {
       const r = res as { accounts: object[]; totals: object };
       this.trial.set([r.totals, ...r.accounts]);
@@ -377,7 +385,7 @@ export class BooksComponent implements OnChanges, OnDestroy {
     this.banksLoaded = true;
     this.http.get<{ items: BankAccount[] }>(`${environment.apiBaseUrl}/v1/tenant/accounts/banks`).subscribe({
       next: (res) => this.banks.set((res?.items ?? []).filter((b) => !(MONEY_ACCOUNTS as readonly string[]).includes(b.account_code))),
-      error: () => undefined,
+      error: () => { this.banksLoaded = false; },
     });
   }
 }

@@ -88,6 +88,9 @@ const METHODS = ['cash', 'bkash', 'nagad', 'card', 'bank', 'due'];
         {{ 'reports.exportPdf' | transloco }}
       </app-shopper-button>
     </div>
+    @if (exportError(); as key) {
+      <p role="alert" class="notice notice--error">{{ key | transloco }}</p>
+    }
     @if (error(); as key) {
       <p role="alert" class="notice notice--error">{{ key | transloco }}</p>
     } @else if (loading()) {
@@ -172,6 +175,8 @@ export class ActivityReportsComponent implements OnChanges, OnDestroy {
   readonly loading = signal(false);
   readonly exporting = signal<'xlsx' | 'pdf' | null>(null);
   readonly error = signal<string | null>(null);
+  /** Said above the report, which stays on the page. */
+  readonly exportError = signal<string | null>(null);
 
   choice() {
     return CHOICES[this.report];
@@ -191,7 +196,17 @@ export class ActivityReportsComponent implements OnChanges, OnDestroy {
   }
 
   setFilter(name: Filter, value: string): void {
-    this.filters.update((filters) => ({ ...filters, [name]: value }));
+    this.filters.update((filters) => {
+      const next = { ...filters, [name]: value };
+      // The API gives lines whenever a reason or a person is asked for.
+      if (name === 'view' && value === 'products') {
+        delete next.reason;
+        delete next.staff_id;
+      } else if ((name === 'reason' || name === 'staff_id') && value) {
+        next.view = 'lines';
+      }
+      return next;
+    });
     this.go(1);
   }
 
@@ -200,6 +215,7 @@ export class ActivityReportsComponent implements OnChanges, OnDestroy {
     this.request?.unsubscribe();
     this.loading.set(true);
     this.error.set(null);
+    this.exportError.set(null);
     this.request = this.http.get<Page>(this.url(), { params: this.params().set('page', page) }).subscribe({
       next: (data) => {
         this.data.set(data);
@@ -225,6 +241,7 @@ export class ActivityReportsComponent implements OnChanges, OnDestroy {
       return;
     }
     this.exporting.set(format);
+    this.exportError.set(null);
     const params = this.params().set('format', format).set('lang', this.i18n.getActiveLang());
     this.http.get(this.url(), { params, responseType: 'blob' }).subscribe({
       next: (blob) => {
@@ -232,7 +249,7 @@ export class ActivityReportsComponent implements OnChanges, OnDestroy {
         this.exporting.set(null);
       },
       error: (error: HttpErrorResponse) => {
-        this.error.set(error.status === 422 ? 'reports.act.tooMany' : 'reports.loadFailed');
+        this.exportError.set(error.status === 422 ? 'reports.act.tooMany' : 'reports.loadFailed');
         this.exporting.set(null);
       },
     });

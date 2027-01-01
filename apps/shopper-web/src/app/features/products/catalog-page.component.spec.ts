@@ -93,4 +93,14 @@ describe('CatalogPageComponent', () => {
     http.expectOne('/api/v1/tenant/catalog').flush(CATALOG);
     expect(page.selected().size).toBe(0);
   });
+
+  it('uses the shop VAT rate when the box is cleared', () => {
+    const page = create();
+    page.vatRate = null;
+    expect(page.vatRate).toBe(null);
+    page.selectAll();
+    TestBed.inject(TenantSettingsStore).settings.set({ default_vat_rate_pct: '5' } as never);
+    page.submit();
+    expect(http.expectOne('/api/v1/tenant/catalog/import').request.body.vat_rate_pct).toBe(5);
+  });
 });

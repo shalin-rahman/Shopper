@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { Subscription } from 'rxjs';
 
+import { LocaleService } from '../../core/i18n/locale.service';
 import { environment } from '../../../environments/environment';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
@@ -58,7 +59,7 @@ export interface Order {
           <li class="space-y-3 rounded-3xl border border-shopper-border bg-shopper-surface p-4 sm:p-5 text-sm">
             <div class="flex flex-wrap justify-between gap-2">
               <p class="font-black text-base break-words">{{ o.customer_name }} · <a [href]="'tel:' + o.phone" class="underline">{{ o.phone }}</a></p>
-              <p class="muted">{{ o.ref }} · {{ o.created_at | date: 'short' }}</p>
+              <p class="muted">{{ o.ref }} · {{ day(o.created_at) }}</p>
             </div>
             <p>
               <strong>{{ 'orders.' + o.fulfilment | transloco }}</strong>
@@ -69,15 +70,15 @@ export interface Order {
               @for (line of o.lines; track $index) {
                 <li class="flex justify-between gap-3">
                   <span class="min-w-0 break-words">{{ line.description }}</span>
-                  <span class="whitespace-nowrap">{{ +line.qty }} × ৳ {{ line.unit_price | number: '1.2-2' }}</span>
+                  <span class="whitespace-nowrap">{{ +line.qty }} × ৳ {{ money(line.unit_price) }}</span>
                 </li>
               }
             </ul>
-            <p class="font-black">{{ 'shop.total' | transloco }}: ৳ {{ o.total | number: '1.2-2' }}</p>
+            <p class="font-black">{{ 'shop.total' | transloco }}: ৳ {{ money(o.total) }}</p>
             @if (o.invoice_no) {
               <p>
                 <a routerLink="/invoices" class="underline">{{ o.invoice_no }}</a> ·
-                {{ 'orders.due' | transloco }} ৳ {{ o.balance_due | number: '1.2-2' }}
+                {{ 'orders.due' | transloco }} ৳ {{ money(o.balance_due) }}
               </p>
             }
             <div class="flex flex-wrap items-center gap-2">
@@ -107,6 +108,7 @@ export interface Order {
 export class OrdersPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly transloco = inject(TranslocoService);
+  private readonly locale = inject(LocaleService);
   private readonly base = `${environment.apiBaseUrl}/v1/tenant/orders`;
 
   readonly orders = signal<Order[]>([]);
@@ -115,6 +117,14 @@ export class OrdersPageComponent implements OnInit {
   readonly busy = signal<ReadonlySet<string>>(new Set());
   private reading?: Subscription;
   filter: Order['status'] = 'new';
+
+  money(value: string | number | null | undefined): string {
+    return this.locale.formatDecimal(Number(value ?? 0));
+  }
+
+  day(value: string | null | undefined): string {
+    return value ? this.locale.formatDate(new Date(value)) : '';
+  }
 
   ngOnInit(): void {
     this.load();

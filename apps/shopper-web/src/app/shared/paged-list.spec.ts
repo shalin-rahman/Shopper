@@ -67,4 +67,17 @@ describe('PagedList', () => {
     api.expectOne('/b?q=x&ids=1&ids=2').flush({ items: ['b'] });
     expect(got).toEqual([{ items: ['a'], total: 7 }, { items: ['b'], total: 1 }]);
   });
+
+  it('keeps a typed space in the box but not in the search', fakeAsync(() => {
+    const asked: string[] = [];
+    const list = new PagedList<number>((query) => {
+      asked.push(query.q);
+      return of({ items: [], total: 0 });
+    }, 50);
+    list.search('karim ');
+    tick(300);
+    expect(list.q).toBe('karim ');
+    expect(asked).toEqual(['karim']);
+    list.destroy();
+  }));
 });

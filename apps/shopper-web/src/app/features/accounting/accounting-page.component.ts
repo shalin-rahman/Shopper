@@ -131,7 +131,7 @@ import { BankAccountsComponent } from './bank-accounts.component';
           <ul class="mt-3 space-y-3 text-sm text-shopper-text">
             @for (t of transfers(); track t.id) {
               <li class="flex flex-wrap items-center justify-between gap-2">
-                <span class="break-words" [class.line-through]="t.voided_at">{{ t.from_account_code }} → {{ t.to_account_code }} · ৳ {{ t.amount | number:'1.2-2' }} · {{ t.created_at | date:'mediumDate' }} {{ t.description }}</span>
+                <span class="break-words" [class.line-through]="t.voided_at">{{ codeName(t.from_account_code) }} → {{ codeName(t.to_account_code) }} · ৳ {{ money(t.amount) }} · {{ day(t.created_at) }} {{ t.description }}</span>
                 <app-entry-actions [row]="t" [url]="base + '/accounts/transfers/' + t.id" [fields]="transferFields()" [canVoid]="false" (changed)="loadAccounts()" />
               </li>
             }
@@ -203,6 +203,19 @@ export class AccountingPageComponent implements OnInit {
   readonly transfers = signal<any[]>([]);
   accountName(a: { name_en: string; name_bn?: string | null }): string {
     return (this.locale.activeLang() === 'bn' && a.name_bn) || a.name_en;
+  }
+
+  codeName(code: string): string {
+    const account = this.accounts().find((a) => a.code === code);
+    return account ? this.accountName(account) : code;
+  }
+
+  money(value: string | number): string {
+    return this.locale.formatDecimal(Number(value));
+  }
+
+  day(value: string): string {
+    return this.locale.formatDate(new Date(value));
   }
 
   readonly transferFields = computed<EntryField[]>(() => {

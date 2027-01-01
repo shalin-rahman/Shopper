@@ -1,3 +1,4 @@
+import { TranslocoService } from '@ngneat/transloco';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -101,5 +102,23 @@ describe('receiptPhoto', () => {
     const small = await receiptPhoto(big);
     expect(small.type).toBe('image/jpeg');
     expect(small.size).toBeLessThanOrEqual(RECEIPT_BYTES);
+  });
+
+  it('writes the due date and amount in the digits of the language', () => {
+    TestBed.configureTestingModule({
+      imports: [ExpenseTemplatesComponent, TranslocoTestingModule.forRoot({
+        langs: { en: {}, bn: {} },
+        translocoConfig: { availableLangs: ['en', 'bn'], defaultLang: 'en' },
+      })],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    TestBed.inject(TranslocoService).setActiveLang('bn');
+    const fixture = TestBed.createComponent(ExpenseTemplatesComponent);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne(`${BASE}/due`).flush([rent]);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('২০২৬');
+    expect(text).not.toContain('2026');
   });
 });

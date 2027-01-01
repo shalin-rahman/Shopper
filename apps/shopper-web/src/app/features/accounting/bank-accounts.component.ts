@@ -138,7 +138,7 @@ export class BankAccountsComponent implements OnInit {
   private load(): void {
     this.http.get<{ items: BankAccount[] }>(this.base).subscribe({
       next: (res) => this.accounts.set(res?.items ?? []),
-      error: () => undefined,
+      error: () => this.error.set(this.i18n.translate('accounting.banks.loadFailed')),
     });
   }
 }

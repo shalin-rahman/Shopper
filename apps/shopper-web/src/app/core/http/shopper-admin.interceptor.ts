@@ -15,7 +15,11 @@ export function setAdminKey(value: string): void {
 }
 
 // Earlier versions kept the key here.
-sessionStorage.removeItem('shopper.adminKey');
+try {
+  sessionStorage.removeItem('shopper.adminKey');
+} catch {
+  // Storage can be blocked; there is nothing to remove then.
+}
 
 export const shopperAdminInterceptor: HttpInterceptorFn = (req, next) => {
   const admin = `${environment.apiBaseUrl}/v1/admin/`;

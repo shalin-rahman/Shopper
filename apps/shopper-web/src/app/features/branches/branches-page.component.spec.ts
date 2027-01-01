@@ -113,4 +113,18 @@ describe('BranchesPageComponent', () => {
     patch.flush({ ...OTHER, address_en: '3 Ghat' });
     expect(page.editingId()).toBeNull();
   });
+
+  it('keeps the row now being edited open when an earlier save answers', () => {
+    const fixture = TestBed.createComponent(BranchesPageComponent);
+    fixture.detectChanges();
+    http.expectOne('/api/v1/tenant/branches').flush([MAIN, OTHER]);
+    http.match(() => true).forEach((r) => r.flush([]));
+    const page = fixture.componentInstance;
+    page.startEdit(OTHER);
+    page.saveEdit(OTHER);
+    page.startEdit(MAIN);
+    http.expectOne('/api/v1/tenant/branches/b-other').flush(OTHER);
+    expect(page.editingId()).toBe(MAIN.id);
+    http.match(() => true).forEach((r) => r.flush([]));
+  });
 });

@@ -54,4 +54,21 @@ describe('RegisterPageComponent', () => {
     expect(page.pending()).toBeTrue();
     expect(page.createdSubdomain()).toBe('karim');
   });
+
+  it('does not register again once a shop was made', () => {
+    TestBed.configureTestingModule({
+      imports: [RegisterPageComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const fixture = TestBed.createComponent(RegisterPageComponent);
+    const page = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    Object.assign(page, { subdomain: 'karim', companyNameEn: 'Karim', companyNameBn: 'করিম', adminPassword: 'secret-pass', agreed: true });
+    page.submit();
+    http.expectOne((r) => r.url.endsWith('/v1/register')).flush({ status: 'pending', subdomain: 'karim' });
+    fixture.detectChanges();
+    page.submit();
+    http.expectNone((r) => r.url.endsWith('/v1/register'));
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+  });
 });

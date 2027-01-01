@@ -140,7 +140,7 @@ export class CatalogPageComponent implements OnInit {
     this.result.set(null);
     this.saving.set(true);
     this.api
-      .import({ skus, prices, vat_rate_pct: this.vatRate || 0, expense_categories: this.expenseCategories })
+      .import({ skus, prices, vat_rate_pct: this.vatRate ?? Number(this.shop.settings()?.default_vat_rate_pct ?? 0), expense_categories: this.expenseCategories })
       .subscribe({
         next: (result) => {
           this.saving.set(false);

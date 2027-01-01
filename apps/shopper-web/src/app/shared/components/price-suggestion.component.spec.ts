@@ -59,4 +59,30 @@ describe('PriceSuggestionComponent', () => {
     TestBed.resetTestingModule();
     expect(make(PERCENT, 'accountant').el.querySelector('input')).toBeNull();
   });
+
+  it('drops the typed price when the cost or the product changes', () => {
+    const { page, sent, cost } = make(PERCENT);
+    page.agree(true);
+    page.edit(95);
+    cost(100);
+    expect(page.price()).toBe(112.5);
+  });
+
+  it('forgets the agreement when another product is shown', () => {
+    const { page, sent, cost } = make(PERCENT);
+    const fixtureInput = (value: string) => {
+      fixture.componentRef.setInput('current', value);
+      fixture.detectChanges();
+    };
+    const fixture = TestBed.createComponent(PriceSuggestionComponent);
+    const own = fixture.componentInstance;
+    const out: (number | null)[] = [];
+    own.priceChange.subscribe((p) => out.push(p));
+    fixture.componentRef.setInput('cost', 80);
+    fixtureInput('90.00');
+    own.agree(true);
+    own.edit(95);
+    fixtureInput('95.00');
+    expect([own.agreed(), own.price(), out.at(-1)]).toEqual([false, 90, null]);
+  });
 });
