@@ -1333,6 +1333,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `083_payment_previous_status.sql` | `billing_transactions.previous_status`: the shop status a billing payment replaced |
 | `084_invoice_create_request_id.sql` | `invoices.create_request_id`, unique per tenant: a retried new invoice makes no second draft |
 | `085_keep_cost_layers.sql` | An `out` movement leaves the cost layers alone when `shopper.keep_layers` is on: editing only the note of a write-off |
+| `086_layers_taken.sql` | `stock_transactions.layers_taken`: the cost layers an `out` movement took, so changing it puts the goods back where they came from |
 
 ### 5.4 RLS Policies
 

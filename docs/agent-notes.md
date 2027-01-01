@@ -66,6 +66,7 @@ These add to "Rules that broke things before" in AGENTS.md.
 - Web (Angular 21): `provideZoneChangeDetection()` in `main.ts` is needed, the app is not zoneless. `ng update` rewrites templates and `standalone` flags; revert what the upgrade does not need.
 - Web build: two identical inline `styles` strings in one file leak an esbuild context, and `ng build` writes its output but never exits. Use `host: { style: ... }` or make them differ.
 - Playwright stops with ENOSPC on a full disk. `npx ng cache clean` in `apps/shopper-web` frees the build cache.
+- `npm run e2e` fails every test with "Executable doesn't exist" when the Playwright browser cache was cleared: `npx playwright install chromium-headless-shell` in `apps/shopper-web`.
 
 - Every staff sign-in costs one bcrypt check; the platform owner's hash is checked only for that username. A till sync computes dues only for changed customers. Keep both (D50, `scripts/load_check.py`).
 - The nginx error log cannot be reformatted and prints the request line and referrer: signed links have their own `location` with `error_log ... crit`, refused requests log at `info`, and `Referrer-Policy` stays `strict-origin`. A new signed path goes into those locations and the access-log map.
