@@ -20,9 +20,9 @@
 - [ ] Gateway certificates: the Compose gateway now installs `lua-resty-auto-ssl` and starts, but getting a real certificate on a public domain has not been tried (start with `LETSENCRYPT_STAGING=1`). CI runs only `openresty -t`, which does not catch a start failure in `init_by_lua`.
 - [ ] V20 follow-up: check on Render that a visitor cannot set `CF-Connecting-IP` (`docs/DEPLOY.md`, "Render and Neon").
 - [ ] Owner, at the next deploy: set `SECRETS_KEY` on Render (`apps/api/scripts/make_keys.py`), then run `apps/api/scripts/encrypt_secrets.py` once to encrypt the secrets already saved.
-- [ ] V48: Date of reversals when a record is edited (decided, D54: dated as the old entry, edit in the audit log).
-- [ ] V49: Editing stock-ins and write-offs.
-- [ ] V50: Marketplace search, activity reports and CI paths.
+- [ ] Stock movement dates (reproduced 2027-01-01): `issue_draft`, `replace_invoice` and the till sync (`pos.py`) stamp `stock_transactions.created_at` now, not the sale's date. So a corrected invoice stays at its old quantity in the old period's Mushak 6.2.1 book and stock movement report, with the cancel and the new sale on the day of the correction; a till sale synced late is missing from the day it was made and shows on the sync day; and both make the product look sold today in stock ageing. The VAT register and sales report use the sale's date.
+- [ ] Sales report after a cross-period cancel: the old day shows no sale (`sales_count` and `sales_total` 0) but keeps `net_sales` and profit, and the cancel day shows them negative.
+- [ ] Changing the quantity of a write-off puts the goods back as a new cost layer without batch or expiry date (found in V49).
 - [ ] V6: Gate: pilot shop.
 
 ### Waits for something outside
@@ -39,7 +39,7 @@
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. Details in the master plan, "Blocked and deferred".
 
 ## Latest run
-- 2027-01-01: API unit 1018 passed; integration 574 passed, 0 skipped; web 472 unit, 126 e2e, build passes; mobile 311 passed, `flutter analyze` clean.
+- 2027-01-01: API unit 1021 passed; integration 580 passed, 0 skipped; web 472 unit, 126 e2e, build passes; mobile 311 passed, `flutter analyze` clean.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.

@@ -1,6 +1,8 @@
 """Cancel or edit a saved entry, manage categories and change one's own password (D19 to D21, U13)."""
 import asyncio
+import json
 import os
+from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
@@ -82,6 +84,32 @@ async def _net(db, ref_id) -> Decimal:
     return sum((abs(r["net"]) for r in rows), Decimal(0))
 
 
+async def _backdate(db, ref_id) -> date:
+    """Move one entry's journal into an earlier period; returns its date."""
+    await db.execute(
+        "UPDATE tenant_data.ledger_entries SET entry_date = entry_date - 40 WHERE reference_id = $1::uuid", str(ref_id))
+    return await db.fetchval(
+        "SELECT min(entry_date) FROM tenant_data.ledger_entries WHERE reference_id = $1::uuid", str(ref_id))
+
+
+async def _dates(db, ref_id) -> set[date]:
+    rows = await db.fetch(
+        "SELECT DISTINCT entry_date FROM tenant_data.ledger_entries WHERE reference_id = $1::uuid", str(ref_id))
+    return {r["entry_date"] for r in rows}
+
+
+async def _edit_log(db, table, new_id):
+    """The one change-log row an edit writes: old values, new values, who and why."""
+    rows = await db.fetch(
+        "SELECT old_values, new_values, changed_by FROM tenant_data.audit_log"
+        " WHERE table_name = $1 AND record_id = $2::uuid AND new_values ? 'edit_reason'",
+        f"tenant_data.{table}", str(new_id))
+    assert len(rows) == 1 and rows[0]["changed_by"]
+    old, new = json.loads(rows[0]["old_values"]), json.loads(rows[0]["new_values"])
+    assert new["edit_reason"]
+    return old, new
+
+
 async def _no_difference(db, tenant_id):
     assert await check_shop(db, tenant_id) == []
 
@@ -125,6 +153,25 @@ async def test_each_kind_is_edited_by_an_admin(shop):  # noqa: F811
             "SELECT count(*) FROM tenant_data.audit_log WHERE record_id = $1::uuid"
             " AND old_values->>'amount' LIKE '100%' AND new_values->>'amount' LIKE '80%'"
             " AND new_values->>'edit_reason' = 'Typed wrong'", new) == 1, kind
+    await _no_difference(db, tenant_id)
+
+
+async def test_an_edit_reverses_on_the_old_date_and_a_void_today(shop):  # noqa: F811
+    client, db, tenant_id = shop
+    for kind in KINDS:
+        entry = await _money(shop, kind)
+        day = await _backdate(db, entry)
+        edited = await _edit(client, kind, entry)
+        assert edited.status_code == 201, (kind, edited.text)
+        new_id = edited.json()["id"]
+        assert await _dates(db, entry) == {day}, kind
+        old, new = await _edit_log(db, PATHS[kind][1], new_id)
+        assert (Decimal(str(old["amount"])), Decimal(str(new["amount"]))) == (100, 80), kind
+        if kind == "transfer":
+            continue
+        day = await _backdate(db, new_id)
+        assert (await _void(client, kind, new_id)).status_code == 200, kind
+        assert len(await _dates(db, new_id)) == 2, kind
     await _no_difference(db, tenant_id)
 
 
@@ -259,6 +306,7 @@ async def test_an_edited_invoice_leaves_one_live_vat_line(shop):  # noqa: F811
     url = f"{INVOICES}/{invoice['id']}/replace"
     refused = await client.post(url, json=body)
     assert refused.status_code == 409, refused.text
+    day = await _backdate(db, invoice["id"])
 
     made = await client.post(url, json={**body, "move_payments": True})
     assert made.status_code == 201, made.text
@@ -267,6 +315,10 @@ async def test_an_edited_invoice_leaves_one_live_vat_line(shop):  # noqa: F811
     assert new["replaces_id"] == invoice["id"]
     assert _state(new) == ("partially_paid", Decimal(40), Decimal(50))
     assert (await _get(client, invoice["id"]))["status"] == "cancelled"
+    assert await _dates(db, invoice["id"]) == {day}
+    old, new_values = await _edit_log(db, "invoices", new["id"])
+    assert (Decimal(str(old["total_amount"])), Decimal(str(new_values["total_amount"]))) == (
+        Decimal(str(invoice["total_amount"])), 90)
     assert await db.fetchval(
         "SELECT count(*) FROM tenant_data.invoices WHERE tenant_id = $1 AND status <> 'cancelled'", tenant_id) == 1
     await _no_difference(db, tenant_id)
@@ -352,6 +404,7 @@ async def test_a_stock_change_is_edited_by_an_admin(shop):  # noqa: F811
         "SELECT id FROM tenant_data.stock_transactions WHERE product_id = $1::uuid AND quantity IN (5, -5)", product)
     body = {"qty": "3", "reason": "Typed wrong", "request_id": str(uuid4())}
     url = f"{T}/inventory/changes/{change}"
+    day = await _backdate(db, change)
     assert (await client.patch(url, json=body, headers=manager)).status_code == 403
     for _ in range(2):
         edited = await client.patch(url, json=body)
@@ -360,6 +413,9 @@ async def test_a_stock_change_is_edited_by_an_admin(shop):  # noqa: F811
     shown = next(row for row in listed if row["earlier"])
     assert [row["id"] for row in shown["earlier"]] == [str(change)]
     assert str(change) not in [row["id"] for row in listed]
+    assert await _dates(db, change) == {day}
+    old, new = await _edit_log(db, "stock_transactions", shown["id"])
+    assert (abs(Decimal(str(old["quantity"]))), abs(Decimal(str(new["quantity"])))) == (5, 3)
     await _no_difference(db, tenant_id)
 
 

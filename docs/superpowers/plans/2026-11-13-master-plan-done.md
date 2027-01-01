@@ -4372,3 +4372,51 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 **Verify:** `ng test`, `ng build`, `npm run e2e`.
 
 **Done 2027-01-01:** Fixed with tests that failed first (the change-history address was already right). Dropped: the bank account POST `request_id` (the API already refuses a duplicate name with 409). `ng test` 472 passed, build clean, e2e 125 of 126 in the full run; the one (`csp.spec.ts` `/invoices`) passed alone.
+
+
+# V48. Date of reversals when a record is edited
+
+**Needs:** none (D54). **Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `services/voids.py` (`reverse_journal`), callers in `routers/{invoice_payments,accounts,inventory,invoices,procurement}.py`.
+
+**Fact:** the replacement entry keeps the original date; the reversal of the old one is dated today. A 1,000 payment of last month corrected to 900 shows 1,900 last month and -1,000 today; a replaced invoice counts output VAT twice in the old month.
+
+**Decided (D54):** date the reversal as the old entry (`reverse_journal` takes the original `entry_date`, not `shop_today()`). Check first which callers are edits and which are voids or cancellations: D54 is about edits. Make sure every such edit writes the audit log with old and new values and the reason (`note_reason`), and test it; the reversal's ledger rows keep their real `created_at`.
+
+**Done 2027-01-01:** Reproduced with failing tests, then fixed in `services/voids.py` (`edit`) and `replace_invoice`. The audit log already held old and new values and the reason; tests now check it. Cancels stay dated today.
+
+# V49: Editing stock-ins and write-offs
+
+**Needs:** -
+
+**Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `apps/api/routers/inventory.py`, `apps/api/tests/integration/`.
+
+1. Editing a write-off, even only its note, can change the loss and lose batch and expiry (~468): `_undo_change` puts the goods back as a new layer, then FEFO takes another. Restore into the original layers, or leave stock alone when only note or reason changes.
+2. Editing a paid stock-in can move the payment to the default bank (~524): `voids.old_money(..., 'credit')` may pick the STOCK_LOSS line, and a deactivated bank reads as none. Look only at money-account lines and keep the original account.
+3. Editing a delivery entered in packs changes the amount paid and drops pack details (~523): it is recomputed from the rounded piece price. Keep pack quantity and pack cost through the edit (`services/packs.py`).
+
+**Verify:** API unit and integration tests; `scripts/check_books.py` passes after each edit.
+
+**Done 2027-01-01:** Reproduced with failing tests, then fixed in `routers/inventory.py` and migration 085 (`keep_cost_layers`). A note-only edit of a write-off leaves stock, layers and loss alone; a paid stock-in keeps its account and, at an unchanged cost, its money. Stock transactions store no pack columns, so there are no pack details to keep. Tests: `test_stock_edits.py`, `test_migration_085.py`; unit 1021 passed, integration 580 passed, ruff clean. Left open: changing a write-off's quantity still restores the goods as a new layer without batch or expiry (`tasks.md`).
+
+# V50: Marketplace search, activity reports and CI paths
+
+**Needs:** -
+
+**Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `apps/api/routers/marketplace.py`, `apps/api/routers/activity_reports.py`, `.github/workflows/audit.yml`, `.env.example`.
+
+1. Public product search fails with 503 when own-database pools are all busy (marketplace.py ~104): `ask()` does not catch the HTTPException from `get_tenant_pool`. Skip that shop.
+2. Only the first 20 own-database shops by subdomain are searched (~109). Search all with bounded concurrency, or say results are partial and log it.
+3. Purchases report "not received" counts draft orders and ignores the branch filter (activity_reports.py ~98). Drop drafts; label it shop-wide or hide it for a branch.
+4. Expenses by method shows salaries under a blank method (~137). Keep the payment method.
+5. `audit.yml` path filters miss `apps/api/requirements.lock` (lines 8 and 16).
+6. `.env.example` ~63 still says Render creates `REDIS_URL`; `render.yaml` has no Redis.
+
+**Verify:** API unit and integration tests.
+
+**Done 2027-01-01:** all six reproduced and fixed; see the Tracker row. Tests: `test_marketplace_search.py`, `test_activity_reports.py`.

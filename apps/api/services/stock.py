@@ -7,6 +7,7 @@ a trigger keeps products.stock_quantity equal to the sum across branches.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -129,10 +130,12 @@ async def record_movement(
     request_id: UUID | None = None,
     paid_by: str | None = None,
     paid_amount: Decimal | None = None,
+    at: datetime | None = None,
 ) -> Any:
     """Change the branch level, then log the movement. Returns the stock_transactions row.
 
-    The level changes first so a shortage raises 409 before anything is written.
+    The level changes first so a shortage raises 409 before anything is written. `at` dates a movement
+    of an earlier sale like the sale, for the books and reports that read `created_at`.
     """
     await change_stock(conn, ctx, branch_id, product_id, _signed(transaction_type, qty))
     return await conn.fetchrow(
@@ -140,8 +143,8 @@ async def record_movement(
         INSERT INTO tenant_data.stock_transactions (
             tenant_id, branch_id, product_id, transaction_type, quantity, unit_cost,
             reference_type, reference_id, notes, reason_code, request_id, paid_by,
-            paid_amount
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            paid_amount, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14, now()))
         RETURNING *
         """,
         ctx.tenant_id,
@@ -157,6 +160,7 @@ async def record_movement(
         request_id,
         paid_by,
         paid_amount,
+        at,
     )
 
 

@@ -1,7 +1,7 @@
 /** Who runs the platform is not in the code: the API gives it (`GET /v1/platform-info`, from the `OPERATOR_*` settings). */
 export const LEGAL_INFO = {
   /** Date of the texts. Change it when a text changes: each shop's admin is then asked to agree again. */
-  version: '2026-12-28',
+  version: '2027-01-02',
 };
 
 /** An empty detail has not been given: the pages leave it out. */
@@ -15,7 +15,7 @@ export interface PlatformInfo {
   support_hours_bn: string;
 }
 
-/** The owner approved both texts on 2026-12-28. Set to true while a changed text waits for approval; the pages then say so. */
+/** The owner approved both texts on 2026-12-28, and the online-order lines of the privacy page on 2027-01-02. Set to true while a changed text waits for approval; the pages then say so. */
 export const LEGAL_DRAFT: boolean = false;
 
 export type LegalDoc = 'privacy' | 'terms';

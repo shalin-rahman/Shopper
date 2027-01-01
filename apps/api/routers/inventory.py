@@ -465,18 +465,33 @@ class StockChangeEdit(voids.VoidRequest):
     notes: str | None = Field(default=None, max_length=500)
 
 
-async def _undo_change(conn, ctx, old) -> None:
+def _keeps_layers(old, body: StockChangeEdit) -> bool:
+    """A write-off whose quantity stays: the same goods are gone, so no cost layer or batch changes."""
+    return old["transaction_type"] == "out" and body.qty in (None, old["quantity"])
+
+
+async def _undo_change(conn, ctx, old, keep_layers: bool) -> None:
     """Take back a movement made by hand, at the cost it was made at."""
     if old["reference_type"] != "manual" or old["transaction_type"] not in ("in", "out"):
         raise HTTPException(status_code=409, detail="Only a stock change made by hand can be edited")
     if old["transaction_type"] == "out":
         await change_stock(conn, ctx, old["branch_id"], old["product_id"], old["quantity"])
-        await conn.execute(
-            "INSERT INTO tenant_data.cost_layers"
-            " (tenant_id, product_id, transaction_id, quantity_original, quantity_remaining, unit_cost)"
-            " VALUES ($1, $2, $3, $4, $4, $5)",
-            ctx.tenant_id, old["product_id"], old["id"], old["quantity"], old["unit_cost"] or 0,
-        )
+        if keep_layers:
+            return
+        if old["layers_taken"] is not None:
+            # Migration 086: back into the layers it came from, with their batches and expiry dates.
+            await conn.execute(
+                "UPDATE tenant_data.cost_layers n SET quantity_remaining = n.quantity_remaining + t.qty"
+                " FROM jsonb_to_recordset($1::jsonb) AS t(layer uuid, qty numeric) WHERE n.id = t.layer",
+                old["layers_taken"],
+            )
+        else:
+            await conn.execute(
+                "INSERT INTO tenant_data.cost_layers"
+                " (tenant_id, product_id, transaction_id, quantity_original, quantity_remaining, unit_cost)"
+                " VALUES ($1, $2, $3, $4, $4, $5)",
+                ctx.tenant_id, old["product_id"], old["id"], old["quantity"], old["unit_cost"] or 0,
+            )
     else:
         untouched = await conn.fetchval(
             "UPDATE tenant_data.cost_layers SET quantity_remaining = 0"
@@ -506,27 +521,44 @@ async def _save_change(conn, ctx, old, body: StockChangeEdit, auth) -> UUID:
     inward = old["transaction_type"] == "in"
     ref_type = "stock_in" if inward else "stock_out"
     day = await voids.old_date(conn, ref_type, old["id"])
-    unit_cost, paid = None, None
+    unit_cost, paid, account = None, None, None
+    keep_layers = _keeps_layers(old, body)
     if inward:
         unit_cost = old["unit_cost"] if body.unit_cost is None else body.unit_cost
+    elif keep_layers:
+        unit_cost = old["unit_cost"]
     by = old["paid_by"] if inward else None
     if by not in (None, "owner"):
         if not unit_cost:
             raise HTTPException(status_code=422, detail="Goods that were paid for need a unit cost")
-        if body.qty is None and body.unit_cost is None:
-            paid = old["paid_amount"] or await conn.fetchval(
-                "SELECT sum(credit) FROM tenant_data.ledger_entries"
-                " WHERE reference_type = $1 AND reference_id = $2 AND account_code <> ALL($3::text[])",
-                ref_type, old["id"], [INVENTORY, STOCK_LOSS],
-            )
+        # The account and the sum of the old journal. A rounding line (inventory, stock loss) is not money.
+        line = await conn.fetchrow(
+            "SELECT account_code, sum(credit) AS paid FROM tenant_data.ledger_entries"
+            " WHERE reference_type = $1 AND reference_id = $2 AND credit > 0 AND account_code <> ALL($3::text[])"
+            " GROUP BY account_code",
+            ref_type, old["id"], [INVENTORY, STOCK_LOSS],
+        )
+        account = line and line["account_code"]
+        before = old["paid_amount"] or (line and line["paid"])
+        decimals = (await shop_rounding(conn, ctx.tenant_id)).purchase_line
+        if before and same_qty(unit_cost, old["unit_cost"]):
+            # Not qty x unit_cost: the piece cost of a pack is rounded, and what was paid is not.
+            paid = before if qty == old["quantity"] else line_money(qty, before / old["quantity"], decimals)
         else:
-            paid = line_money(qty, unit_cost, (await shop_rounding(conn, ctx.tenant_id)).purchase_line)
-    bank, _ = await voids.old_money(conn, ref_type, old["id"], "credit")
+            paid = line_money(qty, unit_cost, decimals)
+    if keep_layers:
+        # Migration 085: this movement takes nothing from the cost layers.
+        await conn.execute("SELECT set_config('shopper.keep_layers', 'on', true)")
     tx = await record_movement(
         conn, ctx, old["branch_id"], old["product_id"], old["transaction_type"], qty, "manual", None,
         values["notes"] or None, unit_cost=unit_cost, reason_code=old["reason_code"], paid_by=by,
         paid_amount=paid if by == "cash" else None,
     )
+    if keep_layers:
+        await conn.execute("SELECT set_config('shopper.keep_layers', 'off', true)")
+        await conn.execute(
+            "UPDATE tenant_data.stock_transactions SET layers_taken = $2::jsonb WHERE id = $1",
+            tx["id"], old["layers_taken"])
     await conn.execute("UPDATE tenant_data.stock_transactions SET created_at = $2 WHERE id = $1", tx["id"], old["created_at"])
     if inward:
         await conn.execute(
@@ -538,7 +570,8 @@ async def _save_change(conn, ctx, old, body: StockChangeEdit, auth) -> UUID:
     if by not in (None, "owner"):
         await post_receipt(
             conn, ctx, ref_type=ref_type, ref_id=tx["id"],
-            against=await money_account_for(conn, ctx, by, bank), paid=paid, value=qty * unit_cost,
+            # The original account, even one switched off since.
+            against=account or await money_account_for(conn, ctx, by, None), paid=paid, value=qty * unit_cost,
             text=f"{sku}: received ({by})", branch_id=old["branch_id"], created_by=staff, entry_date=day,
         )
     else:
@@ -569,7 +602,7 @@ async def edit_stock_change(ctx: TenantCtxDep, tx_id: UUID, body: StockChangeEdi
             new = await voids.edit(
                 voids.Joined(ctx, conn), "stock_transactions", tx_id, auth, body,
                 ref_type=ref.get("type", "stock_in"), save=save,
-                undo=lambda c, old: _undo_change(c, ctx, old),
+                undo=lambda c, old: _undo_change(c, ctx, old, _keeps_layers(old, body)),
             )
     except asyncpg.UniqueViolationError:
         raise request_id_used()

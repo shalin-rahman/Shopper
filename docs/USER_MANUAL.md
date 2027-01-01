@@ -96,7 +96,7 @@ To stop selling a product, **Deactivate** it.
 | Receive more money | **Take payment** (Cash, bKash, Nagad, Rocket, Bank or Card) |
 | Take goods back | **Return**: choose product, quantity and reason |
 | Give money back | **Refund** |
-| Fix a wrong invoice | Correct it and **Save correction**. The old one is cancelled and a new number is made. |
+| Fix a wrong invoice | Correct it and **Save correction**. The old one is cancelled and a new number is made. The correction counts on the old invoice's date. |
 | Stop an invoice | **Cancel invoice**. A till sale stops counting on the phone when you pull down on its home screen (or at its next product refresh). |
 | Send a pay link | **Copy pay link** or the QR code |
 
@@ -202,6 +202,8 @@ Open **Reports**, pick a report, choose the start and end dates, press **Apply**
 | Stock | Stock value, movements, age, losses and gifts |
 | Money | Profit and loss, balance sheet, cash book, dues, collections, expenses |
 | VAT | VAT register (Mushak 6.3), Mushak 6.1, 6.2.1, 6.10 |
+
+In the sales report, **Sold** leaves out cancelled invoices. **Net sales** and **Profit** follow the books: they count the sale on its own day and take it back on the day it was cancelled, so the two can differ.
 
 If your prices already have VAT in them, an admin turns on **Settings > Prices include VAT** before selling: the bill then shows the VAT inside the price and does not add it. Past bills do not change. Update every phone first.
 

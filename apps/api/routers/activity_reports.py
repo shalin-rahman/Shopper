@@ -98,13 +98,14 @@ async def purchases(
         waiting = await conn.fetchval(
             f"""SELECT COALESCE(SUM(total_amount - COALESCE(received_total, 0)), 0)
                 FROM tenant_data.purchase_orders
-                WHERE status IN ('draft', 'sent', 'partially_received') AND NOT is_opening AND {_PERIOD.format(at="created_at")}""",
+                WHERE status IN ('sent', 'partially_received') AND NOT is_opening AND {_PERIOD.format(at="created_at")}""",
             date_from, date_to,
         )
     columns = _columns("label:text", "qty:qty", "value:money", "other_cost:money", "vat:money",
                        "returned_qty:qty", "returns:money", "net:money")
     totals = {name: _sum(rows, name) for name in ("value", "other_cost", "vat", "returns", "net")}
-    totals["not_received"] = waiting
+    if branch_id is None:  # an order has no branch until it is received
+        totals["not_received"] = waiting
     if format != "json":
         lines = _cells(rows, columns)
         lines.append(["Total", None, *(totals[name] for name in ("value", "other_cost", "vat")), None,
@@ -134,9 +135,9 @@ _EXPENSE_SQL = """
         SELECT date, category, branch_id, amount, description, method, payee, created_at
         FROM kept WHERE $4 OR paid_staff_id IS NULL
         UNION ALL
-        SELECT date, category, branch_id, SUM(amount), 'Salary', NULL, NULL, MAX(created_at)
+        SELECT date, category, branch_id, SUM(amount), 'Salary', method, NULL, MAX(created_at)
         FROM kept WHERE NOT $4 AND paid_staff_id IS NOT NULL
-        GROUP BY date, category_id, category, branch_id
+        GROUP BY date, category_id, category, branch_id, method
     )
     SELECT s.date, s.category, b.name AS branch, s.method, s.payee, s.description, s.amount
     FROM seen s LEFT JOIN tenant_data.branches b ON b.id = s.branch_id

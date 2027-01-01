@@ -13,8 +13,7 @@ from schemas import StorefrontProductListResponse, StorefrontProductOut
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/marketplace", tags=["marketplace"])
 
-# Shops with their own database are asked one by one, so a search asks only so many.
-MAX_OWN_DATABASE_SHOPS = 20
+# Shops with their own database are asked one by one, only this many at once.
 OWN_DATABASE_AT_ONCE = 5
 
 def _pool(request: Request) -> asyncpg.Pool:
@@ -105,8 +104,13 @@ async def global_product_search(
                     # One shop's database must not stop the search for all the others.
                     logger.exception("Marketplace search skipped shop %s", shop["subdomain"])
                     return 0, []
+                except HTTPException as exc:
+                    if exc.status_code != 503:  # 503: no database pool is free for this shop
+                        raise
+                    logger.warning("Marketplace search skipped busy shop %s", shop["subdomain"])
+                    return 0, []
 
-        open_shops = [s for s in moved if s["open"]][:MAX_OWN_DATABASE_SHOPS]
+        open_shops = [s for s in moved if s["open"]]
         for count, found in await asyncio.gather(*(ask(shop) for shop in open_shops)):
             total += count
             rows.extend(found)

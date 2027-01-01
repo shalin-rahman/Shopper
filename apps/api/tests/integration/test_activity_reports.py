@@ -183,6 +183,23 @@ async def test_salaries_are_one_line_for_a_manager(shop):  # noqa: F811
     report = await _get(client, "expenses")
     assert "Karim" not in str(report) and D(report["totals"]["amount"]) == 700
     assert [row["description"] for row in report["rows"]] == ["Salary"]
+    by_method = await _get(client, "expenses", by="method")
+    assert [group["label"] for group in by_method["groups"]] == ["cash"]
+
+
+async def test_not_received_leaves_out_drafts_and_is_shop_wide(shop):  # noqa: F811
+    client, db, tenant = shop
+    product = await _product(client)
+    supplier = await _supplier(client)
+    order = await _made(client, "/procurement/po", {"supplier_id": supplier, "po_no": "NR-1", "lines": [
+        {"product_id": product, "qty": "2", "unit_cost": "50"}]})
+    assert D((await _get(client, "purchases"))["totals"]["not_received"]) == 0
+
+    await db.execute("UPDATE tenant_data.purchase_orders SET status = 'sent' WHERE id = $1::text::uuid", order["id"])
+    assert D((await _get(client, "purchases"))["totals"]["not_received"]) == 100
+
+    branch = await db.fetchval("SELECT id FROM tenant_data.branches WHERE tenant_id = $1 LIMIT 1", tenant)
+    assert "not_received" not in (await _get(client, "purchases", branch_id=str(branch)))["totals"]
 
 
 async def test_the_cash_book_names_the_invoice_and_the_person(shop):  # noqa: F811

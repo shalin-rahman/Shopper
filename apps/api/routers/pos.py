@@ -649,7 +649,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
 
                         await record_movement(
                             conn, ctx, branch_id, item.product_id, "out", item.quantity,
-                            "sale", invoice_id, f"POS Sale: {invoice_no}",
+                            "sale", invoice_id, f"POS Sale: {invoice_no}", at=made_at,
                         )
 
                         await conn.execute(

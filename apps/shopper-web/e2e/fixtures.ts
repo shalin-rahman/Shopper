@@ -2,7 +2,7 @@ import { test as base, expect } from '@playwright/test';
 
 /** Same shape as the DTO in settings-page.component.spec.ts, with every module on so all pages open. */
 export const SETTINGS = {
-  terms_version: '2026-12-28',
+  terms_version: '2027-01-02',
   tenant_id: 't1',
   theme_id: 'default',
   default_language: 'en',

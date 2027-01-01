@@ -48,8 +48,8 @@ async def mark(conn, ctx, table: str, row_id: UUID, auth, body: VoidRequest) -> 
     )
 
 
-async def reverse_journal(conn, ctx, ref_type: str, ref_id: UUID, staff_id) -> None:
-    """Post the entry's own lines with debit and credit swapped, dated today. Ledger last."""
+async def reverse_journal(conn, ctx, ref_type: str, ref_id: UUID, staff_id, entry_date=None) -> None:
+    """Post the entry's own lines with debit and credit swapped, dated today unless given. Ledger last."""
     lines = await conn.fetch(
         "SELECT account_code, debit, credit, description, branch_id FROM tenant_data.ledger_entries"
         " WHERE reference_type = $1 AND reference_id = $2",
@@ -58,7 +58,7 @@ async def reverse_journal(conn, ctx, ref_type: str, ref_id: UUID, staff_id) -> N
     if not lines:
         return
     await ledger.post(
-        conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=shop_today(), created_by=staff_id,
+        conn, ctx, ref_type=ref_type, ref_id=ref_id, entry_date=entry_date or shop_today(), created_by=staff_id,
         lines=[
             (line["account_code"], line["credit"], line["debit"], line["description"], line["branch_id"])
             for line in lines
@@ -169,7 +169,8 @@ async def edit(ctx, table: str, row_id: UUID, auth, body: VoidRequest, *, ref_ty
             await undo(conn, old)
         new_id = await save(Joined(ctx, conn), conn, old)
         await note_replaced(conn, ctx, table, old, new_id, auth, body.reason)
-        await reverse_journal(conn, ctx, ref_type, row_id, auth["uid"])
+        # D54: a correction stays in the old entry's period; a void is dated today.
+        await reverse_journal(conn, ctx, ref_type, row_id, auth["uid"], await old_date(conn, ref_type, row_id))
         return await conn.fetchrow(f"SELECT * FROM tenant_data.{table} WHERE id = $1", new_id)
 
 

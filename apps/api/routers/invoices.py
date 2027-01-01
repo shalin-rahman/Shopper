@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from uuid import UUID
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 import asyncpg
@@ -550,11 +550,11 @@ async def _check_credit(conn, invoice, body: InvoiceIssue, moved: Decimal) -> bo
 
 async def issue_draft(
     conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, branch, day: date | None = None,
-    moved: Decimal = Decimal("0"),
+    moved: Decimal = Decimal("0"), at: datetime | None = None,
 ) -> InvoiceOut:
     """The whole of one issue, with its payment if there is one, in the caller's transaction.
 
-    A copy that replaces an invoice keeps its `day`; `moved` is the money that comes over with it.
+    A copy that replaces an invoice keeps its `day`, and `at` for its stock movements; `moved` is the money that comes over with it.
     """
     invoice = await _lock_invoice(conn, id)
     if invoice["status"] != "draft":
@@ -609,7 +609,7 @@ async def issue_draft(
             continue
         await record_movement(
             conn, ctx, branch_id, line["product_id"], "out", Decimal(str(line["qty"])),
-            "sale", id, f"Invoice issued: {invoice['invoice_no']}",
+            "sale", id, f"Invoice issued: {invoice['invoice_no']}", at=at,
         )
 
     if buyer:
@@ -783,10 +783,17 @@ async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, aut
             number = body.invoice_no.strip() or await _next_invoice_no(conn, ctx.tenant_id)
             day = await voids.old_date(conn, "sale", id)
             text = f"Invoice replaced: {old['invoice_no']}"
+            # Both sides move when the goods first left, so that period holds the corrected quantity. A
+            # microsecond apart keeps the book in order: sale, cancel, new sale.
+            left = await conn.fetchval(
+                "SELECT min(created_at) FROM tenant_data.stock_transactions"
+                " WHERE reference_type = 'sale' AND reference_id = $1", id,
+            )
+            back_at, again_at = (left and left + timedelta(microseconds=n) for n in (1, 2))
             for line in sorted((l for l in lines if l["product_id"]), key=lambda l: l["product_id"]):
                 await _restock_at_sale_cost(
                     conn, ctx, id, line["product_id"], Decimal(str(line["qty"])), "sale_cancel", id, text,
-                    branch_id=old["branch_id"],
+                    branch_id=old["branch_id"], at=back_at,
                 )
             # Dated like the sale, so that period's register holds one live line.
             await _write_sales_vat_lines(conn, ctx, old, lines, Decimal("-1"), day)
@@ -814,7 +821,7 @@ async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, aut
                 " FROM tenant_data.invoices o WHERE n.id = $1 AND o.id = $2", draft.id, id,
             )
             await issue_draft(
-                conn, joined, draft.id, InvoiceIssue(over_limit=body.over_limit), auth, branch, day, moved
+                conn, joined, draft.id, InvoiceIssue(over_limit=body.over_limit), auth, branch, day, moved, again_at
             )
             await conn.execute(
                 "UPDATE tenant_data.invoice_settlements SET invoice_id = $2"
@@ -825,7 +832,7 @@ async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, aut
             )
             await post_sale(
                 conn, ctx, ref_type="sale_cancel", ref_id=id, total=old["total_amount"], vat=_lines_vat(lines),
-                entry_date=shop_today(), movements="sale_cancel", text=text,
+                entry_date=day, movements="sale_cancel", text=text,
                 branch_id=old["branch_id"], created_by=auth["uid"], back=True,
             )
             await voids.note_reason(conn, ctx, "invoices", old, draft.id, auth, body.reason)

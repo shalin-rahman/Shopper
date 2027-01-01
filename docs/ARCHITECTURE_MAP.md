@@ -476,7 +476,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/error_reports.py`, `routers/error_reports.py` | error cleaning and storing | `POST /v1/tenant/errors` (`StaffDep`), `GET /v1/admin/errors`, `POST /v1/admin/errors/{id}/done` |
 | `routers/platform_info.py`, `schemas/platform_info.py` | `platform_info` | `GET /v1/platform-info`, without signing in: the seven `OPERATOR_*` settings and nothing else. The web's legal pages show them |
 | `services/party.py` | `CUSTOMER`, `SUPPLIER`, `parties_with_dues`, `lock_customers`, `credit_exceeded`, `set_opening_due`, `read_statement` | What a customer or supplier owes or is owed, credit limit, opening dues, statement |
-| `services/voids.py` | the `/void` and edit routes use it | Cancel or replace a saved money entry: reversed journal, `replaces_id`, one request counted once |
+| `services/voids.py` | the `/void` and edit routes use it | Cancel or replace a saved money entry: reversed journal (dated today for a cancel, as the old entry for an edit), `replaces_id`, one request counted once |
 | `services/sales_report.py` | `shares`, `sales_by`, `daily_income`, `due_ages` | Sales in groups from the ledger's amounts, and customer dues by age |
 | `services/purchase_sale_book.py` | the `/mushak-6-2-1` report | Opening stock, purchases, sales and closing stock per product (Mushak 6.2.1) |
 | `services/report_files.py` | `send` and the report translations | Every report as an Excel or PDF file with the shop's name, in English or Bangla |
@@ -1332,6 +1332,7 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `082_invoice_advances.sql` | `invoice_advances` (RLS, audited, shift), settlement source `advance` |
 | `083_payment_previous_status.sql` | `billing_transactions.previous_status`: the shop status a billing payment replaced |
 | `084_invoice_create_request_id.sql` | `invoices.create_request_id`, unique per tenant: a retried new invoice makes no second draft |
+| `085_keep_cost_layers.sql` | An `out` movement leaves the cost layers alone when `shopper.keep_layers` is on: editing only the note of a write-off |
 
 ### 5.4 RLS Policies
 

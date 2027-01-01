@@ -765,7 +765,7 @@
       },
       "data": {
         "title": "What is stored",
-        "body": "For a shop: its name, address, phone, email, BIN and settings.\nFor its staff: name, user name, role, and the password in a form that cannot be read back.\nFor its customers and suppliers, only what the shop enters: name, phone, email, address, and BIN, NID or TIN.\nThe shop's products, stock, sales, purchases, payments and expenses, and a log of changes.\nReports of errors in the app: which part failed, when and in which shop. Emails, numbers, quoted text and web addresses are removed first. A report is deleted 90 days after the error was last seen.\nAfter a wrong password: the network address and a scrambled form of the user name, for about two hours, to stop password guessing.\nBoth are cleaned up when the next such entry comes in, so they can stay a little longer."
+        "body": "For a shop: its name, address, phone, email, BIN and settings.\nFor its staff: name, user name, role, and the password in a form that cannot be read back.\nFor its customers and suppliers, only what the shop enters: name, phone, email, address, and BIN, NID or TIN.\nWhen a shop takes orders on its public page: the buyer's name, phone, address and note, and what was ordered. The shop's staff see them, as can the platform owner. An accepted order's details are copied to the bill.\nThe shop's products, stock, sales, purchases, payments and expenses, and a log of changes.\nReports of errors in the app: which part failed, when and in which shop. Emails, numbers, quoted text and web addresses are removed first. A report is deleted 90 days after the error was last seen.\nAfter a wrong password: the network address and a scrambled form of the user name, for about two hours, to stop password guessing.\nBoth are cleaned up when the next such entry comes in, so they can stay a little longer."
       },
       "use": {
         "title": "What it is used for",
@@ -1243,7 +1243,7 @@
     "sales": {
       "beforeReturns": "Sales before returns",
       "afterReturns": "Sales after returns",
-      "hint": "Prices include VAT. VAT is what is left after returns. Choose a day to see its invoices. Still due is what is owed now on that day's sales.",
+      "hint": "Prices include VAT. VAT is what is left after returns. Choose a day to see its invoices. Still due is what is owed now on that day's sales. Sold leaves out cancelled invoices. Net sales and profit follow the books: they count the sale on its own day and take it back on the day it was cancelled.",
       "total": "Total",
       "sales_count": "Sales",
       "sales_total": "Sold",

@@ -1,7 +1,7 @@
 """Invoice helpers used by more than one invoice router: totals, VAT lines, restock, refunds, reading."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
@@ -147,7 +147,7 @@ async def _write_sales_vat_lines(conn, ctx, invoice, lines, sign: Decimal, day: 
 async def _restock_at_sale_cost(
     conn, ctx, invoice_id: UUID, product_id: UUID, qty: Decimal,
     reference_type: str, reference_id: UUID, notes: str,
-    branch_id: UUID | None = None,
+    branch_id: UUID | None = None, at: datetime | None = None,
 ) -> None:
     """Put goods back at the cost they left at.
 
@@ -186,7 +186,7 @@ async def _restock_at_sale_cost(
     ) or await main_branch_id(conn)
     await record_movement(
         conn, ctx, branch_id, product_id, "in", qty, reference_type, reference_id, notes,
-        unit_cost=Decimal(str(unit_cost or 0)),
+        unit_cost=Decimal(str(unit_cost or 0)), at=at,
     )
 
 
