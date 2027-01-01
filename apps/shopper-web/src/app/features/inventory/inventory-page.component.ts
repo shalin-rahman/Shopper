@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ViewChild } from '@angular/core';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { usesVatForm } from '../../core/tenant/vat-forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -92,7 +92,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
             </datalist>
           </div>
           @if (formMode() === 'receive') {
-            <app-pack-select [productId]="chosen()?.id" [unit]="chosen()?.unit ?? ''" (packChange)="pack = $event" />
+            <app-pack-select [productId]="chosen()?.id" [unit]="chosen()?.unit ?? ''" (packChange)="choosePack($event)" />
           }
           <div>
             <label for="inventory-qty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
@@ -299,6 +299,8 @@ export class InventoryPageComponent implements OnInit {
   notice = signal<{ text: string; error: boolean } | null>(null);
   stats = signal({ damaged: 0, gifts_out: 0, expired: 0, gifts_in: 0 });
 
+  @ViewChild(ExpiryPanelComponent) private expiry?: ExpiryPanelComponent;
+
   sku = '';
   batchNo = '';
   expiryDate = '';
@@ -416,11 +418,17 @@ export class InventoryPageComponent implements OnInit {
     return this.receiveType === 'receive' || this.receiveType === 'in';
   }
 
+  /** A pack's cost must not stay behind as the cost of another pack or of one piece. */
+  choosePack(pack: Pack | null): void {
+    if (this.pack && this.pack.id !== pack?.id) this.unitCost = null;
+    this.pack = pack;
+  }
+
   toggleMode(mode: InventoryFormMode) {
     this.paidBy = 'owner';
     this.bankAccount = null;
     this.chooseSupplier(null);
-    this.pack = null;
+    this.choosePack(null);
     this.newPrice = null;
     this.notice.set(null);
     this.requestId = newRequestId();
@@ -495,6 +503,7 @@ export class InventoryPageComponent implements OnInit {
         this.notes = '';
         this.notice.set({ text: this.i18n.translate('inventory.saved'), error: false });
         this.loadAll();
+        this.expiry?.reload();
       },
       error: (err: unknown) => {
         this.saving.set(false);

@@ -97,7 +97,7 @@ export interface ReceiveRow {
       }
       <div class="flex flex-wrap gap-3">
         <app-shopper-button type="submit" variant="primary" [loading]="saving()">{{ 'procurement.receive' | transloco }}</app-shopper-button>
-        <app-shopper-button variant="outline" (btnClick)="closed.emit()">{{ 'branches.cancel' | transloco }}</app-shopper-button>
+        <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="closed.emit()">{{ 'branches.cancel' | transloco }}</app-shopper-button>
       </div>
     </form>
   `,

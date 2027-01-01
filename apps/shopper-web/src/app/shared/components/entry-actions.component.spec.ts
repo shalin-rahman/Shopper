@@ -38,6 +38,17 @@ describe('EntryActionsComponent', () => {
     expect(req.request.body.request_id).toBeTruthy();
   });
 
+  it('says so when a number is emptied, and sends nothing', () => {
+    const { part, http } = open('admin');
+    part.open('edit');
+    part.values['amount'] = null;
+    part.values['payee'] = 'Rahim';
+    part.reason = 'wrong sum';
+    part.submit();
+    http.expectNone('/x/e1');
+    expect(part.error()).toBeTruthy();
+  });
+
   it('sends only what an admin changed', () => {
     const { part, http } = open('admin');
     part.open('edit');
@@ -55,5 +66,21 @@ describe('EntryActionsComponent', () => {
     const folded = foldEdited(rows);
     expect(folded.map((r) => r.id)).toEqual(['c']);
     expect(folded[0].earlier.map((r) => r.id)).toEqual(['b', 'a']);
+  });
+
+  it('takes a new id when the values change after a failure', () => {
+    const { part, http } = open('admin');
+    part.open('edit');
+    part.reason = 'wrong sum';
+    const send = (amount: number) => {
+      part.values['amount'] = amount;
+      part.submit();
+      const req = http.expectOne('/x/e1');
+      req.flush({}, { status: 503, statusText: 'x' });
+      return req.request.body.request_id;
+    };
+    const first = send(550);
+    expect(send(550)).toBe(first);
+    expect(send(600)).not.toBe(first);
   });
 });

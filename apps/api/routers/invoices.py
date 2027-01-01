@@ -91,7 +91,7 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
 
 async def _create_invoice(
     ctx: TenantCtxDep, body: InvoiceCreate, auth: dict, branch: BranchDep, prices_include_vat: bool | None = None,
-    kept_buyer: dict | None = None,
+    kept_buyer: dict | None = None, retried: bool = False,
 ):
     """`prices_include_vat` None means as the shop is set now."""
     customer_id = body.customer_id
@@ -107,6 +107,13 @@ async def _create_invoice(
             # An inclusive bill keeps its discount before VAT, like its lines.
             discount = subtotal + total_vat - exact
             total_amount, rounding = round_bill(exact, decimals.bill_total)
+            if body.request_id:
+                done = await conn.fetchrow(
+                    "SELECT * FROM tenant_data.invoices WHERE tenant_id = $1 AND create_request_id = $2",
+                    ctx.tenant_id, body.request_id,
+                )
+                if done:
+                    return await _created_before(conn, done, body, processed_lines, total_amount)
             invoice_no = body.invoice_no.strip() or await _next_invoice_no(conn, ctx.tenant_id)
 
             if body.customer_data and not customer_id:
@@ -186,8 +193,8 @@ async def _create_invoice(
                 INSERT INTO tenant_data.invoices (
                     tenant_id, branch_id, customer_id, invoice_no, subtotal, discount, total_vat,
                     total_amount, amount_paid, balance_due, status, notes, created_by, rounding,
-                    delivery_address, delivered_by, salesperson_id, terms, prices_include_vat
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9, $10, $11, $12, $13, $14, $15, $16)
+                    delivery_address, delivered_by, salesperson_id, terms, prices_include_vat, create_request_id
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, 'draft', $9, $10, $11, $12, $13, $14, $15, $16, $17)
                 RETURNING *
                 """,
                 ctx.tenant_id,
@@ -206,6 +213,7 @@ async def _create_invoice(
                 body.salesperson_id,
                 terms,
                 inclusive,
+                body.request_id,
             )
 
             line_rows = []
@@ -234,9 +242,33 @@ async def _create_invoice(
                 )
                 line_rows.append(lr)
     except asyncpg.exceptions.UniqueViolationError:
+        # An equal request may have got in at the same moment: the second run answers from its draft.
+        if body.request_id and not retried:
+            return await _create_invoice(ctx, body, auth, branch, prices_include_vat, kept_buyer, retried=True)
         raise HTTPException(status_code=409, detail="Invoice number already exists")
 
     return _row_to_out(invoice_row, line_rows)
+
+
+async def _created_before(conn, invoice, body: InvoiceCreate, processed_lines: list, total_amount: Decimal):
+    """The draft this request id already made, refused when the request is not the same one."""
+    lines = await conn.fetch("SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1", invoice["id"])
+
+    def told(product_id, description, pack_id, qty):
+        return (str(product_id or ""), description, str(pack_id or ""), Decimal(str(qty)))
+
+    sent = [told(p["product_id"], p["description"], line.pack_id, line.pack_qty if line.pack_id else p["qty"])
+            for line, p in zip(body.lines, processed_lines, strict=True)]
+    saved = [told(r["product_id"], r["description"], r["pack_id"], r["pack_qty"] if r["pack_id"] else r["qty"])
+             for r in lines]
+    if (
+        Decimal(str(invoice["total_amount"])) != total_amount
+        or (body.customer_id and invoice["customer_id"] != body.customer_id)
+        or (body.invoice_no.strip() and invoice["invoice_no"] != body.invoice_no.strip())
+        or sorted(sent) != sorted(saved)
+    ):
+        raise request_id_used()
+    return _row_to_out(invoice, lines)
 
 
 @router.get("", response_model=list[InvoiceOut])

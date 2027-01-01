@@ -72,6 +72,19 @@ void main() {
     expect(find.textContaining('waiting on this phone: 2. A manager must sign in'), findsOneWidget);
   });
 
+  testWidgets('a stock change the server did not accept is told of', (tester) async {
+    final database = createTestDatabase();
+    addTearDown(database.close);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: RefusedAdjustmentsNotice(database: database)),
+    ));
+    database.rejectedAdjustments.value = {'a'};
+    await tester.pump();
+    expect(find.textContaining('did not accept these stock changes: 1'), findsOneWidget);
+  });
+
   testWidgets('pull to refresh downloads, then counts again', (tester) async {
     var downloads = 0;
     await tester.pumpWidget(MaterialApp(

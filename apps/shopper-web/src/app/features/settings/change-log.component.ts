@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
+import { Subscription } from 'rxjs';
 
 import { LocaleService } from '../../core/i18n/locale.service';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
@@ -127,6 +128,7 @@ export class ChangeLogComponent implements OnInit {
   readonly kinds = KINDS;
   readonly actions = ACTIONS;
   readonly size = CHANGE_PAGE;
+  private reading?: Subscription;
 
   staff = signal<{ id: string; full_name?: string; username: string }[]>([]);
   items = signal<Entry[]>([]);
@@ -157,7 +159,8 @@ export class ChangeLogComponent implements OnInit {
       if (value) params = params.set(key, value);
     }
     this.failed.set(false);
-    this.http.get<{ total: number; items: Entry[] }>('/api/v1/tenant/audit', { params }).subscribe({
+    this.reading?.unsubscribe();
+    this.reading = this.http.get<{ total: number; items: Entry[] }>('/api/v1/tenant/audit', { params }).subscribe({
       next: (res) => {
         this.page.set(page);
         this.total.set(res.total);

@@ -34,4 +34,11 @@ describe('AppComponent', () => {
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
   });
+
+  it('closes the change-password panel on logout', () => {
+    const app = TestBed.createComponent(AppComponent).componentInstance;
+    app.changingPassword = true;
+    app.logout();
+    expect(app.changingPassword).toBeFalse();
+  });
 });

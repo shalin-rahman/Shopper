@@ -83,7 +83,7 @@ const blank = () => ({
             <label class="text-xs font-bold text-shopper-muted">{{ 'expenses.cols.category' | transloco }}
               <select [(ngModel)]="form.category_id" name="category_id" class="mt-1 w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
                 <option value="">—</option>
-                @for (cat of categories; track cat.id) {
+                @for (cat of options(); track cat.id) {
                   <option [value]="cat.id">{{ locale.activeLang() === 'bn' ? cat.name_bn : cat.name_en }}</option>
                 }
               </select>
@@ -153,7 +153,12 @@ export class ExpenseTemplatesComponent implements OnInit {
     this.http.get<ExpenseTemplate[]>(`${this.base}/due`).subscribe({
       next: (rows) => {
         const due = Array.isArray(rows) ? rows : [];
-        this.amounts = Object.fromEntries(due.map((t) => [t.id, Number(t.amount)]));
+        const before = new Map(this.due().map((t) => [t.id, Number(t.amount)]));
+        // An amount typed over the template's own stays through a reload.
+        this.amounts = Object.fromEntries(due.map((t) => {
+          const typed = before.has(t.id) && this.amounts[t.id] !== before.get(t.id);
+          return [t.id, typed ? this.amounts[t.id] : Number(t.amount)];
+        }));
         this.due.set(due);
       },
       error: () => this.error.set(this.i18n.translate('expenses.loadFailed')),
@@ -166,6 +171,11 @@ export class ExpenseTemplatesComponent implements OnInit {
       next: (rows) => this.all.set(Array.isArray(rows) ? rows : []),
       error: () => this.error.set(this.i18n.translate('expenses.loadFailed')),
     });
+  }
+
+  options(): any[] {
+    // A switched-off category takes no new cost, but the one a cost already has stays shown.
+    return this.categories.filter((c) => c.is_active !== false || c.id === this.form.category_id);
   }
 
   name(t: ExpenseTemplate): string {

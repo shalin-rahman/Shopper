@@ -325,6 +325,25 @@ void main() {
     await checked.close();
   });
 
+  test('one check of the server waits for the one before it', () async {
+    var asked = 0;
+    final answer = Completer<bool>();
+    final checked = checking(() {
+      asked++;
+      return answer.future;
+    });
+    checked.serverUnreachable.value = false;
+    await storeSale('a');
+    when(() => api.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+        .thenAnswer((_) async => const Left(NetworkFailure(kNoConnectionMessage)));
+    checked.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    await settle();
+    expect(asked, 1);
+    answer.complete(false);
+    await checked.close();
+  });
+
   test('with nothing to send, a server that does not answer is still noticed', () async {
     var asked = 0;
     var up = false;

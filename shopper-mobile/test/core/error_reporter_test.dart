@@ -103,6 +103,17 @@ void main() {
     expect(sent, isEmpty);
   });
 
+  test('a report kept before any shop was set is sent', () async {
+    await preferences.clearTenantContext();
+    await preferences.setLastTenantCode(null);
+    final shared = await SharedPreferences.getInstance();
+    await shared.setStringList('error_reports', [json.encode({'message': 'old'})]);
+    await preferences.setTenantCode('demo');
+    await preferences.saveAuthToken(AuthToken(accessToken: 'token', expiresAt: DateTime.now().add(const Duration(hours: 1))));
+    await reporter.flush();
+    expect(sent.single['message'], 'old');
+  });
+
   test('reports the version in pubspec.yaml', () {
     expect(File('pubspec.yaml').readAsStringSync(), contains('version: $kAppVersion+'));
   });

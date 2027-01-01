@@ -119,7 +119,7 @@ export const EXPENSE_PAGE = 50;
 
       <app-expense-categories class="block" [categories]="categories()" (changed)="loadData()" />
 
-      <app-expense-templates class="block" [categories]="activeCategories()" (recorded)="loadExpenses()" />
+      <app-expense-templates class="block" [categories]="categories()" (recorded)="loadExpenses()" />
 
       <app-date-range class="block" [range]="range()" (rangeChange)="setRange($event)" />
 
@@ -164,7 +164,7 @@ export const EXPENSE_PAGE = 50;
                       <input #pick type="file" accept="image/*" class="sr-only" (change)="addReceipt(row.id, pick)" />
                     </label>
                   }
-                  <app-entry-actions [row]="row" [url]="base + '/' + row.id" [fields]="editFields()" (changed)="loadExpenses(page())" />
+                  <app-entry-actions [row]="row" [url]="base + '/' + row.id" [fields]="editFields(row)" (changed)="loadExpenses(page())" />
                 </ng-template>
               </app-shopper-data-grid>
               @if (page() > 0 || hasNext()) {
@@ -297,14 +297,14 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     return (this.locale.activeLang() === 'bn' && cat.name_bn) || cat.name_en;
   }
 
-  editFields(): EntryField[] {
+  editFields(row?: any): EntryField[] {
     return [
       { key: 'amount', label: 'expenses.cols.amount', type: 'number' },
       { key: 'expense_date', label: 'expenses.cols.date', type: 'date' },
       {
         key: 'category_id', label: 'expenses.cols.category', type: 'select',
         // The template translates each label; a shop's own name is no key, so it stays as it is.
-        options: this.activeCategories().map((cat) => ({ value: cat.id, label: this.categoryName(cat) })),
+        options: this.categories().filter((cat) => cat.is_active !== false || cat.id === row?.category_id).map((cat) => ({ value: cat.id, label: this.categoryName(cat) })),
       },
       {
         key: 'payment_method', label: 'expenses.paidFrom', type: 'select',

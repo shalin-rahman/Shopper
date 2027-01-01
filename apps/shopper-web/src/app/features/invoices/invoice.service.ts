@@ -68,6 +68,8 @@ export interface CheckoutLink {
 }
 
 export interface InvoiceCreatePayload {
+  /** Repeating it returns the first draft instead of making a second. */
+  request_id?: string;
   customer_id?: string | null;
   invoice_no: string;
   discount?: number;
@@ -285,6 +287,29 @@ export function newRequestId(): string {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
+/** The id of a money form's request: sent again while the values are the same, new when they change. */
+export class RequestKey {
+  private sent: string | null = null;
+  private id = newRequestId();
+
+  reset() {
+    this.sent = null;
+    this.id = newRequestId();
+  }
+
+  for(values: object): string {
+    const text = JSON.stringify(values);
+    if (this.sent !== null && this.sent !== text) this.id = newRequestId();
+    this.sent = text;
+    return this.id;
+  }
+}
+
+/** No answer, or a server failure: the request may have been carried out. */
+export function lostResponse(err: unknown): boolean {
+  return err instanceof HttpErrorResponse && (err.status === 0 || err.status >= 500);
 }
 
 /** The API's own reason, e.g. "Not enough stock for SKU ...", or null when it sent none. */

@@ -100,6 +100,7 @@ Tested on PostgreSQL (2026-12-18): `test_commerce_flows.py` (issue and cancel wi
 Acceptance criteria:
 - Stock-out reduces product quantity and reconciles with invoice or sale data.
 - A repeated receive, adjustment or transfer request is recorded once (migration 046, `test_repeated_requests.py`, tested on PostgreSQL 2026-12-24).
+- A new invoice may carry a request id: sending it again returns the first draft, and using it for another sale is refused (V45, migration 084, `test_invoice_money.py`, tested on PostgreSQL 2027-01-01).
 - Failed steps cause transaction rollback rather than partial state.
 - Purchases, stock receipts, adjustments, transfers and returns follow the same quantity rule by unit. A return may always bring back all that is left of a line, and a product's unit cannot change to pieces while its stock is not whole (U1).
 - Stock is counted in the product's own unit only; a purchase or sale line may be given in packs, such as 2 boxes of 24 (U2, migration 053, `test_product_packs.py`, tested on PostgreSQL 2026-12-25).

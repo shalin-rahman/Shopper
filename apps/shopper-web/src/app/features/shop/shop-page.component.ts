@@ -3,10 +3,12 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { Subscription } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { lineTotals } from '../../shared/line-money';
+import { RequestKey } from '../invoices/invoice.service';
 
 interface ShopProduct {
   id: string;
@@ -167,7 +169,8 @@ export class ShopPageComponent implements OnInit {
   address = '';
   note = '';
   /** The same for every retry of one order, so a lost answer does not order twice. */
-  private requestId: string | null = null;
+  private readonly request = new RequestKey();
+  private searching?: Subscription;
 
   ngOnInit(): void {
     this.search();
@@ -184,10 +187,13 @@ export class ShopPageComponent implements OnInit {
   search(): void {
     const q = this.query.trim();
     const params: Record<string, string> = { limit: '200', ...(q ? { q } : {}) };
-    this.http.get<{ products: ShopProduct[]; ordering: Ordering }>(`${this.base}/products`, { params }).subscribe({
+    this.searching?.unsubscribe();
+    this.searching = this.http.get<{ products: ShopProduct[]; ordering: Ordering }>(`${this.base}/products`, { params }).subscribe({
       next: (r) => {
         this.products.set(r.products.filter((p) => p.sell_price !== null));
         this.ordering.set(r.ordering);
+        // A refused order stays on screen; only the failed load is over.
+        if (this.error() === 'common.loadFailed') this.error.set(null);
       },
       error: () => this.error.set('common.loadFailed'),
     });
@@ -207,22 +213,23 @@ export class ShopPageComponent implements OnInit {
   }
 
   setFulfilment(value: 'pickup' | 'delivery'): void {
-    this.requestId = null;
     this.fulfilment.set(value);
   }
 
   place(): void {
     this.error.set(null);
     this.sending.set(true);
-    this.requestId ??= crypto.randomUUID();
-    this.http.post<{ ref: string; total: string }>(`${this.base}/orders`, {
-      request_id: this.requestId,
+    const values = {
       name: this.buyer,
       phone: this.phone,
       fulfilment: this.fulfilment(),
       address: this.fulfilment() === 'delivery' ? this.address : null,
       note: this.note || null,
       lines: this.cart().map((l) => ({ product_id: l.product.id, qty: l.qty })),
+    };
+    this.http.post<{ ref: string; total: string }>(`${this.base}/orders`, {
+      ...values,
+      request_id: this.request.for(values),
     }).subscribe({
       next: (order) => {
         this.sending.set(false);
@@ -238,7 +245,7 @@ export class ShopPageComponent implements OnInit {
   }
 
   private change(cart: CartLine[]): void {
-    this.requestId = null;
+    this.request.reset();
     this.cart.set(cart);
   }
 }

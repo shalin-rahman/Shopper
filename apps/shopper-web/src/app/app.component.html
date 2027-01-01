@@ -54,7 +54,7 @@
             <span class="sr-only sm:not-sr-only">{{ 'password.title' | transloco }}</span>
           </button>
         }
-        @if (changingPassword) {
+        @if (changingPassword && auth.token()) {
           <app-password-change (closed)="changingPassword = false" />
         }
 

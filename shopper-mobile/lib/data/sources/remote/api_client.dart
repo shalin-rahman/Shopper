@@ -326,34 +326,38 @@ class ApiClient {
       return await parsed.fold(
         (failure) async => Left(failure),
         (data) async {
-          if (preferences.shopSession != session) return const Left(AuthFailure('Signed out during the download'));
+          // A logout can land between any two writes, so each one asks first.
+          bool here() => preferences.shopSession == session;
+          const signedOut = AuthFailure('Signed out during the download');
+          if (!here()) return const Left(signedOut);
           final branchId = data['branch_id']?.toString();
-          if (branchId != null && branchId.isNotEmpty) {
+          if (here() && branchId != null && branchId.isNotEmpty) {
             await preferences.setBranchId(branchId);
           }
 
-          if (data['default_vat_rate_pct'] != null) {
+          if (here() && data['default_vat_rate_pct'] != null) {
             await preferences.setDefaultVatRate(toDouble(data['default_vat_rate_pct']));
           }
-          await _keepRounding(data);
+          if (here()) await _keepRounding(data);
           // An older server does not send it: keep what is there.
           final shop = data['shop'];
-          if (shop is Map<String, dynamic>) await preferences.setShopPapers(shop);
+          if (here() && shop is Map<String, dynamic>) await preferences.setShopPapers(shop);
           // An older server sends neither: keep what is there.
           // An older server answers `since` with everything and no `removed`.
           final removed = data['removed'];
           final full = since == null || removed is! Map;
           final customers = data['customers'];
-          if (customers is List) await database?.replaceCustomers(customers, whole: full);
+          if (here() && customers is List) await database?.replaceCustomers(customers, whole: full);
           final cancelled = data['cancelled_invoices'];
-          if (cancelled is List) await database?.cancelSales([for (final id in cancelled) id.toString()]);
+          if (here() && cancelled is List) await database?.cancelSales([for (final id in cancelled) id.toString()]);
           final limit = double.tryParse(data['cashier_discount_limit_pct']?.toString() ?? '');
-          if (limit != null) await preferences.setDiscountLimit(limit);
+          if (here() && limit != null) await preferences.setDiscountLimit(limit);
           final note = int.tryParse(data['catalog_note_hours']?.toString() ?? '');
           final warn = int.tryParse(data['catalog_warn_hours']?.toString() ?? '');
-          if (note != null && warn != null) await preferences.setCatalogHours(note, warn);
+          if (here() && note != null && warn != null) await preferences.setCatalogHours(note, warn);
           final numberFrom = double.tryParse(data['buyer_number_from']?.toString() ?? '');
-          if (numberFrom != null) await preferences.setBuyerNumberFrom(numberFrom);
+          if (here() && numberFrom != null) await preferences.setBuyerNumberFrom(numberFrom);
+          if (!here()) return const Left(signedOut);
 
           final categoryMap = <String, String>{};
           final rawCategories = data['categories'];

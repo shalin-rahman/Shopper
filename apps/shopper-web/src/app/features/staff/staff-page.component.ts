@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -161,6 +161,7 @@ import { isWeakPassword } from '../../core/auth/weak-password';
   `
 })
 export class StaffPageComponent implements OnInit {
+  @ViewChild(StaffPayComponent) payList?: StaffPayComponent;
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslocoService);
   private readonly auth = inject(AuthService);
@@ -280,7 +281,8 @@ export class StaffPageComponent implements OnInit {
     this.saving.set(true);
     const call = id
       ? this.http.patch(`${this.base}/staff/${id}`, {
-          full_name: this.formFullName.trim() || null,
+          // The API keeps the old name for null, so an emptied one falls back as a new member's does.
+          full_name: this.formFullName.trim() || this.formUsername.trim() || null,
           role: this.formRole,
           is_active: this.formActive,
           branch_id: this.formBranchId || null,
@@ -302,6 +304,7 @@ export class StaffPageComponent implements OnInit {
         this.cancelForm();
         this.notice.set({ text: this.i18n.translate('staff.saved'), error: false });
         this.loadAll();
+        this.payList?.load();
       },
       error: (err: unknown) => {
         this.saving.set(false);

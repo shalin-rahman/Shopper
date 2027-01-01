@@ -648,6 +648,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errorPrint => 'Could not print the receipt.';
 
   @override
+  String adjustmentsRejected(int count) {
+    return 'The server did not accept these stock changes: $count. They stay on this phone and are tried again.';
+  }
+
+  @override
   String adjustmentsNeedManager(int count) {
     return 'Stock changes waiting on this phone: $count. A manager must sign in to send them.';
   }

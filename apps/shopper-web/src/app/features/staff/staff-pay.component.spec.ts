@@ -44,4 +44,27 @@ describe('StaffPayComponent', () => {
     http.expectOne('/api/v1/tenant/staff/s1/payments');
     expect(confirm).not.toHaveBeenCalled();
   });
+
+  it('takes a new id when the amount changes, and reloads after a lost answer', () => {
+    const { component, http } = setup();
+    component.open(line);
+    const send = (amount: number) => {
+      component.amount = amount;
+      component.pay();
+      const req = http.expectOne('/api/v1/tenant/staff/s1/payments');
+      req.flush({}, { status: 503, statusText: 'x' });
+      http.expectOne((r) => r.url === '/api/v1/tenant/staff/pay').flush({ items: [line] });
+      return req.request.body.request_id;
+    };
+    const first = send(100);
+    expect(send(100)).toBe(first);
+    expect(send(200)).not.toBe(first);
+  });
+
+  it('shows no rows of the old month while the new one loads', () => {
+    const { component, http } = setup();
+    component.setMonth('2026-11');
+    expect(component.lines()).toEqual([]);
+    http.expectOne((r) => r.url === '/api/v1/tenant/staff/pay');
+  });
 });

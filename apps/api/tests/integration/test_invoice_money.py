@@ -331,3 +331,21 @@ async def test_a_blank_number_is_given_by_the_server(shop):  # noqa: F811
     assert await make(invoice_no=f"{prefix}3") == f"{prefix}3"
     assert await make() == f"{prefix}4"
     assert sorted(await asyncio.gather(*(make() for _ in range(5)))) == [f"{prefix}{n}" for n in range(5, 10)]
+
+
+async def test_the_same_new_invoice_sent_twice_is_one_draft(shop):  # noqa: F811
+    client, _, _ = shop
+    product = await _product(client, "ONCE")
+    body = {"request_id": str(uuid4()), "lines": [
+        {"product_id": product, "description": "A", "qty": "2", "unit_price": "100"}]}
+
+    first, again = await asyncio.gather(client.post(INVOICES, json=body), client.post(INVOICES, json=body))
+    assert (first.status_code, again.status_code) == (201, 201), (first.text, again.text)
+    assert first.json()["id"] == again.json()["id"]
+    assert (await client.post(INVOICES, json=body)).json()["invoice_no"] == first.json()["invoice_no"]
+
+    other = await client.post(INVOICES, json=body | {"lines": [body["lines"][0] | {"qty": "3"}]})
+    assert other.status_code == 409 and "request id" in other.json()["detail"]
+    # Without an id, as old clients send it, each request is its own draft.
+    body.pop("request_id")
+    assert (await client.post(INVOICES, json=body)).json()["id"] != first.json()["id"]

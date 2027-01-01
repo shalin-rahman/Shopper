@@ -373,7 +373,7 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 |--------|------|----------|-------|
 | `GET` | `` | `list_invoices` | Includes `branch_id` |
 | `GET` | `/{id}` | `get_invoice` | Includes `branch_id` and lines |
-| `POST` | `` | `create_invoice` | `BranchDep` stored in `branch_id` |
+| `POST` | `` | `create_invoice` | `BranchDep` stored in `branch_id`; an optional `request_id` sent again returns the first draft |
 | `POST` | `/{id}/issue` | `issue_invoice` | Deducts stock from `invoice.branch_id`; stores the buyer; from 200,000 the customer needs a BIN, NID or TIN |
 | `POST` | `/{id}/buyer` | `set_missing_buyer` | Fills in the buyer of a sale without a number (accountant or above); a manager may also correct a stored number. Follows into the 6.3 and 6.7 register lines |
 | `POST` | `/{id}/cancel` | `cancel_invoice` | Restocks to `invoice.branch_id`; an issued invoice needs a manager |
@@ -1330,6 +1330,8 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `080_prices_include_vat.sql` | the shop's "prices include VAT" setting, kept on each invoice |
 | `081_storefront_orders.sql` | `storefront_orders` (RLS, audited) and the shop's online order and delivery settings |
 | `082_invoice_advances.sql` | `invoice_advances` (RLS, audited, shift), settlement source `advance` |
+| `083_payment_previous_status.sql` | `billing_transactions.previous_status`: the shop status a billing payment replaced |
+| `084_invoice_create_request_id.sql` | `invoices.create_request_id`, unique per tenant: a retried new invoice makes no second draft |
 
 ### 5.4 RLS Policies
 

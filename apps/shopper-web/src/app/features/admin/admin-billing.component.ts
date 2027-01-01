@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Subscription } from 'rxjs';
 import { Component, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@ngneat/transloco';
@@ -115,6 +116,7 @@ export class AdminBillingComponent implements OnChanges {
   reactivate = false;
   requestId = newRequestId();
   private shownId = '';
+  private loading?: Subscription;
 
   ngOnChanges(): void {
     // The list is reloaded after a payment; only another shop starts over.
@@ -123,7 +125,8 @@ export class AdminBillingComponent implements OnChanges {
     this.data.set(null);
     this.error.set(null);
     this.resetPayment();
-    this.api.getBilling(this.shop.id).subscribe({
+    this.loading?.unsubscribe();
+    this.loading = this.api.getBilling(this.shop.id).subscribe({
       next: (b) => this.show(b),
       error: () => this.error.set('admin.loadFailed'),
     });
@@ -163,15 +166,18 @@ export class AdminBillingComponent implements OnChanges {
   private send(call: ReturnType<AdminPlatformService['getBilling']>, done?: () => void): void {
     this.busy.set(true);
     this.error.set(null);
+    const shopId = this.shop.id;
     call.subscribe({
       next: (b) => {
         this.busy.set(false);
+        this.changed.emit();
+        if (shopId !== this.shownId) return;
         done?.();
         this.show(b);
-        this.changed.emit();
       },
       error: (err: unknown) => {
         this.busy.set(false);
+        if (shopId !== this.shownId) return;
         const conflict = err instanceof HttpErrorResponse && err.status === 409;
         this.error.set(conflict ? 'admin.billing.conflict' : 'admin.saveFailed');
       },

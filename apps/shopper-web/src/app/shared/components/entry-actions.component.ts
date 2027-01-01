@@ -4,7 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { AuthService } from '../../core/auth/auth.service';
-import { apiError, newRequestId } from '../../features/invoices/invoice.service';
+import { apiError, RequestKey } from '../../features/invoices/invoice.service';
 
 /** One field an admin can change. `key` is the API's name for it. */
 export interface EntryField {
@@ -115,7 +115,7 @@ export class EntryActionsComponent {
   values: Record<string, any> = {};
   private start: Record<string, any> = {};
   reason = '';
-  private requestId = '';
+  private readonly request = new RequestKey();
 
   mayVoid(): boolean {
     return this.canVoid && (this.role() === 'admin' || this.role() === 'manager');
@@ -134,7 +134,7 @@ export class EntryActionsComponent {
     this.start = { ...this.values };
     this.reason = '';
     this.error.set('');
-    this.requestId = newRequestId();
+    this.request.reset();
     this.mode.set(mode);
   }
 
@@ -144,13 +144,19 @@ export class EntryActionsComponent {
       this.error.set(this.i18n.translate('entry.reasonShort'));
       return;
     }
-    const body: Record<string, any> = { reason: this.reason.trim(), request_id: this.requestId };
+    const body: Record<string, any> = { reason: this.reason.trim() };
     const edit = this.mode() === 'edit';
     if (edit) {
+      // An emptied number box reads as null; leaving it out would look saved while the old number stays.
+      if (Object.entries(this.values).some(([key, value]) => value === null && this.start[key] !== '')) {
+        this.error.set(this.i18n.translate('procurement.validation'));
+        return;
+      }
       for (const [key, value] of Object.entries(this.values)) {
         if (value !== this.start[key] && value !== null) body[key] = value;
       }
     }
+    body['request_id'] = this.request.for({ edit, ...body });
     this.saving.set(true);
     (edit ? this.http.patch(this.url, body) : this.http.post(`${this.url}/void`, body)).subscribe({
       next: () => {

@@ -19,7 +19,7 @@ import { TaxNumbersComponent, readTax, taxForm } from '../../shared/components/t
 import { wrongContact } from '../../shared/contact';
 import { PartyRow, dayText, dueText } from '../../shared/party';
 import {
-  INVOICE_PAGE_MAX, InvoiceRow, InvoiceService, PAY_METHODS, PayMethod, apiError, moneyText, newRequestId,
+  INVOICE_PAGE_MAX, InvoiceRow, InvoiceService, PAY_METHODS, PayMethod, apiError, moneyText, RequestKey, lostResponse,
 } from '../invoices/invoice.service';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
@@ -397,7 +397,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   bankAccount: string | null = null;
   readonly isBank = isBankMethod;
   colRef = '';
-  private colRequestId = '';
+  private readonly colRequest = new RequestKey();
   /** What the lists were last asked for. Empty means the newest. */
   private searched = '';
   private searchTimer?: ReturnType<typeof setTimeout>;
@@ -479,6 +479,8 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   }
 
   openCreate() {
+    // Add during an edit turns the open form into an empty one; only a second Add closes it.
+    const wasEditing = !!this.editingId();
     this.editingId.set(null);
     this.formCode = '';
     this.formNameEn = '';
@@ -493,7 +495,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.fillCredit(null);
     this.panel.set(null);
     this.closeCollection();
-    this.showAddForm.set(!this.showAddForm());
+    this.showAddForm.set(wasEditing || !this.showAddForm());
   }
 
   openEdit(row: any) {
@@ -628,7 +630,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.notice.set(null);
     this.showAddForm.set(false);
     this.panel.set(null);
-    this.colRequestId = newRequestId();
+    this.colRequest.reset();
     this.colCustomerId = applying?.customer_id ?? '';
     this.colCustomer.set(applying
       ? { id: applying.customer_id, code: applying.customer_code ?? '', name_en: applying.customer_en ?? applying.customer_name }
@@ -768,16 +770,18 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
       return;
     }
     const applying = this.collectionForm()?.applying;
-    const body = { invoice_id: this.colInvoiceId, amount, request_id: this.colRequestId };
-    const call = applying
-      ? this.http.post(`${this.base}/collections/${applying.id}/apply`, body)
-      : this.http.post(`${this.base}/collections`, {
-          ...body,
-          customer_id: this.colCustomerId,
-          payment_method: this.colMethod,
-          ...bankRef(this.colMethod, this.bankAccount),
-          reference_no: this.colRef.trim() || null,
-        });
+    const values = {
+      invoice_id: this.colInvoiceId,
+      amount,
+      ...(applying ? {} : {
+        customer_id: this.colCustomerId,
+        payment_method: this.colMethod,
+        ...bankRef(this.colMethod, this.bankAccount),
+        reference_no: this.colRef.trim() || null,
+      }),
+    };
+    const url = applying ? `${this.base}/collections/${applying.id}/apply` : `${this.base}/collections`;
+    const call = this.http.post(url, { ...values, request_id: this.colRequest.for(values) });
     this.saving.set(true);
     call.subscribe({
       next: () => {
@@ -791,6 +795,7 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
       },
       error: (err: unknown) => {
         this.saving.set(false);
+        if (lostResponse(err)) this.collectionChanged();
         this.notice.set({ text: apiError(err) ?? this.i18n.translate('customers.saveFailed'), error: true });
       }
     });

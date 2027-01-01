@@ -6,6 +6,7 @@ Status on 2026-12-31. A new review gets a row here, and its accepted items becom
 |---|---|
 | 2026-12-31 usability check (less typing, fewer taps; in chat, from reading the code) | Done: V37 (mobile). Planned: V38 (web), V39 (form spacing, asked by the owner); due collection against the total is X8 |
 | [2026-12-31 read-only review](2026-12-31-read-only-review-report.md) | Judged; accepted items planned (below) |
+| 2027-01-01 code review of V43 and V44 (commit `f5cf9a7`; in chat, from reading the code) | Done 2027-01-01: V51 |
 | [2026-12-11 review findings](2026-12-11-review-findings.md) | Key items fixed; nothing new to plan |
 | [2026-10-23 remediation plan](2026-10-23-review-remediation.md) | Key items in place; mobile logout clearing the shop and branch not verified |
 | [Architecture and security review](ARCHITECTURE_AND_SECURITY_REVIEW.md) | Superseded; nothing new to plan |

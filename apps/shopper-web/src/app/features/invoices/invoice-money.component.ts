@@ -9,7 +9,7 @@ import { LocaleService } from '../../core/i18n/locale.service';
 import { isManager } from '../../core/nav/nav-items';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import {
-  InvoiceRow, InvoiceService, MoneyPayload, PAY_METHODS, PayMethod, apiError, creditRefusal, moneyText, newRequestId,
+  InvoiceRow, InvoiceService, MoneyPayload, PAY_METHODS, PayMethod, apiError, creditRefusal, moneyText, RequestKey, lostResponse,
 } from './invoice.service';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
@@ -86,6 +86,8 @@ export class InvoiceMoneyComponent implements OnChanges {
   /** The invoice as the API returns it afterwards. */
   @Output() saved = new EventEmitter<InvoiceRow>();
   @Output() closed = new EventEmitter<void>();
+  /** The answer was lost: the money may have been recorded. */
+  @Output() unsure = new EventEmitter<void>();
   /** True while a request runs: the page must keep this form open until it ends. */
   @Output() busy = new EventEmitter<boolean>();
 
@@ -102,7 +104,7 @@ export class InvoiceMoneyComponent implements OnChanges {
   amount: number | null = null;
   method: PayMethod = 'cash';
   reference = '';
-  private requestId = '';
+  private readonly request = new RequestKey();
 
   ngOnChanges() {
     // An issue may go without any payment, so nothing is filled in.
@@ -110,7 +112,7 @@ export class InvoiceMoneyComponent implements OnChanges {
     this.method = 'cash';
     this.bankAccount = null;
     this.reference = '';
-    this.requestId = newRequestId();
+    this.request.reset();
     this.error.set(null);
     this.limitPassed.set(false);
     // The form opens above the list, out of sight of a button further down.
@@ -143,13 +145,13 @@ export class InvoiceMoneyComponent implements OnChanges {
     }
     this.error.set(null);
     this.setSaving(true);
-    const body: MoneyPayload = {
+    const values = {
       amount: amount ?? '',
       payment_method: this.method,
       ...bankRef(this.method, this.bankAccount),
       reference_no: this.reference.trim() || null,
-      request_id: this.requestId,
     };
+    const body: MoneyPayload = { ...values, request_id: this.request.for(values) };
     const id = this.invoice.id;
     const call =
       this.mode === 'issue' ? this.api.issue(id, { payment: nothingPaid ? null : body, over_limit: overLimit })
@@ -162,6 +164,7 @@ export class InvoiceMoneyComponent implements OnChanges {
       },
       error: (err: unknown) => {
         this.setSaving(false);
+        if (lostResponse(err)) this.unsure.emit();
         const refused = creditRefusal(err);
         if (refused) {
           this.limitPassed.set(true);

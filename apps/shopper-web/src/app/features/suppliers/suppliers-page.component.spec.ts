@@ -55,4 +55,18 @@ describe('SuppliersPageComponent', () => {
       wallet_type: 'bkash', wallet_no: '01711000000', attributes: { Route: 'North' },
     }));
   });
+
+  it('turns an edit into an empty new form on Add', () => {
+    TestBed.configureTestingModule({
+      imports: [SuppliersPageComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const page = TestBed.createComponent(SuppliersPageComponent).componentInstance;
+    page.openEdit({ id: 's1', code: 'S1', name_en: 'Mill' });
+    page.openCreate();
+    expect(page.showForm()).toBeTrue();
+    expect(page.formNameEn).toBe('');
+    page.openCreate();
+    expect(page.showForm()).toBeFalse();
+  });
 });

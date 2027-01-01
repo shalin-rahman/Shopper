@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
-import { map } from 'rxjs';
+import { map, Subscription } from 'rxjs';
 import { ListPagerComponent, ListSearchComponent } from '../../shared/components/list-controls.component';
 import { PickerComponent } from '../../shared/components/picker.component';
 import { getPage, PagedList } from '../../shared/paged-list';
@@ -80,7 +80,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
             <app-picker [heading]="'inventory.cols.product' | transloco" [find]="findProducts" [show]="productLabel"
               [value]="poProduct" (picked)="chooseProduct($event)" />
           </div>
-          <app-pack-select [productId]="poProductId" [unit]="unitOf(poProductId)" (packChange)="poPack = $event" />
+          <app-pack-select [productId]="poProductId" [unit]="unitOf(poProductId)" [selected]="keptPackId" (packChange)="poPack = $event" />
           <div>
             <label for="procurement-poQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
             <input id="procurement-poQty" [(ngModel)]="poQty" name="poQty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
@@ -346,6 +346,10 @@ export class ProcurementPageComponent implements OnInit, OnDestroy {
   poPack: Pack | null = null;
   /** The draft being changed, or null for a new order. */
   private editing: any = null;
+  /** The draft's line as the form showed it, to tell whether it was changed. */
+  private loadedLine = '';
+  keptPackId: string | null = null;
+  private receiveLookup?: Subscription;
   /** A draft with several lines keeps them; only its supplier and number change here. */
   manyLines = false;
 
@@ -382,7 +386,7 @@ export class ProcurementPageComponent implements OnInit, OnDestroy {
     { key: 'supplier_name', label: 'procurement.cols.supplier' },
     { key: 'status_text', label: 'procurement.cols.status', pill: true },
     { key: 'total_amount', label: 'procurement.cols.amount', type: 'currency', align: 'right' },
-    { key: 'balance_due', label: 'procurement.cols.due', align: 'right' },
+    { key: 'balance_due', label: 'procurement.cols.due', type: 'currency', align: 'right' },
     { key: 'created_at', label: 'procurement.cols.date', type: 'date' }
   ];
 
@@ -424,11 +428,21 @@ export class ProcurementPageComponent implements OnInit, OnDestroy {
     this.poProductId = line?.product_id ?? '';
     this.poQty = line ? Number(line.qty) : 1;
     this.poUnitCost = line ? Number(line.unit_cost) : null;
+    if (line?.pack_id) {
+      // A pack line is edited in packs; the cost of one is what the line totals, per pack.
+      this.keptPackId = line.pack_id;
+      this.poPack = { id: line.pack_id } as Pack;
+      this.poQty = Number(line.pack_qty);
+      this.poUnitCost = Number((Number(line.line_total) / this.poQty).toFixed(4));
+    }
+    this.loadedLine = this.lineState();
     this.poSupplier = { id: po.supplier_id, name_en: po.supplier_name };
     this.poProduct = null;
     this.formMode.set('po');
     if (line?.product_id) {
-      this.productsById([line.product_id]).subscribe((found) => (this.poProduct = found[0] ?? null));
+      this.productsById([line.product_id]).subscribe((found) => {
+        if (this.editing === po && this.poProductId === line.product_id) this.poProduct = found[0] ?? null;
+      });
     }
   }
 
@@ -455,6 +469,7 @@ export class ProcurementPageComponent implements OnInit, OnDestroy {
   toggleForm(mode: ProcFormMode) {
     // The pack list starts again with the form.
     this.poPack = null;
+    this.keptPackId = null;
     if (this.editing) {
       this.poNo = '';
       this.poSupplierId = '';
@@ -488,10 +503,15 @@ export class ProcurementPageComponent implements OnInit, OnDestroy {
     this.poProduct = product;
     this.poProductId = product?.id ?? '';
     this.poPack = null;
+    this.keptPackId = null;
   }
 
   private productsById(ids: string[]) {
     return this.find('products', { ids, limit: 500 });
+  }
+
+  private lineState(): string {
+    return JSON.stringify([this.poProductId, this.poPack?.id ?? null, this.poQty, this.poUnitCost]);
   }
 
   unitOf(productId: string): string {
@@ -502,12 +522,13 @@ export class ProcurementPageComponent implements OnInit, OnDestroy {
     this.notice.set(null);
     this.formMode.set('none');
     const ids: string[] = (po.lines ?? []).map((line: any) => line.product_id);
+    this.receiveLookup?.unsubscribe();
     if (!ids.length) {
       this.receiving.set([po]);
       return;
     }
     // The form names each line, so it opens when the products are here.
-    this.productsById(ids).subscribe({
+    this.receiveLookup = this.productsById(ids).subscribe({
       next: (products) => {
         this.receiveProducts.set(products);
         this.receiving.set([po]);
@@ -549,10 +570,8 @@ export class ProcurementPageComponent implements OnInit, OnDestroy {
     }
     this.saving.set(true);
     const po = this.editing;
-    const old = po?.lines?.[0];
-    // A line left as it was is not sent, so one bought by pack stays by pack.
-    const sameLine = !!old && !this.poPack && old.product_id === this.poProductId
-      && Number(old.qty) === this.poQty && Number(old.unit_cost) === this.poUnitCost;
+    // A line left as it was is not sent, so its total stays to the paisa.
+    const sameLine = !!po?.lines?.[0] && this.lineState() === this.loadedLine;
     const body = {
       supplier_id: this.poSupplierId,
       po_no: this.poNo.trim(),

@@ -141,3 +141,20 @@ describe('ExpensesPageComponent add form', () => {
     expect(document.activeElement?.id).toBe('expenses-amount');
   });
 });
+
+describe('ExpensesPageComponent edit form', () => {
+  it('offers the switched-off category the expense already has', () => {
+    TestBed.configureTestingModule({
+      imports: [ExpensesPageComponent, TranslocoTestingModule.forRoot({ langs: { en: {} } })],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const page = TestBed.createComponent(ExpensesPageComponent).componentInstance;
+    page.categories.set([
+      { id: 'c1', name_en: 'Rent', is_active: false },
+      { id: 'c2', name_en: 'Power', is_active: false },
+      { id: 'c3', name_en: 'Tea', is_active: true },
+    ]);
+    const options = page.editFields({ category_id: 'c1' }).find((f) => f.key === 'category_id')!.options!;
+    expect(options.map((o) => o.value)).toEqual(['c1', 'c3']);
+  });
+});

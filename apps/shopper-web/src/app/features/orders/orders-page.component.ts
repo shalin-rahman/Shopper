@@ -4,6 +4,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { Subscription } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
@@ -81,8 +82,8 @@ export interface Order {
             }
             <div class="flex flex-wrap items-center gap-2">
               @if (o.status === 'new') {
-                <app-shopper-button [loading]="busy() === o.id" (btnClick)="act(o, 'accept')">{{ 'orders.accept' | transloco }}</app-shopper-button>
-                <app-shopper-button variant="outline" [disabled]="busy() === o.id" (btnClick)="reject(o)">{{ 'orders.reject' | transloco }}</app-shopper-button>
+                <app-shopper-button [loading]="busy().has(o.id)" (btnClick)="act(o, 'accept')">{{ 'orders.accept' | transloco }}</app-shopper-button>
+                <app-shopper-button variant="outline" [disabled]="busy().has(o.id)" (btnClick)="reject(o)">{{ 'orders.reject' | transloco }}</app-shopper-button>
               }
               @if (o.status === 'accepted') {
                 <label class="flex items-center gap-2">
@@ -111,7 +112,8 @@ export class OrdersPageComponent implements OnInit {
   readonly orders = signal<Order[]>([]);
   readonly loaded = signal(false);
   readonly error = signal<string | null>(null);
-  readonly busy = signal<string | null>(null);
+  readonly busy = signal<ReadonlySet<string>>(new Set());
+  private reading?: Subscription;
   filter: Order['status'] = 'new';
 
   ngOnInit(): void {
@@ -133,15 +135,15 @@ export class OrdersPageComponent implements OnInit {
 
   act(o: Order, action: 'accept' | 'reject' | 'progress', progress?: string): void {
     this.error.set(null);
-    this.busy.set(o.id);
+    this.busy.update((ids) => new Set(ids).add(o.id));
     this.http.post<Order>(`${this.base}/${o.id}/${action}`, progress ? { progress } : {}).subscribe({
       next: () => {
-        this.busy.set(null);
+        this.done(o.id);
         this.fetch();
       },
       // The API says which product is short; the list is read again so it shows what is true now.
       error: (e: HttpErrorResponse) => {
-        this.busy.set(null);
+        this.done(o.id);
         const detail = e.error?.detail;
         this.error.set(typeof detail === 'string' ? detail : this.transloco.translate('orders.failed'));
         this.fetch();
@@ -149,8 +151,13 @@ export class OrdersPageComponent implements OnInit {
     });
   }
 
+  private done(id: string): void {
+    this.busy.update((ids) => new Set([...ids].filter((other) => other !== id)));
+  }
+
   private fetch(): void {
-    this.http.get<Order[]>(this.base, { params: { status: this.filter } }).subscribe({
+    this.reading?.unsubscribe();
+    this.reading = this.http.get<Order[]>(this.base, { params: { status: this.filter } }).subscribe({
       next: (rows) => {
         this.orders.set(rows);
         this.loaded.set(true);

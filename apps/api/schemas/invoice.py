@@ -61,6 +61,8 @@ class InvoiceCreate(BaseModel):
     delivered_by: OptionalText = None
     salesperson_id: UUID | None = None
     terms: OptionalText = None
+    # Sending it again returns the draft it made the first time.
+    request_id: UUID | None = None
 
 class InvoiceOut(BaseModel):
     id: UUID

@@ -68,4 +68,11 @@ describe('ChangeLogComponent', () => {
       `offset=0&limit=${CHANGE_PAGE}&staff_id=s1&kind=price&q=PR&date_from=2026-12-01&sales=true`,
     );
   });
+
+  it('drops the answer for filters no longer chosen', () => {
+    const page = open().componentInstance;
+    const first = audit();
+    page.search();
+    expect(first.cancelled).toBeTrue();
+  });
 });

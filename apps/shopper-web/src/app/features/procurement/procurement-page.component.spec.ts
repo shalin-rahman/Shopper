@@ -146,6 +146,51 @@ describe('ProcurementPageComponent sending again', () => {
     orders.flush([{ ...po, id: 'o1', po_no: 'PO-1' }]);
     expect(page.orders().map((p) => p.supplier_name)).toEqual(['Mill']);
   });
+
+  const draft = (id: string, line: object) =>
+    ({ id, po_no: id, supplier_id: 's1', status: 'draft', lines: [{ product_id: 'p1', ...line }] });
+
+  it('edits a pack line in packs, and leaves it alone when nothing changed', () => {
+    const { page, http } = make();
+    const po = draft('o1', {
+      qty: '24.000', unit_cost: '8.3333', line_total: '200.0000', pack_id: 'k1', pack_qty: '2.000', pack_factor: '12',
+    });
+    const send = (qty?: number) => {
+      page.editPo(po);
+      if (qty) page.poQty = qty;
+      page.submitPo();
+      const req = http.expectOne((r) => r.method === 'PATCH');
+      req.flush({}, { status: 200, statusText: 'x' });
+      return req.request.body.lines;
+    };
+    expect(send()).toBeUndefined();
+    expect(send(3)).toEqual([{ product_id: 'p1', pack_id: 'k1', pack_qty: 3, pack_cost: 100 }]);
+  });
+
+  it('ignores the product lookup of an order that is no longer being edited', () => {
+    const { page, http } = make();
+    page.editPo(draft('o1', { qty: '1', unit_cost: '5' }));
+    page.editPo({ ...draft('o2', {}), lines: [{ product_id: 'p2', qty: '1', unit_cost: '5' }] });
+    const [first, second] = http.match((r) => r.url === '/api/v1/tenant/products');
+    second.flush({ items: [{ id: 'p2' }], total: 1 });
+    first.flush({ items: [{ id: 'p1' }], total: 1 });
+    expect(page.poProduct).toEqual(jasmine.objectContaining({ id: 'p2' }));
+  });
+
+  it('receives the order asked for last, whichever lookup answers last', () => {
+    const { page, http } = make();
+    page.receivePo(draft('o1', {}));
+    page.receivePo(draft('o2', {}));
+    const [first, second] = http.match((r) => r.url === '/api/v1/tenant/products');
+    second.flush({ items: [{ id: 'p1' }], total: 1 });
+    if (!first.cancelled) first.flush({ items: [{ id: 'p1' }], total: 1 });
+    expect(page.receiving()[0].id).toBe('o2');
+  });
+
+  it('shows what is due as money', () => {
+    const { page } = make();
+    expect(page.poColumns.find((c) => c.key === 'balance_due')?.type).toBe('currency');
+  });
 });
 
 describe('ProcurementPageComponent receiving', () => {

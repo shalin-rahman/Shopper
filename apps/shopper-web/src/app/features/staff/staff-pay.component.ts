@@ -6,7 +6,7 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { shopToday } from '../../core/shop-date';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
-import { PAY_METHODS, PayMethod, newRequestId } from '../invoices/invoice.service';
+import { PAY_METHODS, PayMethod, RequestKey, lostResponse } from '../invoices/invoice.service';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
 import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 
@@ -103,7 +103,7 @@ export class StaffPayComponent implements OnInit {
   method: PayMethod = 'cash';
   amount: number | null = null;
   /** Made when the form opens and kept on a retry, so the API records it once. */
-  private requestId = '';
+  private readonly request = new RequestKey();
 
   ngOnInit() {
     this.load();
@@ -112,6 +112,7 @@ export class StaffPayComponent implements OnInit {
   setMonth(month: string) {
     if (!month) return;
     this.month.set(month);
+    this.lines.set([]);
     this.paying.set(null);
     this.notice.set(null);
     this.load();
@@ -123,6 +124,7 @@ export class StaffPayComponent implements OnInit {
       // A late answer for another month must not replace this one.
       next: (res) => { if (month === this.month()) this.lines.set(res?.items ?? []); },
       error: () => {
+        if (month !== this.month()) return;
         this.lines.set([]);
         this.notice.set({ text: this.i18n.translate('staff.pay.loadFailed'), error: true });
       },
@@ -130,7 +132,7 @@ export class StaffPayComponent implements OnInit {
   }
 
   open(line: PayLine) {
-    this.requestId = newRequestId();
+    this.request.reset();
     this.kind = 'salary';
     this.method = 'cash';
     this.bankAccount = null;
@@ -153,13 +155,16 @@ export class StaffPayComponent implements OnInit {
     }
     this.saving.set(true);
     this.notice.set(null);
-    this.http.post(`${this.base}/${line.staff_id}/payments`, {
+    const values = {
       amount: this.amount,
       pay_kind: this.kind,
       pay_month: `${this.month()}-01`,
       payment_method: this.method,
       ...bankRef(this.method, this.bankAccount),
-      request_id: this.requestId,
+    };
+    this.http.post(`${this.base}/${line.staff_id}/payments`, {
+      ...values,
+      request_id: this.request.for({ staff: line.staff_id, ...values }),
     }).subscribe({
       next: () => {
         this.saving.set(false);
@@ -169,6 +174,7 @@ export class StaffPayComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.saving.set(false);
+        if (lostResponse(err)) this.load();
         const detail = err instanceof HttpErrorResponse && typeof err.error?.detail === 'string' ? err.error.detail : null;
         this.notice.set({ text: detail ?? this.i18n.translate('staff.pay.saveFailed'), error: true });
       },

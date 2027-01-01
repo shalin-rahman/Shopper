@@ -291,6 +291,10 @@ class AppDatabase extends _$AppDatabase {
   /// They stay on the phone but are not sent again until the next sign-in.
   final ValueNotifier<Set<String>> refusedAdjustments = ValueNotifier(const {});
 
+  /// Ids of queued stock changes the server would not take for another reason.
+  /// They stay on the phone and are sent again.
+  final ValueNotifier<Set<String>> rejectedAdjustments = ValueNotifier(const {});
+
   // Product operations
   Future<List<Product>> getAllProducts() => select(products).get();
 

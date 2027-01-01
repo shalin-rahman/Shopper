@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -117,6 +119,21 @@ void main() {
     await tester.tap(find.text('Add to sale'));
     await tester.pumpAndSettle();
     expect(added(bloc), [const ItemAddedToCart(productId: 'l', quantity: 1)]);
+  });
+
+  testWidgets('a code typed while the Add button is still adding is ignored', (tester) async {
+    final bloc = cartBloc();
+    final answers = StreamController<CartState>.broadcast();
+    addTearDown(answers.close);
+    whenListen(bloc, answers.stream, initialState: CartInitial());
+    await pumpScan(tester, bloc, shirt('s', 'M'));
+    await typeCode(tester, 'SHIRT-M');
+    await tester.tap(find.text('Add to sale'));
+    await tester.pump();
+    await typeCode(tester, 'SHIRT-M');
+    await tester.tap(find.text('Add to sale'));
+    await tester.pump();
+    expect(added(bloc), hasLength(1));
   });
 
   testWidgets('weighed goods open the pad, for a quantity or the money to spend', (tester) async {

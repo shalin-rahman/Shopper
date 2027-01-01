@@ -89,6 +89,7 @@ class AuthRepositoryImpl implements AuthRepository {
           await preferences.setUsername(username.trim());
           // This person may be a manager, so refused stock changes get another try.
           database?.refusedAdjustments.value = const {};
+          database?.rejectedAdjustments.value = const {};
           _authStateController.add(true);
           return Right(authToken);
         },

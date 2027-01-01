@@ -1,3 +1,5 @@
+import { ProductEditComponent } from './product-edit.component';
+import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -70,5 +72,19 @@ describe('ProductsPageComponent', () => {
   it('lets a manager change products', () => {
     const shown = text('manager');
     for (const key of MANAGE) expect(shown).toContain(key);
+  });
+
+  it('opens a fresh editor when the edit moves to another product', () => {
+    text('manager');
+    const api = TestBed.inject(ProductService) as unknown as Record<string, unknown>;
+    api['categories'] = api['brands'] = api['packs'] = () => of([]);
+    const fixture = TestBed.createComponent(ProductsPageComponent);
+    const editor = (product: Product) => {
+      fixture.componentInstance.editing.set(product);
+      fixture.detectChanges();
+      return fixture.debugElement.query(By.directive(ProductEditComponent)).componentInstance as ProductEditComponent;
+    };
+    expect(editor(PRODUCT).values['name_en']).toBe('Rice');
+    expect(editor({ ...PRODUCT, id: 'p2', name_en: 'Salt' }).values['name_en']).toBe('Salt');
   });
 });

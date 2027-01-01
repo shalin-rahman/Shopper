@@ -1,3 +1,4 @@
+import 'package:drift/native.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -28,6 +29,14 @@ String _makeJwt(Map<String, dynamic> payload) {
   final header = base64Url.encode(utf8.encode('{"alg":"HS256","typ":"JWT"}')).replaceAll('=', '');
   final body = base64Url.encode(utf8.encode(json.encode(payload))).replaceAll('=', '');
   return '$header.$body.sig';
+}
+
+class _SignsOutWithCustomers extends AppDatabase {
+  _SignsOutWithCustomers(this.signOut) : super.forTesting(NativeDatabase.memory());
+  final Future<void> Function() signOut;
+
+  @override
+  Future<void> replaceCustomers(List<dynamic> sent, {bool whole = true}) => signOut();
 }
 
 void main() {
@@ -182,6 +191,24 @@ void main() {
       expect(asked!.path, endsWith('/v1/ping'));
       expect(await reachable((_) async => http.Response('', 502)), isFalse);
       expect(await reachable((_) async => throw const SocketException('down')), isFalse);
+    });
+
+    test('a logout while a catalog answer is saved keeps nothing after it', () async {
+      await preferences.setTenantCode('shop-a');
+      final database = _SignsOutWithCustomers(preferences.clearTenantContext);
+      addTearDown(database.close);
+      final apiClient = ApiClient(
+        client: MockClient((_) async => http.Response(
+              json.encode({'customers': <dynamic>[], 'products': <dynamic>[], 'cashier_discount_limit_pct': 5}),
+              200,
+            )),
+        preferences: preferences,
+        connectivity: connectivity,
+        database: database,
+      );
+
+      expect((await apiClient.fetchPosCatalog()).isLeft(), isTrue);
+      expect(await preferences.getDiscountLimit(), isNull);
     });
 
     test('a catalog answer that arrives after logout keeps nothing', () async {

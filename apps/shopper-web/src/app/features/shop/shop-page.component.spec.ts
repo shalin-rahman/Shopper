@@ -54,4 +54,37 @@ describe('ShopPageComponent', () => {
     expect(send()).not.toBe(first);
     expect(page.error()).toBe('shop.failed');
   });
+
+  it('needs no crypto.randomUUID, and a changed buyer is a new order', () => {
+    const { http, page } = open();
+    spyOn(crypto, 'randomUUID').and.throwError('plain http');
+    page.add(TEA);
+    page.setFulfilment('delivery');
+    const send = () => {
+      page.place();
+      const req = http.expectOne('/api/v1/storefront/orders');
+      req.flush({}, { status: 500, statusText: 'x' });
+      return req.request.body.request_id;
+    };
+    const first = send();
+    page.phone = '01700000001';
+    const second = send();
+    expect(second).not.toBe(first);
+    page.address = 'Old bazar';
+    expect(send()).not.toBe(second);
+  });
+
+  it('drops an old search and clears its error after a good one', () => {
+    const { http, page } = open();
+    const url = '/api/v1/storefront/products?limit=200';
+    page.search();
+    const old = http.expectOne(url);
+    page.search();
+    expect(old.cancelled).toBeTrue();
+    http.expectOne(url).flush('', { status: 500, statusText: 'x' });
+    expect(page.error()).toBe('common.loadFailed');
+    page.search();
+    http.expectOne(url).flush({ products: [TEA], ordering: ORDERING });
+    expect(page.error()).toBeNull();
+  });
 });

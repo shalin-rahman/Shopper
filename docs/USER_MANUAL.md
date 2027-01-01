@@ -153,6 +153,7 @@ Pair a 58 mm or 80 mm Bluetooth printer in the phone's Bluetooth settings. Then 
 ### Also on the phone
 - **Shift**: open with the cash in the drawer, close with the cash counted.
 - **Stock adjustment** (managers): record damaged, expired, gift or returned goods.
+  If the home screen says stock changes wait for a manager, a manager signs in on that phone. If it says the server did not accept them, they stay on the phone and are tried again.
 - **Reports**: sales, VAT and stock summaries. The phone keeps recent sales only; see older ones on the website.
 
 ## 7. Customers and dues

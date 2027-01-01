@@ -115,7 +115,9 @@ export class ProductEditComponent implements OnInit {
     this.api.deleteCategory(category.id).subscribe({
       next: () => {
         this.categories.update((rows) => rows.filter((c) => c.id !== category.id));
-        this.categoryId = '';
+        // The select goes back to the product's own category, unless that is the one deleted.
+        const own = this.product.category_id ?? '';
+        if (this.categoryId === category.id) this.categoryId = own === category.id ? '' : own;
       },
       error: (err: unknown) => this.fail(err),
     });

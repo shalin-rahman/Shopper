@@ -191,4 +191,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(SnackBar, l10n.serverUnreachable), findsOneWidget);
   });
+
+  testWidgets('a banner tap that ends in sign-in needed is not answered by a later sync', (tester) async {
+    final results = StreamController<OrdersState>.broadcast();
+    addTearDown(results.close);
+    whenListen(orders, results.stream, initialState: OrdersInitial());
+    waiting = 1;
+    await pump(tester);
+    await tester.tap(banner);
+    results.add(OrdersSyncSignInNeeded());
+    await tester.pumpAndSettle();
+    results.add(OrdersSyncSuccess());
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('the unreachable banner does not outlast the signed-in screens', (tester) async {
+    await pump(tester);
+    unreachable.value = true;
+    await tester.pumpWidget(const SizedBox());
+    expect(unreachable.value, isFalse);
+  });
 }

@@ -59,6 +59,28 @@ void main() {
     expect(find.text('Stock value at cost'), findsNothing);
   });
 
+  testWidgets('totals stay while a product search loads or fails', (tester) async {
+    for (final state in <ProductsState>[ProductsLoading(), const ProductsError('x')]) {
+      final bloc = ProductsBlocWithSaved(DemoData.sampleProducts);
+      whenListen(bloc, const Stream<ProductsState>.empty(), initialState: state);
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(BlocProvider<ProductsBloc>.value(
+        value: bloc,
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: InventorySummaryScreen(),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Sample Shirt'), findsOneWidget, reason: '$state');
+    }
+  });
+
   testWidgets('stock is red at the reorder level, not at a fixed five', (tester) async {
     final products = [
       product('p1', stock: 10, reorderAt: 20),

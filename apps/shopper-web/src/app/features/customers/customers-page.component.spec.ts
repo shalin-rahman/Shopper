@@ -67,6 +67,8 @@ describe('CustomersPageComponent collections', () => {
       request_id: jasmine.any(String),
     });
     first.flush(null, { status: 503, statusText: 'Down' });
+    // The answer was lost, so the list is read again.
+    http.expectOne((r) => r.url === `${BASE}/collections` && r.method === 'GET').flush([]);
 
     page.submitCollection();
     const second = http.expectOne((r) => r.url === `${BASE}/collections` && r.method === 'POST');
@@ -301,5 +303,32 @@ describe('CustomersPageComponent collections', () => {
     page.saveCustomer();
     const { body } = http.expectOne((r) => r.url === BASE && r.method === 'POST').request;
     expect([body.name_en, 'code' in body]).toEqual(['Jamal', false]);
+  });
+
+  it('takes a new id when the collection changes, and reloads after a lost answer', () => {
+    make();
+    openFor('c1');
+    pick('i1');
+    const send = (amount: string) => {
+      page.colAmount = amount as any;
+      page.submitCollection();
+      const req = http.expectOne((r) => r.url === `${BASE}/collections` && r.method === 'POST');
+      req.flush(null, { status: 503, statusText: 'Down' });
+      http.expectOne((r) => r.url === `${BASE}/collections` && r.method === 'GET').flush([]);
+      http.match((r) => r.url === BASE);
+      return req.request.body.request_id;
+    };
+    const first = send('10');
+    expect(send('20')).not.toBe(first);
+  });
+
+  it('turns an edit into an empty new form on Add', () => {
+    make();
+    page.openEdit({ id: 'c1', code: 'C1', name_en: 'Rahim' });
+    page.openCreate();
+    expect(page.showAddForm()).toBeTrue();
+    expect(page.editingId()).toBeNull();
+    page.openCreate();
+    expect(page.showAddForm()).toBeFalse();
   });
 });

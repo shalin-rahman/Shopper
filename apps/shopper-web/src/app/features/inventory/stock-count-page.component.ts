@@ -4,7 +4,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
-import { Observable, concat, last } from 'rxjs';
+import { Observable, concat, last, tap } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
@@ -209,13 +209,18 @@ export class StockCountPageComponent implements OnInit {
   }
 
   private send(): Observable<StockCount> {
-    const lines = [...this.entered].map(([product_id, counted_qty]) => ({ product_id, counted_qty }));
+    const sent = new Map(this.entered);
+    const lines = [...sent].map(([product_id, counted_qty]) => ({ product_id, counted_qty }));
     const url = `${this.url}/${this.count()!.id}/lines`;
     const parts = [];
     for (let i = 0; i < lines.length; i += CHUNK) {
       parts.push(this.http.put<StockCount>(url, { lines: lines.slice(i, i + CHUNK) }));
     }
-    return concat(...parts).pipe(last());
+    // Only what was sent, and not typed over since, stops being unsaved.
+    return concat(...parts).pipe(
+      last(),
+      tap(() => sent.forEach((qty, id) => this.entered.get(id) === qty && this.entered.delete(id))),
+    );
   }
 
   private load(): void {
@@ -232,7 +237,7 @@ export class StockCountPageComponent implements OnInit {
   }
 
   private show(count: StockCount): void {
-    this.entered.clear();
+    if (count.id !== this.count()?.id || count.status !== 'open') this.entered.clear();
     this.count.set(count);
   }
 

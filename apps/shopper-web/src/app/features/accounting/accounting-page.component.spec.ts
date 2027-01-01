@@ -101,4 +101,22 @@ describe('AccountingPageComponent sending again', () => {
     ] });
     expect([page.totalAssets(), page.totalLiabilities()]).toEqual([500, 200]);
   });
+
+  it('takes a new id when the transfer changes, and reloads after a lost answer', () => {
+    const { page, answer, http } = make();
+    const send = (amount: number) => {
+      page.fromCode = '1000';
+      page.toCode = '1001';
+      page.transferAmount = amount;
+      page.submitTransfer();
+      const id = answer('accounts/transfer', 503);
+      http.expectOne('/api/v1/tenant/accounts').flush([]);
+      http.match('/api/v1/tenant/accounts/transfers');
+      return id;
+    };
+    page.toggleTransfer();
+    const first = send(10);
+    expect(send(10)).toBe(first);
+    expect(send(20)).not.toBe(first);
+  });
 });

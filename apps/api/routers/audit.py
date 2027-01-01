@@ -95,7 +95,7 @@ _NAMES = """
     UNION ALL SELECT id, name_en FROM tenant_data.accounts WHERE id = ANY($1::uuid[])
 """
 
-_HIDDEN = {"id", "tenant_id", "created_at", "updated_at", "request_id"}
+_HIDDEN = {"id", "tenant_id", "created_at", "updated_at", "request_id", "create_request_id"}
 
 
 def _json(text: str | None) -> dict[str, Any]:

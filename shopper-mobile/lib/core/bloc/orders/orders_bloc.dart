@@ -198,8 +198,14 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     _check?.cancel();
     final ask = serverReachable;
     if (!serverUnreachable.value || ask == null) return;
+    var asking = false;
     _check = Timer.periodic(checkEvery, (timer) async {
-      if (!await ask() || !timer.isActive || isClosed) return;
+      // A slow answer can outlast the period: one request at a time.
+      if (asking) return;
+      asking = true;
+      final answered = await ask();
+      asking = false;
+      if (!answered || !timer.isActive || isClosed) return;
       serverUnreachable.value = false;
       add(const OrdersSyncRequested(automatic: true));
     });

@@ -145,10 +145,12 @@ class _MainNavigationState extends State<MainNavigation> {
   bool _noNetwork = false;
   StreamSubscription<void>? _sales;
   StreamSubscription<ConnectivityResult>? _network;
+  late final ValueNotifier<bool> _unreachable;
 
   @override
   void initState() {
     super.initState();
+    _unreachable = context.read<OrdersBloc>().serverUnreachable;
     var changes = widget.salesChanges;
     if (changes == null && widget.unsentSales == null && getIt.isRegistered<AppDatabase>()) {
       final database = getIt<AppDatabase>();
@@ -168,6 +170,8 @@ class _MainNavigationState extends State<MainNavigation> {
   void dispose() {
     _sales?.cancel();
     _network?.cancel();
+    // The bloc outlives these screens: the next user must not start with this banner.
+    _unreachable.value = false;
     super.dispose();
   }
 
@@ -203,6 +207,8 @@ class _MainNavigationState extends State<MainNavigation> {
 
   void _onOrders(BuildContext context, OrdersState state) {
     if (!_asked) return;
+    // The app asks for a sign-in itself; a later sync must not answer this tap.
+    if (state is OrdersSyncSignInNeeded) _asked = false;
     final l10n = AppLocalizations.of(context)!;
     final message = switch (state) {
       OrdersSyncSuccess() => l10n.syncComplete,

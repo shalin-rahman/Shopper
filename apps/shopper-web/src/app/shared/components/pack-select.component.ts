@@ -20,7 +20,7 @@ import { Pack, ProductService, packLabel } from '../../features/products/product
         <select class="field__control" (change)="choose($any($event.target).value)">
           <option value="">{{ unit || ('packs.single' | transloco) }}</option>
           @for (p of packs(); track p.id) {
-            <option [value]="p.id">{{ label(p) }}</option>
+            <option [value]="p.id" [selected]="p.id === selected">{{ label(p) }}</option>
           }
         </select>
       </label>
@@ -34,6 +34,8 @@ export class PackSelectComponent implements OnChanges, OnDestroy {
 
   @Input() productId: string | null | undefined = '';
   @Input() unit = '';
+  /** The pack a saved line already has. While set, a change of product does not clear the pack. */
+  @Input() selected: string | null = null;
   @Output() packChange = new EventEmitter<Pack | null>();
 
   readonly packs = signal<Pack[]>([]);
@@ -42,7 +44,7 @@ export class PackSelectComponent implements OnChanges, OnDestroy {
     if (!changes['productId']) return;
     this.loading?.unsubscribe();
     this.packs.set([]);
-    if (!changes['productId'].firstChange) this.packChange.emit(null);
+    if (!changes['productId'].firstChange && !this.selected) this.packChange.emit(null);
     if (!this.productId) return;
     this.loading = this.api.packs(this.productId).subscribe({
       next: (rows) => this.packs.set((Array.isArray(rows) ? rows : []).filter((p) => p.is_active)),

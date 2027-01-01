@@ -41,7 +41,7 @@ class _AllProductsState extends State<AllProducts> {
       listener: (_, __) => _read(),
       builder: (context, state) => widget.builder(
         context,
-        state is ProductsLoadSuccess && _all.isNotEmpty ? ProductsLoadSuccess(products: _all) : state,
+        _all.isNotEmpty ? ProductsLoadSuccess(products: _all) : state,
       ),
     );
   }

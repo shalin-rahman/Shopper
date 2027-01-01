@@ -9,11 +9,28 @@ import 'package:shopper_mobile/data/sources/local/database/app_database.dart' hi
 import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
 import 'package:shopper_mobile/data/sources/remote/pos_catalog.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
 
 import '../../helpers/test_database.dart';
 import 'package:shopper_mobile/domain/entities/product.dart';
 import '../../helpers/demo_data.dart';
 import '../../helpers/mocks.dart';
+
+class _SignsOutWhileSaving extends AppDatabase {
+  _SignsOutWhileSaving(this.signOut) : super.forTesting(NativeDatabase.memory());
+  final Future<void> Function() signOut;
+
+  @override
+  Future<void> applyCatalog({
+    required bool full,
+    required List<ProductsCompanion> changed,
+    required Map<String, String> categories,
+    List<String> removedProducts = const [],
+    List<String> removedCategories = const [],
+  }) async {
+    await signOut();
+  }
+}
 
 void main() {
   late AppDatabase database;
@@ -294,6 +311,18 @@ void main() {
       expect(database.refusedAdjustments.value, {'00000000-0000-4000-8000-000000000001'});
     });
 
+    test('a stock change the server will not take is kept and told of', () async {
+      var code = '422';
+      answer((sku) async => code.isEmpty ? const Right(null) : Left(ServerFailure('Adjustment failed', code: code)));
+      await queue('00000000-0000-4000-8000-000000000001');
+
+      await repository.syncAdjustments();
+      expect(database.rejectedAdjustments.value, {'00000000-0000-4000-8000-000000000001'});
+      code = '';
+      await repository.syncAdjustments();
+      expect(database.rejectedAdjustments.value, isEmpty);
+    });
+
     List<Map<String, dynamic>> recordAnswers(List<Either<Failure, void>> replies) {
       final sent = <Map<String, dynamic>>[];
       when(() => mockApiClient.adjustStock(adjustmentData: any(named: 'adjustmentData'))).thenAnswer((inv) async {
@@ -388,6 +417,18 @@ void main() {
       });
       await repository.getProducts();
       expect(await database.hasProducts(), isFalse);
+      expect(preferences.catalogSince, isNull);
+      expect(await preferences.getCatalogTime(), isNull);
+    });
+
+    test('a logout while the products are saved keeps no cursor', () async {
+      await preferences.setTenantCode('shop-a');
+      final slow = _SignsOutWhileSaving(preferences.clearTenantContext);
+      addTearDown(slow.close);
+      repository = ProductRepositoryImpl(apiClient: mockApiClient, database: slow, preferences: preferences, clock: () => now);
+      when(() => mockApiClient.fetchPosCatalog(since: any(named: 'since'))).thenAnswer((_) async =>
+          Right(PosCatalog(full: true, products: DemoData.sampleProducts, serverTime: '2026-12-29T09:00:00Z')));
+      await repository.getProducts();
       expect(preferences.catalogSince, isNull);
       expect(await preferences.getCatalogTime(), isNull);
     });

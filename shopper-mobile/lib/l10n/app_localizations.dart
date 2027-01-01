@@ -1292,6 +1292,12 @@ abstract class AppLocalizations {
   /// **'Could not print the receipt.'**
   String get errorPrint;
 
+  /// No description provided for @adjustmentsRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept these stock changes: {count}. They stay on this phone and are tried again.'**
+  String adjustmentsRejected(int count);
+
   /// No description provided for @adjustmentsNeedManager.
   ///
   /// In en, this message translates to:

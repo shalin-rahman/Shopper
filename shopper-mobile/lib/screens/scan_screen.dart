@@ -129,11 +129,23 @@ class _ScanScreenState extends State<ScanScreen> {
     bloc.add(ItemAddedToCart(productId: product.id, quantity: quantity, packId: pack?.id));
     final answer = await result;
     if (!mounted) return;
-    setState(() => _product = null);
+    // A product looked up meanwhile stays on screen.
+    if (identical(_product, product)) setState(() => _product = null);
     final text = answer is CartError ? errorText(l10n, answer.message) : l10n.scanAdded(productName(l10n, product));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
     );
+  }
+
+  /// The Add button: one add at a time, and no lookup while it runs.
+  Future<void> _addTapped(AppLocalizations l10n, Product product) async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await _add(l10n, product);
+    } finally {
+      _busy = false;
+    }
   }
 
   /// The cart's total, to open the cart with; nothing while the cart is empty.
@@ -234,7 +246,7 @@ class _ScanScreenState extends State<ScanScreen> {
                     ),
                   ],
                   const SizedBox(height: kSpacing12),
-                  ShopperPrimaryButton(text: l10n.scanAdd, onPressed: () => _add(l10n, product)),
+                  ShopperPrimaryButton(text: l10n.scanAdd, onPressed: () => _addTapped(l10n, product)),
                 ],
               ),
             ),

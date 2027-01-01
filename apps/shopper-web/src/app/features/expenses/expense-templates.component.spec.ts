@@ -62,6 +62,29 @@ describe('ExpenseTemplatesComponent', () => {
     part.save();
     expect(http.expectOne((r) => r.method === 'PUT' && r.url === `${BASE}/t1`).request.body.amount).toBe(500);
   });
+
+  it('keeps a typed amount when another cost is recorded', () => {
+    const { part, http } = open();
+    const power = { ...rent, id: 't2', amount: '80.00' };
+    part.load();
+    http.expectOne(`${BASE}/due`).flush([rent, power]);
+    part.amounts['t2'] = 95;
+    part.record(rent);
+    http.expectOne(`${BASE}/t1/record`).flush({ id: 'e1' });
+    http.expectOne(`${BASE}/due`).flush([power]);
+    expect(part.amounts['t2']).toBe(95);
+  });
+
+  it('shows the switched-off category of the cost being edited, and no other', () => {
+    const { part } = open();
+    part.categories = [
+      { id: 'c1', name_en: 'Rent', is_active: false },
+      { id: 'c2', name_en: 'Power', is_active: false },
+      { id: 'c3', name_en: 'Tea', is_active: true },
+    ];
+    part.form.category_id = 'c1';
+    expect(part.options().map((c) => c.id)).toEqual(['c1', 'c3']);
+  });
 });
 
 describe('receiptPhoto', () => {

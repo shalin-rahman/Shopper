@@ -55,8 +55,9 @@ class ErrorReporter {
         final kept = [...?_preferences.getStringList(_key)];
         while (kept.isNotEmpty) {
           final entry = json.decode(kept.first) as Map<String, dynamic>;
-          // Another shop's report is dropped: the server would file it under this one.
-          if (entry.remove('shop') == _shop && !await _api.sendError(entry)) return;
+          final shop = entry.remove('shop');
+          // No shop: kept before one was set. Another shop's report is dropped.
+          if ((shop == null || shop == _shop) && !await _api.sendError(entry)) return;
           kept.removeAt(0);
           await _preferences.setStringList(_key, kept);
         }

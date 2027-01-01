@@ -40,7 +40,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
           <app-shopper-button variant="outline" (btnClick)="loadInvoices()">
             {{ 'products.refresh' | transloco }}
           </app-shopper-button>
-          <app-shopper-button variant="primary" [disabled]="!!busyId()" (btnClick)="showCreate.set(!showCreate()); closeReturn(); money.set(null)">
+          <app-shopper-button variant="primary" [disabled]="!!busyId()" (btnClick)="toggleCreate()">
             {{ 'invoices.createManual' | transloco }}
           </app-shopper-button>
         </div>
@@ -77,6 +77,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
           [invoice]="m.invoice"
           (busy)="busyId.set($event ? m.invoice.id : null)"
           (saved)="moneySaved($event)"
+          (unsure)="loadInvoices()"
           (closed)="money.set(null)"
         />
       }
@@ -470,11 +471,28 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     this.loadInvoices(0);
   }
 
-  openMoney(mode: MoneyMode, invoice: InvoiceRow) {
+  /** One panel at a time. The number tells a late answer that another panel has been asked for. */
+  private panel = 0;
+
+  private closePanels(): number {
     this.showCreate.set(false);
-    this.buyerOf.set(null);
+    this.replacing.set(null);
+    this.paymentsOf.set(null);
     this.advancesOf.set(null);
+    this.money.set(null);
+    this.buyerOf.set(null);
     this.closeReturn();
+    return ++this.panel;
+  }
+
+  toggleCreate() {
+    const open = !this.showCreate();
+    this.closePanels();
+    this.showCreate.set(open);
+  }
+
+  openMoney(mode: MoneyMode, invoice: InvoiceRow) {
+    this.closePanels();
     this.notice.set(null);
     this.money.set({ mode, invoice });
   }
@@ -489,7 +507,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   openAdvances(row: InvoiceRow) {
-    this.money.set(null);
+    this.closePanels();
     this.advancesOf.set(row);
     window.scrollTo?.({ top: 0 });
   }
@@ -501,19 +519,17 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   openPayments(row: InvoiceRow) {
+    this.closePanels();
     this.paymentsOf.set(row);
     window.scrollTo?.({ top: 0 });
   }
 
   openReplace(row: InvoiceRow) {
-    this.showCreate.set(false);
-    this.money.set(null);
-    this.buyerOf.set(null);
-    this.paymentsOf.set(null);
-    this.closeReturn();
+    const panel = this.closePanels();
     this.notice.set(null);
     this.api.get(row.id).subscribe({
       next: (full) => {
+        if (panel !== this.panel) return;
         this.replacing.set({ ...row, ...full });
         window.scrollTo?.({ top: 0 });
       },
@@ -528,19 +544,19 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   openBuyer(row: InvoiceRow) {
-    this.showCreate.set(false);
-    this.money.set(null);
-    this.closeReturn();
+    const panel = this.closePanels();
     this.notice.set(null);
     this.buyerCustomer.set(null);
     if (!row.customer_id) return this.buyerOf.set(row);
-    this.buyerOf.set(null);
     this.http.get<any>(`${this.base}/customers/${row.customer_id}`).subscribe({
       next: (customer) => {
+        if (panel !== this.panel) return;
         this.buyerCustomer.set(customer);
         this.buyerOf.set(row);
       },
-      error: () => this.buyerOf.set(row),
+      error: () => {
+        if (panel === this.panel) this.buyerOf.set(row);
+      },
     });
   }
 
@@ -558,10 +574,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   openReturn(row: InvoiceRow) {
-    this.showCreate.set(false);
-    this.money.set(null);
-    this.buyerOf.set(null);
-    this.closeReturn();
+    this.closePanels();
     this.notice.set(null);
     this.returnRequestId = newRequestId();
     this.returnTarget.set(row);

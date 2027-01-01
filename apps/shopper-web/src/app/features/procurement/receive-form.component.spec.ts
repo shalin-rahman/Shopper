@@ -122,4 +122,16 @@ describe('ReceiveFormComponent', () => {
     http.expectNone(() => true);
     expect(done).toEqual([true]);
   });
+
+  it('cannot be cancelled while the goods are being saved', () => {
+    const fixture = make(false);
+    let closed = 0;
+    fixture.componentInstance.closed.subscribe(() => closed++);
+    fixture.componentInstance.submit();
+    fixture.detectChanges();
+    const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+    buttons[buttons.length - 1].click();
+    expect(closed).toBe(0);
+    sent();
+  });
 });

@@ -403,3 +403,54 @@ describe('InventoryPageComponent suggested price', () => {
     expect(http.expectOne(isPrice).request.body).toEqual({ sell_price: 150 });
   });
 });
+
+describe('InventoryPageComponent stale values', () => {
+  function make() {
+    TestBed.configureTestingModule({
+      imports: [InventoryPageComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTransloco({
+          config: { availableLangs: ['en', 'bn'], defaultLang: 'en', prodMode: true },
+          loader: ShopperTranslocoHttpLoader,
+        }),
+      ],
+    });
+    const fixture = TestBed.createComponent(InventoryPageComponent);
+    return { fixture, page: fixture.componentInstance, http: TestBed.inject(HttpTestingController) };
+  }
+
+  it('reads the expiring batches again after stock is received', () => {
+    const { fixture, page, http } = make();
+    fixture.detectChanges();
+    const expiring = () => http.match((r) => r.url === '/api/v1/tenant/inventory/expiring');
+    expiring().forEach((r) => r.flush([]));
+    page.toggleMode('receive');
+    page.sku = 'MILK';
+    page.qty = 5;
+    page.submitStockForm();
+    http.expectOne('/api/v1/tenant/inventory/receive').flush({});
+    expect(expiring().length).toBe(1);
+  });
+
+  it('does not keep the cost of a pack as the cost of one piece', () => {
+    const { page } = make();
+    page.toggleMode('receive');
+    page.choosePack({ id: 'k1' } as Pack);
+    page.unitCost = 100;
+    page.choosePack(null);
+    expect(page.unitCost).toBeNull();
+
+    page.choosePack({ id: 'k1' } as Pack);
+    page.unitCost = 100;
+    page.toggleMode('receive');
+    page.toggleMode('receive');
+    expect(page.unitCost).toBeNull();
+
+    page.unitCost = 7;
+    page.choosePack({ id: 'k1' } as Pack);
+    expect(page.unitCost).withContext('typed before the pack was chosen').toBe(7);
+  });
+});

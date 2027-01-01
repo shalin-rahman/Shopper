@@ -52,6 +52,12 @@ export class ExpiryPanelComponent implements OnInit {
     });
   }
 
+  /** After stock changes: what is on screen is read again. */
+  reload(): void {
+    this.loadExpiring();
+    if (this.batches()) this.find();
+  }
+
   find(): void {
     const sku = this.sku.trim();
     if (!sku) return;

@@ -65,4 +65,16 @@ describe('OpeningDueComponent', () => {
       expect(form.error()).withContext(`${amount} ${day}`).not.toBeNull();
     }
   });
+
+  it('takes a new id when the amount changes after a failure', () => {
+    const form = open();
+    const send = (amount: number) => {
+      form.amount = amount;
+      form.submit();
+      const req = request();
+      req.flush({}, { status: 503, statusText: 'x' });
+      return req.request.body.request_id;
+    };
+    expect(send(5)).not.toBe(send(6));
+  });
 });

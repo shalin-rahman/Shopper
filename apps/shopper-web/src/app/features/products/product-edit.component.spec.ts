@@ -56,4 +56,14 @@ describe('ProductEditComponent', () => {
     page.edited('brand');
     expect(page.values['manufacturer']).toBe('Square Food & Beverage');
   });
+
+  it("keeps the product's own category when another one is deleted", () => {
+    const page = TestBed.createComponent(ProductEditComponent).componentInstance;
+    page.product = { id: 'p1', category_id: 'c1' } as unknown as Product;
+    page.categoryId = 'c2';
+    spyOn(window, 'confirm').and.returnValue(true);
+    page.deleteCategory({ id: 'c2', name_en: 'Old' } as never);
+    TestBed.inject(HttpTestingController).expectOne((r) => r.method === 'DELETE').flush(null);
+    expect(page.categoryId).toBe('c1');
+  });
 });

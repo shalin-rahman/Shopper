@@ -45,4 +45,21 @@ describe('OrdersPageComponent', () => {
     expect(page.steps(ORDER)).not.toContain('on_the_way');
     expect(page.steps({ ...ORDER, fulfilment: 'delivery' })).toContain('on_the_way');
   });
+
+  it('keeps an order busy while another one finishes', () => {
+    const { http, page } = open();
+    page.act(ORDER, 'accept');
+    page.act({ ...ORDER, id: 'o2' }, 'accept');
+    http.expectOne('/api/v1/tenant/orders/o1/accept').flush(ORDER);
+    expect([page.busy().has('o1'), page.busy().has('o2')]).toEqual([false, true]);
+  });
+
+  it('drops the answer for a filter no longer chosen', () => {
+    const { http, page } = open();
+    page.load();
+    const old = http.expectOne('/api/v1/tenant/orders?status=new');
+    page.filter = 'accepted';
+    page.load();
+    expect(old.cancelled).toBeTrue();
+  });
 });

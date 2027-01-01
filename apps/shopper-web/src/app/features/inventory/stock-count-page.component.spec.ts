@@ -57,4 +57,16 @@ describe('StockCountPageComponent', () => {
     expect(fixture.componentInstance.canApprove()).toBeFalse();
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('stockCount.approve');
   });
+
+  it('keeps a count typed while the save is on its way', () => {
+    const page = make('manager').componentInstance;
+    page.enter(COUNT.lines![0], 8);
+    page.save();
+    const first = http.expectOne(`${URL}/c1/lines`);
+    page.enter(COUNT.lines![0], 9);
+    first.flush(COUNT);
+    expect(page.value(COUNT.lines![0])).toBe(9);
+    page.save();
+    expect(http.expectOne(`${URL}/c1/lines`).request.body.lines).toEqual([{ product_id: 'p1', counted_qty: 9 }]);
+  });
 });

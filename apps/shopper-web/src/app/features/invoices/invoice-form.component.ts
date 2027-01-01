@@ -12,7 +12,7 @@ import { lineTotals, vatAfterDiscount } from '../../shared/line-money';
 import { wrongContact } from '../../shared/contact';
 import { PagedList, getPage } from '../../shared/paged-list';
 import { Pack, Product, packLabel, packPrice } from '../products/product.service';
-import { InvoiceRow, InvoiceService, apiError, creditRefusal, newRequestId } from './invoice.service';
+import { InvoiceRow, InvoiceService, apiError, creditRefusal, RequestKey } from './invoice.service';
 
 /** A product with its packs, so a box barcode adds the box. */
 type SaleProduct = Product & { packs: Pack[] };
@@ -75,7 +75,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
   newPhone = '';
 
   reason = '';
-  private readonly requestId = newRequestId();
+  private readonly request = new RequestKey();
   private defaultVat = 0;
   private lineDecimals = 2;
   private billDecimals = 2;
@@ -210,7 +210,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
   }
 
   /** Saved on its own, so the bill's lines stay; the server gives the code. */
-  saveCustomer(event?: Event): void {
+  saveCustomer(event?: Event, then?: () => void): void {
     // Enter in these fields must not save the bill.
     event?.preventDefault();
     if (this.savingCustomer()) return;
@@ -228,6 +228,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
         this.savingCustomer.set(false);
         this.adding.set(false);
         this.chooseCustomer(customer);
+        then?.();
       },
       error: (err: unknown) => {
         this.savingCustomer.set(false);
@@ -382,10 +383,13 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
       this.error.set(this.i18n.translate('entry.reasonShort'));
       return;
     }
+    // A typed name not yet added would leave this a walk-in bill: add the customer first.
+    if (this.adding() && this.newName.trim()) return this.saveCustomer(undefined, () => this.submit(sell));
     this.error.set(null);
     this.saving.set(true);
     if (this.replacing) return this.replace(false, false);
-    this.api.create({ ...this.body(), customer_id: this.customerId || null }).subscribe({
+    const values = { ...this.body(), customer_id: this.customerId || null };
+    this.api.create({ ...values, request_id: this.request.for(values) }).subscribe({
       next: (invoice) => {
         this.saving.set(false);
         this.created.emit({ invoice: this.named(invoice), sell });
@@ -404,12 +408,15 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
 
   /** Asks before moving money already taken, and before passing a credit limit. */
   private replace(movePayments: boolean, overLimit: boolean): void {
-    const body = {
+    const values = {
       ...this.body(),
       delivery_address: this.deliveryAddress.trim(),
       terms: this.terms.trim(),
       reason: this.reason.trim(),
-      request_id: this.requestId,
+    };
+    const body = {
+      ...values,
+      request_id: this.request.for(values),
       move_payments: movePayments,
       over_limit: overLimit,
     };

@@ -232,6 +232,8 @@ export class SuppliersPageComponent implements OnInit, OnDestroy {
   }
 
   openCreate() {
+    // Add during an edit turns the open form into an empty one; only a second Add closes it.
+    const wasEditing = !!this.editingId();
     this.editingId.set(null);
     this.formCode = '';
     this.formNameEn = '';
@@ -244,7 +246,7 @@ export class SuppliersPageComponent implements OnInit, OnDestroy {
     this.formDetails = detailsForm();
     this.formCustom = [];
     this.panel.set(null);
-    this.showForm.set(!this.showForm());
+    this.showForm.set(wasEditing || !this.showForm());
   }
 
   openEdit(row: any) {

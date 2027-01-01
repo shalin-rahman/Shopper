@@ -9,7 +9,7 @@ import { shopToday } from '../../core/shop-date';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
-import { newRequestId } from '../invoices/invoice.service';
+import { RequestKey, lostResponse } from '../invoices/invoice.service';
 import { EntryActionsComponent, EntryField } from '../../shared/components/entry-actions.component';
 import { BankAccountsComponent } from './bank-accounts.component';
 
@@ -225,7 +225,7 @@ export class AccountingPageComponent implements OnInit {
   opening: Record<'cash' | 'bank' | 'wallet', number | null> = { cash: null, bank: null, wallet: null };
   openingDate = '';
   /** Made when a form opens and kept on a retry, so the API records it once. */
-  private requestId = '';
+  private readonly request = new RequestKey();
 
   columns = [
     { key: 'code', label: 'accounting.cols.code', bold: true },
@@ -240,7 +240,7 @@ export class AccountingPageComponent implements OnInit {
   }
 
   toggleTransfer() {
-    this.requestId = newRequestId();
+    this.request.reset();
     this.showOpening.set(false);
     this.showJournal.set(!this.showJournal());
   }
@@ -291,13 +291,13 @@ export class AccountingPageComponent implements OnInit {
       return;
     }
     this.saving.set(true);
-    this.http.post(`${this.base}/accounts/transfer`, {
+    const values = {
       from_account_code: this.fromCode,
       to_account_code: this.toCode,
       amount: this.transferAmount,
       description: this.transferDesc.trim() || null,
-      request_id: this.requestId,
-    }).subscribe({
+    };
+    this.http.post(`${this.base}/accounts/transfer`, { ...values, request_id: this.request.for(values) }).subscribe({
       next: () => {
         this.saving.set(false);
         this.showJournal.set(false);
@@ -310,6 +310,7 @@ export class AccountingPageComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.saving.set(false);
+        if (lostResponse(err)) this.loadAccounts();
         this.notice.set({ text: detailOf(err) ?? this.i18n.translate('accounting.transferFailed'), error: true });
       }
     });

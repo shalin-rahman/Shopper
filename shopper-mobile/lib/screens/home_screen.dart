@@ -11,7 +11,8 @@ import '../data/sources/local/database/app_database.dart';
 import '../data/sources/local/preferences/app_preferences.dart';
 import '../widgets/index.dart';
 
-/// Says that stock changes on this phone wait for a manager. Takes no space when there are none.
+/// Says that stock changes on this phone wait for a manager, or that the server would not take
+/// them. Takes no space when there are none.
 class RefusedAdjustmentsNotice extends StatelessWidget {
   const RefusedAdjustmentsNotice({super.key, this.database});
 
@@ -22,26 +23,32 @@ class RefusedAdjustmentsNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final db = database ?? (getIt.isRegistered<AppDatabase>() ? getIt<AppDatabase>() : null);
     if (db == null) return const SizedBox.shrink();
-    return ValueListenableBuilder<Set<String>>(
-      valueListenable: db.refusedAdjustments,
-      builder: (context, refused, _) {
-        if (refused.isEmpty) return const SizedBox.shrink();
-        return Container(
-          width: double.infinity,
-          margin: const EdgeInsets.symmetric(horizontal: kSpacing16),
-          padding: const EdgeInsets.all(kSpacing12),
-          decoration: BoxDecoration(
-            color: Colors.orange.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(kBorderRadiusLarge),
-          ),
-          child: Text(
-            AppLocalizations.of(context)!.adjustmentsNeedManager(refused.length),
-            style: kBodyMedium.copyWith(fontWeight: FontWeight.bold),
-          ),
-        );
-      },
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      children: [
+        _notice(db.refusedAdjustments, l10n.adjustmentsNeedManager),
+        _notice(db.rejectedAdjustments, l10n.adjustmentsRejected),
+      ],
     );
   }
+
+  Widget _notice(ValueNotifier<Set<String>> waiting, String Function(int) text) =>
+      ValueListenableBuilder<Set<String>>(
+        valueListenable: waiting,
+        builder: (context, ids, _) {
+          if (ids.isEmpty) return const SizedBox.shrink();
+          return Container(
+            width: double.infinity,
+            margin: const EdgeInsets.symmetric(horizontal: kSpacing16),
+            padding: const EdgeInsets.all(kSpacing12),
+            decoration: BoxDecoration(
+              color: Colors.orange.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(kBorderRadiusLarge),
+            ),
+            child: Text(text(ids.length), style: kBodyMedium.copyWith(fontWeight: FontWeight.bold)),
+          );
+        },
+      );
 }
 
 class HomeScreen extends StatefulWidget {

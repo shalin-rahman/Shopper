@@ -95,6 +95,8 @@ class ProductRepositoryImpl implements ProductRepository {
       // Logged out meanwhile: these are the old shop's products.
       if (preferences?.shopSession != session) return null;
       await _saveCatalog(catalog);
+      // Or logged out while saving: a kept cursor would skip the next shop's products.
+      if (preferences?.shopSession != session) return null;
       await preferences?.setCatalogSince(catalog.serverTime, catalog.branchId);
       await preferences?.setCatalogTime(clock());
       return null;
@@ -291,6 +293,8 @@ class ProductRepositoryImpl implements ProductRepository {
         final result = await apiClient.adjustStock(adjustmentData: payload);
         if (result.isRight()) {
           await database.markAdjustmentSynced(adj.id);
+        final rejected = database.rejectedAdjustments;
+        if (rejected.value.contains(adj.id)) rejected.value = {...rejected.value}..remove(adj.id);
         } else {
           final failure = result.fold((f) => f, (_) => null);
           if (failure is AuthFailure || failure is NetworkFailure) {
@@ -300,7 +304,10 @@ class ProductRepositoryImpl implements ProductRepository {
             refused.value = {...refused.value, adj.id};
             continue;
           }
-          firstFailure ??= failure;
+          if (failure is ServerFailure && (failure.code?.startsWith('4') ?? false)) {
+          database.rejectedAdjustments.value = {...database.rejectedAdjustments.value, adj.id};
+        }
+        firstFailure ??= failure;
         }
       }
       if (firstFailure != null) {

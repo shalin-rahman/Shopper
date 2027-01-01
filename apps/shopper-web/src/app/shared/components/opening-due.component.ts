@@ -7,7 +7,7 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 
 import { environment } from '../../../environments/environment';
 import { shopToday } from '../../core/shop-date';
-import { apiError, newRequestId } from '../../features/invoices/invoice.service';
+import { apiError, RequestKey } from '../../features/invoices/invoice.service';
 import { PartyKind, PartyRow } from '../party';
 import { ShopperButtonComponent } from './shopper-button.component';
 
@@ -59,12 +59,12 @@ export class OpeningDueComponent implements OnChanges {
   readonly error = signal<string | null>(null);
   amount: number | null = null;
   asOf = '';
-  private requestId = '';
+  private readonly request = new RequestKey();
 
   ngOnChanges(): void {
     this.amount = Number(this.party.opening_due ?? 0) || null;
     this.asOf = this.party.opening_as_of ?? this.today;
-    this.requestId = newRequestId();
+    this.request.reset();
     this.error.set(null);
     setTimeout(() => this.host.nativeElement.scrollIntoView({ block: 'center' }));
   }
@@ -77,13 +77,13 @@ export class OpeningDueComponent implements OnChanges {
     }
     this.error.set(null);
     this.saving.set(true);
-    this.http.post(`${environment.apiBaseUrl}/v1/tenant/${this.kind}/${this.party.id}/opening-due`, {
+    const values = {
       amount: this.amount.toFixed(2),
       as_of: this.asOf,
       // The API refuses when someone else changed it meanwhile.
       previous: Number(this.party.opening_due ?? 0).toFixed(2),
-      request_id: this.requestId,
-    }).subscribe({
+    };
+    this.http.post(`${environment.apiBaseUrl}/v1/tenant/${this.kind}/${this.party.id}/opening-due`, { ...values, request_id: this.request.for(values) }).subscribe({
       next: () => {
         this.saving.set(false);
         this.saved.emit();

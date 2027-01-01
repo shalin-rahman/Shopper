@@ -126,7 +126,7 @@
   </section>
   }
 
-  @if (editing(); as p) {
+  @for (p of editing() ? [editing()!] : []; track p.id) {
     <app-product-edit [product]="p" (saved)="onSaved($event)" (closed)="editing.set(null)" />
   }
 

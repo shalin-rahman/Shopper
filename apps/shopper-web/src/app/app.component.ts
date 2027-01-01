@@ -41,6 +41,7 @@ export class AppComponent {
   readonly nav = computed(() => visibleNav(this.auth.role(), (k) => this.store.moduleOn(k)));
 
   logout(): void {
+    this.changingPassword = false;
     this.auth.logout();
     this.store.clear();
     void this.router.navigate(['/login']);

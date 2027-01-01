@@ -58,6 +58,7 @@ For the order of steps in a release (server and phone app), see [RELEASE.md](REL
    - 081 adds storefront orders (table and settings; ordering is off by default); apply it before the new API. Both nginx configs rate limit `POST /api/v1/storefront/orders` (10 a minute per address), so release them with it.
    - 082 adds advances on draft sales (table, and the `advance` settlement source); apply it before the new API.
    - 083 adds `previous_status` to billing payments; apply it before the new API, which cannot record a payment without it.
+   - 084 adds the request id of a new invoice; apply it before the new API, which cannot create an invoice without it.
    - The same release makes the API refuse changes to a module a shop has turned off (no migration). Before it, check `module_access` of each shop: a shop that hid a menu but still writes to it will get 403.
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.

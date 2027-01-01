@@ -247,4 +247,33 @@ describe('InvoicesPageComponent', () => {
       TestBed.resetTestingModule();
     }
   });
+
+  it('shows one panel at a time', () => {
+    const page = make();
+    const open = () => [page.showCreate(), page.replacing(), page.paymentsOf(), page.advancesOf(), page.money(), page.returnTarget()]
+      .filter(Boolean).length;
+    api.get.and.returnValue(of(draft));
+    page.openReplace(draft);
+    page.openPayments(draft);
+    expect(open()).toBe(1);
+    page.openAdvances(draft);
+    expect(open()).toBe(1);
+    page.openReturn(draft);
+    expect(open()).toBe(1);
+    page.openMoney('pay', draft);
+    expect(open()).toBe(1);
+    page.openPayments(draft);
+    page.toggleCreate();
+    expect(open()).toBe(1);
+  });
+
+  it('does not open an edit whose answer comes after another panel', () => {
+    const page = make();
+    const late = new Subject<InvoiceRow>();
+    api.get.and.returnValue(late);
+    page.openReplace(draft);
+    page.openPayments(draft);
+    late.next(draft);
+    expect(page.replacing()).toBeNull();
+  });
 });

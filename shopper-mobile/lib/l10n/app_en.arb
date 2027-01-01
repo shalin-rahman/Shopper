@@ -210,6 +210,8 @@
   "errorAdjustment": "The server did not accept the stock change.",
   "errorPrinterConnect": "Could not connect to the printer.",
   "errorPrint": "Could not print the receipt.",
+  "adjustmentsRejected": "The server did not accept these stock changes: {count}. They stay on this phone and are tried again.",
+  "@adjustmentsRejected": {"placeholders": {"count": {"type": "int"}}},
   "adjustmentsNeedManager": "Stock changes waiting on this phone: {count}. A manager must sign in to send them.",
   "@adjustmentsNeedManager": {"placeholders": {"count": {"type": "int"}}},
   "quantityIn": "Quantity {unit}",

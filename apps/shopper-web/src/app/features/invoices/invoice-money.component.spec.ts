@@ -168,4 +168,19 @@ describe('InvoiceMoneyComponent', () => {
     }
     http.expectNone('/api/v1/tenant/invoices/a1/payments');
   });
+
+  it('takes a new id when the values change, and asks for a reload after a lost answer', () => {
+    const form = open('pay').componentInstance;
+    const unsure = jasmine.createSpy('unsure');
+    form.unsure?.subscribe(unsure);
+    form.submit();
+    const first = pay();
+    first.flush({}, { status: 503, statusText: 'Down' });
+    expect(unsure).toHaveBeenCalledTimes(1);
+    form.amount = 10;
+    form.submit();
+    const second = pay();
+    expect(second.request.body.request_id).not.toBe(first.request.body.request_id);
+    second.flush(ROW);
+  });
 });

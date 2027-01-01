@@ -4293,3 +4293,61 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 **Verify:** `flutter test`, `flutter analyze`.
 
 **Done 2027-01-01:** Items 1-4 and 7-12 fixed (mobile 301 passed, analyze clean; against the old code the 7-9 screen tests fail and the bloc test does not compile; 12 is checked with `git check-ignore`, and `./gradlew --version` in an empty Gradle home accepted the checksum). Dropped, do not reproduce: 5 (the API cannot delete a customer, only a whole shop) and 6 (the sales register never filters, so unsent sales are listed). Cost is not synced to the till, so the value-at-cost, cost-of-sales and turnover tiles stay hidden. A crash report kept for another shop is dropped. `gradlew` is now executable in the index. Not tried on a phone (X7); no APK was built with the new checksum.
+
+## V51. Till: faults left after V43 and V44
+
+**Needs:** V44. **Source:** the 2027-01-01 code review of commit `f5cf9a7`, from reading the code only, not verified. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `shopper-mobile/lib/`.
+
+1. `data/repositories/product_repository_impl.dart:96`, `data/sources/remote/api_client.dart:329`: the shop session is checked once, before several awaited writes, so a logout during saving can leave the old shop's data and cursor. Check again before each write, or make logout wait.
+2. `core/bloc/products/products_bloc.dart:298`: a stock adjustment refused with a code other than 403 fails silently after "recorded, syncing". Keep the list and tell the user.
+3. `navigation/app_router.dart:213`: a banner tap during a sync that ends in "sign-in needed" shows nothing, and a later automatic sync shows "complete". Handle that state and reset the flag.
+4. `screens/scan_screen.dart:132`: the Add button runs outside `_busy`, so a scan arriving meanwhile can be cleared or reported with the other add's result.
+5. `core/error/error_reporter.dart:59`: reports saved before sign-in, or before V44, have no shop and are dropped. Send them; drop only another shop's.
+6. `widgets/all_products.dart:44`: a loading or failed product search still shows on the summary and analytics screens.
+7. `core/bloc/orders/orders_bloc.dart:356`: the unreachable banner and its timer survive logout.
+8. `core/bloc/orders/orders_bloc.dart:197`: pings can overlap if the interval is shorter than the ping timeout.
+
+**Verify:** `flutter test`, `flutter analyze`.
+
+**Done 2027-01-01:** All 8 items reproduced with a failing test and are fixed (mobile 311 passed, analyze clean; not on the phone). Item 2: the server's 4xx refusal is shown on the home screen and the change is still retried; the product list was already kept. Item 3: the sign-in message already showed; only the later "complete" did not belong. Item 8 was worse than written: pings piled up while one was slow.
+
+## V45. Web: retries and lost responses
+
+**Needs:** V41. **Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `apps/shopper-web/src/app/`; `apps/api` invoice create schema and route.
+
+1. `invoices/invoice-money.component.ts:113`, entry-actions, staff-pay, the accounting transfer, opening-due, customer collections (`customers-page.component.ts:771`): the same `request_id` is kept after the values change, so the retry is refused or the old record is reported as saved. New id when values change, and reload.
+2. `invoices/invoice-form.component.ts:388`: create sends no `request_id`; a retry makes a second draft. Add it to `InvoiceCreate` and send it (old clients still work).
+3. `shop/shop-page.component.ts:217`: `crypto.randomUUID()` fails on plain http (use `newRequestId()`); a changed name, phone or address is deduplicated to the first order (reset the id).
+
+**Verify:** API suites, `ng test`, `ng build`, `npm run e2e`.
+
+**Done 2027-01-01:** All items reproduced with failing tests and are fixed. New invoices carry `request_id` (migration 084 `invoice_create_request_id`, release it with the API). API unit 1018, integration 574, web 454 unit and 126 e2e passed.
+
+## V46. Web: stale forms, panels and responses
+
+**Needs:** none. **Source:** the 2026-12-31 review, from reading the code only. Confirm each item with a failing test before changing it; drop an item that does not reproduce and say so. Line numbers are approximate.
+
+**Files:** `apps/shopper-web/src/app/features/` and `app.component.*`, `shared/components/`.
+
+1. `products/products-page.component.html:130`: switching the edit form from A to B saves A's values to B. Recreate the editor per id.
+2. `procurement/procurement-page.component.ts:417`: editing a draft order loses the pack and can change the total. `:431`: a late lookup sets another order's products; `balance_due` has no currency format.
+3. `products/product-edit.component.ts:115`: deleting another category can clear the product's own.
+4. `expenses/expense-templates.component.ts:156`: typed amounts revert after another row is recorded. `:58` and expenses page: a switched-off category shows blank.
+5. `admin/admin-billing.component.ts:126`: shop A's plan can show and save under shop B.
+6. `staff/staff-pay.component.ts:120`: old month's rows stay payable while the new month loads. `staff-page`: `:158` pay list not reloaded; `:293` clearing the full name reports success and keeps it.
+7. `invoices/invoices-page.component.ts:465`: replace, create, payment, advance and return panels stack. One active-panel state.
+8. `shared/components/entry-actions.component.ts:151`: clearing a number does nothing, silently.
+9. `invoices/invoice-form.component.ts:375`: an unadded new-customer name makes a walk-in bill. Block or add first.
+10. `app.component.html:57`: change-password panel stays after logout.
+11. `customers-page` `:481`, `suppliers-page` `:234`: Add during edit just closes.
+12. `inventory/stock-count-page.component.ts:234`: counts typed during a save vanish. `inventory-page`: `:198` expiry panel stale; `:419` a pack cost becomes a piece cost.
+13. `procurement/receive-form.component.ts:100`: cancel during a save leaves the list stale. `orders-page:136`: one busy flag for all orders.
+14. No stale-response guard: `settings/change-log` `:154`, `shop-page` `:184` (also keeps the old error), orders page filters.
+
+**Verify:** `ng test`, `ng build`, `npm run e2e`.
+
+**Done 2027-01-01:** All 14 items reproduced (their tests fail without the fix) and are fixed. Web 454 unit and 126 e2e passed, build and lint clean.

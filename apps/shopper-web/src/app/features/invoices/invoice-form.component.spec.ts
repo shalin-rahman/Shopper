@@ -142,6 +142,7 @@ describe('InvoiceFormComponent', () => {
     form.discount = 5;
     form.submit(false);
     expect(api.create).toHaveBeenCalledOnceWith({
+      request_id: jasmine.any(String),
       invoice_no: '',
       customer_id: 'c1',
       discount: 5,
@@ -213,5 +214,29 @@ describe('InvoiceFormComponent', () => {
     form.add(PRODUCTS[0] as any);
     http.match(() => true);
     expect(document.activeElement).toBe(search);
+  });
+
+  it('sends one request id on a retry and a new one when the bill changes', () => {
+    api.create.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    scan('111');
+    const send = () => {
+      form.submit(false);
+      return (api.create.calls.mostRecent().args[0] as any).request_id as string;
+    };
+    const first = send();
+    expect(first).toBeTruthy();
+    expect(send()).toBe(first);
+    form.lines[0].qty = 3;
+    expect(send()).not.toBe(first);
+  });
+
+  it('adds a typed new customer before it makes the bill', () => {
+    scan('111');
+    form.openNewCustomer();
+    form.newName = 'Rahim';
+    form.submit(false);
+    expect(api.create).not.toHaveBeenCalled();
+    http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/customers')).flush(RAHIM);
+    expect(api.create.calls.mostRecent().args[0].customer_id).toBe('c1');
   });
 });

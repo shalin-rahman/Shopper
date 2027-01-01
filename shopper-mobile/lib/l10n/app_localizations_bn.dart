@@ -648,6 +648,11 @@ class AppLocalizationsBn extends AppLocalizations {
   String get errorPrint => 'রসিদ প্রিন্ট করা যায়নি।';
 
   @override
+  String adjustmentsRejected(int count) {
+    return 'সার্ভার স্টকের এই পরিবর্তনগুলো নেয়নি: $countটি। এগুলো ফোনে জমা আছে, আবার পাঠানো হবে।';
+  }
+
+  @override
   String adjustmentsNeedManager(int count) {
     return 'এই ফোনে স্টকের পরিবর্তন অপেক্ষায় আছে: $countটি। পাঠাতে একজন ম্যানেজারকে সাইন ইন করতে হবে।';
   }
