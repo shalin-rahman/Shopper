@@ -320,6 +320,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Widget _buildCustomerCard(AppLocalizations l10n) {
     final language = Localizations.localeOf(context).languageCode;
     final picked = _picked;
+    // Under the field being typed in, with room kept for them, or the keyboard hides them.
+    final underName = _phoneController.text.trim().isEmpty;
+    const scrollPadding = EdgeInsets.fromLTRB(20, 20, 20, 160);
+    final matches = [
+      for (final customer in _matches)
+        ListTile(
+          key: Key('customer-${customer.id}'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.person_outline),
+          title: Text(customer.nameIn(language)),
+          subtitle: Text(customer.phone),
+          onTap: () => _pick(customer),
+        ),
+    ];
     return ShopperCard(
       child: ShopperColumn(
         spacing: kSpacing12,
@@ -346,25 +360,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               label: l10n.customerName,
               controller: _nameController,
               hint: l10n.enterCustomerName,
+              scrollPadding: scrollPadding,
               onChanged: (_) => setState(() {}),
             ),
+            if (underName) ...matches,
             ShopperInputField(
               key: const Key('customer-phone'),
               label: l10n.phoneNumber,
               controller: _phoneController,
               keyboardType: TextInputType.phone,
               hint: l10n.enterPhoneNumber,
+              scrollPadding: scrollPadding,
               onChanged: (_) => setState(() {}),
             ),
-            for (final customer in _matches)
-              ListTile(
-                key: Key('customer-${customer.id}'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person_outline),
-                title: Text(customer.nameIn(language)),
-                subtitle: Text(customer.phone),
-                onTap: () => _pick(customer),
-              ),
+            if (!underName) ...matches,
           ],
         ],
       ),

@@ -176,6 +176,8 @@ class ShopperInputField extends StatelessWidget {
   final Widget? suffixIcon;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
+  /// Room kept clear around the field above the keyboard, for what is listed under it.
+  final EdgeInsets scrollPadding;
 
   const ShopperInputField({
     super.key,
@@ -191,6 +193,7 @@ class ShopperInputField extends StatelessWidget {
     this.suffixIcon,
     this.textInputAction,
     this.onSubmitted,
+    this.scrollPadding = const EdgeInsets.all(20),
   });
 
   @override
@@ -210,6 +213,7 @@ class ShopperInputField extends StatelessWidget {
             onChanged: onChanged,
             textInputAction: textInputAction,
             onFieldSubmitted: onSubmitted,
+            scrollPadding: scrollPadding,
             validator: validator,
             style: kBodyMedium.copyWith(color: kOnSurfaceColor),
             decoration: InputDecoration(

@@ -241,6 +241,26 @@ void main() {
     expect(order.customerPhone, '01711000000');
   });
 
+  testWidgets('the customers found stay above the open keyboard, under the field typed in', (tester) async {
+    await pump(tester, _Desk());
+    await openCustomer(tester);
+    const size = Size(360, 640);
+    const keyboard = 260.0;
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+    addTearDown(tester.view.reset);
+    final found = find.byKey(const Key('customer-cu-1'));
+    for (final (field, text) in [('customer-name', 'Rahim'), ('customer-phone', '0171')]) {
+      await tester.showKeyboard(
+          find.descendant(of: find.byKey(Key(field)), matching: find.byType(EditableText), matchRoot: true));
+      await tester.pumpAndSettle();
+      await type(tester, field, text);
+      expect(tester.getRect(found).top, greaterThanOrEqualTo(tester.getRect(find.byKey(Key(field))).bottom));
+      expect(tester.getRect(found).bottom, lessThanOrEqualTo(size.height - keyboard), reason: field);
+    }
+  });
+
   testWidgets('a credit sale adds a new customer by name and phone', (tester) async {
     await pump(tester, _Desk());
     await openCustomer(tester);
