@@ -467,10 +467,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String salesWaiting(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count sales waiting to be sent',
+      other: '$countString sales waiting to be sent',
       one: '1 sale waiting to be sent',
     );
     return '$_temp0';
@@ -507,7 +511,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String syncRejected(int count) {
-    return 'Sales the server did not accept: $count';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Sales the server did not accept: $countString';
   }
 
   @override
@@ -564,7 +572,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String unitsOfProducts(String units, int products) {
-    return '$units ($products products)';
+    final intl.NumberFormat productsNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String productsString = productsNumberFormat.format(products);
+
+    return '$units ($productsString products)';
   }
 
   @override
@@ -656,12 +668,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adjustmentsRejected(int count) {
-    return 'The server did not accept these stock changes: $count. They stay on this phone and are tried again.';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'The server did not accept these stock changes: $countString. They stay on this phone and are tried again.';
   }
 
   @override
   String adjustmentsNeedManager(int count) {
-    return 'Stock changes waiting on this phone: $count. A manager must sign in to send them.';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Stock changes waiting on this phone: $countString. A manager must sign in to send them.';
   }
 
   @override
@@ -744,7 +764,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String serialsCount(int n, int of) {
-    return '$n of $of';
+    final intl.NumberFormat nNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String nString = nNumberFormat.format(n);
+    final intl.NumberFormat ofNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String ofString = ofNumberFormat.format(of);
+
+    return '$nString of $ofString';
   }
 
   @override
@@ -836,10 +863,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String shiftUnsent(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count sales are not sent yet. Send them before closing.',
+      other: '$countString sales are not sent yet. Send them before closing.',
       one: '1 sale is not sent yet. Send it before closing.',
     );
     return '$_temp0';
@@ -898,7 +929,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String phoneSalesDays(int days) {
-    return 'Last $days days on this phone. Older sales are on the web.';
+    final intl.NumberFormat daysNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String daysString = daysNumberFormat.format(days);
+
+    return 'Last $daysString days on this phone. Older sales are on the web.';
   }
 
   @override
@@ -940,7 +975,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String heldSalesCount(int count) {
-    return 'Held sales ($count)';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Held sales ($countString)';
   }
 
   @override
@@ -948,7 +987,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String heldAtLines(String time, int lines) {
-    return '$time · $lines products';
+    final intl.NumberFormat linesNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String linesString = linesNumberFormat.format(lines);
+
+    return '$time · $linesString products';
   }
 
   @override
@@ -992,8 +1035,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Bluetooth cannot be used. In the phone settings, allow Location or Nearby devices for this app. Android asks for it to find printers.';
 
   @override
-  String get bluetoothOff =>
-      'Bluetooth is off. Turn it on, then scan again.';
+  String get bluetoothOff => 'Bluetooth is off. Turn it on, then scan again.';
 
   @override
   String get weight250g => '250 g';

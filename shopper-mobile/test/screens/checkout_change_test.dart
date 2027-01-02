@@ -116,7 +116,7 @@ void main() {
     await tester.enterText(find.descendant(of: money, matching: find.byType(TextFormField)), '১০০০');
     await tester.pump();
     expect(find.text(l10n.changeDue), findsOneWidget);
-    expect(find.text('৳200.00'), findsOneWidget);
+    expect(find.text('৳২০০.০০'), findsOneWidget);
 
     await tester.tap(find.text(l10n.placeOrder));
     await tester.pump();
@@ -178,7 +178,7 @@ void main() {
     await nameBuyer(tester);
     await tester.tap(find.text(l10n.placeOrder));
     await tester.pumpAndSettle();
-    expect(find.text(l10n.dueConfirmTitle('৳500.00')), findsOneWidget);
+    expect(find.text(l10n.dueConfirmTitle('৳৫০০.০০')), findsOneWidget);
     await tester.tap(find.text(l10n.cancel));
     await tester.pumpAndSettle();
     verifyNever(() => orders.add(any()));
@@ -330,7 +330,7 @@ void main() {
     final l10n = await pump(tester, const DailySalesRegisterScreen(), lang: 'bn');
     final card = find.byKey(const Key('rejected-b'));
     expect(find.descendant(of: card, matching: find.text('ORD-261223-143055-AB12')), findsOneWidget);
-    expect(find.descendant(of: card, matching: find.text('৳800.00')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('৳৮০০.০০')), findsOneWidget);
     expect(find.descendant(of: card, matching: find.text(l10n.syncNoStock)), findsOneWidget);
     expect(tester.takeException(), isNull);
 

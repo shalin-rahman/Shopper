@@ -73,7 +73,7 @@ void main() {
     await tester.tap(find.text('মুছুন'));
     await tester.pumpAndSettle();
     expect(desk.deleted, ['h1']);
-    await tester.tap(find.text('৳180.00'));
+    await tester.tap(find.text('৳১৮০.০০'));
     await tester.pumpAndSettle();
     verify(() => bloc.add(const HeldSaleRestored('h1'))).called(1);
 
@@ -84,7 +84,7 @@ void main() {
       heldCurrent: true,
     )));
     await tester.pumpAndSettle();
-    expect(find.textContaining('চা: দাম ছিল ৳90.00, এখন ৳95.00'), findsOneWidget);
+    expect(find.textContaining('চা: দাম ছিল ৳৯০.০০, এখন ৳৯৫.০০'), findsOneWidget);
     expect(find.textContaining('Soap এখন আর'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -124,9 +124,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('= ৳29.80'), findsOneWidget);
-    expect(find.text('= ৳260.00'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
+    expect(find.text('= ৳২৯.৮০'), findsOneWidget);
+    expect(find.text('= ৳২৬০.০০'), findsOneWidget);
+    expect(find.text('২'), findsOneWidget);
     expect(find.text('রাউন্ডিং'), findsNothing);
 
     await tester.tap(find.byIcon(Icons.add));
@@ -183,7 +183,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.add));
     verify(() => bloc.add(const CartItemUpdated(cartItemId: 'soap', quantity: 100))).called(1);
 
-    await tester.tap(find.text('99'));
+    await tester.tap(find.text('৯৯'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('quantity-pad')), '2.5');
     await tester.pump();
@@ -233,7 +233,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('রাউন্ডিং'), findsOneWidget);
     expect(find.text('-0.27'), findsOneWidget);
-    expect(find.text('34.00'), findsOneWidget);
+    expect(find.text('৩৪.০০'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -5,7 +5,6 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/products/products_bloc.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
-import '../core/money.dart';
 import '../domain/entities/product.dart';
 import '../widgets/index.dart';
 

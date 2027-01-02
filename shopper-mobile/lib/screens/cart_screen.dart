@@ -6,7 +6,6 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
 import '../core/bloc/cart/cart_bloc.dart';
-import '../core/money.dart';
 import '../data/repositories/till_desk.dart';
 import '../domain/entities/cart.dart';
 import '../domain/entities/held_sale.dart';

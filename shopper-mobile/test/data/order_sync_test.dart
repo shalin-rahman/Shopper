@@ -204,7 +204,6 @@ void main() {
     asked.add(const OrdersSyncRequested());
     await expectLater(asked.stream, emitsThrough(isA<OrdersSyncFailure>()));
     expect(downloads, 1);
-    serverUnreachable.value = false;
   });
 
   test('a rejection with a plain text error keeps the text', () async {

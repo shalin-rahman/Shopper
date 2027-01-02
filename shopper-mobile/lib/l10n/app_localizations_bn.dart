@@ -469,10 +469,14 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String salesWaiting(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$countটি বিক্রি পাঠানো বাকি',
+      other: '$countStringটি বিক্রি পাঠানো বাকি',
     );
     return '$_temp0';
   }
@@ -508,7 +512,11 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String syncRejected(int count) {
-    return 'সার্ভার যে বিক্রি নেয়নি: $countটি';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'সার্ভার যে বিক্রি নেয়নি: $countStringটি';
   }
 
   @override
@@ -564,7 +572,11 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String unitsOfProducts(String units, int products) {
-    return '$units ($productsটি পণ্য)';
+    final intl.NumberFormat productsNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String productsString = productsNumberFormat.format(products);
+
+    return '$units ($productsStringটি পণ্য)';
   }
 
   @override
@@ -656,12 +668,20 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String adjustmentsRejected(int count) {
-    return 'সার্ভার স্টকের এই পরিবর্তনগুলো নেয়নি: $countটি। এগুলো ফোনে জমা আছে, আবার পাঠানো হবে।';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'সার্ভার স্টকের এই পরিবর্তনগুলো নেয়নি: $countStringটি। এগুলো ফোনে জমা আছে, আবার পাঠানো হবে।';
   }
 
   @override
   String adjustmentsNeedManager(int count) {
-    return 'এই ফোনে স্টকের পরিবর্তন অপেক্ষায় আছে: $countটি। পাঠাতে একজন ম্যানেজারকে সাইন ইন করতে হবে।';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'এই ফোনে স্টকের পরিবর্তন অপেক্ষায় আছে: $countStringটি। পাঠাতে একজন ম্যানেজারকে সাইন ইন করতে হবে।';
   }
 
   @override
@@ -738,7 +758,14 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String serialsCount(int n, int of) {
-    return '$ofটির মধ্যে $nটি';
+    final intl.NumberFormat nNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String nString = nNumberFormat.format(n);
+    final intl.NumberFormat ofNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String ofString = ofNumberFormat.format(of);
+
+    return '$ofStringটির মধ্যে $nStringটি';
   }
 
   @override
@@ -926,7 +953,11 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String heldSalesCount(int count) {
-    return 'স্থগিত বিক্রি ($count)';
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'স্থগিত বিক্রি ($countString)';
   }
 
   @override
@@ -934,7 +965,11 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String heldAtLines(String time, int lines) {
-    return '$time · $linesটি পণ্য';
+    final intl.NumberFormat linesNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String linesString = linesNumberFormat.format(lines);
+
+    return '$time · $linesStringটি পণ্য';
   }
 
   @override
@@ -978,8 +1013,7 @@ class AppLocalizationsBn extends AppLocalizations {
       'ব্লুটুথ ব্যবহার করা যাচ্ছে না। ফোনের সেটিংসে এই অ্যাপকে লোকেশন বা কাছের ডিভাইসের অনুমতি দিন। প্রিন্টার খুঁজতে অ্যান্ড্রয়েড এটি চায়।';
 
   @override
-  String get bluetoothOff =>
-      'ব্লুটুথ বন্ধ আছে। চালু করে আবার খুঁজুন।';
+  String get bluetoothOff => 'ব্লুটুথ বন্ধ আছে। চালু করে আবার খুঁজুন।';
 
   @override
   String get weight250g => '২৫০ গ্রাম';
