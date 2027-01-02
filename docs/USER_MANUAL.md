@@ -185,7 +185,7 @@ Sales are saved on the phone and sent when the internet comes back. A bar at the
 - If the server refuses a sale, read the message, fix the cause (for example, receive the stock on the website) and **Retry**.
 
 ### Receipt printer
-Pair a 58 mm or 80 mm Bluetooth printer in the phone's Bluetooth settings. Then in **Settings > Thermal Printer** press **Scan Printers**, choose it, set **Paper width** and press **Test Print**.
+Pair a 58 mm or 80 mm Bluetooth printer in the phone's Bluetooth settings. Then in **Settings > Thermal Printer** press **Scan Printers**, choose it, set **Paper width** and press **Test Print**. If the scan says Bluetooth is off, turn it on and scan again; if it says Bluetooth cannot be used, allow Location (or Nearby devices) for the app in the phone settings.
 
 ### Also on the phone
 - **Shift**: open with the cash in the drawer, close with the cash counted.

@@ -7,7 +7,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 
 ## Where the work is
 - **Agent notes:** `docs/agent-notes.md`: how the owner works, testing in Docker, traps in the code. Read it before running tests or containers.
-- **Plan for all remaining work:** `docs/superpowers/plans/2026-11-13-master-plan.md` (tracker). Take the first `todo` row whose Needs are done; read `rules.md` beside it and that session's file in `sessions/`, nothing else of the plan. Follow the session exactly, and set the row to `blocked` if the tree does not match it. Phone checks (the plan's X7) have not run.
+- **Plan for all remaining work:** `docs/superpowers/plans/2026-11-13-master-plan.md` (tracker). Take the first `todo` row whose Needs are done; read `rules.md` beside it and that session's file in `sessions/`, nothing else of the plan. Follow the session exactly, and set the row to `blocked` if the tree does not match it. Phone checks (the plan's X7): only camera scan, printer and TalkBack are left.
 - `tasks.md` holds the status of each requirement and the open items: remove an item when it is done. Its history is in `docs/archive/`. Finished sessions of the plan are in `docs/superpowers/plans/2026-11-13-master-plan-done.md`: search it by session ID, do not read it whole. `docs/archive/` holds older plans, reviews and task lists: history only.
 - **Read little.** Search first (`grep -n`), then read only the function you need. Never print a whole file over about 300 lines, nor long test or build output: take the end of it. Read one example test, not several. A plan session's **Read first** line names both.
 
@@ -16,7 +16,7 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2027-01-02: 622 passed, 0 skipped).
 - Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2027-01-02: 512 unit tests, 140 e2e passed).
 - Lint (CI runs both): `cd apps/api && pip install -r requirements-dev.txt && ruff check .`; `cd apps/shopper-web && npm run lint`.
-- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2027-01-02: 338 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
+- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2027-01-02: 346 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
 - Backups: `docker build -t shopper-backup infra/backup && bash infra/backup/test.sh shopper-backup` (own throwaway servers, about 1 minute; CI job `backup-restore`).
 
 ## Rules that broke things before

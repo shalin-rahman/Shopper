@@ -26,7 +26,7 @@
 - [ ] V3: VAT consultant review, before the first VAT-registered shop (not the pilot, D37). The answers of 2026-12-29 and the forms to print are in [V3](../../../docs/superpowers/plans/sessions/V3.md).
 - [ ] X1: Implement Rocket gateway initiation and verification; it is currently declared in the API enum but returns 501. Blocked on provider contracts.
 - [ ] X4: live host checks, with one SSLCommerz sandbox payment, before the second shop (D37).
-- [ ] X7: device checks: scan with a real phone camera; the till's discount and customer screens (U5), shifts and the day-end report on a printer (U6), the size and colour choice (R8), corrections (U13), error reports (V8), the sign-in limit message (V9), the server-unreachable banner and tabs (V35), checkout with the keyboard open and large Bangla text, scan auto-add and login Enter (V37), no scan behind the cart or checkout (V43), logout and shop change, reload on resume (V44).
+- [ ] X7: device checks left: scan with a real phone camera (auto-add, pad, size and colour choice R8) and no scan behind the cart or checkout (V43); receipt and day-end report on a printer, EN and BN (U6); TalkBack on one sale. The rest passed on a phone (Android 8.1, debug build) on 2027-01-02.
 
 ## Waiting on outside input or deferred
 - [ ] After the V11 push: check the first runs of `ci.yml` (now with lint) and `audit.yml` on GitHub; they have run only locally. Then comment `@dependabot recreate` on PR #32.
@@ -35,7 +35,7 @@
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. Details in the master plan, "Blocked and deferred".
 
 ## Latest run
-- 2027-01-02: API unit 1099 passed; integration 622 passed, 0 skipped; web 512 unit, 140 e2e, build passes; mobile 338 passed, `flutter analyze` clean.
+- 2027-01-02: API unit 1099 passed; integration 622 passed, 0 skipped; web 512 unit, 140 e2e, build passes; mobile 346 passed, `flutter analyze` clean.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.
