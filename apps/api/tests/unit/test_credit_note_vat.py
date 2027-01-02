@@ -46,6 +46,8 @@ class Conn:
         return {"id": UUID(int=7)}
 
     async def fetchval(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return None
         if self.stock.handles(sql):
             return await self.stock.fetchval(sql, *args)
         if _sale_branch_query(sql):
@@ -58,6 +60,8 @@ class Conn:
         return Decimal("0")
 
     async def fetch(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return []
         self.fetch_sql.append(" ".join(sql.split()))
         return []
 
@@ -204,6 +208,8 @@ class ReturnConn:
         raise AssertionError(sql)
 
     async def fetchval(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return None
         if self.ledger.handles(sql):
             return await self.ledger.fetchval(sql, *args)
         if self.stock.handles(sql):
@@ -215,6 +221,8 @@ class ReturnConn:
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return []
         if self.ledger.handles(sql):
             return await self.ledger.fetch(sql, *args)
         if "FROM tenant_data.credit_note_lines" in sql:

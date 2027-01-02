@@ -16,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 describe('InvoiceMoneyComponent', () => {
   let http: HttpTestingController;
 
-  function open(mode: MoneyMode, invoice = ROW, role = 'cashier') {
+  function open(mode: MoneyMode, invoice = ROW, role = 'cashier', lines: unknown[] = []) {
     TestBed.configureTestingModule({
       imports: [InvoiceMoneyComponent, TranslocoTestingModule.forRoot({
         langs: { en: {} },
@@ -32,6 +32,7 @@ describe('InvoiceMoneyComponent', () => {
     fixture.componentRef.setInput('mode', mode);
     fixture.componentRef.setInput('invoice', invoice);
     fixture.detectChanges();
+    if (mode === 'issue') http.expectOne(`/api/v1/tenant/invoices/${invoice.id}`).flush({ ...invoice, lines });
     return fixture;
   }
 
@@ -53,6 +54,38 @@ describe('InvoiceMoneyComponent', () => {
     });
     req.flush({ ...ROW, status: 'paid' });
     expect(saved).toHaveBeenCalledOnceWith(jasmine.objectContaining({ status: 'paid' }));
+  });
+
+  it('shows the Bangla QR with the amount for a payment by app, and not for cash', async () => {
+    const fixture = open('pay');
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const choose = (name: string, value: string, event: string) => {
+      const field = el.querySelector<HTMLInputElement>(`[name=${name}]`)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+      field.dispatchEvent(new Event(event));
+      fixture.detectChanges();
+    };
+    const ask = (amount: string) =>
+      http.expectOne((r) => r.url === '/api/v1/tenant/invoices/a1/bangla-qr' && r.params.get('amount') === amount);
+
+    choose('method', 'bkash', 'change');
+    const late = ask('60.00');
+    choose('amount', '25.5', 'change');
+    expect(late.cancelled).toBeTrue();
+    ask('25.50').flush(new Blob(['png']));
+    fixture.detectChanges();
+    expect(el.querySelector('img')?.getAttribute('src')).toMatch(/^blob:/);
+
+    choose('amount', '61', 'change');
+    expect(el.querySelector('img')).toBeNull();
+    choose('method', 'cash', 'change');
+    choose('amount', '60', 'change');
+    choose('method', 'nagad', 'change');
+    ask('60.00').flush(null, { status: 204, statusText: 'No Content' });
+    fixture.detectChanges();
+    expect(el.querySelector('img')).toBeNull();
   });
 
   it('keeps one request id across a failed and a retried submit, and one submit at a time', () => {
@@ -105,6 +138,22 @@ describe('InvoiceMoneyComponent', () => {
       form.submit();
       const req = issue();
       expect(req.request.body).toEqual({ payment: null, over_limit: false });
+      req.flush({ ...DRAFT, status: 'issued' });
+    });
+
+    it('asks for the numbers of a line that has them, and sends them', () => {
+      const fixture = open('issue', DRAFT, 'cashier', [
+        { id: 'l1', product_id: 'p1', qty: '2', has_serials: true, serials: ['A1'] },
+        { id: 'l2', product_id: 'p2', qty: '1', has_serials: false },
+      ]);
+      fixture.detectChanges();
+      const form = fixture.componentInstance;
+      http.expectOne((r) => r.url === '/api/v1/tenant/serials').flush({ items: [] });
+      expect(form.numbered().map((line) => line.id)).toEqual(['l1']);
+      form.serials['l1'] = ['A1', 'A2'];
+      form.submit();
+      const req = issue();
+      expect(req.request.body.serials).toEqual({ l1: ['A1', 'A2'] });
       req.flush({ ...DRAFT, status: 'issued' });
     });
 

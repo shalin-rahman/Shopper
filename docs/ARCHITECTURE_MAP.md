@@ -213,6 +213,7 @@ graph TB
 | `GET` | `` | `get_tenant_settings` | `StaffDep` |
 | `PATCH` | `` | `update_tenant_settings` | `ManagerDep` |
 | `POST` | `/terms` | agree to the privacy and terms pages for the shop | `AdminDep` |
+| `GET` | `/data-export` | `export_shop_data`: ZIP of everything the shop owns (`services/shop_export.py`) | `AdminDep` |
 
 #### `auth.py`, `pos.py`, `marketplace.py`
 | Router | Endpoint | Function | Notes |
@@ -396,11 +397,42 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 |--------|------|----------|-------|
 | `POST` | `/{id}/checkout-link` | `create_checkout_link` | Signed pay link |
 | `GET` | `/{id}/qr` | `get_invoice_qr` | Signed storefront QR PNG |
+| `GET` | `/{id}/bangla-qr` | `get_invoice_bangla_qr` | The shop's Bangla QR with what is due, PNG; 204 when none |
 | `GET` | `/{id}/mushak` | `get_invoice_mushak_pdf` | Mushak 6.3 PDF |
 | `POST` | `/{id}/payments` | `take_payment` | counter payment, never above the balance |
 | `POST` | `/{id}/refunds` | `refund_invoice` | at most `refund_due` |
 
 `list_invoices` filters: `customer_id`, `no_customer`, `unpaid`, `q` (number, buyer or customer name, phone), `status`, `review` (till sales marked for checking), `date_from`, `date_to` (Bangladesh days); newest first, then by id. `POST /returns` takes an optional `refund` that gives back the whole `refund_due` in the same transaction. Money requests carry a `request_id`; a repeat returns the first result.
+
+#### `quotations.py` — prefix `/v1/tenant/quotations`
+| Method | Path | Function | Notes |
+|--------|------|----------|-------|
+| `GET` | `` | `list_quotations` | `status`: open, expired or invoiced |
+| `POST` | `` | `create_quotation` | `request_id`; no stock, no ledger entry |
+| `GET` | `/{id}` | `get_quotation` | |
+| `GET` | `/{id}/pdf` | `get_quotation_pdf` | `services/quotation_pdf.py`; not a VAT invoice |
+| `POST` | `/{id}/invoice` | `make_invoice` | One draft invoice at the quoted prices; 409 when expired unless `accept_expired` |
+
+#### `serials.py` — prefix `/v1/tenant/serials`
+| Method | Path | Function | Notes |
+|--------|------|----------|-------|
+| `GET` | `` | search_serials | Search by number |
+| `GET` | `/missing` | list_missing | Sale lines without all their numbers |
+| `GET` | `/unnumbered` | list_unnumbered | Stock without numbers |
+| `GET` | `/{serial_id}` | serial_history | Supplier, bills, customer, warranty end |
+| `POST` | `/register` | register_serials | Numbers for pieces already in stock; manager |
+| `POST` | `/lines/{line_id}` | fill_missing | Numbers for a sale that came without; manager |
+| `PATCH` | `/{serial_id}` | rename_serial | Manager |
+| `POST` | `/{serial_id}/take-off` | take_off | Manager; stock does not change |
+
+#### `vat_deductions.py` — prefix `/v1/tenant/vat-deductions`
+| Method | Path | Function | Notes |
+|--------|------|----------|-------|
+| `GET` | `` | list | Register for a period, 50 per page, oldest first; `format`: Excel or PDF |
+| `POST` | `` | create | `request_id`; also a supplier payment by `vat_deducted` (no cash moves); voided through procurement payments |
+| `GET` | `/candidates` | candidates | Supplier invoices received with VAT, and what is already deducted |
+| `POST` | `/{id}/certificate` | issue | Gives the `VDS-` number once |
+| `GET` | `/{id}/pdf` | pdf | `services/mushak66_pdf.py` |
 
 #### `receipts.py` — prefix `/v1/tenant/receipts`
 | Method | Path | Function | Notes |
@@ -482,6 +514,8 @@ The mobile app operates on an **Offline-First** principle with an **ACK-First** 
 | `services/report_files.py` | `send` and the report translations | Every report as an Excel or PDF file with the shop's name, in English or Bangla |
 | `services/units.py` | `allows_decimal`, `check_qty`, `require_qty`, `line_money`, `format_qty` | Quantities by unit (3 decimals for weighed goods, named in English or Bangla, else whole), the price of a sale line in whole paisa, quantities on papers |
 | `services/packs.py` | `check_line`, `find_pack`, `require_active`, `piece_price`, `paper_qty`, `paper_price` | Lines given in packs (box, carton), turned into the product's own unit |
+| `services/serials.py` | `add`, `take`, `sell`, `give_back`, `release_invoice`, `undo_movement`, `check_left` | Every change to a serial number: in, sold, returned, moved, written off; called by each route that moves stock |
+| `services/shop_export.py` | `write_shop_export`, `is_secret`, `safe_cell` | The shop's own data as a ZIP of CSV files, without secrets |
 | `services/statement_pdf.py` | `StatementDep`, `answer_statement`, `statement_pdf` | Statement as JSON or PDF; one font per word, Bangla letters joined with `uharfbuzz` |
 | `services/ledger.py` | `post`, `post_sale`, `post_money`, `post_pair`, `post_stock`, `post_purchase_return`, `money_account`, `LedgerError` | One balanced journal per event, posted last in the transaction. When money is taken at another branch than the invoice's, `1900` balances each branch |
 | `services/payment_settlement.py` | `PENDING_PAYMENT_HOLD`, `reserve_invoice_payment`, `lock_invoice`, `drawer_branch`, `settle_invoice`, `once_per_request`, `refund_due` | Payment reservations, counter settlements, refund limit; `once_per_request` reruns a write whose equal request got in at the same moment |
@@ -572,6 +606,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `shopper-button.component.ts` | `ShopperButtonComponent` | Reusable button with variants |
 | `shopper-data-grid.component.ts`| `ShopperDataGridComponent` | Reusable data table with sorting/pagination |
 | `date-range.component.ts` | `DateRangeComponent` | Two dates and quick ranges (week from Saturday), in Bangladesh days |
+| `due-reminder.component.ts` | `DueReminderComponent`, `mobileNumber` | WhatsApp and SMS links with a due reminder written in; nothing is sent by Shopper |
 | `party-statement.component.ts` | `PartyStatementComponent` | Statement of a customer or supplier, with PDF in both languages |
 | `custom-fields.component.ts` | `CustomFieldsComponent` | Up to 20 own name and value fields, on the customer and supplier forms |
 | `opening-due.component.ts` | `OpeningDueComponent` | Enter or correct an opening due (managers) |
@@ -599,6 +634,7 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | `admin-closed-shops.component.ts` | `AdminClosedShopsComponent` | Reminder to delete closed shops' data |
 | `admin-reports.component.ts` | `AdminReportsComponent` | `/admin/reports`: the four platform reports with Excel downloads |
 | `shop-billing.component.ts` | `ShopBillingComponent` | The shop admin's own plan, on the settings page |
+| `data-download.component.ts` | `DataDownloadComponent` | The admin downloads the shop's data, on the settings page |
 
 #### Home Feature (`features/home/`)
 | File | Component | Purpose |
@@ -610,6 +646,9 @@ Shop header, footer, payment lines and logo for printed papers (receipts and Mus
 | File | Component | Purpose |
 |------|-----------|---------|
 | `invoices-page.component.ts` | `InvoicesPageComponent` | Sales ledger, returns with refund and Mushak 6.3 preview |
+| `features/quotations/quotations-page.component.ts` | `QuotationsPageComponent` | Quotations by status, PDF, make the draft invoice |
+| `features/vat-deductions/vat-deductions-page.component.ts` | `VatDeductionsPageComponent` | VAT deducted from suppliers, the Mushak 6.6 certificate, register |
+| `features/serials/serials-page.component.ts` | `SerialsPageComponent` | Find a serial number, its history, correct it, fill in missing numbers |
 | `invoice-form.component.ts` | `InvoiceFormComponent` | Counter sale: many lines by search or scanner, packs, one discount, save as draft or sell and take payment |
 | `invoice-money.component.ts` | `InvoiceMoneyComponent` | Issue a draft with an optional payment, take a payment or give a refund on one invoice |
 
@@ -1334,6 +1373,11 @@ Dependencies: `ApiClient`, `AppPreferences`
 | `084_invoice_create_request_id.sql` | `invoices.create_request_id`, unique per tenant: a retried new invoice makes no second draft |
 | `085_keep_cost_layers.sql` | An `out` movement leaves the cost layers alone when `shopper.keep_layers` is on: editing only the note of a write-off |
 | `086_layers_taken.sql` | `stock_transactions.layers_taken`: the cost layers an `out` movement took, so changing it puts the goods back where they came from |
+| `087_line_warranty.sql` | `invoice_lines.warranty_months`: the product's warranty on the day of the sale, for the bill and the receipt |
+| `088_bangla_qr.sql` | `tenant_settings.bangla_qr`: the text inside the shop's own Bangla QR |
+| `089_quotations.sql` | `quotations` (lines as JSONB) and `quotation_counters` (forced RLS), `tenant_settings.quotation_days` |
+| `090_vat_deductions.sql` | `vat_deductions` and its counters (forced RLS): VAT the shop deducted from a supplier, with the Mushak 6.6 certificate |
+| `091_serial_numbers.sql` | `products.has_serials`, `invoice_lines.serials` and `serials_missing`, `serial_numbers` and its events (forced RLS) |
 
 ### 5.4 RLS Policies
 

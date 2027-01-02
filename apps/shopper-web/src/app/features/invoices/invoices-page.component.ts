@@ -2,12 +2,13 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, Subscription } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
+import { SerialsInputComponent } from '../../shared/components/serials-input.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { OFFICE_ROLES } from '../../core/nav/nav-items';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
@@ -26,7 +27,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
 @Component({
   selector: 'app-invoices-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceFormComponent, InvoiceMoneyComponent, InvoiceAdvancesComponent, InvoiceBuyerComponent, BankAccountPickerComponent, InvoicePaymentsComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, InvoiceFormComponent, InvoiceMoneyComponent, InvoiceAdvancesComponent, InvoiceBuyerComponent, BankAccountPickerComponent, InvoicePaymentsComponent, SerialsInputComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -56,7 +57,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
       }
 
       @if (showCreate()) {
-        <app-invoice-form (created)="invoiceCreated($event)" (closed)="showCreate.set(false)" />
+        <app-invoice-form (created)="invoiceCreated($event)" (quoted)="router.navigateByUrl('/quotations')" (closed)="showCreate.set(false)" />
       }
 
       @if (replacing(); as old) {
@@ -103,7 +104,7 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
           </div>
           <div>
             <label for="invoices-returnProductId" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.product' | transloco }}</label>
-            <select id="invoices-returnProductId" [(ngModel)]="returnLineId" name="returnLineId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
+            <select id="invoices-returnProductId" [(ngModel)]="returnLineId" (ngModelChange)="returnSerials = []" name="returnLineId" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text">
               <option value="">—</option>
               @for (l of returnLines(); track l.id) {
                 @if (l.product_id) {
@@ -120,6 +121,9 @@ import { bankRef, isBankMethod } from '../../shared/bank-accounts';
             <label for="invoices-returnReason" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
             <input id="invoices-returnReason" [(ngModel)]="returnReason" name="returnReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
+          @if (returnLine()?.serials?.length) {
+            <app-serials-input class="md:col-span-2" [qty]="returnQty" [choices]="returnLine()?.serials ?? []" [(value)]="returnSerials" />
+          }
           @if (target.status === 'paid') {
             <label class="field">
               <span class="field__label">{{ 'invoices.returnRefund' | transloco }}</span>
@@ -372,6 +376,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   /** The line, not the product: a piece from a box costs less than a loose one. */
   returnLineId = '';
   returnQty = 1;
+  returnSerials: string[] = [];
   returnReason = '';
   /** How the money of a paid invoice goes back, or 'later'. */
   returnRefund: PayMethod | 'later' | '' = '';
@@ -461,6 +466,8 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
   }
 
   /** The form's draft. A counter sale goes on to the same issue-and-pay step as any draft. */
+  readonly router = inject(Router);
+
   invoiceCreated({ invoice, sell }: CreatedInvoice) {
     this.showCreate.set(false);
     if (sell) this.openMoney('issue', this.withCustomerName(invoice));
@@ -590,7 +597,12 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  returnLine(): InvoiceLineOut | undefined {
+    return this.returnLines().find((l) => l.id === this.returnLineId);
+  }
+
   closeReturn() {
+    this.returnSerials = [];
     this.returnTarget.set(null);
     this.returnLines.set([]);
     this.returnLineId = '';
@@ -603,7 +615,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
 
   submitReturn() {
     const target = this.returnTarget();
-    const line = this.returnLines().find((l) => l.id === this.returnLineId);
+    const line = this.returnLine();
     if (!target || !line?.product_id || this.returnQty <= 0 || !this.returnReason.trim()) {
       this.notice.set({ text: this.i18n.translate('invoices.returnValidation'), error: true });
       return;
@@ -618,7 +630,7 @@ export class InvoicesPageComponent implements OnInit, OnDestroy {
       invoice_id: target.id,
       reason: this.returnReason.trim(),
       request_id: this.returnRequestId,
-      items: [{ product_id: line.product_id, invoice_line_id: line.id, qty: this.returnQty }],
+      items: [{ product_id: line.product_id, invoice_line_id: line.id, qty: this.returnQty, ...(line.serials?.length ? { serials: this.returnSerials } : {}) }],
       ...(method && method !== 'later'
         ? {
             refund: {

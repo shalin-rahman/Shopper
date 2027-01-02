@@ -899,6 +899,52 @@ test.describe('online ordering at 360 px, Bangla', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('the quotations list fits with a long quotation', async ({ page, pageErrors }) => {
+    await page.route('**/v1/tenant/quotations', (route) =>
+      route.fulfill({
+        json: [{
+          id: 'q1', quotation_no: 'QT-270102-0001', customer_name_en: 'Rahman', customer_name_bn: 'মোহাম্মদ আব্দুর রহমান চৌধুরী',
+          customer_phone: '01700000000', total_amount: '283948.80', valid_until: '2026-12-31', expired: true, invoice_no: null,
+          created_at: '2026-12-24T10:00:00Z',
+          lines: [{
+            description: 'Tea', name_en: 'Tea', name_bn: 'প্রিমিয়াম সবুজ চা পাতা বড় প্যাকেট', qty: '24', pack_qty: '2',
+            pack_name_en: 'Carton', pack_name_bn: 'কার্টন', price: '123456.00',
+          }],
+        }],
+      }),
+    );
+    await page.goto('/quotations');
+    await expect(page.getByRole('button', { name: bn.quotations.makeInvoice })).toBeVisible();
+    await noSidewaysScroll(page);
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-quotations.png', fullPage: true });
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('the VAT kept back page fits with its form and register', async ({ page, pageErrors }) => {
+    const row = {
+      id: 'd1', payment_id: 'p1', payment_no: 'VD-2026-27-0001', supplier_name_en: 'Karim Traders',
+      supplier_name_bn: 'মেসার্স আব্দুল করিম অ্যান্ড সন্স ট্রেডিং কোম্পানি', supplier_bin: '000000001-0101', po_no: 'PO-270102-0001',
+      deducted_on: '2027-01-02', total_value: '12345678.90', total_vat: '1234567.89', total_deducted: '1234567.89',
+      lines: [{ invoice_no: 'INV-2026-27-000123', invoice_date: '2027-01-01', value: '12345678.90', vat: '1234567.89', deducted: '1234567.89' }],
+      certificate_no: null, issued_on: null, cancelled: false,
+    };
+    await page.route('**/v1/tenant/settings', (route) => route.fulfill({ json: { vat_registered: true } }));
+    await page.route('**/v1/tenant/vat-deductions?*', (route) =>
+      route.fulfill({
+        json: {
+          items: [row, { ...row, id: 'd2', certificate_no: 'VDS-2026-27-0001', issued_on: '2027-01-02' }], total: 2, page: 1, page_size: 50,
+          totals: { total_value: '24691357.80', total_vat: '2469135.78', total_deducted: '2469135.78', waiting: 1 },
+        },
+      }),
+    );
+    await page.goto('/vat-deductions');
+    await page.getByRole('button', { name: bn.vatDeductions.issue, exact: true }).click();
+    await expect(page.getByText(bn.vatDeductions.issueHint)).toBeVisible();
+    await noSidewaysScroll(page);
+    if (process.env['E2E_SHOTS']) await page.screenshot({ path: 'test-results/shots/360-vat-deductions.png', fullPage: true });
+    expect(pageErrors).toEqual([]);
+  });
+
   test('the orders list fits with a long order', async ({ page, pageErrors }) => {
     await page.route('**/v1/tenant/orders?*', (route) =>
       route.fulfill({

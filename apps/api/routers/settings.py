@@ -5,11 +5,14 @@ from decimal import Decimal
 from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 from schemas import TenantSettingsOut, TenantSettingsUpdate, TermsAccept
+from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AdminDep, ManagerDep, SettingsDep, StaffDep
-from services import secrets_box
+from services import bangla_qr, secrets_box
 from services.secrets_box import SECRET_COLUMNS
+from services.shop_export import ExportBusy, write_shop_export
 
 router = APIRouter(prefix="/v1/tenant/settings", tags=["settings"])
 
@@ -32,6 +35,7 @@ PROFILE_FIELDS = (
     "pay_bkash_no",
     "pay_nagad_no",
     "pay_rocket_no",
+    "bangla_qr",
 )
 # Saved as typed, and sent back to the admin only.
 GATEWAY_IDS = ("sslcommerz_store_id", "bkash_app_key", "bkash_username", "nagad_merchant_id", "nagad_public_key")
@@ -40,7 +44,7 @@ _COLUMNS = (
     "tenant_id, theme_id, default_language, logo_url, legal_title_en, legal_title_bn, "
     "bin, default_vat_rate_pct, module_access, default_credit_limit, "
     "sale_line_decimals, purchase_line_decimals, bill_total_decimals, "
-    "cashier_discount_limit_pct, catalog_note_hours, catalog_warn_hours, phone_sale_days, "
+    "cashier_discount_limit_pct, catalog_note_hours, catalog_warn_hours, phone_sale_days, quotation_days, "
     "vat_forms, address_on_63, till_receipt_63, sales_after_returns, "
     "vat_registered, prices_include_vat, default_profit_type, default_profit_value, "
     "orders_enabled, delivery_enabled, delivery_fee, delivery_vat_rate_pct, "
@@ -53,7 +57,7 @@ _COLUMNS = (
 _REQUIRED = ("theme_id", "default_language", "default_vat_rate_pct", "module_access",
              "sale_line_decimals", "purchase_line_decimals", "bill_total_decimals",
              "cashier_discount_limit_pct", "catalog_note_hours", "catalog_warn_hours",
-             "phone_sale_days", "vat_forms", "address_on_63", "till_receipt_63",
+             "phone_sale_days", "quotation_days", "vat_forms", "address_on_63", "till_receipt_63",
              "sales_after_returns", "vat_registered", "prices_include_vat", "default_profit_type", "default_profit_value",
              "orders_enabled", "delivery_enabled", "delivery_fee")
 
@@ -111,6 +115,16 @@ async def update_tenant_settings(ctx: TenantCtxDep, body: TenantSettingsUpdate, 
         raise HTTPException(status_code=403, detail="Only the admin says whether prices include VAT")
     if "vat_forms" in fields and _auth.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only the admin chooses the VAT forms")
+    if "bangla_qr" in fields:
+        # It says which account customers pay into.
+        if _auth.get("role") != "admin":
+            raise HTTPException(status_code=403, detail="Only the admin sets the shop's Bangla QR")
+        fields["bangla_qr"] = (fields["bangla_qr"] or "").strip() or None
+        if fields["bangla_qr"]:
+            try:
+                bangla_qr.parse(fields["bangla_qr"])
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"This is not a Bangla QR text: {exc}")
     if fields.keys() & {"catalog_note_hours", "catalog_warn_hours"} and _auth.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Only the admin sets when a till's product list counts as old")
     if fields.keys() & set(GATEWAY_FIELDS):
@@ -157,3 +171,43 @@ async def accept_terms(ctx: TenantCtxDep, body: TermsAccept, _auth: AdminDep):
     if not row:
         raise HTTPException(status_code=404, detail="Tenant settings not provisioned")
     return _row_to_out(row, _auth)
+
+
+@router.get("/data-export", response_class=StreamingResponse)
+async def export_shop_data(ctx: TenantCtxDep, _auth: AdminDep):
+    """Everything the shop owns as a ZIP of CSV files, without passwords and gateway keys."""
+    try:
+        async with ctx.transaction() as conn:
+            file = await write_shop_export(conn, ctx.tenant_id)
+    except ExportBusy:
+        raise HTTPException(status_code=409, detail="A download of this shop's data is already being made") from None
+    try:
+        # After the reading: an audit line holds a lock that every sale needs.
+        async with ctx.transaction() as conn:
+            await conn.execute(
+                "INSERT INTO tenant_data.audit_log "
+                "(tenant_id, table_name, record_id, action, old_values, new_values, changed_by) "
+                "VALUES ($1, 'platform.tenant_settings', $1, 'UPDATE', '{}'::jsonb, "
+                "'{\"data_downloaded\": true}'::jsonb, current_setting('app.changed_by', true))",
+                ctx.tenant_id,
+            )
+        size = file.seek(0, 2)
+        file.seek(0)
+    except BaseException:
+        file.close()
+        raise
+
+    def chunks():
+        with file:
+            while chunk := file.read(64 * 1024):
+                yield chunk
+
+    return StreamingResponse(
+        chunks(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="shop-data-{shop_today()}.zip"',
+            "Content-Length": str(size),
+            "Cache-Control": "no-store",
+        },
+    )

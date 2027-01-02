@@ -30,7 +30,7 @@ from services.brand_data import MANUFACTURERS, manufacturer_of
 from services.ledger import EQUITY, STOCK_LOSS, post_stock
 from services.price_tags import price_tags_pdf
 from services.stock import record_movement
-from services.units import require_qty
+from services.units import allows_decimal, require_qty
 from utils.codes import barcode_for_sku, qr_payload_for_product
 
 router = APIRouter(prefix="/v1/tenant/products", tags=["products"])
@@ -39,14 +39,19 @@ _COLUMNS = (
     "id, tenant_id, category_id, sku, name_en, name_bn, description_en, description_bn, unit, "
     "buy_price, sell_price, mrp, vat_rate_pct, barcode, qr_payload, stock_quantity, is_active, "
     "marketplace_enabled, brand, manufacturer, size, color, variant_group, model, material, supplier_id, hs_code, "
-    "shelf_location, warranty_months, reorder_level, attributes, created_at, updated_at"
+    "shelf_location, warranty_months, has_serials, reorder_level, attributes, created_at, updated_at"
 )
 
 # Saved after the insert, the same way an edit saves them.
 _DETAIL_FIELDS = (
     "manufacturer", "model", "material", "supplier_id", "hs_code", "shelf_location", "warranty_months",
-    "reorder_level",
+    "has_serials", "reorder_level",
 )
+
+
+def _require_pieces(has_serials: bool, unit: str | None) -> None:
+    if has_serials and allows_decimal(unit):
+        raise HTTPException(status_code=400, detail="Only a product sold by the piece can have serial numbers")
 
 
 def _for_role(product: ProductOut, auth: dict) -> ProductOut:
@@ -258,6 +263,7 @@ async def get_product(ctx: TenantCtxDep, product_id: UUID, _auth: StaffDep):
 async def create_product(ctx: TenantCtxDep, body: ProductCreate, settings: SettingsDep, auth: ManagerDep, branch: BranchDep):
     bc = body.barcode or barcode_for_sku(body.sku)
     qr = qr_payload_for_product(settings.storefront_public_base_url or "", ctx.subdomain, body.sku)
+    _require_pieces(body.has_serials, body.unit)
 
     async with ctx.transaction() as conn:
         try:
@@ -347,7 +353,7 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
                 raise HTTPException(status_code=422, detail="Category does not exist for this tenant")
 
         old = await conn.fetchrow(
-            "SELECT sku, unit, stock_quantity, buy_price FROM tenant_data.products WHERE id = $1 FOR UPDATE",
+            "SELECT sku, unit, stock_quantity, buy_price, has_serials FROM tenant_data.products WHERE id = $1 FOR UPDATE",
             product_id,
         )
         if not old:
@@ -358,6 +364,9 @@ async def update_product(ctx: TenantCtxDep, product_id: UUID, body: ProductUpdat
         # split across branches, so this only works while no other branch holds stock.
         new_qty = fields.pop("stock_quantity", None)
         unit = fields.get("unit", old["unit"])
+        if fields.get("has_serials", 0) is None:
+            del fields["has_serials"]
+        _require_pieces(fields.get("has_serials", old["has_serials"]), unit)
         stock = old["stock_quantity"] if new_qty is None else new_qty
         # Stock that already breaks the rule must not stop other edits.
         if unit != old["unit"] or stock != old["stock_quantity"]:
@@ -541,12 +550,12 @@ async def create_variants(
                 INSERT INTO tenant_data.products (
                     tenant_id, category_id, sku, name_en, name_bn, description_en, description_bn, unit,
                     buy_price, sell_price, mrp, vat_rate_pct, brand, manufacturer, model, material, supplier_id, hs_code,
-                    shelf_location, warranty_months, reorder_level, attributes,
+                    shelf_location, warranty_months, has_serials, reorder_level, attributes,
                     barcode, qr_payload, size, color, variant_group
                 )
                 SELECT tenant_id, category_id, $2, name_en || $3, name_bn || $3, description_en,
                        description_bn, unit, buy_price, sell_price, mrp, vat_rate_pct, brand, manufacturer, model,
-                       material, supplier_id, hs_code, shelf_location, warranty_months, reorder_level,
+                       material, supplier_id, hs_code, shelf_location, warranty_months, has_serials, reorder_level,
                        attributes, $4, $5, $6, $7, id
                   FROM tenant_data.products WHERE id = $1
                 ON CONFLICT (tenant_id, sku) DO NOTHING

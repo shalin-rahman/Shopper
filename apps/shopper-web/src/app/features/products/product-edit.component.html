@@ -44,6 +44,10 @@
     </div>
     <app-picker [heading]="'products.supplier' | transloco" [find]="findSuppliers" [show]="supplierName"
       [value]="supplier()" (picked)="supplierId = $event?.id ?? ''" />
+    <label class="flex items-start gap-3 text-sm">
+      <input type="checkbox" class="mt-1 h-4 w-4 flex-none" name="hasSerials" [(ngModel)]="hasSerials" />
+      <span><span class="font-semibold">{{ 'products.hasSerials' | transloco }}</span><br /><span class="text-shopper-muted">{{ 'products.hasSerialsHint' | transloco }}</span></span>
+    </label>
   </div>
 
   <h4 class="field__label mt-5">{{ 'products.customFields' | transloco }}</h4>

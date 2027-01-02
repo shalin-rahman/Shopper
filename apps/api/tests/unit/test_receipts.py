@@ -58,6 +58,30 @@ def test_every_row_keeps_to_the_paper_with_the_amount_at_the_right(line):
         assert [len(row) for row in rows if row.endswith(" " + amount)] == [receipts.COLS]
 
 
+@pytest.mark.parametrize("months, sold, en, bn", [
+    (12, datetime(2026, 12, 1, 6, 5, tzinfo=UTC), "Warranty: 12 months, until 2027-12-01",
+     "ওয়ারেন্টি: 12 মাস, 2027-12-01 পর্যন্ত"),
+    # 31 January in Dhaka, while it is still the 30th in UTC; February has no 31st.
+    (1, datetime(2027, 1, 30, 20, 0, tzinfo=UTC), "Warranty: 1 month, until 2027-02-28",
+     "ওয়ারেন্টি: 1 মাস, 2027-02-28 পর্যন্ত"),
+    (600, datetime(2026, 12, 1, 6, 5, tzinfo=UTC), "Warranty: 600 months, until 2076-12-01",
+     "ওয়ারেন্টি: 600 মাস, 2076-12-01 পর্যন্ত"),
+])
+def test_the_warranty_is_under_its_line(months, sold, en, bn):
+    sale = _sale(_line(warranty_months=months), created_at=sold)
+    for text, is_bn in ((en, False), (bn, True)):
+        rows = _rows(sale, is_bn)
+        assert rows[rows.index(f"  {text}") - 1].startswith("চাল" if is_bn else "Rice")
+        assert max(map(len, rows)) <= receipts.COLS
+
+
+@pytest.mark.parametrize("months", [None, 0])
+def test_no_warranty_leaves_no_row(months):
+    sale = _sale(_line(warranty_months=months))
+    assert "Warranty" not in receipts.receipt_text(sale, False)
+    assert "ওয়ারেন্টি" not in receipts.receipt_text(sale, True)
+
+
 def test_the_totals_add_up_on_paper():
     rows = _rows(_sale())
     figures = {row.split(":")[0]: D(row.split()[-1]) for row in rows if re.match(r"[A-Z ]+:  ", row)}
@@ -76,8 +100,8 @@ def test_no_discount_and_no_cashier_leave_no_row():
 
 
 @pytest.mark.parametrize("bn, words", [
-    (False, ("Rahim Store", "Cashier: Salma Begum", "Discount", "-10.00", "Paid", "60.00", "Due", "45.00")),
-    (True, ("রহিম স্টোর", "ক্যাশিয়ার: Salma Begum", "ছাড়", "-১০.০০", "পরিশোধিত", "৬০.০০", "বকেয়া", "৪৫.০০")),
+    (False, ("Rahim Store", "Warranty: 6 months, until 2027-06-01", "Cashier: Salma Begum", "Discount", "-10.00", "Paid", "60.00", "Due", "45.00")),
+    (True, ("রহিম স্টোর", "ওয়ারেন্টি: ৬ মাস, ২০২৭-০৬-০১ পর্যন্ত", "ক্যাশিয়ার: Salma Begum", "ছাড়", "-১০.০০", "পরিশোধিত", "৬০.০০", "বকেয়া", "৪৫.০০")),
 ])
 def test_the_a4_paper_says_the_same(monkeypatch, bn, words):
     if bn and statement_pdf._fonts() is None:
@@ -86,7 +110,8 @@ def test_the_a4_paper_says_the_same(monkeypatch, bn, words):
     write = statement_pdf._Paper.write
     monkeypatch.setattr(
         statement_pdf._Paper, "write", lambda self, text, *args, **kw: said.append(text) or write(self, text, *args, **kw))
-    assert receipts.receipt_pdf(_sale(), bn).startswith(b"%PDF")
+    sale = _sale(_line(warranty_months=6))
+    assert receipts.receipt_pdf(sale, bn).startswith(b"%PDF")
     assert set(words) <= set(said)
 
 

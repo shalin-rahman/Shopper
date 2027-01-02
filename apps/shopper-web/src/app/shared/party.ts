@@ -11,6 +11,7 @@ export interface PartyRow {
   code: string;
   name_en: string;
   name_bn?: string;
+  phone?: string | null;
   /** Above zero: owed by the customer, or to the supplier. Below zero: the other way round. */
   total_due?: string | number;
   oldest_due_date?: string | null;

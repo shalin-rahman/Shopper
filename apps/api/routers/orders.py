@@ -88,7 +88,7 @@ async def accept_order(ctx: TenantCtxDep, order_id: UUID, auth: StaffDep, branch
         invoice = await _create_invoice(
             Joined(ctx, conn), body, auth, branch, prices_include_vat=order["prices_include_vat"]
         )
-        await issue_draft(conn, ctx, invoice.id, InvoiceIssue(), auth, branch)
+        await issue_draft(conn, ctx, invoice.id, InvoiceIssue(), auth, branch, numbers_later=True)
         await conn.execute(
             """
             UPDATE tenant_data.storefront_orders

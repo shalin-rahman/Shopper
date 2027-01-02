@@ -69,6 +69,6 @@ describe('Sales in groups and dues by age', () => {
       .flush({ totals: ages, rows: [{ customer_id: 'c1', name: 'Karim', ...ages }] });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('620.00');
-    expect(fixture.nativeElement.querySelector('a').getAttribute('href')).toBe('/customers/c1');
+    expect(fixture.nativeElement.querySelector('a').getAttribute('href')).toBe('/customers?q=Karim');
   });
 });

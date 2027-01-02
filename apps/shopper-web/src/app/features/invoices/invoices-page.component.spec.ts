@@ -219,6 +219,19 @@ describe('InvoicesPageComponent', () => {
     expect(second?.request_id).toBe(first?.request_id);
   });
 
+  it('sends which numbers come back, and only for a line that has them', () => {
+    for (const serials of [['A1', 'A2'], []]) {
+      const page = openReturnOf('issued');
+      api.salesReturn.and.returnValue(of({}));
+      page.returnLines.set([{ id: 'l1', product_id: 'p1', serials } as unknown as InvoiceLineOut]);
+      page.returnSerials = ['A2'];
+      page.submitReturn();
+      const item = api.salesReturn.calls.mostRecent().args[0].items[0];
+      expect(item.serials).toEqual(serials.length ? ['A2'] : undefined);
+      TestBed.resetTestingModule();
+    }
+  });
+
   it('sends one request id for a return without a refund too, and a new one for the next return', () => {
     const page = openReturnOf('issued');
     api.salesReturn.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503 })));

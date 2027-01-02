@@ -12,6 +12,7 @@ import 'package:shopper_mobile/core/di/injection.dart';
 import 'package:shopper_mobile/data/repositories/till_desk.dart';
 import 'package:shopper_mobile/data/sources/local/preferences/app_preferences.dart';
 import 'package:shopper_mobile/domain/entities/cart.dart';
+import 'package:shopper_mobile/domain/entities/held_sale.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import 'package:shopper_mobile/screens/checkout_screen.dart';
 
@@ -29,6 +30,13 @@ class _Desk extends TillDesk {
   final bool manager;
   final Approval answer;
   int asked = 0;
+  CartDraft? kept;
+
+  @override
+  Future<CartDraft?> draft() async => kept;
+
+  @override
+  Future<void> saveDraft(CartDraft draft) async => kept = draft;
 
   @override
   Future<List<TillCustomer>> customers() async => const [
@@ -260,5 +268,23 @@ void main() {
     expect(find.textContaining(l10n.pricesMayBeOld), findsOneWidget);
     await place(tester);
     expect(placed(), hasLength(1));
+  });
+
+  testWidgets('the customer, discount and note come back with the cart and are kept on leaving', (tester) async {
+    final desk = _Desk()
+      ..kept = const CartDraft(customerId: 'cu-1', name: 'Rahim Store', discount: '20', notes: 'gift');
+    await pump(tester, desk);
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Rahim Store'), findsWidgets);
+    expect(find.text('20'), findsOneWidget);
+    expect(find.text('gift'), findsOneWidget);
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => CheckoutScreen(desk: desk)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.text('20'), '30');
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect((desk.kept?.customerId, desk.kept?.discount, desk.kept?.notes), ('cu-1', '30', 'gift'));
   });
 }

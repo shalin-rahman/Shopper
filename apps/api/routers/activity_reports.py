@@ -329,7 +329,7 @@ _COLLECTION_SQL = f"""
         UNION ALL
         SELECT s.id, s.created_at::date, s.payment_method, 0, s.amount, 'supplier_payment'
         FROM tenant_data.supplier_payments s
-        WHERE s.voided_at IS NULL AND {_PERIOD.format(at="s.created_at")}
+        WHERE s.voided_at IS NULL AND s.payment_method <> 'vat_deducted' AND {_PERIOD.format(at="s.created_at")}
     )
     SELECT m.date, m.method, SUM(m.collected) AS collected, SUM(m.paid) AS paid
     FROM money m

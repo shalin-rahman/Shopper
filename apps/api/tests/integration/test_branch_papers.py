@@ -156,7 +156,7 @@ async def test_branch_staff_cannot_open_another_branchs_papers(shop):  # noqa: F
 
     _, _, cashier = await _staff(client, "cashier")  # no branch set: the main one
     papers = ("receipts/{}", "receipts/{}/pdf", "receipts/{}/challan", "invoices/{}/mushak",
-              "invoices/{}", "invoices/{}/qr")
+              "invoices/{}", "invoices/{}/qr", "invoices/{}/bangla-qr")
     for path in papers:
         url = f"{T}/{path.format(theirs['id'])}"
         refused = await client.get(url, headers=cashier)

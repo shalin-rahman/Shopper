@@ -192,6 +192,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get payCash => 'Cash';
 
   @override
+  String get banglaQrLabel => 'Bangla QR with the amount';
+
+  @override
+  String get banglaQrHint =>
+      'The customer scans this with a bank or wallet app. Check that the money has arrived before you save the sale.';
+
+  @override
   String get payBkash => 'bKash';
 
   @override
@@ -713,6 +720,47 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String receiptWarranty(int months, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      months,
+      locale: localeName,
+      other: '$months months',
+      one: '1 month',
+    );
+    return 'Warranty: $_temp0, until $date';
+  }
+
+  @override
+  String receiptSerial(String number) {
+    return 'No. $number';
+  }
+
+  @override
+  String get serials => 'Serial numbers';
+
+  @override
+  String get serialsHint =>
+      'Scan or type one number on each line. You can leave it empty and fill it in later on the web.';
+
+  @override
+  String serialsCount(int n, int of) {
+    return '$n of $of';
+  }
+
+  @override
+  String serialsTooMany(String name) {
+    return '$name: more numbers than pieces sold.';
+  }
+
+  @override
+  String serialsTwice(String number) {
+    return 'Number $number is on two lines.';
+  }
+
+  @override
+  String get serialsScan => 'Scan with the camera';
+
+  @override
   String get receiptThanks => 'Thank you for shopping!';
 
   @override
@@ -876,6 +924,68 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hidePassword => 'Hide password';
+
+  @override
+  String get holdSale => 'Hold this sale';
+
+  @override
+  String get hold => 'Hold';
+
+  @override
+  String get holdSaleBody =>
+      'The cart is set aside on this phone. Stock does not change until you sell it. Logging out deletes held sales.';
+
+  @override
+  String get heldSales => 'Held sales';
+
+  @override
+  String heldSalesCount(int count) {
+    return 'Held sales ($count)';
+  }
+
+  @override
+  String get heldNone => 'No held sales';
+
+  @override
+  String heldAtLines(String time, int lines) {
+    return '$time · $lines products';
+  }
+
+  @override
+  String get heldDelete => 'Delete';
+
+  @override
+  String get heldDeleteTitle => 'Delete this held sale?';
+
+  @override
+  String get heldDeleteBody => 'It cannot be brought back.';
+
+  @override
+  String get heldBack => 'Check this sale';
+
+  @override
+  String get heldCurrentToo => 'The cart that was open is now in held sales.';
+
+  @override
+  String heldPriceChanged(String name, String from, String to) {
+    return '$name: the price was ৳$from, now ৳$to.';
+  }
+
+  @override
+  String heldMissing(String name) {
+    return '$name is no longer sold and was left out.';
+  }
+
+  @override
+  String get errorHeldGone => 'This held sale is no longer on the phone.';
+
+  @override
+  String get errorHeldNothing =>
+      'None of these products is sold any more. Delete this held sale.';
+
+  @override
+  String get cameraRefused =>
+      'The camera cannot be used. Allow it in the phone settings, or type the number.';
 
   @override
   String get weight250g => '250 g';

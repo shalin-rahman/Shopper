@@ -24,7 +24,7 @@ describe('ReceiveFormComponent', () => {
   let http: HttpTestingController;
   let done: boolean[];
 
-  function make(registered: boolean) {
+  function make(registered: boolean, products: unknown[] = PRODUCTS) {
     TestBed.configureTestingModule({
       imports: [ReceiveFormComponent, TranslocoTestingModule.forRoot({
         langs: { en: {} }, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
@@ -37,7 +37,7 @@ describe('ReceiveFormComponent', () => {
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(ReceiveFormComponent);
     fixture.componentRef.setInput('po', PO);
-    fixture.componentRef.setInput('products', PRODUCTS);
+    fixture.componentRef.setInput('products', products);
     done = [];
     fixture.componentInstance.received.subscribe((ok) => done.push(ok));
     fixture.detectChanges();
@@ -63,6 +63,16 @@ describe('ReceiveFormComponent', () => {
       supplier_invoice_no: 'S-9', supplier_invoice_date: '2026-12-01', other_cost: 30,
       lines: [{ line_id: 'l1', qty: 2, vat_rate: 15, batch_no: 'B1', expiry_date: '2027-06-30' }],
     });
+  });
+
+  it('asks for the numbers of a product that has them, and sends them', () => {
+    const fixture = make(true, [PRODUCTS[0], { ...PRODUCTS[1], has_serials: true }]);
+    const form = fixture.componentInstance;
+    expect(fixture.nativeElement.querySelectorAll('app-serials-input').length).toBe(1);
+    Object.assign(form.rows[1], { qty: 2, serials: ['A1', 'A2'] });
+    form.submit();
+    const lines = sent().request.body.lines;
+    expect(lines.map((l: { serials?: string[] }) => l.serials)).toEqual([undefined, ['A1', 'A2']]);
   });
 
   it('asks an unregistered shop for no VAT rate, and counts VAT paid in the cost', () => {

@@ -65,6 +65,17 @@ describe('ProcurementPageComponent sending again', () => {
     expect(send(201)).not.toBe(first);
   });
 
+  it('sends the numbers that go back to the supplier, and forgets them afterwards', () => {
+    const { page, http } = make();
+    page.toggleForm('return');
+    Object.assign(page, { retPoId: 'o1', retProductId: 'p1', retProduct: { id: 'p1', has_serials: true }, retQty: 1, retReason: 'x', retSerials: ['A1'] });
+    page.submitReturn();
+    const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/suppliers/returns'));
+    expect(req.request.body.items).toEqual([{ product_id: 'p1', qty: 1, serials: ['A1'] }]);
+    req.flush({});
+    expect(page.retSerials).toEqual([]);
+  });
+
   it('sends an advance only for a payment without an order, and forgets it afterwards', () => {
     const { page, http } = make();
     const send = (poId: string) => {

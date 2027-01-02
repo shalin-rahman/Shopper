@@ -4,6 +4,7 @@ Status on 2026-12-31. A new review gets a row here, and its accepted items becom
 
 | Review | Status |
 |---|---|
+| 2027-01-02 feature review against the requirements (in chat, from reading the code) | Planned: V53 to V60 (D55). Not planned: loyalty points, sales commission, two-factor sign-in, one-step exchange |
 | 2026-12-31 usability check (less typing, fewer taps; in chat, from reading the code) | Done: V37 (mobile). Planned: V38 (web), V39 (form spacing, asked by the owner); due collection against the total is X8 |
 | [2026-12-31 read-only review](2026-12-31-read-only-review-report.md) | Judged; accepted items planned (below) |
 | 2027-01-01 code review of V43 and V44 (commit `f5cf9a7`; in chat, from reading the code) | Done 2027-01-01: V51 |

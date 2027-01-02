@@ -5,10 +5,10 @@ import 'error/failures.dart';
 import 'money.dart';
 
 /// The product's name in the app's language.
-String productName(AppLocalizations l10n, Product product) {
-  final bangla = product.nameBn?.trim() ?? '';
-  return l10n.localeName == 'bn' && bangla.isNotEmpty ? bangla : product.nameEn;
-}
+String productName(AppLocalizations l10n, Product product) => nameOf(l10n, product.nameEn, product.nameBn);
+
+String nameOf(AppLocalizations l10n, String english, String? bangla) =>
+    l10n.localeName == 'bn' && (bangla?.trim() ?? '').isNotEmpty ? bangla!.trim() : english;
 
 /// `box (24 pcs)`, in the app's language.
 String packLabel(AppLocalizations l10n, ProductPack pack, String? unit) {
@@ -42,6 +42,8 @@ String errorText(AppLocalizations l10n, String message) {
     'Shop code may use only letters, digits and hyphens' =>
       l10n.errorShopCode,
     'Unknown or inactive tenant' || 'Tenant not found' => l10n.errorShopUnknown,
+    'Held sale not found' => l10n.errorHeldGone,
+    'Nothing in this held sale can be sold now' => l10n.errorHeldNothing,
     _ => null,
   };
   if (known != null) return known;

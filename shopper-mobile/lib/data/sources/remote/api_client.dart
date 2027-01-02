@@ -342,6 +342,8 @@ class ApiClient {
           // An older server does not send it: keep what is there.
           final shop = data['shop'];
           if (here() && shop is Map<String, dynamic>) await preferences.setShopPapers(shop);
+          final qr = data['bangla_qr'];
+          if (here() && qr is String) await preferences.setBanglaQr(qr);
           // An older server sends neither: keep what is there.
           // An older server answers `since` with everything and no `removed`.
           final removed = data['removed'];
@@ -393,6 +395,9 @@ class ApiClient {
               isTaxable: (taxRate ?? 0) > 0,
               stockQuantity: toDouble(p['stock_quantity']),
               minStockLevel: p['reorder_level'] == null ? null : toDouble(p['reorder_level']),
+              // An older server does not send it.
+              warrantyMonths: p.containsKey('warranty_months') ? (p['warranty_months'] as int? ?? 0) : null,
+              hasSerials: p['has_serials'] == true,
               unit: p['unit']?.toString(),
               allowDecimal: p['allow_decimal'] == true,
               packs: [

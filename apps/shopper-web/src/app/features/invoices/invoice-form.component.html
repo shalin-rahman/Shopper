@@ -91,6 +91,9 @@
         <span class="text-sm font-bold text-shopper-text">{{ lineAmount(line) | number: '1.2-2' }}</span>
         <button type="button" class="text-sm font-semibold text-shopper-danger" (click)="lines.splice(i, 1)">{{ 'invoices.counter.remove' | transloco }}</button>
       </div>
+      @if (line.product?.has_serials) {
+        <app-serials-input class="col-span-2 md:col-span-12" [productId]="line.product?.id" [qty]="pieces(line)" [fromStock]="true" [(value)]="line.serials" />
+      }
     </div>
   }
   <app-shopper-button variant="outline" (btnClick)="addCustom()">{{ 'invoices.counter.addCustom' | transloco }}</app-shopper-button>
@@ -162,6 +165,7 @@
     @if (replacing) {
       <app-shopper-button variant="primary" [loading]="saving()" (btnClick)="submit(false)">{{ 'invoices.replace.save' | transloco }}</app-shopper-button>
     } @else {
+      <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="submit(false, true)">{{ 'quotations.save' | transloco }}</app-shopper-button>
       <app-shopper-button variant="outline" [disabled]="saving()" (btnClick)="submit(false)">{{ 'invoices.counter.saveDraft' | transloco }}</app-shopper-button>
       <app-shopper-button variant="primary" [loading]="saving()" (btnClick)="submit(true)">{{ 'invoices.counter.sell' | transloco }}</app-shopper-button>
     }

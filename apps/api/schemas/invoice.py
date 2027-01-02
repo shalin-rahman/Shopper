@@ -24,6 +24,8 @@ class InvoiceLineCreate(InvoiceLineBase):
     pack_id: UUID | None = None
     pack_qty: Decimal | None = Field(default=None, gt=0, lt=QTY_LIMIT)
     pack_price: Decimal | None = Field(default=None, ge=0)
+    # For a product marked as having serial numbers. A draft may be saved without them.
+    serials: list[str] | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
     def base_or_pack(self):
@@ -46,6 +48,11 @@ class InvoiceLineOut(InvoiceLineBase):
     pack_id: UUID | None = None
     pack_qty: Decimal | None = None
     pack_factor: Decimal | None = None
+    serials: list[str] | None = None
+    # Pieces sold without their number, for example at a till.
+    serials_missing: int = 0
+    # The product has serial numbers. Filled in when one invoice is read.
+    has_serials: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -157,6 +164,8 @@ class InvoiceIssue(BaseModel):
     payment: InvoicePaymentCreate | None = None
     # A manager lets the customer owe more than their limit.
     over_limit: bool = False
+    # By invoice line, for lines the draft was saved without (an accepted quotation).
+    serials: dict[UUID, list[str]] | None = None
 
 class ReturnRefund(BaseModel):
     payment_method: CounterMethod
@@ -184,6 +193,8 @@ class SalesReturnLineCreate(BaseModel):
     # Which line, when the product is on the invoice more than once: a piece from a box costs less.
     # Left out, goods sold by piece go back before goods from a pack.
     invoice_line_id: UUID | None = None
+    # The pieces that come back. Needed when the customer keeps others of the same line.
+    serials: list[str] | None = Field(default=None, max_length=1000)
 
 class CreditNoteOut(BaseModel):
     id: UUID

@@ -31,7 +31,7 @@ class _FakeConnection:
 
     async def fetchrow(self, query, *args):
         if "FROM tenant_data.products" in query:
-            return {"id": self.product_id, "unit": "pcs"}
+            return {"id": self.product_id, "unit": "pcs", "has_serials": False}
         if "INSERT INTO tenant_data.stock_transactions" in query:
             self.movements.append(args)
             return {"id": UUID(int=7), "branch_id": args[1], "transaction_type": args[3], "quantity": args[4],
@@ -39,9 +39,13 @@ class _FakeConnection:
         raise AssertionError(f"Unexpected query: {query}")
 
     async def fetch(self, query, *args):
+        if "serial_numbers" in query or "AND has_serials" in query:  # no product here has serial numbers
+            return []
         return await self.ledger.fetch(query, *args)
 
     async def fetchval(self, query, *args):
+        if "serial_numbers" in query or "AND has_serials" in query:  # no product here has serial numbers
+            return None
         assert self.stock.handles(query), query
         return await self.stock.fetchval(query, *args)
 

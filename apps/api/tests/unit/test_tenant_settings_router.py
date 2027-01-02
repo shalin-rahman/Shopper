@@ -3,6 +3,7 @@
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -230,3 +231,36 @@ async def test_only_the_admin_changes_vat_registration():
     ((sql, args),) = conn.calls
     assert "vat_registered = $1" in sql
     assert args == (True, TENANT)
+
+
+@pytest.mark.asyncio
+async def test_only_the_admin_sets_the_bangla_qr_and_it_is_checked():
+    good = json.loads(Path(__file__).with_name("bangla_qr.json").read_text(encoding="utf-8"))["good"][0]["text"]
+    conn = Conn(_row())
+    for role, text, status in (("manager", good, 403), ("admin", good[:-4] + "0000", 422)):
+        with pytest.raises(HTTPException) as exc:
+            await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(bangla_qr=text), {"role": role}, Settings())
+        assert exc.value.status_code == status
+    assert conn.calls == []
+
+    for text, saved in ((f" {good}\n", good), (" ", None), (None, None)):
+        await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(bangla_qr=text), {"role": "admin"}, Settings())
+        assert conn.calls.pop()[1] == (saved, TENANT)
+
+
+@pytest.mark.parametrize("days", [1, 7, 365])
+@pytest.mark.asyncio
+async def test_a_manager_sets_how_long_a_quotation_is_valid(days):
+    conn = Conn(_row())
+
+    await update_tenant_settings(Ctx(conn), TenantSettingsUpdate(quotation_days=days), {"role": "manager"}, Settings())
+
+    ((sql, args),) = conn.calls
+    assert "quotation_days = $1" in sql
+    assert args == (days, TENANT)
+
+
+@pytest.mark.parametrize("days", [0, -1, 366])
+def test_other_days_for_a_quotation_are_refused(days):
+    with pytest.raises(ValueError):
+        TenantSettingsUpdate(quotation_days=days)

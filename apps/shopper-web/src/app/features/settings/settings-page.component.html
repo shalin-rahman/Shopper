@@ -175,6 +175,17 @@
           </section>
         }
 
+        <section aria-labelledby="settings-quotations">
+          <h3 id="settings-quotations" class="section-title">{{ 'nav.quotations' | transloco }}</h3>
+          <div class="form-grid mt-3 sm:grid-cols-2">
+            <label class="field">
+              <span class="field__label">{{ 'settings.quotationDays' | transloco }}</span>
+              <input name="quotation_days" type="number" min="1" max="365" step="1" required
+                [(ngModel)]="f.quotation_days" class="field__control field__control--figures" />
+            </label>
+          </div>
+        </section>
+
         <section aria-labelledby="settings-phone-sales">
           <h3 id="settings-phone-sales" class="section-title">{{ 'settings.sections.phoneSales' | transloco }}</h3>
           <p class="muted mt-1 max-w-prose text-sm">{{ 'settings.sections.phoneSalesHint' | transloco }}</p>
@@ -279,6 +290,14 @@
                   [attr.lang]="field.key.endsWith('_bn') ? 'bn' : null"
                   [attr.list]="field.key === 'bank_name' ? 'bank-names' : null"
                   [(ngModel)]="f[field.key]" class="field__control" />
+              </label>
+            }
+            @if (isAdmin()) {
+              <label class="field sm:col-span-2">
+                <span class="field__label">{{ 'settings.profile.bangla_qr' | transloco }}</span>
+                <textarea name="bangla_qr" rows="3" maxlength="512" spellcheck="false" [(ngModel)]="f.bangla_qr"
+                  class="field__control break-all" aria-describedby="bangla-qr-hint"></textarea>
+                <span id="bangla-qr-hint" class="muted text-sm">{{ 'settings.banglaQrHint' | transloco }}</span>
               </label>
             }
           </div>
@@ -424,5 +443,6 @@
 
   @if (isAdmin()) {
     <app-shop-billing />
+    <app-data-download />
   }
 </div>

@@ -92,6 +92,8 @@ List<ReceiptRow> buildReceipt({
         money(mushak ? net(item, item.amount) : item.amount),
       ),
       if (mushak) _vatRow(l10n, item, item.amount - (shares?[i].share ?? 0) - (inclusive ? item.vatAmount : 0)),
+      if ((item.warrantyMonths ?? 0) > 0) _warrantyRow(l10n, item.warrantyMonths!, order.createdAt),
+      for (final number in item.serials) ReceiptRow.text('  ${l10n.receiptSerial(number)}'),
     ],
     const ReceiptRow.rule(),
     ReceiptRow.pair(l10n.subtotal, money(netSubtotal)),
@@ -143,6 +145,14 @@ ReceiptRow _vatRow(AppLocalizations l10n, OrderItem item, double value) => Recei
       '  ${l10n.receiptVatOn(formatQty(item.vatRatePct), value.toStringAsFixed(2), item.vatAmount.toStringAsFixed(2))}',
       (value + item.vatAmount).toStringAsFixed(2),
     );
+
+/// The months sold with the line and the last day they cover, as the server prints it.
+ReceiptRow _warrantyRow(AppLocalizations l10n, int months, DateTime soldAt) {
+  final sold = soldAt.toLocal();
+  final monthEnd = DateTime(sold.year, sold.month + months + 1, 0);
+  final last = DateTime(monthEnd.year, monthEnd.month, math.min(sold.day, monthEnd.day));
+  return ReceiptRow.text('  ${l10n.receiptWarranty(months, last.toIso8601String().substring(0, 10))}');
+}
 
 String _itemName(AppLocalizations l10n, OrderItem item, Product? product) =>
     // In English the name it was sold under, also after the product is renamed.

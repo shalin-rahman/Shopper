@@ -16,6 +16,11 @@ export interface InvoiceLineOut {
   line_total: string | number;
   pack_id?: string | null;
   pack_qty?: string | number | null;
+  /** IMEI or serial numbers of the pieces on this line. */
+  serials?: string[] | null;
+  serials_missing?: number;
+  /** The product has serial numbers now. Known when one invoice is read. */
+  has_serials?: boolean;
 }
 
 export interface InvoiceRow {
@@ -114,6 +119,8 @@ export interface IssuePayload {
   payment?: MoneyPayload | null;
   /** A manager lets the customer owe more than their limit. */
   over_limit?: boolean;
+  /** By line: the numbers of the pieces that leave stock. */
+  serials?: Record<string, string[]>;
 }
 
 /** Why the API refused to issue: what the customer owes, what this invoice leaves unpaid, and their limit. */
@@ -126,7 +133,7 @@ export interface CreditRefusal {
 export interface SalesReturnPayload {
   invoice_id: string;
   reason: string;
-  items: { product_id: string; invoice_line_id?: string; qty: number }[];
+  items: { product_id: string; invoice_line_id?: string; qty: number; serials?: string[] }[];
   refund?: RefundDetails;
   /** The same id on a retry, so the API records the return once. */
   request_id: string;
@@ -236,6 +243,11 @@ export class InvoiceService {
 
   getQrImage(id: string): Observable<Blob> {
     return this.http.get(`${this.base}/${id}/qr`, { responseType: 'blob' });
+  }
+
+  /** The shop's Bangla QR with this amount in it; no body when the shop has none. */
+  getBanglaQr(id: string, amount: string): Observable<Blob | null> {
+    return this.http.get(`${this.base}/${id}/bangla-qr`, { params: { amount }, responseType: 'blob' });
   }
 }
 

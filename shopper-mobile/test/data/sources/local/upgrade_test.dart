@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +99,8 @@ void main() {
     expect((sent['lineDecimals'], sent['totalDecimals'], sent['rounding']), (2, 2, '0.00'));
     expect((sent.containsKey('customerId'), sent.containsKey('newCustomer')), (false, false));
     expect((await database.getAllProducts()).single.variantGroup, isNull);
+    // What warranty it had is not known: the server takes the product's.
+    expect(((sent['items'] as List).single as Map).containsKey('warrantyMonths'), false);
     });
   }
 
@@ -165,5 +169,82 @@ void main() {
 
     final product = (await database.getAllProducts()).single;
     expect((product.nameEn, product.manufacturer), ('Rice', null));
+  });
+
+  test('a phone on version 16 keeps its products and sale lines and gets the warranty columns', () async {
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/till.db');
+    final now = DateTime(2027);
+    final before = AppDatabase.forTesting(NativeDatabase(file));
+    await before.insertProduct(ProductsCompanion.insert(
+        id: 'p1', nameEn: 'Fan', price: 900, stockQuantity: 4, createdAt: now, updatedAt: now));
+    await before.insertOrder(OrdersCompanion.insert(
+        id: 'o1', orderNumber: 'ORD-1', subtotal: 900, total: 900, status: 'completed', paymentStatus: 'pending',
+        createdAt: now, updatedAt: now));
+    await before.insertOrderItem(OrderItemsCompanion.insert(
+        id: 'i1', orderId: 'o1', productId: 'p1', productName: 'Fan', quantity: 1, unitPrice: 900));
+    // Back to version 16, which is this version without the later columns.
+    await before.customStatement('ALTER TABLE products DROP COLUMN has_serials');
+    await before.customStatement('ALTER TABLE order_items DROP COLUMN serials');
+    await before.customStatement('ALTER TABLE products DROP COLUMN warranty_months');
+    await before.customStatement('ALTER TABLE order_items DROP COLUMN warranty_months');
+    await before.customStatement('DROP TABLE held_sales');
+    await before.customStatement('PRAGMA user_version = 16');
+    await before.close();
+
+    final database = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(database.close);
+    final product = (await database.getAllProducts()).single;
+    expect((product.nameEn, product.warrantyMonths), ('Fan', null));
+    final item = (await database.select(database.orderItems).get()).single;
+    expect((item.productName, item.warrantyMonths), ('Fan', null));
+  });
+
+  test('a phone on version 17 keeps its cart and can hold it', () async {
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/till.db');
+    final now = DateTime(2027);
+    final before = AppDatabase.forTesting(NativeDatabase(file));
+    await before.insertProduct(ProductsCompanion.insert(
+        id: 'p1', nameEn: 'Fan', price: 900, stockQuantity: 4, createdAt: now, updatedAt: now));
+    await CartRepositoryImpl(before).addToCart(productId: 'p1', quantity: 2);
+    await before.customStatement('DROP TABLE held_sales');
+    await before.customStatement('ALTER TABLE products DROP COLUMN has_serials');
+    await before.customStatement('ALTER TABLE order_items DROP COLUMN serials');
+    await before.customStatement('PRAGMA user_version = 17');
+    await before.close();
+
+    final database = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(database.close);
+    expect((await CartRepositoryImpl(database).holdCart()).isRight(), isTrue);
+    expect((await database.watchHeld(tenant: '', branch: '', username: '').first).single.items, 1);
+  });
+
+  test('a phone on version 18 keeps its products and sale lines and gets the serial number columns', () async {
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/till.db');
+    final now = DateTime(2027);
+    final before = AppDatabase.forTesting(NativeDatabase(file));
+    await before.insertProduct(ProductsCompanion.insert(
+        id: 'p1', nameEn: 'Phone', price: 900, stockQuantity: 4, createdAt: now, updatedAt: now));
+    await before.insertOrder(OrdersCompanion.insert(
+        id: 'o1', orderNumber: 'ORD-1', subtotal: 900, total: 900, status: 'completed', paymentStatus: 'pending',
+        createdAt: now, updatedAt: now));
+    await before.insertOrderItem(OrderItemsCompanion.insert(
+        id: 'i1', orderId: 'o1', productId: 'p1', productName: 'Phone', quantity: 1, unitPrice: 900));
+    await before.customStatement('ALTER TABLE products DROP COLUMN has_serials');
+    await before.customStatement('ALTER TABLE order_items DROP COLUMN serials');
+    await before.customStatement('PRAGMA user_version = 18');
+    await before.close();
+
+    final database = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(database.close);
+    final product = (await database.getAllProducts()).single;
+    expect((product.nameEn, product.hasSerials), ('Phone', false));
+    final item = (await database.select(database.orderItems).get()).single;
+    expect((item.productName, item.serials), ('Phone', null));
   });
 }

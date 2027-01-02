@@ -23,7 +23,7 @@ from core.clock import shop_today
 from core.tenant_context import TenantCtxDep
 from core.config import get_settings
 from core.dependencies import MANAGER_ROLES, AccountantDep, AdminDep, BranchDep, StaffDep
-from services import advances, voids
+from services import advances, serials, voids
 from services.buyer import (
     FIELDS as BUYER_FIELDS,
     over as buyer_over,
@@ -56,7 +56,7 @@ from services.payment_settlement import (
     settle_invoice,
 )
 from services.stock import lock_levels, lock_products, record_movement
-from services.units import require_qty, round_bill, shop_rounding
+from services.units import Rounding, require_qty, round_bill, shop_rounding
 
 router = APIRouter(prefix="/v1/tenant/invoices", tags=["invoices"])
 
@@ -91,15 +91,15 @@ async def create_invoice(ctx: TenantCtxDep, body: InvoiceCreate, auth: StaffDep,
 
 async def _create_invoice(
     ctx: TenantCtxDep, body: InvoiceCreate, auth: dict, branch: BranchDep, prices_include_vat: bool | None = None,
-    kept_buyer: dict | None = None, retried: bool = False,
+    kept_buyer: dict | None = None, retried: bool = False, decimals: Rounding | None = None,
 ):
-    """`prices_include_vat` None means as the shop is set now."""
+    """`prices_include_vat` and `decimals` None mean as the shop is set now."""
     customer_id = body.customer_id
     discount = _money(body.discount)
 
     try:
         async with ctx.transaction() as conn:
-            decimals = await shop_rounding(conn, ctx.tenant_id)
+            decimals = decimals or await shop_rounding(conn, ctx.tenant_id)
             inclusive = decimals.prices_include_vat if prices_include_vat is None else prices_include_vat
             subtotal, total_vat, exact, processed_lines = _calculate_invoice_totals(
                 body.lines, discount, decimals.sale_line, inclusive
@@ -168,13 +168,13 @@ async def _create_invoice(
                 raise HTTPException(status_code=404, detail="Salesperson not found")
 
             for line, pline in zip(body.lines, processed_lines, strict=True):
-                unit = None
+                product = None
                 if line.product_id:
-                    unit = await conn.fetchval(
-                        "SELECT unit FROM tenant_data.products WHERE id = $1 AND is_active = true",
+                    product = await conn.fetchrow(
+                        "SELECT unit, has_serials FROM tenant_data.products WHERE id = $1 AND is_active = true",
                         line.product_id,
                     )
-                    if unit is None:
+                    if product is None:
                         raise HTTPException(
                             status_code=400,
                             detail=f"Product {line.product_id} is missing or inactive",
@@ -185,7 +185,10 @@ async def _create_invoice(
                     require_active(pack)
                     factor = pline["pack_factor"] = pack["factor"]
                     pline |= {"qty": line.pack_qty * factor, "unit_price": piece_price(line.pack_price, factor)}
-                require_qty(unit, pline["qty"])
+                require_qty(product and product["unit"], pline["qty"])
+                pline["serials"] = serials.clean(line.serials)
+                serials.require_marked(bool(product and product["has_serials"]), pline["serials"])
+                serials.require_at_most(pline["qty"], pline["serials"])
 
             branch_id = await branch.resolve(conn)
             invoice_row = await conn.fetchrow(
@@ -222,8 +225,10 @@ async def _create_invoice(
                     """
                     INSERT INTO tenant_data.invoice_lines (
                         tenant_id, invoice_id, product_id, description, qty, unit_price,
-                        vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor, discount_share
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                        vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor, discount_share,
+                        serials, warranty_months
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                              (SELECT warranty_months FROM tenant_data.products WHERE id = $3))
                     RETURNING *
                     """,
                     ctx.tenant_id,
@@ -239,12 +244,15 @@ async def _create_invoice(
                     pline["pack_qty"],
                     pline["pack_factor"],
                     pline["discount_share"],
+                    pline["serials"] or None,
                 )
                 line_rows.append(lr)
     except asyncpg.exceptions.UniqueViolationError:
         # An equal request may have got in at the same moment: the second run answers from its draft.
         if body.request_id and not retried:
-            return await _create_invoice(ctx, body, auth, branch, prices_include_vat, kept_buyer, retried=True)
+            return await _create_invoice(
+                ctx, body, auth, branch, prices_include_vat, kept_buyer, retried=True, decimals=decimals
+            )
         raise HTTPException(status_code=409, detail="Invoice number already exists")
 
     return _row_to_out(invoice_row, line_rows)
@@ -471,7 +479,13 @@ async def get_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: Bran
         if invoice_row["branch_id"]:
             await branch.check_access(conn, invoice_row["branch_id"])
         line_rows = await conn.fetch(
-            "SELECT * FROM tenant_data.invoice_lines WHERE invoice_id = $1", id
+            """
+            SELECT l.*, COALESCE(p.has_serials, false) AS has_serials
+            FROM tenant_data.invoice_lines l
+            LEFT JOIN tenant_data.products p ON p.id = l.product_id
+            WHERE l.invoice_id = $1
+            """,
+            id,
         )
 
     return _row_to_out(invoice_row, line_rows)
@@ -486,9 +500,9 @@ async def _lock_invoice(conn, id: UUID):
     return invoice
 
 
-async def _set_invoice_status(conn, id: UUID, status: str):
+async def _set_invoice_status(conn, id: UUID, status: str, also: str = ""):
     return await conn.fetchrow(
-        "UPDATE tenant_data.invoices SET status = $2, updated_at = now() WHERE id = $1 RETURNING *",
+        f"UPDATE tenant_data.invoices SET status = $2, updated_at = now(){also} WHERE id = $1 RETURNING *",
         id,
         status,
     )
@@ -550,11 +564,12 @@ async def _check_credit(conn, invoice, body: InvoiceIssue, moved: Decimal) -> bo
 
 async def issue_draft(
     conn, ctx, id: UUID, body: InvoiceIssue, _auth: dict, branch, day: date | None = None,
-    moved: Decimal = Decimal("0"), at: datetime | None = None,
+    moved: Decimal = Decimal("0"), at: datetime | None = None, numbers_later: bool = False,
 ) -> InvoiceOut:
     """The whole of one issue, with its payment if there is one, in the caller's transaction.
 
     A copy that replaces an invoice keeps its `day`, and `at` for its stock movements; `moved` is the money that comes over with it.
+    `numbers_later`: serial numbers may be missing, and the line is then listed as such.
     """
     invoice = await _lock_invoice(conn, id)
     if invoice["status"] != "draft":
@@ -583,10 +598,11 @@ async def issue_draft(
         if line["product_id"]:
             demand[line["product_id"]] = demand.get(line["product_id"], Decimal("0")) + Decimal(str(line["qty"]))
 
+    by_id = {}
     if demand:
         products = await conn.fetch(
             """
-            SELECT id, is_active
+            SELECT id, is_active, has_serials
             FROM tenant_data.products
             WHERE id = ANY($1::uuid[])
             ORDER BY id
@@ -604,12 +620,23 @@ async def issue_draft(
             if levels[product_id] < qty:
                 raise HTTPException(status_code=409, detail=f"Insufficient stock for product {product_id}")
 
+    numbered_lines = False
     for line in lines:
         if not line["product_id"]:
             continue
+        qty, numbered = Decimal(str(line["qty"])), 0
+        if by_id[line["product_id"]]["has_serials"]:
+            numbered_lines = True
+            numbers = serials.clean((body.serials or {}).get(line["id"], line["serials"]))
+            if numbers_later:
+                serials.require_at_most(qty, numbers)
+            else:
+                serials.require_all(True, qty, numbers)
+            numbered = await serials.sell(conn, ctx, branch_id, line["product_id"], line["id"], qty, numbers)
         await record_movement(
-            conn, ctx, branch_id, line["product_id"], "out", Decimal(str(line["qty"])),
+            conn, ctx, branch_id, line["product_id"], "out", qty,
             "sale", id, f"Invoice issued: {invoice['invoice_no']}", at=at,
+            numbered=numbered, allow_missing=numbers_later,
         )
 
     if buyer:
@@ -622,7 +649,7 @@ async def issue_draft(
         )
     if over_limit:
         await conn.execute("UPDATE tenant_data.invoices SET over_credit_limit = true WHERE id = $1", id)
-    updated = await _set_invoice_status(conn, id, "issued")
+    updated = await _set_invoice_status(conn, id, "issued", ", issued_at = COALESCE(issued_at, now())")
     used = await advances.apply(conn, ctx, invoice, UUID(str(_auth["uid"])), branch_id) if held else []
     settlement_id = body.payment and await settle_invoice(
         conn, id, body.payment.amount, body.payment.payment_method, "counter", body.payment.request_id,
@@ -636,7 +663,7 @@ async def issue_draft(
     if used:
         await advances.post_applied(conn, ctx, used, day or shop_today(), branch_id, UUID(str(_auth["uid"])))
     if not settlement_id:
-        return await _read_invoice(conn, id) if used else _row_to_out(updated, lines)
+        return await _read_invoice(conn, id) if used or numbered_lines else _row_to_out(updated, lines)
     await post_money(
         conn, ctx, ref_type="payment", ref_id=settlement_id, method=body.payment.payment_method,
         amount=body.payment.amount, entry_date=shop_today(), against=RECEIVABLE, branch_id=branch_id,
@@ -699,6 +726,7 @@ async def cancel_invoice(ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: B
                     "sale_cancel", id, f"Invoice cancelled: {invoice['invoice_no']}",
                     branch_id=invoice.get("branch_id"),
                 )
+            await serials.release_invoice(conn, ctx, id)
             await _write_sales_vat_lines(conn, ctx, invoice, lines, Decimal("-1"))
             await post_sale(
                 conn, ctx, ref_type="sale_cancel", ref_id=id, total=invoice["total_amount"], vat=_lines_vat(lines),
@@ -795,6 +823,7 @@ async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, aut
                     conn, ctx, id, line["product_id"], Decimal(str(line["qty"])), "sale_cancel", id, text,
                     branch_id=old["branch_id"], at=back_at,
                 )
+            await serials.release_invoice(conn, ctx, id)
             # Dated like the sale, so that period's register holds one live line.
             await _write_sales_vat_lines(conn, ctx, old, lines, Decimal("-1"), day)
             await _set_invoice_status(conn, id, "cancelled")
@@ -812,16 +841,24 @@ async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, aut
                 raise HTTPException(status_code=409, detail="The new total is less than what was already paid")
             await conn.execute(
                 "UPDATE tenant_data.invoices SET branch_id = $2, created_at = $3, replaces_id = $4,"
-                " replace_request_id = $5 WHERE id = $1",
+                " replace_request_id = $5, issued_at = $6 WHERE id = $1",
                 draft.id, old["branch_id"] or draft.branch_id, old["created_at"], id, body.request_id,
+                old["issued_at"] or old["created_at"],
             )
             # A walk-in's details, and a number added after the sale, are only on the invoice.
             await conn.execute(
                 f"UPDATE tenant_data.invoices n SET {', '.join(f'{c} = o.{c}' for c in BUYER_FIELDS)}"
                 " FROM tenant_data.invoices o WHERE n.id = $1 AND o.id = $2", draft.id, id,
             )
+            # Goods already on the old bill keep the warranty they were sold with.
+            await conn.execute(
+                "UPDATE tenant_data.invoice_lines n SET warranty_months = o.warranty_months"
+                " FROM tenant_data.invoice_lines o"
+                " WHERE n.invoice_id = $1 AND o.invoice_id = $2 AND n.product_id = o.product_id", draft.id, id,
+            )
             await issue_draft(
-                conn, joined, draft.id, InvoiceIssue(over_limit=body.over_limit), auth, branch, day, moved, again_at
+                conn, joined, draft.id, InvoiceIssue(over_limit=body.over_limit), auth, branch, day, moved, again_at,
+                numbers_later=True,
             )
             await conn.execute(
                 "UPDATE tenant_data.invoice_settlements SET invoice_id = $2"
@@ -829,6 +866,9 @@ async def replace_invoice(ctx: TenantCtxDep, id: UUID, body: InvoiceReplace, aut
             )
             await conn.execute(
                 "UPDATE tenant_data.storefront_orders SET invoice_id = $2 WHERE invoice_id = $1", id, draft.id
+            )
+            await conn.execute(
+                "UPDATE tenant_data.quotations SET invoice_id = $2 WHERE invoice_id = $1", id, draft.id
             )
             await post_sale(
                 conn, ctx, ref_type="sale_cancel", ref_id=id, total=old["total_amount"], vat=_lines_vat(lines),

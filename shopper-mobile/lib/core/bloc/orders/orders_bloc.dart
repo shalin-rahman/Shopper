@@ -69,6 +69,9 @@ class OrderCreated extends OrdersEvent {
   final String paymentMethod;
   final double amountPaid;
 
+  /// The serial numbers of a line, by the id of its cart item.
+  final Map<String, List<String>> serials;
+
   const OrderCreated({
     required this.cart,
     this.customerId,
@@ -78,10 +81,11 @@ class OrderCreated extends OrdersEvent {
     this.notes,
     this.paymentMethod = 'cash',
     this.amountPaid = 0,
+    this.serials = const {},
   });
 
   @override
-  List<Object?> get props => [cart, customerName, customerPhone, notes, paymentMethod, amountPaid, customerId, newCustomer];
+  List<Object?> get props => [cart, customerName, customerPhone, notes, paymentMethod, amountPaid, customerId, newCustomer, serials];
 }
 
 class OrdersRefreshed extends OrdersEvent {}
@@ -296,6 +300,7 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
         notes: event.notes,
         paymentMethod: event.paymentMethod,
         amountPaid: event.amountPaid,
+        serials: event.serials,
       ),
     );
 

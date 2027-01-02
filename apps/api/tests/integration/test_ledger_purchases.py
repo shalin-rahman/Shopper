@@ -45,7 +45,8 @@ async def _check_sources(db, tenant):
         SELECT (SELECT COALESCE(SUM(COALESCE(received_total, total_amount)), 0)
                 FROM tenant_data.purchase_orders
                 WHERE tenant_id = $1 AND status IN ('received', 'partially_received'))
-             - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments WHERE tenant_id = $1)
+             - (SELECT COALESCE(SUM(amount), 0) FROM tenant_data.supplier_payments
+                WHERE tenant_id = $1 AND voided_at IS NULL)
         """, tenant)
     assert await _balance(db, tenant, "2100") == -owed
 

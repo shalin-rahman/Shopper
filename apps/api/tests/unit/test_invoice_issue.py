@@ -90,6 +90,8 @@ class Conn:
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return []
         if self.ledger.handles(sql):
             return await self.ledger.fetch(sql, *args)
         if self.stock.handles(sql):
@@ -100,10 +102,12 @@ class Conn:
             assert "FOR UPDATE" in sql and "ORDER BY id" in sql
             assert not self.executed, "products must be locked before any write"
             self.locked.append(list(args[0]))
-            return [{"id": pid, "is_active": True} for pid in self.products if pid in args[0]]
+            return [{"id": pid, "is_active": True, "has_serials": False} for pid in self.products if pid in args[0]]
         raise AssertionError(sql)
 
     async def fetchval(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return None
         if self.ledger.handles(sql):
             return await self.ledger.fetchval(sql, *args)
         if self.stock.handles(sql):

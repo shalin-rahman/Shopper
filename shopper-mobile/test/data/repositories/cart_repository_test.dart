@@ -158,5 +158,96 @@ void main() {
       final cart = (await repository.addToCart(productId: 'prod-1', quantity: 2)).getOrElse(() => fail('cart'));
       expect((cart.subtotal, cart.taxAmount, cart.total), (180, 23.48, 180));
     });
+
+    group('held sales', () {
+      Future<Cart> load() async => (await repository.getCart()).getOrElse(() => fail('cart'));
+      Stream<List<HeldSaleRow>> held({String user = ''}) =>
+          database.watchHeld(tenant: '', branch: '', username: user);
+      Future<String> hold([String? note]) async {
+        expect((await repository.holdCart(note: note)).isRight(), isTrue);
+        return (await held().first).firstWhere((h) => h.note == (note ?? '')).id;
+      }
+
+      test('a held cart leaves the cart empty, takes no stock and comes back whole', () async {
+        await repository.addToCart(productId: 'prod-1', quantity: 3);
+        final total = (await load()).total;
+        final id = await hold('blue shirt');
+        expect((await load()).items, isEmpty);
+        final row = (await held().first).single;
+        expect((row.note, row.total, row.items), ('blue shirt', total, 1));
+        expect((await database.getProductById('prod-1'))!.stockQuantity, 20);
+
+        // The app was closed in between: another repository on the same database.
+        repository = CartRepositoryImpl(database);
+        final back = (await repository.restoreHeld(id)).getOrElse(() => fail('restore'));
+        expect((back.cart.items.single.quantity, back.cart.total), (3, total));
+        expect((back.priceChanges.length, back.missing.length, back.heldCurrent), (0, 0, false));
+        expect(await held().first, isEmpty);
+        expect((await repository.restoreHeld(id)).isLeft(), isTrue);
+      });
+
+      test('an empty cart is not held', () async {
+        expect((await repository.holdCart()).isLeft(), isTrue);
+        expect(await held().first, isEmpty);
+      });
+
+      test('the open cart is held first, and a changed price is used and told', () async {
+        await repository.addToCart(productId: 'prod-1', quantity: 1);
+        final id = await hold('first');
+        await repository.addToCart(productId: 'prod-1', quantity: 5);
+        await database.updateProduct((await database.getProductById('prod-1'))!
+            .toCompanion(false)
+            .copyWith(sellPrice: const Value(95.0)));
+        final back = (await repository.restoreHeld(id)).getOrElse(() => fail('restore'));
+        expect((back.cart.items.single.quantity, back.cart.items.single.unitPrice), (1, 95));
+        expect((back.priceChanges.single.from, back.priceChanges.single.to), (90, 95));
+        expect(back.heldCurrent, isTrue);
+        expect((await held().first).single.items, 1);
+      });
+
+      test('a product that is gone is left out; with nothing left the sale and the cart stay', () async {
+        await database.insertProduct(ProductsCompanion.insert(
+          id: 'prod-2', nameEn: 'Biscuit', price: 10, stockQuantity: 20,
+          createdAt: DateTime.utc(2026, 12, 1), updatedAt: DateTime.utc(2026, 12, 1),
+        ));
+        await repository.addToCart(productId: 'prod-2', quantity: 1);
+        final only = await hold('only');
+        await repository.addToCart(productId: 'prod-2', quantity: 1);
+        await repository.addToCart(productId: 'prod-1', quantity: 2);
+        final both = await hold('both');
+        await database.updateProduct((await database.getProductById('prod-2'))!
+            .toCompanion(false)
+            .copyWith(isActive: const Value(false)));
+
+        final back = (await repository.restoreHeld(both)).getOrElse(() => fail('restore'));
+        expect(back.missing.single.nameEn, 'Biscuit');
+        expect(back.cart.items.single.productId, 'prod-1');
+        expect((await repository.restoreHeld(only)).isLeft(), isTrue);
+        expect((await held().first).single.id, only);
+        expect((await load()).items.single.productId, 'prod-1');
+      });
+
+      test('what was typed at the checkout is held with the cart and ends with it', () async {
+        await repository.addToCart(productId: 'prod-1', quantity: 1);
+        Future<void> draft() => database.saveHeld(HeldSalesCompanion.insert(
+            id: AppDatabase.currentCart, heldAt: DateTime(2027), draft: const Value('{"name":"Karim"}')));
+        await draft();
+        expect(await held().first, isEmpty);
+        final id = await hold();
+        expect(await database.heldById(AppDatabase.currentCart), isNull);
+        await repository.restoreHeld(id);
+        expect((await database.heldById(AppDatabase.currentCart))?.draft, contains('Karim'));
+        await repository.clearCart();
+        expect(await database.heldById(AppDatabase.currentCart), isNull);
+      });
+
+      test('another user does not see them, and logging out deletes them', () async {
+        await repository.addToCart(productId: 'prod-1', quantity: 1);
+        await hold();
+        expect(await held(user: 'other').first, isEmpty);
+        await database.clearTenantData();
+        expect(await held().first, isEmpty);
+      });
+    });
   });
 }

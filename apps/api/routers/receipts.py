@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import textwrap
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, NamedTuple
 from uuid import UUID
@@ -16,7 +17,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Spacer, Table, TableStyle
 from starlette.concurrency import run_in_threadpool
 
-from core.clock import SHOP_TZ
+from core.clock import SHOP_TZ, warranty_until
 from core.dependencies import BranchDep, StaffDep
 from core.tenant_context import TenantCtxDep
 from services.buyer import buyer_on_paper, number_line, refuse_opening
@@ -144,6 +145,24 @@ def _sold_at(invoice) -> str:
     return invoice["created_at"].astimezone(SHOP_TZ).strftime("%Y-%m-%d %H:%M")
 
 
+def warranty_row(line, sold_at: datetime, bn: bool) -> str | None:
+    """The months sold with the line and the last day they cover, counted from the day of the sale."""
+    months = line.get("warranty_months")
+    if not months:
+        return None
+    last = warranty_until(sold_at, months)
+    if bn:
+        return f"ওয়ারেন্টি: {months} মাস, {last} পর্যন্ত"
+    return f"Warranty: {months} month{'' if months == 1 else 's'}, until {last}"
+
+
+def serials_row(line, bn: bool) -> str | None:
+    """The numbers sold with the line, or None."""
+    if not line.get("serials"):
+        return None
+    return ("সিরিয়াল: " if bn else "S/N: ") + ", ".join(line["serials"])
+
+
 def _item_rows(name: str, qty: str, price: str, amount: str) -> list[str]:
     """One item: on one row when it fits, else with its name, and then its quantity, on a row of their own."""
     figures = f"{qty:>7} {price:>9} {amount:>9}"
@@ -212,6 +231,10 @@ def receipt_text(sale: Sale, bn: bool) -> str:
         )
         if mushak:
             rows += _vat_rows(line)
+        if warranty := warranty_row(line, invoice.get("issued_at") or invoice["created_at"], bn):
+            rows.append(f"  {warranty}")
+        if numbers := serials_row(line, bn):
+            rows += textwrap.wrap(numbers, COLS, initial_indent="  ", subsequent_indent="  ")
     rows.append(rule)
 
     def total(label_en: str, label_bn: str, value) -> None:
@@ -291,8 +314,13 @@ def receipt_pdf(sale: Sale, bn: bool) -> bytes:
     rows = [[write(names[0], bold=True), *(right(name, bold=True) for name in names[1:])]]
     for line in sale.lines:
         name = _in_language(line, "name", bn) or str(line["description"])
+        cell = [write(f"{name} ({line['sku']})" if line["sku"] else name)]
+        if warranty := warranty_row(line, invoice.get("issued_at") or invoice["created_at"], bn):
+            cell.append(write(paper.digits(warranty), 7.5))
+        if numbers := serials_row(line, bn):
+            cell.append(write(numbers, 7.5))
         rows.append([
-            write(f"{name} ({line['sku']})" if line["sku"] else name), right(paper.digits(paper_qty(line, bn))),
+            cell, right(paper.digits(paper_qty(line, bn))),
             right(money(paper_price(line))), right(money(line["vat_amount"])), right(money(line["line_total"])),
         ])
     story += [

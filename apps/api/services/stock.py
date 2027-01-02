@@ -15,6 +15,7 @@ from uuid import UUID
 import asyncpg
 from fastapi import HTTPException
 
+from services import serials
 from services.payment_settlement import request_id_used
 
 # Types that add stock. 'adjustment' is signed by its qty; every other type takes stock.
@@ -34,6 +35,17 @@ def return_items(items: list[dict]) -> list[tuple[UUID, Decimal]]:
     except (KeyError, TypeError, ValueError, ArithmeticError):
         raise HTTPException(status_code=400, detail="Each item needs a product_id and a qty above 0")
     return sorted(totals.items())
+
+
+def return_serials(items: list[dict]) -> dict[UUID, list[str]]:
+    """The serial numbers in the items of `return_items`, by product."""
+    found: dict[UUID, list[str]] = {}
+    for item in items:
+        numbers = item.get("serials") or []
+        if not isinstance(numbers, list) or len(numbers) > 1000:
+            raise HTTPException(status_code=400, detail="The serial numbers of an item are a list")
+        found.setdefault(UUID(str(item["product_id"])), []).extend(numbers)
+    return {product_id: serials.clean(numbers) for product_id, numbers in found.items()}
 
 
 async def main_branch_id(conn) -> UUID:
@@ -131,13 +143,21 @@ async def record_movement(
     paid_by: str | None = None,
     paid_amount: Decimal | None = None,
     at: datetime | None = None,
+    numbered: int = 0,
+    allow_missing: bool = False,
 ) -> Any:
     """Change the branch level, then log the movement. Returns the stock_transactions row.
 
     The level changes first so a shortage raises 409 before anything is written. `at` dates a movement
     of an earlier sale like the sale, for the books and reports that read `created_at`.
+
+    `numbered`: how many of the pieces had a serial number in stock, which the caller took out before. The
+    others must be pieces without one, unless the goods have already left (`allow_missing`).
     """
-    await change_stock(conn, ctx, branch_id, product_id, _signed(transaction_type, qty))
+    signed = _signed(transaction_type, qty)
+    await change_stock(conn, ctx, branch_id, product_id, signed)
+    if signed < 0 and -signed > numbered and not allow_missing:
+        await serials.check_left(conn, branch_id, product_id)
     return await conn.fetchrow(
         """
         INSERT INTO tenant_data.stock_transactions (

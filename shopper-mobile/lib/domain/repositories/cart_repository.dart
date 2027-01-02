@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart' hide Order;
 import '../../core/error/failures.dart';
 import '../entities/cart.dart';
+import '../entities/held_sale.dart';
 
 abstract class CartRepository {
   Future<Either<Failure, Cart>> getCart();
@@ -30,6 +31,12 @@ abstract class CartRepository {
   Future<Either<Failure, Cart>> removeFromCart(String cartItemId);
 
   Future<Either<Failure, Cart>> clearCart();
+
+  /// Sets the cart aside with its customer and discount, and leaves an empty one.
+  Future<Either<Failure, Cart>> holdCart({String? note});
+
+  /// Makes a held sale the cart again, at the prices of today. A cart that is not empty is held first.
+  Future<Either<Failure, RestoredSale>> restoreHeld(String id);
 
   Stream<Cart> watchCart();
 

@@ -75,6 +75,7 @@ _TEXT = {
     "refund": ("Money given back", "টাকা ফেরত"),
     "cash": ("cash", "নগদ"),
     "bkash": ("bKash", "বিকাশ"),
+    "vat_deducted": ("VAT deducted", "উৎসে কর্তিত ভ্যাট"),
     "nagad": ("Nagad", "নগদ মোবাইল"),
     "rocket": ("Rocket", "রকেট"),
     "bank": ("bank", "ব্যাংক"),

@@ -6,6 +6,7 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { Observable, Subject, catchError, concatMap, map, of, switchMap } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { SerialsInputComponent } from '../../shared/components/serials-input.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { PickerComponent } from '../../shared/components/picker.component';
 import { lineTotals, vatAfterDiscount } from '../../shared/line-money';
@@ -33,6 +34,7 @@ export interface FormLine {
   qty: number | null;
   price: number | null;
   vatPct: number;
+  serials: string[];
 }
 
 export interface CreatedInvoice {
@@ -48,7 +50,7 @@ const num = (value: unknown): number => Number(value) || 0;
 @Component({
   selector: 'app-invoice-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, PickerComponent, ShopperButtonComponent],
+  imports: [CommonModule, FormsModule, TranslocoModule, PickerComponent, SerialsInputComponent, ShopperButtonComponent],
   templateUrl: './invoice-form.component.html',
   styles: [':host { display: block; }'],
 })
@@ -61,6 +63,8 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
   /** An issued invoice being corrected: saving cancels it and issues this copy instead. */
   @Input() replacing: InvoiceRow | null = null;
   @Output() created = new EventEmitter<CreatedInvoice>();
+  /** Saved as a quotation instead of a sale. */
+  @Output() quoted = new EventEmitter<void>();
   @Output() replaced = new EventEmitter<InvoiceRow>();
   @Output() closed = new EventEmitter<void>();
 
@@ -169,7 +173,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
     this.lines = (old.lines ?? []).map((l) => {
       const product = l.product_id
         ? products.find((p) => p.id === l.product_id)
-          ?? ({ id: l.product_id, sku: '', name_en: l.description, unit: '', packs: [] } as unknown as SaleProduct)
+          ?? ({ id: l.product_id, sku: '', name_en: l.description, unit: '', packs: [], has_serials: l.has_serials ?? !!l.serials?.length } as unknown as SaleProduct)
         : null;
       const pack = product?.packs?.find((p) => p.id === l.pack_id) ?? null;
       // The pack price is not stored: it is the line before VAT, with the VAT put back if typed so, over the packs.
@@ -182,6 +186,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
         qty: num(pack ? l.pack_qty : l.qty),
         price: pack ? Math.round(typed / num(l.pack_qty)) / 100 : num(l.unit_price),
         vatPct: num(l.vat_rate_pct),
+        serials: l.serials ?? [],
       };
     });
     if (this.inclusive && this.discount) {
@@ -313,13 +318,14 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
       qty: 1,
       price: null,
       vatPct: num(product.vat_rate_pct ?? this.defaultVat),
+      serials: [],
     };
     this.setPack(line, pack);
     this.lines.push(line);
   }
 
   addCustom(): void {
-    this.lines.push({ product: null, description: '', pack: null, qty: 1, price: null, vatPct: 0 });
+    this.lines.push({ product: null, description: '', pack: null, qty: 1, price: null, vatPct: 0, serials: [] });
   }
 
   setPack(line: FormLine, pack: Pack | null): void {
@@ -371,7 +377,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
     return num(this.discount) < 0 || discount > subtotal ? 'badDiscount' : null;
   }
 
-  submit(sell: boolean): void {
+  submit(sell: boolean, quote = false): void {
     // A scanned line still on its way belongs on this bill.
     if (this.saving() || this.savingCustomer() || this.pending) return;
     const problem = this.problem();
@@ -384,15 +390,30 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
       return;
     }
     // A typed name not yet added would leave this a walk-in bill: add the customer first.
-    if (this.adding() && this.newName.trim()) return this.saveCustomer(undefined, () => this.submit(sell));
+    if (this.adding() && this.newName.trim()) return this.saveCustomer(undefined, () => this.submit(sell, quote));
     this.error.set(null);
     this.saving.set(true);
     if (this.replacing) return this.replace(false, false);
-    const values = { ...this.body(), customer_id: this.customerId || null };
-    this.api.create({ ...values, request_id: this.request.for(values) }).subscribe({
+    const values = { ...this.body(!quote), customer_id: this.customerId || null };
+    const sent = { ...values, request_id: this.request.for(values) };
+    if (quote) return this.quote(sent);
+    this.api.create(sent).subscribe({
       next: (invoice) => {
         this.saving.set(false);
         this.created.emit({ invoice: this.named(invoice), sell });
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.fail(err);
+      },
+    });
+  }
+
+  private quote(values: object): void {
+    this.http.post(`${this.base}/quotations`, values).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.quoted.emit();
       },
       error: (err: unknown) => {
         this.saving.set(false);
@@ -440,7 +461,13 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
     });
   }
 
-  private body() {
+  /** Pieces on a line, in the product's own unit. */
+  pieces(line: FormLine): number {
+    return num(line.qty) * (line.pack ? num(line.pack.factor) : 1);
+  }
+
+  /** A quotation takes nothing from stock, so it has no serial numbers. */
+  private body(numbered = true) {
     return {
       invoice_no: this.invoiceNo.trim(),
       discount: this.totals().discount,
@@ -452,6 +479,7 @@ export class InvoiceFormComponent implements OnInit, OnDestroy {
       lines: this.lines.map((l) => ({
         product_id: l.product?.id ?? null,
         description: l.description.trim(),
+        ...(numbered && l.product?.has_serials ? { serials: l.serials } : {}),
         ...(l.pack
           ? { pack_id: l.pack.id, pack_qty: Number(l.qty), pack_price: Number(l.price) }
           : { qty: Number(l.qty), unit_price: Number(l.price) }),

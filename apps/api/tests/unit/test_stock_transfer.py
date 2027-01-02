@@ -39,13 +39,17 @@ class Conn:
             return {"branch_id": None} if args == (STAFF,) else None
         if "FROM tenant_data.products" in sql:
             # args are (product_id, sku); the route sends exactly one of them.
-            return {"id": P, "unit": "pcs"} if P in args or "S1" in args else None
+            return {"id": P, "unit": "pcs", "has_serials": False} if P in args or "S1" in args else None
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return []
         return await self.stock.fetch(sql, *args)
 
     async def fetchval(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return None
         return await self.stock.fetchval(sql, *args)
 
     async def execute(self, sql, *args):

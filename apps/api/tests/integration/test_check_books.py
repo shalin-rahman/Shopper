@@ -583,6 +583,23 @@ class _Shop:
         return bool(order) and await self.pay_supplier(
             order["supplier_id"], self.money(order["balance_due"]), po_id=str(order["id"]))
 
+    async def vat_deducted(self):
+        order = await self.one_of(
+            "SELECT * FROM tenant_data.purchase_orders WHERE tenant_id = $1"
+            " AND status IN ('received', 'partially_received')"
+            f" AND balance_due >= 1 ORDER BY {PO_ORDER}")
+        registered = await self.db.fetchval(
+            "SELECT vat_registered FROM platform.tenant_settings WHERE tenant_id = $1", self.tenant)
+        if not (order and registered):
+            return False
+        await self.db.execute(
+            "UPDATE tenant_data.suppliers SET bin = '0012345678901' WHERE id = $1", order["supplier_id"])
+        vat = self.money(order["balance_due"])
+        return bool(await self.send("/vat-deductions", {
+            "request_id": str(uuid4()), "supplier_id": str(order["supplier_id"]), "po_id": str(order["id"]),
+            "lines": [{"invoice_no": self.name("M63"), "invoice_date": "2026-12-31",
+                       "value": str(Decimal(str(vat)) * 10), "vat": vat, "deducted": vat}]}))
+
     async def supplier_advance(self):
         return await self.pay_supplier(self.rng.choice(self.suppliers), self.money(300), is_advance=True)
 
@@ -714,7 +731,8 @@ class _Shop:
 KINDS = [
     "till_paid", "till_part_paid", "till_credit", "invoice", "invoice_with_payment", "payment", "collection",
     "invoice_by_pack", "order_by_pack", "order_in_parts", "order_completed", "order_closed", "vat_registered",
-    "sales_return", "refund", "cancel", "order_received", "supplier_payment", "supplier_advance", "supplier_return",
+    "sales_return", "refund", "cancel", "order_received", "supplier_payment", "vat_deducted", "supplier_advance",
+    "supplier_return",
     "stock_paid_cash", "stock_paid_bank", "stock_paid_wallet", "stock_from_owner", "stock_on_credit", "gift_in",
     "gift_out", "damage", "branch_transfer", "expense", "account_transfer", "customer_opening",
     "customer_opening_corrected", "supplier_opening", "supplier_opening_corrected", "rounding_settings", "shift", "stock_count",

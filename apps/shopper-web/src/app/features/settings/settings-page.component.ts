@@ -25,6 +25,7 @@ import { ShopperButtonComponent } from '../../shared/components/shopper-button.c
 import { MODULE_KEYS, isModuleKey } from '../../core/nav/nav-items';
 import { HasUnsavedChanges } from '../../core/nav/unsaved-changes.guard';
 import { LEGAL_INFO } from '../legal/legal-info';
+import { DataDownloadComponent } from './data-download.component';
 import { ReceiptPreviewComponent } from './receipt-preview.component';
 
 const ROUNDING_FIELDS = ['sale_line_decimals', 'purchase_line_decimals', 'bill_total_decimals'] as const;
@@ -49,6 +50,7 @@ interface SettingsForm extends Record<ProfileField | GatewayId, string>, Record<
   catalog_note_hours: number | null;
   catalog_warn_hours: number | null;
   phone_sale_days: number;
+  quotation_days: number | null;
   vat_forms: VatForm[];
   address_on_63: AddressOn63;
   till_receipt_63: boolean;
@@ -86,6 +88,7 @@ function toForm(s: TenantSettingsDto): SettingsForm {
     catalog_note_hours: s.catalog_note_hours ?? 1,
     catalog_warn_hours: s.catalog_warn_hours ?? 24,
     phone_sale_days: s.phone_sale_days ?? 30,
+    quotation_days: s.quotation_days ?? 7,
     sale_line_decimals: s.sale_line_decimals ?? 2,
     purchase_line_decimals: s.purchase_line_decimals ?? 2,
     bill_total_decimals: s.bill_total_decimals ?? 2,
@@ -201,7 +204,7 @@ import { ShopBillingComponent } from '../admin/shop-billing.component';
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [LegalLinksComponent, CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent, ReceiptPreviewComponent, ShopBillingComponent],
+  imports: [LegalLinksComponent, CommonModule, FormsModule, TranslocoPipe, ShopperButtonComponent, ReceiptPreviewComponent, ShopBillingComponent, DataDownloadComponent],
   templateUrl: './settings-page.component.html',
   styleUrl: './settings-page.component.scss',
 })
@@ -374,6 +377,7 @@ export class SettingsPageComponent implements OnInit, HasUnsavedChanges {
       if (hours !== o[key] && hours !== null) out[key] = hours;
     }
     if (f.phone_sale_days !== o.phone_sale_days) out.phone_sale_days = f.phone_sale_days;
+    if (f.quotation_days !== o.quotation_days && f.quotation_days !== null) out.quotation_days = f.quotation_days;
     if (f.vat_forms.join() !== o.vat_forms.join()) out.vat_forms = f.vat_forms;
     if (f.address_on_63 !== o.address_on_63) out.address_on_63 = f.address_on_63;
     if (f.till_receipt_63 !== o.till_receipt_63) out.till_receipt_63 = f.till_receipt_63;

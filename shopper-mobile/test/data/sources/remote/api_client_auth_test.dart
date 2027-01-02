@@ -688,6 +688,7 @@ void main() {
               'sale_line_decimals': 1,
               'bill_total_decimals': 0,
               'buyer_number_from': '300000.00',
+              'bangla_qr': '000201',
               'catalog_note_hours': 2,
               'catalog_warn_hours': 48,
               'phone_sale_days': 90,
@@ -711,6 +712,8 @@ void main() {
                   'barcode': '89012345',
                   'stock_quantity': '12.5000',
                   'reorder_level': '2.5000',
+                  'warranty_months': 12,
+                  'has_serials': true,
                   'unit': 'kg',
                   'allow_decimal': true,
                   'packs': [
@@ -725,6 +728,7 @@ void main() {
                   'sell_price': 20,
                   'vat_rate_pct': 0,
                   'stock_quantity': 5,
+                  'warranty_months': null,
                 },
               ],
             }),
@@ -748,6 +752,7 @@ void main() {
       expect((await preferences.getCatalogNoteHours(), await preferences.getCatalogWarnHours()), (2, 48));
       expect(preferences.phoneSaleDays, 90);
       expect(await preferences.getBuyerNumberFrom(), 300000);
+      expect(await preferences.getBanglaQr(), '000201');
       expect(await preferences.getShopPapers(), {
         'bn': {'name': 'রহিম স্টোর'},
       });
@@ -757,6 +762,8 @@ void main() {
 
       expect(products[0].nameEn, 'Green Tea');
       expect((products[0].minStockLevel, products[1].minStockLevel), (2.5, null));
+      expect((products[0].warrantyMonths, products[1].warrantyMonths), (12, 0));
+      expect((products[0].hasSerials, products[1].hasSerials), (true, false));
       expect(products[0].nameBn, 'সবুজ চা');
       expect(products[0].category, 'Beverages');
       expect((products[0].brand, products[0].manufacturer), ('Mirzapore', 'Ispahani'));

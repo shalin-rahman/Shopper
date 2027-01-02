@@ -61,6 +61,21 @@ describe('EntryActionsComponent', () => {
     expect('payee' in req.request.body).toBeFalse();
   });
 
+  it('sends typed serial numbers as a list, and nothing when they are left alone', () => {
+    const { part, http } = open('admin');
+    part.fields = [...part.fields, { key: 'serials', label: 's', type: 'serials' }];
+    part.open('edit');
+    part.reason = 'wrong number';
+    part.values['payee'] = 'Rahim';
+    part.submit();
+    const first = http.expectOne('/x/e1');
+    expect('serials' in first.request.body).toBeFalse();
+    first.flush({}, { status: 503, statusText: 'x' });
+    part.values['serials'] = 'a1\na2';
+    part.submit();
+    expect(http.expectOne('/x/e1').request.body.serials).toEqual(['A1', 'A2']);
+  });
+
   it('keeps replaced entries under the one that replaced them', () => {
     const rows = [{ id: 'c', replaces_id: 'b' }, { id: 'b', replaces_id: 'a' }, { id: 'a', replaces_id: null }];
     const folded = foldEdited(rows);

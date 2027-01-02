@@ -78,6 +78,7 @@ To stop selling a product, **Deactivate** it.
 ### Other tools
 - **Sizes and colours > Make variants**: one product in several sizes or colours.
 - **Boxes and other packs**: sell or buy by the box. Say how many pieces are in it and its price.
+- **Each piece has a serial number or IMEI**: for phones, fans and other goods with their own number. See "Serial numbers" in section 9.
 
 ### Price tags, so that selling is a scan
 1. In **Products**, tick the items. If you tick none, every product on the page is printed.
@@ -110,6 +111,7 @@ A tag shows the shop name, brand, English product name, SKU, price and a barcode
 | To do this | Use |
 |---|---|
 | Receive more money | **Take payment** (Cash, bKash, Nagad, Rocket, Bank or Card) |
+| Take a payment by Bangla QR | In **Take payment**, choose the method and amount: your shop's QR appears with the amount in it. Check that the money has arrived before you save |
 | Take goods back | **Return**: choose product, quantity and reason |
 | Give money back | **Refund** |
 | Fix a wrong invoice | Correct it and **Save correction**. The old one is cancelled and a new number is made. The correction counts on the old invoice's date. |
@@ -126,6 +128,13 @@ A sale above a customer's credit limit needs a manager: **Issue above the limit*
 3. **Issue** the sale when the goods go. The advance comes off what is due and off the VAT.
 
 A draft holding an advance cannot be cancelled. A manager presses **Give back** first.
+
+### Quotations
+1. On **Invoices**, fill in the new invoice form and press **Save as quotation**. No stock is taken and nothing is counted as sold.
+2. On **Quotations**, press **PDF** to print it or send it to the customer.
+3. When the customer agrees, press **Make invoice**. It makes a draft at the quoted prices; **Issue** it on **Invoices**. A quotation can become an invoice only once, unless that invoice is cancelled.
+
+After its last valid day a quotation shows **Expired**. You can still make the invoice, but you are asked first.
 
 ### Online orders
 1. In **Settings**, turn on **Take orders online**. For home delivery also turn on **Deliver to the customer** and set the fee and its VAT.
@@ -151,9 +160,21 @@ Sign in with internet so that products and prices download. To get new prices la
 3. Press **Checkout** and choose the payment method: Cash, bKash, Nagad, Rocket, Bank Card or On Credit. Customer and order notes are folded; tap the heading to open one.
 4. For cash, type **Money received** (the first digit replaces the total), or tap the exact total, ৳500 or ৳1000, to see the change. If it is less than the total, the rest is recorded as due.
 5. For credit, choose a customer or give a name and phone.
-6. Press **Place Order & Print Receipt**.
+6. For bKash, Nagad or Rocket, the screen shows your shop's Bangla QR with the amount, if it is set in **Settings** on the website. The customer scans it with a bank or wallet app. Check that the money has arrived: the app cannot see it.
+7. Press **Place Order & Print Receipt**.
 
 A discount above the cashier's limit needs a manager's approval, with internet.
+
+If a product has a warranty, the receipt and the bill show its length and the day it ends.
+
+If a product has serial numbers, scan or type them at checkout. You can leave them empty and sell; then write them on the web under **Serial numbers**. The receipt shows the numbers.
+
+### Hold a sale
+When a customer goes to fetch something, press **Hold this sale** under the products in the cart. You may write a note, such as the customer's name. Then serve the next customer.
+
+Press **Held sales** to see the sales you set aside, and tap one to bring it back with its customer and discount. If the cart is not empty, it is held first. The app tells you if a price has changed or a product is no longer sold.
+
+Held sales stay on this phone only and do not change your stock. **Logging out deletes them.**
 
 ### Selling without internet
 Sales are saved on the phone and sent when the internet comes back. A bar at the top of the app shows how many sales are waiting, and says when the server cannot be reached; tap it to send them. You can also use the sync button in **Reports**.
@@ -176,6 +197,7 @@ Pair a 58 mm or 80 mm Bluetooth printer in the phone's Bluetooth settings. Then 
 - **Customers > Add customer**: name, phone, type (retail or wholesale) and credit limit. The code may be left empty; the next one is given.
 - **Record collection**: money received against a due.
 - **Statement**: a PDF of the customer's account, in Bangla or English.
+- **WhatsApp** and **SMS** under a due (here and on **Reports > Due list**): open a reminder with the customer's name, the amount and your shop's name written in. You read it and send it yourself. The links show only for a customer with a mobile number.
 
 A shop sets a default credit limit in Settings. Each customer can have their own, or no credit.
 
@@ -185,6 +207,15 @@ A shop sets a default credit limit in Settings. Each customer can have their own
 3. When goods arrive, press **Receive**: enter the supplier's invoice number, quantities, VAT and other costs. If less comes, receive what came; **Close the rest** if no more will come.
 4. **Record payment** when you pay. You can pay in advance.
 5. **Record return** to send goods back.
+
+### VAT you keep back from a supplier (Mushak 6.6)
+Only for a VAT registered shop that must deduct VAT at source.
+
+1. On **VAT kept back**, choose the supplier. The supplier needs a BIN.
+2. Press **Use** beside an invoice, or type the Mushak 6.3 number, date, value and VAT. Check the amount you keep back, then **Save**. You now owe the supplier that much less.
+3. After the VAT is in your return or paid to the treasury, press **Issue certificate** and give the supplier the PDF.
+
+To correct a mistake, a manager uses **Cancel entry** on that payment under **Procurement**; then record it again. The list for a period can be saved as Excel or PDF. A VAT consultant has not confirmed this form yet, so ask yours before you give one.
 
 ## 9. Stock
 **Inventory** shows what you have and its movement log.
@@ -200,6 +231,25 @@ A shop sets a default credit limit in Settings. Each customer can have their own
 1. **Start a count**.
 2. Enter what you count and **Save counts**. Empty lines stay unchanged.
 3. Check, then **Approve**. Stock is corrected.
+
+### Serial numbers (IMEI)
+Turn on **Each piece has a serial number or IMEI** on the product. It is only for goods counted in pieces. Then:
+1. When stock comes in, scan or type one number on each line.
+2. When you make a bill on the web, tap the numbers you are selling.
+3. A return, cancelled bill, transfer or write-off also asks for, or moves, the numbers.
+
+**Serial numbers** in the menu finds a number. **History** shows where it was bought, who it was sold to and when its warranty ends.
+
+| To do this | Use |
+|---|---|
+| Write numbers for pieces you already had | **In stock without a number** |
+| Write the number of a piece sold on the phone without one | **Sold without a number** |
+| Fix a wrongly typed number | **Correct the number** |
+| Remove a number entered by mistake | **Take off the list** (the stock count does not change) |
+
+A stock count cannot tell which piece is missing. If pieces are short, cancel the count, write off the missing numbers, then count again.
+
+Fill in "Sold without a number" soon. Until then some stock work on that product, such as a transfer, can be refused.
 
 ## 10. Expenses and accounts
 - **Expenses > Record expense**: date, category, amount, paid from, paid to, and a receipt photo if you like. Set rent, salaries and the like under **Monthly costs**, then press **Record** each month.
@@ -235,10 +285,12 @@ Ask your VAT adviser to check the VAT forms before you file them.
 | Setting | What it does |
 |---|---|
 | Shop details, logo, bank and mobile banking | Printed on invoices |
+| Bangla QR text | The text inside your shop's own Bangla QR. Scan the printed QR with any QR scanner app and paste the text here. Only the admin can change it |
 | Look and language | Colour theme and default language |
 | Modules | Turn off the parts you do not use. Their records can still be read, but nothing in them can be changed. With the till off, phones stop getting product updates; sales already made are still sent |
 | Online orders | Whether customers can order from your shop page, delivery, its fee and VAT |
 | Selling on credit | Default credit limit |
+| Quotations | How many days a quotation stays valid (7 if you do not change it) |
 | Cashier discount limit | Above this, a manager approves |
 | Rounding, suggested sale price | How totals and prices are worked out |
 | VAT | Registration, rate, BIN, forms |
@@ -246,6 +298,7 @@ Ask your VAT adviser to check the VAT forms before you file them.
 | Sales kept on the phone | How long the app keeps old sales |
 | Online payment accounts | Your own payment gateway keys |
 | Your plan | Monthly fee and paid-until date |
+| Your shop's data | **Download all data** gives the admin a ZIP file with every record of the shop, one table per file, and the receipt photos. Each download is written in the change log. Keep the file safe: it holds your customers' names and dues |
 
 Press **Save settings** after changes.
 

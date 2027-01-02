@@ -58,6 +58,7 @@ export class ProductEditComponent implements OnInit {
   values: Record<string, string> = {};
   categoryId = '';
   supplierId = '';
+  hasSerials = false;
   newCategory = '';
   custom: { name: string; value: string }[] = [];
 
@@ -65,6 +66,7 @@ export class ProductEditComponent implements OnInit {
     for (const f of FIELDS) this.values[f.key] = String(this.product[f.key] ?? '');
     this.categoryId = this.product.category_id ?? '';
     this.supplierId = this.product.supplier_id ?? '';
+    this.hasSerials = !!this.product.has_serials;
     this.custom = Object.entries(this.product.attributes ?? {}).map(([name, value]) => ({ name, value }));
     this.api.categories().subscribe({ next: (rows) => this.categories.set(rows), error: () => {} });
     this.api.brands().subscribe({ next: (rows) => this.brands.set(rows), error: () => {} });
@@ -136,6 +138,7 @@ export class ProductEditComponent implements OnInit {
       out[f.key] = text || null;
     }
     if (this.categoryId !== (this.product.category_id ?? '')) out['category_id'] = this.categoryId || null;
+    if (this.hasSerials !== !!this.product.has_serials) out['has_serials'] = this.hasSerials;
     if (this.supplierId !== (this.product.supplier_id ?? '')) out['supplier_id'] = this.supplierId || null;
     const attributes = Object.fromEntries(
       this.custom.map((c) => [c.name.trim(), c.value.trim()]).filter(([name, value]) => name && value),

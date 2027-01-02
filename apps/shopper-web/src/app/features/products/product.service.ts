@@ -34,6 +34,8 @@ export interface Product {
   supplier_id?: string | null;
   hs_code?: string | null;
   shelf_location?: string | null;
+  /** Each piece has its own number (IMEI, serial number). */
+  has_serials?: boolean;
   warranty_months?: number | null;
   reorder_level?: string | null;
   attributes?: Record<string, string>;

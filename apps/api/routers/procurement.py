@@ -13,7 +13,7 @@ from schemas import (
 from core.clock import shop_today
 from core.paging import PageDep, fetch_page
 from core.tenant_context import TenantCtxDep
-from services import voids
+from services import serials, voids
 from services.ledger import PAYABLE, money_account_for, post_pair, post_receipt
 from services.packs import find_pack, piece_price, require_active
 from services.payment_settlement import once_per_request, request_id_used
@@ -222,6 +222,7 @@ async def _receive(ctx, po_id: UUID, body: POReceive, auth, branch) -> None:
         branch_id = await branch.resolve(conn)
         # All at once, before the first audited write (see pos_offline_punch).
         await lock_products(conn, [line.product_id for line in lines])
+        numbers = await _numbers(conn, lines, given)
         await save_receipt(
             conn, ctx, po_id=po_id, branch_id=branch_id, lines=lines, invoice_date=invoice_date,
             invoice_no=(body.supplier_invoice_no or "").strip() or None, other_cost=body.other_cost,
@@ -243,6 +244,9 @@ async def _receive(ctx, po_id: UUID, body: POReceive, auth, branch) -> None:
                     "UPDATE tenant_data.cost_layers SET batch_no = $2, expiry_date = $3 WHERE transaction_id = $1",
                     tx["id"], (goods.batch_no or "").strip() or None, goods.expiry_date,
                 )
+            await serials.add(
+                conn, ctx, branch_id, line.product_id, numbers[line.po_line_id], kind="received", tx_id=tx["id"]
+            )
 
         # The order's total grows by what its lines did not have. While goods are still to come,
         # received_total is what the shop owes.
@@ -263,6 +267,24 @@ async def _receive(ctx, po_id: UUID, body: POReceive, auth, branch) -> None:
             value=sum(line.qty * line.unit_cost for line in lines), vat=vat if vat_claimed else 0,
             text=f"Goods received, order {po['po_no']}", branch_id=branch_id, created_by=auth["uid"],
         )
+
+
+async def _numbers(conn, lines, given) -> dict[UUID, list[str]]:
+    """The serial numbers of each line that arrives."""
+    marked = {
+        row["id"] for row in await conn.fetch(
+            "SELECT id FROM tenant_data.products WHERE id = ANY($1::uuid[]) AND has_serials",
+            [line.product_id for line in lines],
+        )
+    }
+    numbers = {}
+    for line in lines:
+        goods = given.get(line.po_line_id)
+        found = serials.clean(goods.serials if goods else None)
+        serials.require_marked(line.product_id in marked, found)
+        serials.require_at_most(line.qty, found)
+        numbers[line.po_line_id] = found
+    return numbers
 
 
 async def _arrived(conn, ctx, po_id: UUID, body: POReceive):
@@ -374,7 +396,10 @@ async def _owed_to_supplier(conn, supplier_id: UUID) -> Decimal:
     )
 
 
-async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch, entry_date=None, branch_id=None):
+async def _save_supplier_payment(
+    ctx, body: SupplierPaymentCreate, auth, branch, entry_date=None, branch_id=None, credit: str | None = None,
+):
+    """`credit` is the account the amount leaves, when it is not the one of the payment method."""
     async with ctx.transaction() as conn:
         po = body.po_id and await conn.fetchrow(
             "SELECT id, supplier_id, balance_due, status FROM tenant_data.purchase_orders WHERE id = $1 FOR UPDATE",
@@ -429,7 +454,8 @@ async def _save_supplier_payment(ctx, body: SupplierPaymentCreate, auth, branch,
             )
         await post_pair(
             conn, ctx, ref_type="supplier_payment", ref_id=row["id"], debit=PAYABLE,
-            credit=await money_account_for(conn, ctx, body.payment_method, body.bank_account_id), amount=body.amount,
+            credit=credit or await money_account_for(conn, ctx, body.payment_method, body.bank_account_id),
+            amount=body.amount,
             text=f"Supplier payment {body.payment_no.strip()} ({body.payment_method})",
             branch_id=branch_id or await branch.resolve(conn), created_by=auth["uid"], entry_date=entry_date,
         )
@@ -497,6 +523,8 @@ async def edit_supplier_payment(
     """Correct a payment: the old one is cancelled and a new one recorded on the same date."""
 
     async def save(joined, conn, old):
+        if old["payment_method"] == "vat_deducted":
+            raise HTTPException(status_code=409, detail="Cancel a VAT deduction and record it again")
         if await conn.fetchval("SELECT 1 FROM tenant_data.supplier_payments WHERE request_id = $1", body.request_id):
             raise request_id_used()
         values = voids.given(body, old, "amount", "payment_method", "payment_no", "ref_no")

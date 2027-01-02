@@ -9,6 +9,7 @@ import { PickerComponent } from '../../shared/components/picker.component';
 import { getPage, PagedList } from '../../shared/paged-list';
 import { environment } from '../../../environments/environment';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
+import { SerialsInputComponent } from '../../shared/components/serials-input.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { FormTotalsComponent } from '../../shared/components/form-totals.component';
 import { PackSelectComponent } from '../../shared/components/pack-select.component';
@@ -26,7 +27,7 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
 @Component({
   selector: 'app-procurement-page',
   standalone: true,
-  imports: [ListPagerComponent, ListSearchComponent, PickerComponent, CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent, EntryActionsComponent, ReceiveFormComponent],
+  imports: [ListPagerComponent, ListSearchComponent, PickerComponent, CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, PackSelectComponent, FormTotalsComponent, BankAccountPickerComponent, EntryActionsComponent, ReceiveFormComponent, SerialsInputComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -112,12 +113,15 @@ const SUPPLIER_PAY_METHODS = ['cash', 'bank', 'check', 'bkash', 'nagad', 'rocket
           </div>
           <div>
             <app-picker [heading]="'inventory.cols.product' | transloco" [find]="findProducts" [show]="productLabel"
-              [value]="retProduct" (picked)="retProduct = $event; retProductId = $event?.id ?? ''" />
+              [value]="retProduct" (picked)="retProduct = $event; retProductId = $event?.id ?? ''; retSerials = []" />
           </div>
           <div>
             <label for="procurement-retQty" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.cols.qty' | transloco }}</label>
             <input id="procurement-retQty" [(ngModel)]="retQty" name="retQty" type="number" min="0" step="any" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
           </div>
+          @if (retProduct?.has_serials) {
+            <app-serials-input [productId]="retProductId" [qty]="retQty" [fromStock]="true" [(value)]="retSerials" />
+          }
           <div>
             <label for="procurement-retReason" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'procurement.cols.reason' | transloco }}</label>
             <input id="procurement-retReason" [(ngModel)]="retReason" name="retReason" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
@@ -357,6 +361,7 @@ export class ProcurementPageComponent implements OnInit, OnDestroy {
   retProductId = '';
   retQty: number | null = 1;
   retReason = '';
+  retSerials: string[] = [];
 
   payNo = '';
   paySupplierId = '';
@@ -620,13 +625,14 @@ export class ProcurementPageComponent implements OnInit, OnDestroy {
     this.http.post(`${this.base}/suppliers/returns`, {
       po_id: this.retPoId,
       reason: this.retReason.trim(),
-      items: [{ product_id: this.retProductId, qty: this.retQty }],
+      items: [{ product_id: this.retProductId, qty: this.retQty, ...(this.retProduct?.has_serials ? { serials: this.retSerials } : {}) }],
       request_id: this.requestId,
     }).subscribe({
       next: () => {
         this.saving.set(false);
         this.formMode.set('none');
         this.retReason = '';
+        this.retSerials = [];
         this.notice.set({ text: this.i18n.translate('procurement.saved'), error: false });
         this.loadAll();
       },

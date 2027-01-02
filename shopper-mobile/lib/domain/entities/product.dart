@@ -89,6 +89,12 @@ class Product extends Equatable {
   final String? imageUrl;
   final double stockQuantity;
   final double? minStockLevel;
+
+  /// 0 is none; null is not known yet (the catalog was saved by an older app).
+  final int? warrantyMonths;
+
+  /// Each piece has its own number, such as an IMEI.
+  final bool hasSerials;
   final bool isActive;
   final bool isTaxable;
   final double? taxRate;
@@ -122,6 +128,8 @@ class Product extends Equatable {
     this.imageUrl,
     required this.stockQuantity,
     this.minStockLevel,
+    this.warrantyMonths,
+    this.hasSerials = false,
     required this.isActive,
     required this.isTaxable,
     this.taxRate,
@@ -440,6 +448,8 @@ class Product extends Equatable {
         imageUrl,
         stockQuantity,
         minStockLevel,
+        warrantyMonths,
+        hasSerials,
         isActive,
         isTaxable,
         taxRate,

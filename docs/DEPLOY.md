@@ -61,6 +61,11 @@ For the order of steps in a release (server and phone app), see [RELEASE.md](REL
    - 084 adds the request id of a new invoice; apply it before the new API, which cannot create an invoice without it.
    - 085 lets a changed write-off note keep the stock's cost layers; apply it before the new API, or editing only the note of a write-off takes the stock a second time.
    - 086 records which cost layers a movement took, so a changed write-off quantity goes back to its batch and expiry; apply it before the new API.
+   - 087 keeps a product's warranty months on each sale line; apply it before the new API, which cannot make an invoice without it.
+   - 088 adds the shop's Bangla QR text to the settings; apply it before the new API, which reads the column.
+   - 089 adds quotations and their validity setting; apply it before the new API, which reads the column.
+   - 090 adds VAT deducted from suppliers (Mushak 6.6) and its payment method; apply it before the new API, which reads the table.
+   - 091 adds serial numbers; apply it before the new API, which reads its columns on every sale.
    - The same release makes the API refuse changes to a module a shop has turned off (no migration). Before it, check `module_access` of each shop: a shop that hid a menu but still writes to it will get 403.
    - Before 032 runs on real data, run `database/checks/032_precheck.sql`. Every count must be 0. 032 is one transaction, so if a check fails inside it, nothing is applied.
    - 032 makes every tenant foreign key include `tenant_id`, so one shop cannot point at another shop's rows. It needs PostgreSQL 15 or newer.

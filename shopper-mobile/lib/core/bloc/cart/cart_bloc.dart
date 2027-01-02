@@ -6,7 +6,10 @@ import '../../../domain/usecases/cart/add_to_cart_usecase.dart';
 import '../../../domain/usecases/cart/get_cart_usecase.dart';
 import '../../../domain/usecases/cart/update_cart_item_usecase.dart';
 import '../../../domain/usecases/cart/remove_from_cart_usecase.dart';
+import '../../../domain/entities/held_sale.dart';
 import '../../../domain/usecases/cart/clear_cart_usecase.dart';
+import '../../../domain/usecases/cart/hold_cart_usecase.dart';
+import '../../../domain/usecases/cart/restore_held_usecase.dart';
 import '../../../core/error/failures.dart';
 
 // Events
@@ -81,6 +84,25 @@ class ItemRemovedFromCart extends CartEvent {
 
 class CartCleared extends CartEvent {}
 
+/// The cart is set aside, for a customer who will come back.
+class CartHeld extends CartEvent {
+  final String note;
+
+  const CartHeld([this.note = '']);
+
+  @override
+  List<Object?> get props => [note];
+}
+
+class HeldSaleRestored extends CartEvent {
+  final String id;
+
+  const HeldSaleRestored(this.id);
+
+  @override
+  List<Object?> get props => [id];
+}
+
 // States
 abstract class CartState extends Equatable {
   const CartState();
@@ -102,6 +124,16 @@ class CartLoadSuccess extends CartState {
   List<Object?> get props => [cart];
 }
 
+/// A held sale is the cart again.
+class CartRestored extends CartLoadSuccess {
+  final RestoredSale restored;
+
+  CartRestored(this.restored) : super(restored.cart);
+
+  @override
+  List<Object?> get props => [restored];
+}
+
 class CartError extends CartState {
   final String message;
 
@@ -119,6 +151,8 @@ class CartBloc extends Bloc<CartEvent, CartState> {
   final ChangePackUseCase changePackUseCase;
   final RemoveFromCartUseCase removeFromCartUseCase;
   final ClearCartUseCase clearCartUseCase;
+  final HoldCartUseCase holdCartUseCase;
+  final RestoreHeldUseCase restoreHeldUseCase;
 
   CartBloc({
     required this.addToCartUseCase,
@@ -127,6 +161,8 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     required this.changePackUseCase,
     required this.removeFromCartUseCase,
     required this.clearCartUseCase,
+    required this.holdCartUseCase,
+    required this.restoreHeldUseCase,
   }) : super(CartInitial()) {
     on<CartLoaded>(_onCartLoaded);
     on<ItemAddedToCart>(_onItemAddedToCart);
@@ -134,6 +170,8 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     on<CartItemPackChanged>(_onCartItemPackChanged);
     on<ItemRemovedFromCart>(_onItemRemovedFromCart);
     on<CartCleared>(_onCartCleared);
+    on<CartHeld>(_onCartHeld);
+    on<HeldSaleRestored>(_onHeldSaleRestored);
   }
 
   Future<void> _onCartLoaded(
@@ -246,6 +284,22 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     result.fold(
       (failure) => _fail(emit, failure.message),
       (cart) => emit(CartLoadSuccess(cart)),
+    );
+  }
+
+  Future<void> _onCartHeld(CartHeld event, Emitter<CartState> emit) async {
+    final result = await holdCartUseCase(event.note);
+    result.fold(
+      (failure) => _fail(emit, failure.message),
+      (cart) => emit(CartLoadSuccess(cart)),
+    );
+  }
+
+  Future<void> _onHeldSaleRestored(HeldSaleRestored event, Emitter<CartState> emit) async {
+    final result = await restoreHeldUseCase(event.id);
+    result.fold(
+      (failure) => _fail(emit, failure.message),
+      (restored) => emit(CartRestored(restored)),
     );
   }
 

@@ -26,6 +26,8 @@ class Conn:
         self.calls.append((" ".join(sql.split()), args))
 
     async def fetchval(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return None
         self._log(sql, args)
         if "FROM tenant_data.branches" in sql:
             return self.main
@@ -34,6 +36,8 @@ class Conn:
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return []
         self._log(sql, args)
         return [{"product_id": p, "quantity": q} for p, q in self.levels.items()]
 

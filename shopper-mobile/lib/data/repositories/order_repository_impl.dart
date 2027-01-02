@@ -73,6 +73,8 @@ class OrderRepositoryImpl implements OrderRepository {
         vatRatePct: i.vatRatePct,
         vatAmount: i.vatAmount,
         notes: i.notes,
+        warrantyMonths: i.warrantyMonths,
+        serials: i.serials?.split('\n') ?? const [],
         lineDecimals: lineDecimals,
       );
 
@@ -105,6 +107,7 @@ class OrderRepositoryImpl implements OrderRepository {
     String? notes,
     String? paymentMethod,
     double? amountPaid,
+    Map<String, List<String>> serials = const {},
   }) async {
     try {
       final seller = await _seller();
@@ -150,7 +153,9 @@ class OrderRepositoryImpl implements OrderRepository {
         final List<entity.OrderItem> createdItems = [];
         for (final item in cart.pricedItems) {
           final itemId = newLocalId();
-          
+          final product = await database.getProductById(item.productId);
+          final numbers = serials[item.id] ?? const <String>[];
+
           await database.insertOrderItem(OrderItemsCompanion.insert(
             id: itemId,
             orderId: orderId,
@@ -164,10 +169,11 @@ class OrderRepositoryImpl implements OrderRepository {
             vatRatePct: Value(item.vatRatePct ?? 0.0),
             vatAmount: Value(item.vatAmount ?? 0.0),
             notes: Value(item.notes),
+            warrantyMonths: Value(product?.warrantyMonths),
+            serials: Value(numbers.isEmpty ? null : numbers.join('\n')),
           ));
 
           // Real Transaction Core: Local Stock Deduction
-          final product = await database.getProductById(item.productId);
           if (product != null) {
             await database.updateProduct(product.toCompanion(false).copyWith(
               stockQuantity: Value(roundQty(product.stockQuantity - item.quantity)),
@@ -187,6 +193,8 @@ class OrderRepositoryImpl implements OrderRepository {
             vatRatePct: item.vatRatePct ?? 0.0,
             vatAmount: item.vatAmount ?? 0.0,
             notes: item.notes,
+            warrantyMonths: product?.warrantyMonths,
+            serials: numbers,
             lineDecimals: item.lineDecimals,
           ));
         }
@@ -451,6 +459,9 @@ class OrderRepositoryImpl implements OrderRepository {
               'taxAmount': _money(item.taxAmount),
               'vatRatePct': item.vatRatePct,
               'vatAmount': _money(item.vatAmount),
+              // Left out when not known: the server then takes the product's.
+              if (item.warrantyMonths != null) 'warrantyMonths': item.warrantyMonths,
+              if (item.serials.isNotEmpty) 'serials': item.serials,
             },
         ],
         'soldBy': order.soldBy,
@@ -705,6 +716,8 @@ class OrderRepositoryImpl implements OrderRepository {
                       vatRatePct: Value(i.vatRatePct),
                       vatAmount: Value(i.vatAmount),
                       notes: Value(i.notes),
+                      warrantyMonths: Value(i.warrantyMonths),
+                      serials: Value(i.serials.isEmpty ? null : i.serials.join('\n')),
                     ),
                   )
                   .toList(),

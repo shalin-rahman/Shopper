@@ -38,6 +38,7 @@ class TenantSettingsOut(BaseModel):
     pay_bkash_no: str | None = None
     pay_nagad_no: str | None = None
     pay_rocket_no: str | None = None
+    bangla_qr: str | None = None
     # The gateway account names are for the admin only; null for everyone else.
     sslcommerz_store_id: str | None = None
     bkash_app_key: str | None = None
@@ -60,6 +61,8 @@ class TenantSettingsOut(BaseModel):
     catalog_note_hours: int = 1
     catalog_warn_hours: int = 24
     phone_sale_days: int = 30
+    # How long a new quotation is good for.
+    quotation_days: int = 7
     # Read only: the law's limit from which a sale needs the buyer's number.
     buyer_number_from: Decimal = HIGH_VALUE
     # The optional VAT forms the shop uses; 6.3 and 6.7 are always on for a registered shop.
@@ -122,6 +125,8 @@ class TenantSettingsUpdate(BaseModel):
     pay_bkash_no: str | None = Field(default=None, max_length=32)
     pay_nagad_no: str | None = Field(default=None, max_length=32)
     pay_rocket_no: str | None = Field(default=None, max_length=32)
+    # The text inside the shop's own Bangla QR; the router checks it.
+    bangla_qr: str | None = Field(default=None, max_length=512)
     default_credit_limit: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     sale_line_decimals: int | None = Field(default=None, ge=0, le=2)
     cashier_discount_limit_pct: Decimal | None = Field(default=None, ge=0, le=100)
@@ -130,6 +135,7 @@ class TenantSettingsUpdate(BaseModel):
     catalog_warn_hours: int | None = Field(default=None, ge=2, le=720)
     # How long a sale the server has stays on the phone; 0 means for ever.
     phone_sale_days: Literal[0, 30, 90, 365] | None = None
+    quotation_days: int | None = Field(default=None, ge=1, le=365)
     # Only the admin may change it.
     vat_forms: list[VatForm] | None = None
     address_on_63: AddressOn63 | None = None

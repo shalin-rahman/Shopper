@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:equatable/equatable.dart';
 
 import '../../core/di/injection.dart';
 import '../../core/error/failures.dart';
 import '../../core/money.dart';
+import '../../domain/entities/held_sale.dart';
 import '../sources/local/database/app_database.dart';
 import '../sources/local/preferences/app_preferences.dart';
 import '../sources/remote/api_client.dart';
@@ -69,11 +72,65 @@ class TillDesk {
     ];
   }
 
+  AppDatabase? get _database => getIt.isRegistered<AppDatabase>() ? getIt<AppDatabase>() : null;
+
+  /// The sales this user set aside in this branch.
+  Stream<List<HeldSale>> held() async* {
+    final database = _database;
+    if (database == null) {
+      yield const [];
+      return;
+    }
+    yield* database
+        .watchHeld(
+          tenant: await _preferences?.getTenantCode() ?? '',
+          branch: await _preferences?.getBranchId() ?? '',
+          username: await _preferences?.getUsername() ?? '',
+        )
+        .map((rows) => [
+              for (final row in rows)
+                HeldSale(
+                  id: row.id,
+                  heldAt: row.heldAt,
+                  note: row.note,
+                  customerName: _draft(row.draft)?.name ?? '',
+                  total: row.total,
+                  items: row.items,
+                ),
+            ]);
+  }
+
+  Future<void> deleteHeld(String id) async => _database?.deleteHeld(id);
+
+  CartDraft? _draft(String? text) =>
+      text == null ? null : CartDraft.fromJson(jsonDecode(text) as Map<String, dynamic>);
+
+  /// What was typed at the checkout for the open cart, if it was left without selling.
+  Future<CartDraft?> draft() async => _draft((await _database?.heldById(AppDatabase.currentCart))?.draft);
+
+  Future<void> saveDraft(CartDraft draft) async {
+    final database = _database;
+    if (database == null) return;
+    await database.transaction(() async {
+      if (draft.isEmpty || (await database.getAllCartItems()).isEmpty) {
+        await database.deleteHeld(AppDatabase.currentCart);
+      } else {
+        await database.saveHeld(HeldSalesCompanion.insert(
+          id: AppDatabase.currentCart,
+          heldAt: DateTime.now(),
+          draft: Value(jsonEncode(draft.toJson())),
+        ));
+      }
+    });
+  }
+
   /// The discount, in percent, a cashier may give without a manager.
   Future<double> discountLimit() async => await _preferences?.getDiscountLimit() ?? 5;
 
   /// From this total on, Mushak 6.10 needs the buyer's BIN, NID or TIN. The law's amount until the server gave one.
   Future<double> buyerNumberFrom() async => await _preferences?.getBuyerNumberFrom() ?? 200000;
+
+  Future<String> banglaQr() async => await _preferences?.getBanglaQr() ?? '';
 
   Future<bool> isManager() async {
     final preferences = _preferences;

@@ -100,7 +100,7 @@ const ACTORS = { system: 'system', not_recorded: 'notRecorded', other: 'platform
               @for (change of item.changes; track change.field) {
                 <p>
                   <span class="text-shopper-muted">{{ 'changeLog.field.' + change.field | transloco }}:</span>
-                  @if (item.action === 'UPDATE' && change.field !== 'secrets_changed') {
+                  @if (item.action === 'UPDATE' && !noOld.has(change.field)) {
                     {{ show(change.old) }} →
                   }
                   {{ show(item.action === 'DELETE' ? change.old : change.new) }}
@@ -183,6 +183,9 @@ export class ChangeLogComponent implements OnInit {
     if (item.actor_type === 'staff') return item.actor_name ?? '';
     return this.transloco.translate('changeLog.' + ACTORS[item.actor_type]);
   }
+
+  /** Fields that say what happened, not what a value was. */
+  readonly noOld = new Set(['secrets_changed', 'data_downloaded']);
 
   /** A stored value in plain words. */
   show(value: string | null): string {

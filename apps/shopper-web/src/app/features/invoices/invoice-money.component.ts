@@ -1,14 +1,18 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, OnChanges, Output, computed, inject, signal,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, Output, computed, inject, signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { Subject, Subscription, catchError, of, switchMap } from 'rxjs';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { LocaleService } from '../../core/i18n/locale.service';
 import { isManager } from '../../core/nav/nav-items';
+import { SerialsInputComponent } from '../../shared/components/serials-input.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import {
+  InvoiceLineOut,
   InvoiceRow, InvoiceService, MoneyPayload, PAY_METHODS, PayMethod, apiError, creditRefusal, moneyText, RequestKey, lostResponse,
 } from './invoice.service';
 import { BankAccountPickerComponent } from '../../shared/components/bank-account-picker.component';
@@ -22,7 +26,7 @@ const TITLES: Record<MoneyMode, string> = { pay: 'invoices.takePayment', refund:
 @Component({
   selector: 'app-invoice-money',
   standalone: true,
-  imports: [FormsModule, TranslocoModule, ShopperButtonComponent, BankAccountPickerComponent],
+  imports: [FormsModule, TranslocoModule, ShopperButtonComponent, BankAccountPickerComponent, SerialsInputComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [':host { display: block; }'],
   template: `
@@ -35,14 +39,20 @@ const TITLES: Record<MoneyMode, string> = { pay: 'invoices.takePayment', refund:
         @if (+(invoice.advance_held ?? 0) > 0) {
           <p class="md:col-span-3 text-sm font-semibold text-shopper-text">{{ 'invoices.advanceHeld' | transloco }}: {{ taka(invoice.advance_held ?? 0) }}</p>
         }
+        @for (line of numbered(); track line.id) {
+          <div class="md:col-span-3">
+            <p class="text-sm font-semibold text-shopper-text break-words">{{ line.description }}</p>
+            <app-serials-input [productId]="line.product_id" [qty]="+line.qty" [fromStock]="true" [(value)]="serials[line.id]" />
+          </div>
+        }
       }
       <label class="field">
         <span class="field__label">{{ (mode === 'issue' ? 'invoices.paidNow' : 'invoices.moneyAmount') | transloco }}</span>
-        <input [(ngModel)]="amount" name="amount" type="number" min="0.01" step="0.01" class="field__control field__control--figures" />
+        <input [(ngModel)]="amount" (change)="loadQr()" name="amount" type="number" min="0.01" step="0.01" class="field__control field__control--figures" />
       </label>
       <label class="field">
         <span class="field__label">{{ 'invoices.method' | transloco }}</span>
-        <select [(ngModel)]="method" name="method" class="field__control">
+        <select [(ngModel)]="method" (ngModelChange)="loadQr()" name="method" class="field__control">
           @for (m of methods; track m) {
             <option [value]="m">{{ 'invoices.methods.' + m | transloco }}</option>
           }
@@ -55,6 +65,12 @@ const TITLES: Record<MoneyMode, string> = { pay: 'invoices.takePayment', refund:
         <span class="field__label">{{ 'invoices.reference' | transloco }}</span>
         <input [(ngModel)]="reference" name="reference" type="text" maxlength="128" class="field__control" />
       </label>
+      @if (qr(); as src) {
+        <div class="md:col-span-3 flex flex-wrap items-center gap-3">
+          <img [src]="src" [alt]="'invoices.banglaQr' | transloco" class="h-48 w-48 rounded-xl border border-shopper-border bg-white p-2" />
+          <p class="min-w-0 flex-1 text-sm text-shopper-muted">{{ 'invoices.banglaQrHint' | transloco }}</p>
+        </div>
+      }
       @if (error(); as text) {
         <p class="field__error md:col-span-3" role="alert">{{ text }}</p>
       }
@@ -106,6 +122,39 @@ export class InvoiceMoneyComponent implements OnChanges {
   reference = '';
   private readonly request = new RequestKey();
 
+  /** Lines of a draft whose product has serial numbers. They must be complete when it is issued. */
+  readonly numbered = signal<InvoiceLineOut[]>([]);
+  serials: Record<string, string[]> = {};
+  private reading?: Subscription;
+
+  /** The shop's Bangla QR with the amount, as an object URL. */
+  readonly qr = signal<string | null>(null);
+  private readonly qrAmount = new Subject<string | null>();
+
+  constructor() {
+    this.qrAmount.pipe(
+      switchMap((amount) => amount
+        ? this.api.getBanglaQr(this.invoice.id, amount).pipe(catchError(() => of(null)))
+        : of(null)),
+      takeUntilDestroyed(),
+    ).subscribe((image) => this.showQr(image?.size ? URL.createObjectURL(image) : null));
+    inject(DestroyRef).onDestroy(() => this.showQr(null));
+  }
+
+  /** For a payment by app only: a card goes through the shop's own machine. */
+  loadQr() {
+    this.showQr(null);
+    const byApp = this.mode === 'pay' && this.method !== 'cash' && this.method !== 'card';
+    const amount = Number(this.amount);
+    this.qrAmount.next(byApp && amount > 0 && amount <= this.limit() ? moneyText(amount) : null);
+  }
+
+  private showQr(url: string | null) {
+    const old = this.qr();
+    if (old) URL.revokeObjectURL(old);
+    this.qr.set(url);
+  }
+
   ngOnChanges() {
     // An issue may go without any payment, so nothing is filled in.
     this.amount = this.mode === 'issue' ? null : Number(moneyText(this.limit()));
@@ -115,8 +164,27 @@ export class InvoiceMoneyComponent implements OnChanges {
     this.request.reset();
     this.error.set(null);
     this.limitPassed.set(false);
+    this.loadQr();
+    this.loadSerials();
     // The form opens above the list, out of sight of a button further down.
     setTimeout(() => this.host.nativeElement.scrollIntoView({ block: 'center' }));
+  }
+
+  /** The list and a new draft do not say which lines need numbers; the invoice itself does. */
+  private loadSerials() {
+    this.reading?.unsubscribe();
+    this.numbered.set([]);
+    this.serials = {};
+    if (this.mode !== 'issue') return;
+    this.reading = this.api.get(this.invoice.id).subscribe({
+      next: (invoice) => {
+        const lines = (invoice?.lines ?? []).filter((line) => line.has_serials);
+        this.serials = Object.fromEntries(lines.map((line) => [line.id, line.serials ?? []]));
+        this.numbered.set(lines);
+      },
+      // The server still refuses an issue without the numbers, and says so.
+      error: () => undefined,
+    });
   }
 
   private limit(): number {
@@ -154,7 +222,11 @@ export class InvoiceMoneyComponent implements OnChanges {
     const body: MoneyPayload = { ...values, request_id: this.request.for(values) };
     const id = this.invoice.id;
     const call =
-      this.mode === 'issue' ? this.api.issue(id, { payment: nothingPaid ? null : body, over_limit: overLimit })
+      this.mode === 'issue' ? this.api.issue(id, {
+          payment: nothingPaid ? null : body,
+          over_limit: overLimit,
+          ...(this.numbered().length ? { serials: this.serials } : {}),
+        })
       : this.mode === 'pay' ? this.api.takePayment(id, body)
       : this.api.refund(id, body);
     call.subscribe({

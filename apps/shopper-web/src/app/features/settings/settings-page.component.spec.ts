@@ -350,6 +350,15 @@ describe('SettingsPageComponent', () => {
     expect(page.changes()).toEqual({ phone_sale_days: 365 });
   });
 
+  it('sets how long a quotation is valid', () => {
+    const page = create();
+    expect(page.form!.quotation_days).toBe(7);
+    page.form!.quotation_days = null;
+    expect(page.changes()).toEqual({});
+    page.form!.quotation_days = 15;
+    expect(page.changes()).toEqual({ quotation_days: 15 });
+  });
+
   it('rounds to 2 decimals until told otherwise, and sends only the changed rounding', () => {
     const page = create();
     expect([page.form!.sale_line_decimals, page.form!.purchase_line_decimals, page.form!.bill_total_decimals]).toEqual([2, 2, 2]);

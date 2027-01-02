@@ -94,7 +94,11 @@ _RECORDS = """
            WHERE tenant_id = $1 AND credited IS NOT NULL) AS input_vat,
         -- VAT from before the first journal is in the register only. Empty for a shop without journals.
         (SELECT -COALESCE(SUM(v.vat_amount), 0) FROM tenant_data.vat_sales_register_lines v
-         WHERE v.tenant_id = $1 AND v.created_at >= first.at) AS vat
+         WHERE v.tenant_id = $1 AND v.created_at >= first.at)
+        -- VAT kept back from suppliers is owed to the government too.
+        - (SELECT COALESCE(SUM(p.amount), 0) FROM tenant_data.supplier_payments p
+           WHERE p.tenant_id = $1 AND p.voided_at IS NULL AND p.payment_method = 'vat_deducted'
+             AND p.created_at >= first.at) AS vat
     FROM (SELECT MIN(created_at) AS at FROM tenant_data.ledger_entries
           WHERE tenant_id = $1 AND journal_id IS NOT NULL) first
 """

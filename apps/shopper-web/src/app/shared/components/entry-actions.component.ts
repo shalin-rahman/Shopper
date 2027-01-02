@@ -5,12 +5,14 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { AuthService } from '../../core/auth/auth.service';
 import { apiError, RequestKey } from '../../features/invoices/invoice.service';
+import { splitSerials } from './serials-input.component';
 
 /** One field an admin can change. `key` is the API's name for it. */
 export interface EntryField {
   key: string;
   label: string;
-  type: 'number' | 'date' | 'text' | 'select';
+  /** `serials`: a list of numbers, sent only when typed; left empty, the old ones stay. */
+  type: 'number' | 'date' | 'text' | 'select' | 'serials';
   options?: { value: string; label: string }[];
   /** Where the old value is in the row, when not under `key`. */
   from?: string;
@@ -72,6 +74,8 @@ export function foldEdited<T extends { id: string; replaces_id?: string | null }
                       <option [value]="option.value">{{ option.label | transloco }}</option>
                     }
                   </select>
+                } @else if (field.type === 'serials') {
+                  <textarea [id]="'entry-' + field.key" class="field__control mt-1 font-mono" rows="2" [name]="field.key" [(ngModel)]="values[field.key]"></textarea>
                 } @else {
                   <input [id]="'entry-' + field.key" class="field__control mt-1" [type]="field.type" step="any" [name]="field.key" [(ngModel)]="values[field.key]" />
                 }
@@ -128,7 +132,7 @@ export class EntryActionsComponent {
   open(mode: 'void' | 'edit'): void {
     this.values = {};
     for (const field of this.fields) {
-      const old = this.row[field.from ?? field.key];
+      const old = field.type === 'serials' ? null : this.row[field.from ?? field.key];
       this.values[field.key] = old == null ? '' : field.type === 'number' ? Number(old) : String(old);
     }
     this.start = { ...this.values };
@@ -136,6 +140,10 @@ export class EntryActionsComponent {
     this.error.set('');
     this.request.reset();
     this.mode.set(mode);
+  }
+
+  private isSerials(key: string): boolean {
+    return this.fields.some((field) => field.key === key && field.type === 'serials');
   }
 
   submit(): void {
@@ -153,7 +161,7 @@ export class EntryActionsComponent {
         return;
       }
       for (const [key, value] of Object.entries(this.values)) {
-        if (value !== this.start[key] && value !== null) body[key] = value;
+        if (value !== this.start[key] && value !== null) body[key] = this.isSerials(key) ? splitSerials(value) : value;
       }
     }
     body['request_id'] = this.request.for({ edit, ...body });

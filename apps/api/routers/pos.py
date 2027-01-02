@@ -16,6 +16,7 @@ from core.tax_numbers import HIGH_VALUE
 from core.tenant_context import TenantCtxDep
 from core.dependencies import MANAGER_ROLES, BranchDep, StaffDep
 from routers.shifts import mark_late
+from services import serials
 from services.buyer import link_customer
 from services.invoice_lines import _split_discount, share_discount
 from services.ledger import RECEIVABLE, post_money, post_sale
@@ -41,6 +42,13 @@ class OfflinePunchLine(BaseModel):
     pack_id: UUID | None = Field(default=None, validation_alias=AliasChoices("packId", "pack_id"))
     pack_qty: Decimal | None = Field(default=None, gt=0, validation_alias=AliasChoices("packQty", "pack_qty"))
     pack_price: Decimal | None = Field(default=None, gt=0, validation_alias=AliasChoices("packPrice", "pack_price"))
+
+    # As printed on the till's receipt, 0 for none. An older till leaves it out: then the product's is used.
+    warranty_months: int | None = Field(
+        default=None, ge=0, le=600, validation_alias=AliasChoices("warrantyMonths", "warranty_months")
+    )
+    # Numbers of the pieces sold. An older till, or a cashier in a hurry, leaves them out.
+    serials: list[str] | None = None
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -323,7 +331,7 @@ async def sync_payload(ctx, branch, since: datetime | None = None) -> dict:
             f"""
             SELECT p.id, p.category_id, p.sku, p.name_en, p.name_bn, p.sell_price, p.vat_rate_pct,
                    p.barcode, p.qr_payload, p.brand, p.manufacturer, p.unit, p.size, p.color, p.variant_group,
-                   p.reorder_level, COALESCE(sl.quantity, 0) AS stock_quantity
+                   p.reorder_level, p.warranty_months, p.has_serials, COALESCE(sl.quantity, 0) AS stock_quantity
             FROM tenant_data.products p
             LEFT JOIN tenant_data.stock_levels sl ON sl.product_id = p.id AND sl.branch_id = $1
             WHERE {sellable if since is None else f"{sellable} AND {_PRODUCT_CHANGED}"}
@@ -370,6 +378,8 @@ async def sync_payload(ctx, branch, since: datetime | None = None) -> dict:
         "prices_include_vat": decimals.prices_include_vat,
         "bill_total_decimals": decimals.bill_total,
         "shop": till_papers(settings, ctx.subdomain or "", own_branch),
+        # Empty and not left out, so that a removed QR also goes from the till.
+        "bangla_qr": (settings.get("bangla_qr") if settings else None) or "",
         # Above this share of the bill the till asks for a manager.
         "cashier_discount_limit_pct": settings["cashier_discount_limit_pct"] if settings else 5,
         "catalog_note_hours": settings["catalog_note_hours"] if settings else 1,
@@ -523,7 +533,7 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                         )
                     locked_products = await conn.fetch(
                         """
-                        SELECT id, is_active, unit, sell_price
+                        SELECT id, is_active, unit, sell_price, has_serials
                         FROM tenant_data.products
                         WHERE id = ANY($1::uuid[])
                         ORDER BY id
@@ -624,12 +634,15 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
 
                     for item, (line_subtotal, line_discount) in zip(order.items, stored, strict=True):
 
-                        await conn.execute(
+                        line_id = await conn.fetchval(
                             """
                             INSERT INTO tenant_data.invoice_lines (
                                 tenant_id, invoice_id, product_id, description, qty, unit_price,
-                                vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor, discount_share
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                                vat_rate_pct, vat_amount, line_total, pack_id, pack_qty, pack_factor, discount_share,
+                                warranty_months
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+                                      COALESCE($14, (SELECT warranty_months FROM tenant_data.products WHERE id = $3)))
+                            RETURNING id
                             """,
                             ctx.tenant_id,
                             invoice_id,
@@ -645,11 +658,17 @@ async def pos_offline_punch(ctx: TenantCtxDep, body: list[Any], auth: StaffDep, 
                             item.pack_factor,
                             # NULL: VAT was on the full value, so returns give it back that way.
                             line_discount if order.vat_after_discount else None,
+                            item.warranty_months,
                         )
 
+                        if product_by_id[item.product_id]["has_serials"]:
+                            await serials.sell(
+                                conn, ctx, branch_id, item.product_id, line_id, item.quantity,
+                                serials.clean_till(item.serials, item.quantity), accept_all=True,
+                            )
                         await record_movement(
                             conn, ctx, branch_id, item.product_id, "out", item.quantity,
-                            "sale", invoice_id, f"POS Sale: {invoice_no}", at=made_at,
+                            "sale", invoice_id, f"POS Sale: {invoice_no}", at=made_at, allow_missing=True,
                         )
 
                         await conn.execute(

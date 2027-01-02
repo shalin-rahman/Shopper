@@ -9,11 +9,12 @@ from core.clock import shop_now
 from core.paging import PageDep, fetch_page
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, BranchDep, ManagerDep
+from services import serials
 from services.ledger import post_purchase_return
 from services.party import SUPPLIER, dues_query, party_with_dues, set_opening_due
 from services.payment_settlement import once_per_request, request_id_used
 from services.statement_pdf import StatementDep, answer_statement
-from services.stock import lock_products, record_movement, return_items, same_qty
+from services.stock import lock_levels, lock_products, record_movement, return_items, return_serials, same_qty
 from services.units import require_qty
 
 router = APIRouter(prefix="/v1/tenant/suppliers", tags=["procurement"], dependencies=[require_module("procurement")])
@@ -219,22 +220,24 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
         # 2. Calculate adjustment. Each item is priced at what the PO paid for it, and no
         # product can go back in larger numbers than the PO brought in, less earlier returns.
         items = return_items(body.items)
+        numbers = return_serials(body.items)
         # Per product: how much arrived, what the supplier charged for it less the VAT the shop claimed, and that VAT.
         on_po: dict[UUID, tuple[Decimal, Decimal, Decimal]] = {}
-        units = {}
+        units, marked = {}, {}
         for line in await conn.fetch(
             """
-            SELECT l.product_id, p.unit, SUM(l.qty) AS qty,
+            SELECT l.product_id, p.unit, p.has_serials, SUM(l.qty) AS qty,
                    SUM(l.goods_value + CASE WHEN r.vat_claimed THEN 0 ELSE l.vat_amount END) AS cost,
                    SUM(CASE WHEN r.vat_claimed THEN l.vat_amount ELSE 0 END) AS vat
             FROM tenant_data.purchase_receipt_lines l
             JOIN tenant_data.purchase_receipts r ON r.id = l.receipt_id
             JOIN tenant_data.products p ON p.id = l.product_id
-            WHERE r.po_id = $1 GROUP BY l.product_id, p.unit
+            WHERE r.po_id = $1 GROUP BY l.product_id, p.unit, p.has_serials
             """,
             body.po_id,
         ):
             units[line["product_id"]] = line["unit"]
+            marked[line["product_id"]] = line["has_serials"]
             on_po[line["product_id"]] = (line["qty"], line["cost"], line["vat"])
         returned = {
             row["product_id"]: Decimal(str(row["qty"]))
@@ -254,6 +257,8 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
                 raise HTTPException(status_code=400, detail=f"Product {product_id} is not on this purchase order")
             left = on_po[product_id][0] - returned.get(product_id, Decimal("0"))
             require_qty(units[product_id], qty, left)
+            serials.require_marked(marked[product_id], numbers[product_id])
+            serials.require_at_most(qty, numbers[product_id])
             if qty > left:
                 raise HTTPException(
                     status_code=400,
@@ -319,11 +324,14 @@ async def _save_purchase_return(ctx, body: PurchaseReturnCreate, auth, branch) -
 
         # 4. Update Stock (Record stock leaving the warehouse)
         branch_id = await branch.resolve(conn)
+        await lock_levels(conn, branch_id, [product_id for product_id, _ in items])
         for product_id, qty in items:
-            await record_movement(
+            sent = await serials.take(conn, branch_id, product_id, numbers[product_id])
+            tx = await record_movement(
                 conn, ctx, branch_id, product_id, "out", qty, "purchase_return", dn_row["id"],
-                f"Purchase Return: {note_no}",
+                f"Purchase Return: {note_no}", numbered=len(sent),
             )
+            await serials.log(conn, ctx, sent, "sent_back", tx_id=tx["id"])
         await post_purchase_return(
             conn, ctx, note_id=dn_row["id"], credited=total_adjustment, vat=total_vat,
             text=f"Return to supplier {note_no}", branch_id=branch_id, created_by=auth["uid"],

@@ -24,7 +24,7 @@ class Conn:
     settings = {"default_vat_rate_pct": Decimal("7.5"), "legal_title_en": "Rahim Store", "address_en": "12 Road",
                 "bin": "000123456-0101", "cashier_discount_limit_pct": Decimal("5"),
                 "catalog_note_hours": 2, "catalog_warn_hours": 48, "phone_sale_days": 90,
-                "pay_bkash_no": "01700", "invoice_footer_bn": "ধন্যবাদ"}
+                "pay_bkash_no": "01700", "bangla_qr": "000201", "invoice_footer_bn": "ধন্যবাদ"}
 
     def __init__(self):
         self.calls = []
@@ -114,9 +114,12 @@ async def test_sync_sends_what_the_till_prints_about_the_shop():
                "footer": "ধন্যবাদ"},
     }
 
+    assert (await sync_payload(Ctx(conn), Branch()))["bangla_qr"] == "000201"
+
     conn.settings = None
     out = await sync_payload(Ctx(conn), Branch())
     assert out["default_vat_rate_pct"] is None
+    assert out["bangla_qr"] == ""
     assert out["shop"]["en"] == {"name": "rahim", "header": [], "payment": [], "footer": ""}
 
 

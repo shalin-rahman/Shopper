@@ -25,6 +25,7 @@ export const PROFILE_FIELDS = [
   'pay_bkash_no',
   'pay_nagad_no',
   'pay_rocket_no',
+  'bangla_qr',
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 
@@ -53,6 +54,7 @@ export interface TenantSettingsDto
   catalog_warn_hours?: number;
   /** Days a sale the server has stays on the phone: 30, 90, 365, or 0 for ever. */
   phone_sale_days?: number;
+  quotation_days?: number;
   vat_forms?: VatForm[];
   address_on_63?: AddressOn63;
   till_receipt_63?: boolean;
@@ -96,6 +98,7 @@ export interface TenantSettingsUpdate extends Partial<Record<ProfileField | Gate
   catalog_note_hours?: number;
   catalog_warn_hours?: number;
   phone_sale_days?: number;
+  quotation_days?: number;
   vat_forms?: VatForm[];
   address_on_63?: AddressOn63;
   till_receipt_63?: boolean;

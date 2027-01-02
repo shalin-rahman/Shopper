@@ -193,6 +193,13 @@ class AppLocalizationsBn extends AppLocalizations {
   String get payCash => 'নগদ';
 
   @override
+  String get banglaQrLabel => 'টাকার অঙ্কসহ বাংলা কিউআর';
+
+  @override
+  String get banglaQrHint =>
+      'গ্রাহক ব্যাংক বা ওয়ালেট অ্যাপ দিয়ে এটি স্ক্যান করবেন। টাকা এসেছে কি না দেখে তারপর বিক্রি সেভ করুন।';
+
+  @override
   String get payBkash => 'বিকাশ';
 
   @override
@@ -713,6 +720,41 @@ class AppLocalizationsBn extends AppLocalizations {
   }
 
   @override
+  String receiptWarranty(int months, String date) {
+    return 'ওয়ারেন্টি: $months মাস, $date পর্যন্ত';
+  }
+
+  @override
+  String receiptSerial(String number) {
+    return 'নং $number';
+  }
+
+  @override
+  String get serials => 'সিরিয়াল নম্বর';
+
+  @override
+  String get serialsHint =>
+      'প্রতি লাইনে একটি নম্বর স্ক্যান করুন বা লিখুন। খালি রেখে পরে ওয়েবে বসাতে পারবেন।';
+
+  @override
+  String serialsCount(int n, int of) {
+    return '$ofটির মধ্যে $nটি';
+  }
+
+  @override
+  String serialsTooMany(String name) {
+    return '$name: বিক্রির সংখ্যার চেয়ে বেশি নম্বর।';
+  }
+
+  @override
+  String serialsTwice(String number) {
+    return '$number নম্বরটি দুই লাইনে আছে।';
+  }
+
+  @override
+  String get serialsScan => 'ক্যামেরায় স্ক্যান করুন';
+
+  @override
   String get receiptThanks => 'কেনাকাটার জন্য ধন্যবাদ!';
 
   @override
@@ -868,6 +910,68 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get hidePassword => 'পাসওয়ার্ড লুকান';
+
+  @override
+  String get holdSale => 'বিক্রি স্থগিত রাখুন';
+
+  @override
+  String get hold => 'স্থগিত রাখুন';
+
+  @override
+  String get holdSaleBody =>
+      'কার্টটি এই ফোনে আলাদা রাখা হবে। বিক্রি না করা পর্যন্ত স্টক বদলাবে না। লগ আউট করলে স্থগিত বিক্রি মুছে যায়।';
+
+  @override
+  String get heldSales => 'স্থগিত বিক্রি';
+
+  @override
+  String heldSalesCount(int count) {
+    return 'স্থগিত বিক্রি ($count)';
+  }
+
+  @override
+  String get heldNone => 'কোনো স্থগিত বিক্রি নেই';
+
+  @override
+  String heldAtLines(String time, int lines) {
+    return '$time · $linesটি পণ্য';
+  }
+
+  @override
+  String get heldDelete => 'মুছুন';
+
+  @override
+  String get heldDeleteTitle => 'এই স্থগিত বিক্রি মুছবেন?';
+
+  @override
+  String get heldDeleteBody => 'এটি আর ফেরত আনা যাবে না।';
+
+  @override
+  String get heldBack => 'বিক্রিটি দেখে নিন';
+
+  @override
+  String get heldCurrentToo => 'খোলা কার্টটি এখন স্থগিত বিক্রিতে আছে।';
+
+  @override
+  String heldPriceChanged(String name, String from, String to) {
+    return '$name: দাম ছিল ৳$from, এখন ৳$to।';
+  }
+
+  @override
+  String heldMissing(String name) {
+    return '$name এখন আর বিক্রি হয় না, তাই বাদ দেওয়া হয়েছে।';
+  }
+
+  @override
+  String get errorHeldGone => 'এই স্থগিত বিক্রি আর ফোনে নেই।';
+
+  @override
+  String get errorHeldNothing =>
+      'এসব পণ্যের কোনোটিই এখন বিক্রি হয় না। এই স্থগিত বিক্রি মুছে দিন।';
+
+  @override
+  String get cameraRefused =>
+      'ক্যামেরা ব্যবহার করা যাচ্ছে না। ফোনের সেটিংসে ক্যামেরার অনুমতি দিন, অথবা নম্বরটি লিখুন।';
 
   @override
   String get weight250g => '২৫০ গ্রাম';

@@ -31,10 +31,10 @@ describe('visibleNav', () => {
   });
 
   it('shows each role its own menu', () => {
-    const shop = ['/', '/products', '/invoices', '/orders'];
-    expect(paths('cashier')).toEqual([...shop, '/shifts', '/expenses', '/customers']);
+    const shop = ['/', '/products', '/invoices', '/quotations', '/orders'];
+    expect(paths('cashier')).toEqual([...shop, '/serials', '/shifts', '/expenses', '/customers']);
     expect(paths('accountant')).toEqual([
-      ...shop, '/inventory', '/procurement', '/suppliers', '/shifts', '/expenses', '/accounting', '/reports', '/customers',
+      ...shop, '/inventory', '/serials', '/procurement', '/suppliers', '/vat-deductions', '/shifts', '/expenses', '/accounting', '/reports', '/customers',
     ]);
     expect(paths('manager')).toEqual(NAV_ITEMS.map((i) => i.path).filter((p) => p !== '/branches' && p !== '/change-log'));
     expect(paths('admin')).toEqual(NAV_ITEMS.map((i) => i.path));
@@ -50,6 +50,7 @@ describe('visibleNav', () => {
     const p = paths('admin', (k) => k !== 'procurement');
     expect(p).not.toContain('/procurement');
     expect(p).not.toContain('/suppliers');
+    expect(p).not.toContain('/vat-deductions');
   });
 
   it('never shows the platform admin link', () => {

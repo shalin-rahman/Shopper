@@ -18,6 +18,7 @@ import { PackSelectComponent } from '../../shared/components/pack-select.compone
 import { Pack, ProductService } from '../products/product.service';
 import { newRequestId } from '../invoices/invoice.service';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
+import { SerialsInputComponent } from '../../shared/components/serials-input.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 
 import { EntryActionsComponent, EntryField } from '../../shared/components/entry-actions.component';
@@ -37,12 +38,15 @@ export const STOCK_TYPES: readonly string[] = [
   ...ADJUST_TYPES, ...RECEIVE_TYPES, 'adjustment', 'transfer_in', 'transfer_out', 'opening', 'branch_transfer', 'count',
 ];
 
+/** Left empty, a stock entry keeps the numbers it has. */
+const SERIALS_FIELD: EntryField = { key: 'serials', label: 'serials.replace', type: 'serials' };
+
 type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
 
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [PickerComponent, CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent, BankAccountPickerComponent, EntryActionsComponent, PriceSuggestionComponent],
+  imports: [PickerComponent, CommonModule, FormsModule, RouterLink, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, ExpiryPanelComponent, PackSelectComponent, BankAccountPickerComponent, EntryActionsComponent, PriceSuggestionComponent, SerialsInputComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -179,6 +183,12 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
             </div>
           }
 
+          @if (chosen(); as product) {
+            @if (product.has_serials) {
+              <app-serials-input [productId]="product.id" [qty]="pieces()" [fromStock]="takesFromStock()" [(value)]="serials" />
+            }
+          }
+
           <div>
             <label for="inventory-notes" class="block text-xs font-bold uppercase text-shopper-muted mb-1">{{ 'inventory.notes' | transloco }}</label>
             <input id="inventory-notes" [(ngModel)]="notes" name="notes" type="text" class="w-full rounded-xl border border-shopper-border bg-shopper-bg px-3 py-2 text-sm text-shopper-text" />
@@ -259,7 +269,7 @@ type InventoryFormMode = 'none' | 'adjust' | 'receive' | 'transfer';
                 </app-shopper-button>
               }
               @if (byHand(row)) {
-                <app-entry-actions [row]="row" [url]="base + '/inventory/changes/' + row.id" [fields]="row.transaction_type === 'in' ? inFields : outFields" [canVoid]="false" [canEdit]="!row.voided_at" (changed)="loadAll()" />
+                <app-entry-actions [row]="row" [url]="base + '/inventory/changes/' + row.id" [fields]="fieldsOf(row)" [canVoid]="false" [canEdit]="!row.voided_at" (changed)="loadAll()" />
               }
             </ng-template>
           </app-shopper-data-grid>
@@ -285,6 +295,22 @@ export class InventoryPageComponent implements OnInit {
     { key: 'notes', label: 'entry.notes', type: 'text' },
   ];
   readonly inFields: EntryField[] = [...this.outFields, { key: 'unit_cost', label: 'inventory.unitCost', type: 'number' }];
+  private readonly outSerialFields: EntryField[] = [...this.outFields, SERIALS_FIELD];
+  private readonly inSerialFields: EntryField[] = [...this.inFields, SERIALS_FIELD];
+  fieldsOf(row: any): EntryField[] {
+    if (row.transaction_type === 'in') return row.has_serials ? this.inSerialFields : this.inFields;
+    return row.has_serials ? this.outSerialFields : this.outFields;
+  }
+
+  serials: string[] = [];
+  /** Pieces the form moves, in the product's own unit. */
+  pieces(): number | null {
+    return this.qty && this.pack ? this.qty * Number(this.pack.factor) : this.qty;
+  }
+  /** Numbers of this branch can be picked; another branch's are typed or scanned. */
+  takesFromStock(): boolean {
+    return this.formMode() === 'adjust' ? this.adjustType === 'out' : this.formMode() === 'transfer' && !this.fromBranchId;
+  }
   /** What the server offers for the typed SKU, the exact match among them. */
   products = signal<any[]>([]);
   private readonly typed = new Subject<string>();
@@ -430,6 +456,7 @@ export class InventoryPageComponent implements OnInit {
     this.chooseSupplier(null);
     this.choosePack(null);
     this.newPrice = null;
+    this.serials = [];
     this.notice.set(null);
     this.requestId = newRequestId();
     this.formMode.set(this.formMode() === mode ? 'none' : mode);
@@ -443,12 +470,14 @@ export class InventoryPageComponent implements OnInit {
       return;
     }
 
+    const numbers = this.chosen()?.has_serials ? { serials: this.serials } : {};
     let req$;
     if (mode === 'adjust') {
       req$ = this.http.post(`${this.base}/inventory/adjust`, {
         sku: this.sku.trim(),
         qty: this.qty,
         type: this.adjustType,
+        ...numbers,
         notes: this.notes.trim() || null,
         request_id: this.requestId,
       });
@@ -463,6 +492,7 @@ export class InventoryPageComponent implements OnInit {
         expiry_date: this.expiryDate || null,
         sku: this.sku.trim(),
         type: this.receiveType,
+        ...numbers,
         ...(this.pack
           ? { pack_id: this.pack.id, pack_qty: this.qty, pack_cost: this.unitCost }
           : { qty: this.qty, unit_cost: this.unitCost }),
@@ -482,6 +512,7 @@ export class InventoryPageComponent implements OnInit {
         qty: this.qty,
         from_branch_id: this.fromBranchId || null,
         to_branch_id: this.toBranchId,
+        ...numbers,
         notes: this.notes.trim() || null,
         request_id: this.requestId,
       });
@@ -501,6 +532,7 @@ export class InventoryPageComponent implements OnInit {
         this.qty = null;
         this.unitCost = null;
         this.notes = '';
+        this.serials = [];
         this.notice.set({ text: this.i18n.translate('inventory.saved'), error: false });
         this.loadAll();
         this.expiry?.reload();

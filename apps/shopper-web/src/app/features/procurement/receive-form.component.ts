@@ -12,6 +12,7 @@ import { PriceSuggestionComponent } from '../../shared/components/price-suggesti
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { newRequestId } from '../invoices/invoice.service';
 import { ProductService } from '../products/product.service';
+import { SerialsInputComponent } from '../../shared/components/serials-input.component';
 
 export interface ReceiveRow {
   id: string;
@@ -30,13 +31,15 @@ export interface ReceiveRow {
   expiry: string;
   /** The sale price the user agreed to, or null to leave it as it is. */
   newPrice: number | null;
+  hasSerials: boolean;
+  serials: string[];
 }
 
 /** Goods of a purchase order that arrive, with the supplier's invoice. A line may come in parts. */
 @Component({
   selector: 'app-receive-form',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, TranslocoPipe, PriceSuggestionComponent, ShopperButtonComponent],
+  imports: [DecimalPipe, FormsModule, TranslocoPipe, PriceSuggestionComponent, SerialsInputComponent, ShopperButtonComponent],
   template: `
     <form (ngSubmit)="submit()" class="form-card form-grid">
       <h3 class="text-lg font-bold text-shopper-text">{{ 'procurement.receiving.title' | transloco: { no: po.po_no } }}</h3>
@@ -89,6 +92,9 @@ export interface ReceiveRow {
               <input class="field__control" type="date" [name]="'expiry' + row.id" [(ngModel)]="row.expiry" />
             </label>
           </div>
+          @if (row.hasSerials) {
+            <app-serials-input [qty]="row.qty" [(value)]="row.serials" />
+          }
           <app-price-suggestion [cost]="costOf(row)" [current]="row.sellPrice" (priceChange)="row.newPrice = $event" />
         </fieldset>
       }
@@ -149,6 +155,8 @@ export class ReceiveFormComponent implements OnInit {
         batch: '',
         expiry: '',
         newPrice: null,
+        hasSerials: !!product?.has_serials,
+        serials: [],
       };
     }).filter((row: ReceiveRow) => row.outstanding > 0);
   }
@@ -197,6 +205,7 @@ export class ReceiveFormComponent implements OnInit {
         ...(row.vatAmount !== null ? { vat_amount: row.vatAmount } : {}),
         batch_no: row.batch.trim() || null,
         expiry_date: row.expiry || null,
+        ...(row.hasSerials ? { serials: row.serials } : {}),
       })),
       request_id: this.requestId,
     }).subscribe({

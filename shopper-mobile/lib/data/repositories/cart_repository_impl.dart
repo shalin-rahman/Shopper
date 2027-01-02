@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:dartz/dartz.dart' hide Order;
 import 'package:drift/drift.dart';
 import '../../core/error/failures.dart';
 import '../../core/money.dart';
 import '../../domain/entities/cart.dart';
+import '../../domain/entities/held_sale.dart';
 import '../../domain/entities/product.dart';
 import '../../domain/repositories/cart_repository.dart';
 import '../../data/sources/local/database/app_database.dart' as db;
@@ -31,6 +34,8 @@ class CartRepositoryImpl implements CartRepository {
       imageUrl: row.imageUrl,
       stockQuantity: row.stockQuantity,
       minStockLevel: row.minStockLevel,
+      warrantyMonths: row.warrantyMonths,
+      hasSerials: row.hasSerials,
       isActive: row.isActive,
       isTaxable: row.isTaxable,
       taxRate: row.taxRate,
@@ -299,6 +304,136 @@ class CartRepositoryImpl implements CartRepository {
     } catch (e) {
       return Left(DatabaseFailure('Failed to clear cart: ${e.toString()}'));
     }
+  }
+
+  Future<void> _hold(List<db.CartItem> rows, String note) async {
+    final cart = await _buildCartFromRows(rows);
+    final draft = (await database.heldById(db.AppDatabase.currentCart))?.draft;
+    final bangla = {for (final item in cart.items) item.productId: item.product.nameBn};
+    final now = DateTime.now();
+    await database.saveHeld(
+      db.HeldSalesCompanion.insert(
+        id: 'held_${now.microsecondsSinceEpoch}',
+        tenant: Value(await preferences?.getTenantCode() ?? ''),
+        branch: Value(await preferences?.getBranchId() ?? ''),
+        username: Value(await preferences?.getUsername() ?? ''),
+        heldAt: now,
+        note: Value(note),
+        draft: Value(draft),
+        lines: Value(jsonEncode([
+          for (final row in [...rows]..sort((a, b) => a.addedAt.compareTo(b.addedAt)))
+            {
+              'product_id': row.productId,
+              'name': row.productName,
+              'name_bn': bangla[row.productId],
+              'quantity': row.quantity,
+              'unit_price': row.unitPrice,
+              'pack': row.pack,
+              'discount': row.discount,
+              'notes': row.notes,
+            },
+        ])),
+        total: Value(cart.total),
+        items: Value(rows.length),
+      ),
+    );
+    await database.clearCart();
+  }
+
+  @override
+  Future<Either<Failure, Cart>> holdCart({String? note}) async {
+    try {
+      final held = await database.transaction(() async {
+        final rows = await database.getAllCartItems();
+        if (rows.isEmpty) return false;
+        await _hold(rows, note?.trim() ?? '');
+        return true;
+      });
+      if (!held) return Left(ValidationFailure(const ['Cart must contain at least one item']));
+      return Right(Cart.empty());
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to hold the cart: ${e.toString()}'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, RestoredSale>> restoreHeld(String id) async {
+    try {
+      return await database.transaction(() => _restore(id));
+    } catch (e) {
+      return Left(DatabaseFailure('Failed to bring back the sale: ${e.toString()}'));
+    }
+  }
+
+  Future<Either<Failure, RestoredSale>> _restore(String id) async {
+    final held = await database.heldById(id);
+    if (held == null) return const Left(CacheFailure('Held sale not found'));
+
+    final lines = (jsonDecode(held.lines) as List).cast<Map<String, dynamic>>();
+    final products = {
+      for (final row in await database.productsByIds(lines.map((l) => l['product_id'] as String)))
+        if (row.isActive) row.id: _mapProduct(row),
+    };
+    final missing = <({String nameEn, String? nameBn})>[];
+    final sellable = <Map<String, dynamic>>[];
+    for (final line in lines) {
+      final product = products[line['product_id']];
+      final pack = packFromText(line['pack'] as String?);
+      if (product == null || (pack != null && !product.packs.any((p) => p.id == pack.id))) {
+        missing.add((nameEn: line['name'] as String, nameBn: line['name_bn'] as String?));
+      } else {
+        sellable.add(line);
+      }
+    }
+    if (sellable.isEmpty) return const Left(CacheFailure('Nothing in this held sale can be sold now'));
+
+    final current = await database.getAllCartItems();
+    if (current.isNotEmpty) await _hold(current, '');
+    await database.clearCart();
+
+    final changes = <PriceChange>[];
+    // A cart older than 30 days is refused, so the lines are dated now, in their old order.
+    final start = DateTime.now().subtract(Duration(milliseconds: sellable.length));
+    for (final (index, line) in sellable.indexed) {
+      final productId = line['product_id'] as String;
+      final packText = line['pack'] as String?;
+      final pack = packFromText(packText);
+      final quantity = (line['quantity'] as num).toDouble();
+      final unitPrice = (line['unit_price'] as num).toDouble();
+      await _addLine(
+        productId: productId,
+        packId: pack?.id,
+        count: quantity / (pack?.factor ?? 1),
+        discount: (line['discount'] as num?)?.toDouble(),
+        notes: line['notes'] as String?,
+        addedAt: start.add(Duration(milliseconds: index)),
+      );
+      final added = (await database.getCartItemById(_lineId(productId, pack?.id)))!;
+      final newPack = packFromText(added.pack);
+      // A price typed for this line stays, unless the pack now holds another number of pieces.
+      if (isEditedPrice(packText) && newPack?.factor == pack?.factor) {
+        await database.updateCartItem(
+            added.toCompanion(false).copyWith(unitPrice: Value(unitPrice), pack: Value(packText)));
+        continue;
+      }
+      final from = pack?.sellPrice ?? unitPrice;
+      final to = newPack?.sellPrice ?? added.unitPrice;
+      if ((from - to).abs() >= 0.005) {
+        final product = products[productId]!;
+        changes.add(PriceChange(nameEn: product.nameEn, nameBn: product.nameBn, from: from, to: to));
+      }
+    }
+    if (held.draft != null) {
+      await database.saveHeld(db.HeldSalesCompanion.insert(
+          id: db.AppDatabase.currentCart, heldAt: DateTime.now(), draft: Value(held.draft)));
+    }
+    await database.deleteHeld(id);
+    return Right(RestoredSale(
+      cart: await _buildCartFromRows(await database.getAllCartItems()),
+      priceChanges: changes,
+      missing: missing,
+      heldCurrent: current.isNotEmpty,
+    ));
   }
 
   @override

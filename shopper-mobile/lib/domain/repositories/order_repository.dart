@@ -43,6 +43,9 @@ abstract class OrderRepository {
     String? notes,
     String? paymentMethod,
     double? amountPaid,
+
+    /// The serial numbers of a line, by the id of its cart item.
+    Map<String, List<String>> serials,
   });
 
   Future<Either<Failure, List<Order>>> getOrders({

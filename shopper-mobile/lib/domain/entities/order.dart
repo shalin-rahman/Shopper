@@ -56,6 +56,12 @@ class OrderItem extends Equatable with SaleLine {
   final double vatRatePct;
   final double vatAmount;
   final String? notes;
+
+  /// The warranty it was sold with.
+  final int? warrantyMonths;
+
+  /// The serial numbers of the pieces sold. Fewer than the quantity when some were not entered.
+  final List<String> serials;
   @override
   final int lineDecimals;
 
@@ -72,6 +78,8 @@ class OrderItem extends Equatable with SaleLine {
     this.vatRatePct = 0.0,
     this.vatAmount = 0.0,
     this.notes,
+    this.warrantyMonths,
+    this.serials = const [],
     this.lineDecimals = 2,
   });
 
@@ -92,6 +100,8 @@ class OrderItem extends Equatable with SaleLine {
         discount,
         taxAmount,
         notes,
+        warrantyMonths,
+        serials,
         lineDecimals,
       ];
 }

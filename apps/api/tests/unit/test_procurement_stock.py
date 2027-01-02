@@ -63,6 +63,8 @@ class Conn:
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return []
         if LedgerFake.handles(sql):
             return await self.ledger.fetch(sql, *args)
         if self.stock.handles(sql):
@@ -74,16 +76,18 @@ class Conn:
             return []
         if "FROM tenant_data.po_lines" in sql:
             return [{"id": LINE, "product_id": P1, "qty": Decimal("5"), "unit_cost": Decimal("12"),
-                     "line_total": Decimal("60"), "unit": "pcs", "received_qty": Decimal("0"),
+                     "line_total": Decimal("60"), "unit": "pcs", "has_serials": False, "received_qty": Decimal("0"),
                      "received_value": Decimal("0")}]
         if "FROM tenant_data.purchase_receipt_lines" in sql:
-            return [{"product_id": P1, "unit": "pcs", "qty": Decimal("5"), "cost": Decimal("60"),
+            return [{"product_id": P1, "unit": "pcs", "has_serials": False, "qty": Decimal("5"), "cost": Decimal("60"),
                      "vat": self.claimed_vat}]
         if "FROM tenant_data.stock_transactions" in sql:
             return self.returned
         raise AssertionError(sql)
 
     async def fetchval(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return None
         if LedgerFake.handles(sql):
             return await self.ledger.fetchval(sql, *args)
         if self.stock.handles(sql):

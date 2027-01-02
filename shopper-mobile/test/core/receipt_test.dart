@@ -63,6 +63,38 @@ void main() {
 
   String line(String left, String right) => left + right.padLeft(32 - left.length);
 
+  test('a line sold with a warranty says until when it covers, to the end of a shorter month', () {
+    Order sold(int? months, DateTime at) => Order(
+          id: 'o1', orderNumber: 'ORD-1', subtotal: 900, total: 900, amountPaid: 900,
+          items: [
+            OrderItem(
+                id: 'i1', productId: 'p9', productName: 'Fan', quantity: 1, unitPrice: 900, warrantyMonths: months),
+          ],
+          status: OrderStatus.completed, paymentStatus: PaymentStatus.pending, createdAt: at, updatedAt: at,
+        );
+    String rows(AppLocalizations l10n, int? months, DateTime at) =>
+        buildReceipt(order: sold(months, at), l10n: l10n).map((row) => row.left).join('\n');
+
+    expect(rows(en, 12, DateTime(2026, 12, 1, 9)), contains('  Warranty: 12 months, until 2027-12-01'));
+    expect(rows(en, 1, DateTime(2027, 1, 31, 23)), contains('  Warranty: 1 month, until 2027-02-28'));
+    expect(rows(bn, 6, DateTime(2026, 8, 31, 9)), contains('  ওয়ারেন্টি: 6 মাস, 2027-02-28 পর্যন্ত'));
+    for (final none in [0, null]) {
+      expect(rows(en, none, now), isNot(contains('Warranty')));
+    }
+  });
+
+  test('the serial numbers sold are printed under their line', () {
+    final order = Order(
+      id: 'o1', orderNumber: 'ORD-1', subtotal: 900, total: 900, amountPaid: 900,
+      items: const [
+        OrderItem(
+            id: 'i1', productId: 'p9', productName: 'Phone', quantity: 2, unitPrice: 450, serials: ['SN1', 'SN2']),
+      ],
+      status: OrderStatus.completed, paymentStatus: PaymentStatus.pending, createdAt: now, updatedAt: now,
+    );
+    expect(buildReceipt(order: order, l10n: en).map((row) => row.left), containsAllInOrder(['  No. SN1', '  No. SN2']));
+  });
+
   test('with VAT inside the prices it is shown, not added, and a 6.3 states values before VAT', () {
     // 90 of rice with 11.74 VAT inside, and 480 of soap: 570, no discount.
     final order = sale(total: 570, rounding: 0, paid: 570, riceVat: 11.74, pricesIncludeVat: true);

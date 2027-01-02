@@ -116,6 +116,17 @@ ROWS = {
         ("GET", f"{T}/catalog", {}, None, 200),
         ("POST", f"{T}/catalog/import", {}, lambda f: {"skus": ["STD-RIC-001"]}, 200),
     ]),
+    "serial numbers: find": (EVERYONE, [
+        ("GET", f"{T}/serials", {}, None, 200),
+        ("GET", f"{T}/serials/missing", {}, None, 200),
+        ("GET", f"{T}/serials/unnumbered", {}, None, 200),
+    ]),
+    "serial numbers: change": (MANAGERS, [
+        ("POST", f"{T}/serials/register", {}, lambda f: {"product_id": f["product"], "serials": ["X"]}, 400),
+        ("POST", f"{T}/serials/lines/{{line_id}}", {"line_id": "product"}, lambda f: {"serials": ["X"]}, 404),
+        ("PATCH", f"{T}/serials/{{serial_id}}", {"serial_id": "product"}, lambda f: {"serial_no": "X"}, 404),
+        ("POST", f"{T}/serials/{{serial_id}}/take-off", {"serial_id": "product"}, None, 404),
+    ]),
     "stock: change": (MANAGERS, [
         ("POST", f"{T}/inventory/receive", {}, lambda f: {"sku": "A", "qty": "5", "unit_cost": "50"}, 201),
         ("POST", f"{T}/inventory/adjust", {}, lambda f: {"sku": "A", "qty": "1"}, 201),
@@ -148,6 +159,7 @@ ROWS = {
         ("PATCH", f"{T}/suppliers/{{supplier_id}}", {"supplier_id": "supplier"}, lambda f: {"name_en": "New"}, 200),
         ("GET", f"{T}/procurement/po", {}, None, 200),
         ("GET", f"{T}/procurement/payments", {}, None, 200),
+        ("GET", f"{T}/vat-deductions?date_from=2027-01-01&date_to=2027-01-31", {}, None, 200),
         ("GET", f"{T}/procurement/returns", {}, None, 200),
         ("POST", f"{T}/procurement/po", {}, lambda f: _po(f, "PO-NEW"), 201),
         ("POST", f"{T}/suppliers/returns", {}, lambda f: {
@@ -178,6 +190,7 @@ ROWS = {
     "agree to the terms": (("admin",), [
         ("POST", f"{T}/settings/terms", {}, lambda f: {"terms_version": "2026-12-28"}, 200)]),
     "change log": (("admin",), [("GET", f"{T}/audit", {}, None, 200)]),
+    "shop data download": (("admin",), [("GET", f"{T}/settings/data-export", {}, None, 200)]),
     "staff pay": (("admin",), [("GET", f"{T}/staff/pay?month=2026-12-01", {}, None, 200)]),
 }
 
@@ -199,11 +212,15 @@ EXCEPTIONS = {
     ("POST", f"{T}/accounts/opening"): "admin (T3, test_opening_balances.py)",
     ("POST", f"{T}/import"): "manager (U11, test_excel_import.py)",
     ("POST", f"{T}/procurement/payments"): "accountant (D2)",
+    ("POST", f"{T}/vat-deductions"): "accountant (D55, test_vat_deductions.py)",
+    ("POST", f"{T}/vat-deductions/{{deduction_id}}/certificate"): "accountant (D55, test_vat_deductions.py)",
     ("POST", f"{T}/customers/collections/{{collection_id}}/apply"): "accountant (S3)",
     ("POST", f"{T}/maintenance/ledger-reconcile"): "manager",
     ("POST", f"{T}/invoices/{{id}}/buyer"): "accountant (V1, test_party_tax.py)",
     ("POST", f"{T}/invoices/{{id}}/checkout-link"): "everyone, part of selling",
     ("POST", f"{T}/payments"): "everyone, part of selling",
+    ("POST", f"{T}/quotations"): "everyone (D55, test_quotations.py)",
+    ("POST", f"{T}/quotations/{{quotation_id}}/invoice"): "everyone (D55, test_quotations.py)",
     ("POST", f"{T}/orders/{{order_id}}/accept"): "everyone (D52, test_storefront_orders.py)",
     ("POST", f"{T}/orders/{{order_id}}/reject"): "everyone (D52, test_storefront_orders.py)",
     ("POST", f"{T}/orders/{{order_id}}/progress"): "everyone (D52, test_storefront_orders.py)",

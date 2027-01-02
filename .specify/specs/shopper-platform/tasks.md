@@ -35,7 +35,7 @@
 - X1 gateway contracts. X4 live host checks. X7 emulator or phone checks of the mobile app. Details in the master plan, "Blocked and deferred".
 
 ## Latest run
-- 2027-01-02: API unit 1022 passed; integration 583 passed, 0 skipped; web 472 unit, 126 e2e, build passes. Mobile, last run 2027-01-01: 311 passed, `flutter analyze` clean.
+- 2027-01-02: API unit 1099 passed; integration 622 passed, 0 skipped; web 512 unit, 140 e2e, build passes; mobile 338 passed, `flutter analyze` clean.
 
 ## Definition of done
 - Requirement is traceable to a business requirement ID.

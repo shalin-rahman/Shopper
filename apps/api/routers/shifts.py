@@ -19,8 +19,9 @@ from services.ledger import _MONEY_ACCOUNTS, STOCK_LOSS, ZERO, post, signed_line
 
 router = APIRouter(prefix="/v1/tenant/shifts", tags=["shifts"])
 
-# Every other method is money in the drawer, as in services.ledger.money_account.
-_NOT_CASH = list(_MONEY_ACCOUNTS)
+# Every other method is money in the drawer, as in services.ledger.money_account. VAT kept back
+# from a supplier moves no money.
+_NOT_CASH = [*_MONEY_ACCOUNTS, "vat_deducted"]
 
 
 class ShiftOpen(BaseModel):

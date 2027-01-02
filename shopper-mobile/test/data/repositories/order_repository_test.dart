@@ -1,4 +1,5 @@
 import 'package:dartz/dartz.dart' hide Order;
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shopper_mobile/data/repositories/order_repository_impl.dart';
@@ -113,6 +114,65 @@ void main() {
       expect(item['discount'], isNull);
       expect(item['taxAmount'], '0.00');
       expect(item['vatAmount'], '0.00');
+    });
+
+    test('a sale keeps the warranty its product had, and sends it', () async {
+      final now = DateTime(2027);
+      Future<void> saved(int? months) => database.insertProduct(ProductsCompanion.insert(
+          id: 'p1', nameEn: 'Fan', price: 900, stockQuantity: 10, warrantyMonths: Value(months),
+          createdAt: now, updatedAt: now));
+      cart_entity.Cart fans() => cart_entity.Cart(id: 'c1', createdAt: now, updatedAt: now, items: [
+            cart_entity.CartItem(
+              id: 'ci1', quantity: 1, unitPrice: 900, addedAt: now,
+              product: product_entity.Product(
+                  id: 'p1', nameEn: 'Fan', price: 900, stockQuantity: 10, isActive: true, isTaxable: false,
+                  createdAt: now, updatedAt: now),
+            ),
+          ]);
+      for (final months in [12, 0, null]) {
+        await saved(months);
+        final order = (await repository.createOrder(cart: fans(), paymentMethod: 'Cash', amountPaid: 900))
+            .getOrElse(() => fail('sale'));
+        expect(order.items.single.warrantyMonths, months);
+      }
+      await saved(6);
+
+      when(() => mockApiClient.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+          .thenAnswer((_) async => const Right({'synced_local_ids': <String>[]}));
+      await repository.syncOrders();
+      final sent = verify(() => mockApiClient.offlinePunchOrders(captureAny(), keepSession: any(named: 'keepSession')))
+          .captured.single as List<Map<String, dynamic>>;
+      final lines = [for (final order in sent) (order['items'] as List).single as Map];
+      expect(lines.map((line) => line['warrantyMonths']), unorderedEquals([12, 0, null]));
+      // Not known on this phone: the server takes the product's.
+      expect(lines.where((line) => line.containsKey('warrantyMonths')), hasLength(2));
+    });
+
+    test('a sale keeps its serial numbers and sends them; without numbers nothing is sent', () async {
+      final now = DateTime(2027);
+      final product = product_entity.Product(
+          id: 'p1', nameEn: 'Phone', price: 900, stockQuantity: 10, isActive: true, isTaxable: false,
+          hasSerials: true, createdAt: now, updatedAt: now);
+      await database.insertProduct(ProductsCompanion.insert(
+          id: 'p1', nameEn: 'Phone', price: 900, stockQuantity: 10, hasSerials: const Value(true),
+          createdAt: now, updatedAt: now));
+      final cart = cart_entity.Cart(id: 'c1', createdAt: now, updatedAt: now, items: [
+        cart_entity.CartItem(id: 'ci1', quantity: 2, unitPrice: 900, addedAt: now, product: product),
+      ]);
+      for (final numbers in [['SN1', 'SN2'], <String>[]]) {
+        final order = (await repository.createOrder(
+                cart: cart, paymentMethod: 'Cash', amountPaid: 1800, serials: {'ci1': numbers}))
+            .getOrElse(() => fail('sale'));
+        expect(order.items.single.serials, numbers);
+      }
+
+      when(() => mockApiClient.offlinePunchOrders(any(), keepSession: any(named: 'keepSession')))
+          .thenAnswer((_) async => const Right({'synced_local_ids': <String>[]}));
+      await repository.syncOrders();
+      final sent = verify(() => mockApiClient.offlinePunchOrders(captureAny(), keepSession: any(named: 'keepSession')))
+          .captured.single as List<Map<String, dynamic>>;
+      final lines = [for (final order in sent) (order['items'] as List).single as Map];
+      expect(lines.where((line) => line.containsKey('serials')).single['serials'], ['SN1', 'SN2']);
     });
 
     test('getOrders returns persisted orders with items', () async {

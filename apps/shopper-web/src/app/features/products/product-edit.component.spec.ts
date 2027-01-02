@@ -40,6 +40,16 @@ describe('ProductEditComponent', () => {
     expect(page.changes()).toEqual({ brand: null, barcode: '890123', attributes: { Origin: 'Dinajpur' } });
   });
 
+  it('sends the serial number mark only when it was changed', () => {
+    const fixture = TestBed.createComponent(ProductEditComponent);
+    const page = fixture.componentInstance;
+    page.product = { id: 'p1', sku: 'A', name_en: 'Phone', name_bn: '', unit: 'pcs', has_serials: true, attributes: {} } as unknown as Product;
+    fixture.detectChanges();
+    expect(page.changes()).toEqual({});
+    page.hasSerials = false;
+    expect(page.changes()).toEqual({ has_serials: false });
+  });
+
   it('fills in the maker of a known brand and leaves it alone for an unknown one', () => {
     const fixture = TestBed.createComponent(ProductEditComponent);
     const page = fixture.componentInstance;

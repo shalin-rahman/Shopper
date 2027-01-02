@@ -41,7 +41,7 @@ class Conn:
         now = datetime.now(timezone.utc)
         return {
             "id": P, "tenant_id": TENANT, "category_id": None, "sku": "S1", "name_en": "Rice",
-            "name_bn": "Rice", "description_en": None, "description_bn": None, "unit": "pcs",
+            "name_bn": "Rice", "description_en": None, "description_bn": None, "unit": "pcs", "has_serials": False,
             "buy_price": Decimal("10"), "sell_price": Decimal("12"), "mrp": None,
             "vat_rate_pct": Decimal("0"), "barcode": None, "qr_payload": None,
             "stock_quantity": stock_quantity, "is_active": True, "marketplace_enabled": False,
@@ -57,7 +57,7 @@ class Conn:
         if "INSERT INTO tenant_data.products" in sql:
             return self._product(args[14])
         if "SELECT sku, unit, stock_quantity, buy_price" in sql:
-            return {"sku": "S1", "unit": "pcs", "stock_quantity": self.total(), "buy_price": Decimal("10")}
+            return {"sku": "S1", "unit": "pcs", "has_serials": False, "stock_quantity": self.total(), "buy_price": Decimal("10")}
         if "FROM tenant_data.product_packs" in sql:
             return None
         if "UPDATE tenant_data.products" in sql:
@@ -65,11 +65,15 @@ class Conn:
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return []
         if LedgerFake.handles(sql):
             return await self.ledger.fetch(sql, *args)
         return await self.stock.fetch(sql, *args)
 
     async def fetchval(self, sql, *args):
+        if "serial_numbers" in sql or "AND has_serials" in sql:  # no product here has serial numbers
+            return None
         if self.stock.handles(sql):
             return await self.stock.fetchval(sql, *args)
         self.sql.append(_flat(sql))

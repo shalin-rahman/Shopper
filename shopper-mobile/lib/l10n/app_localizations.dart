@@ -464,6 +464,18 @@ abstract class AppLocalizations {
   /// **'Cash'**
   String get payCash;
 
+  /// No description provided for @banglaQrLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Bangla QR with the amount'**
+  String get banglaQrLabel;
+
+  /// No description provided for @banglaQrHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The customer scans this with a bank or wallet app. Check that the money has arrived before you save the sale.'**
+  String get banglaQrHint;
+
   /// No description provided for @payBkash.
   ///
   /// In en, this message translates to:
@@ -1406,6 +1418,54 @@ abstract class AppLocalizations {
   /// **'VAT {rate}% on {value}: {vat}'**
   String receiptVatOn(String rate, String value, String vat);
 
+  /// No description provided for @receiptWarranty.
+  ///
+  /// In en, this message translates to:
+  /// **'Warranty: {months, plural, =1{1 month} other{{months} months}}, until {date}'**
+  String receiptWarranty(int months, String date);
+
+  /// No description provided for @receiptSerial.
+  ///
+  /// In en, this message translates to:
+  /// **'No. {number}'**
+  String receiptSerial(String number);
+
+  /// No description provided for @serials.
+  ///
+  /// In en, this message translates to:
+  /// **'Serial numbers'**
+  String get serials;
+
+  /// No description provided for @serialsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan or type one number on each line. You can leave it empty and fill it in later on the web.'**
+  String get serialsHint;
+
+  /// No description provided for @serialsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} of {of}'**
+  String serialsCount(int n, int of);
+
+  /// No description provided for @serialsTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: more numbers than pieces sold.'**
+  String serialsTooMany(String name);
+
+  /// No description provided for @serialsTwice.
+  ///
+  /// In en, this message translates to:
+  /// **'Number {number} is on two lines.'**
+  String serialsTwice(String number);
+
+  /// No description provided for @serialsScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan with the camera'**
+  String get serialsScan;
+
   /// No description provided for @receiptThanks.
   ///
   /// In en, this message translates to:
@@ -1663,6 +1723,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hide password'**
   String get hidePassword;
+
+  /// No description provided for @holdSale.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold this sale'**
+  String get holdSale;
+
+  /// No description provided for @hold.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold'**
+  String get hold;
+
+  /// No description provided for @holdSaleBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The cart is set aside on this phone. Stock does not change until you sell it. Logging out deletes held sales.'**
+  String get holdSaleBody;
+
+  /// No description provided for @heldSales.
+  ///
+  /// In en, this message translates to:
+  /// **'Held sales'**
+  String get heldSales;
+
+  /// No description provided for @heldSalesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Held sales ({count})'**
+  String heldSalesCount(int count);
+
+  /// No description provided for @heldNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No held sales'**
+  String get heldNone;
+
+  /// No description provided for @heldAtLines.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} · {lines} products'**
+  String heldAtLines(String time, int lines);
+
+  /// No description provided for @heldDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get heldDelete;
+
+  /// No description provided for @heldDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this held sale?'**
+  String get heldDeleteTitle;
+
+  /// No description provided for @heldDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It cannot be brought back.'**
+  String get heldDeleteBody;
+
+  /// No description provided for @heldBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this sale'**
+  String get heldBack;
+
+  /// No description provided for @heldCurrentToo.
+  ///
+  /// In en, this message translates to:
+  /// **'The cart that was open is now in held sales.'**
+  String get heldCurrentToo;
+
+  /// No description provided for @heldPriceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: the price was ৳{from}, now ৳{to}.'**
+  String heldPriceChanged(String name, String from, String to);
+
+  /// No description provided for @heldMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is no longer sold and was left out.'**
+  String heldMissing(String name);
+
+  /// No description provided for @errorHeldGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This held sale is no longer on the phone.'**
+  String get errorHeldGone;
+
+  /// No description provided for @errorHeldNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'None of these products is sold any more. Delete this held sale.'**
+  String get errorHeldNothing;
+
+  /// No description provided for @cameraRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera cannot be used. Allow it in the phone settings, or type the number.'**
+  String get cameraRefused;
 
   /// No description provided for @weight250g.
   ///

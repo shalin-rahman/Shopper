@@ -12,22 +12,23 @@ Multi-tenant ERP and POS for Bangladeshi shops. FastAPI + asyncpg + PostgreSQL R
 - **Read little.** Search first (`grep -n`), then read only the function you need. Never print a whole file over about 300 lines, nor long test or build output: take the end of it. Read one example test, not several. A plan session's **Read first** line names both.
 
 ## Commands
-- API: `cd apps/api && python -m pytest -q` (recorded 2027-01-02: 1022 passed in `tests/unit`).
-- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2027-01-02: 583 passed, 0 skipped).
-- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2027-01-02: 472 unit tests, 126 e2e passed).
+- API: `cd apps/api && python -m pytest -q` (recorded 2027-01-02: 1099 passed in `tests/unit`).
+- API integration (scratch DB `shopper_verify` only): `INTEGRATION_TEST=1`, `MIGRATE_DATABASE_URL`, `DATABASE_URL` (member of shopper_app, NOBYPASSRLS), `JWT_SECRET_KEY` (32+ chars), then `python -m pytest tests/integration -q` (recorded 2027-01-02: 622 passed, 0 skipped).
+- Web: `cd apps/shopper-web && npx ng test --watch=false --browsers=ChromeHeadlessCI && npx ng build`, then `npm run e2e` (recorded 2027-01-02: 512 unit tests, 140 e2e passed).
 - Lint (CI runs both): `cd apps/api && pip install -r requirements-dev.txt && ruff check .`; `cd apps/shopper-web && npm run lint`.
-- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2027-01-01: 311 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
+- Mobile: `cd shopper-mobile && flutter test && flutter analyze` (Flutter 3.41.5, as pinned in CI; recorded 2027-01-02: 338 passed, analyze clean). Signed APK: `shopper-mobile/README.md`, "Release build"; agents never make, read or store the real signing key (the plan's V7).
 - Backups: `docker build -t shopper-backup infra/backup && bash infra/backup/test.sh shopper-backup` (own throwaway servers, about 1 minute; CI job `backup-restore`).
 
 ## Rules that broke things before
 - Never use the `shopper`, `ShoppersDB` or any Neon database. Only the scratch DB `shopper_verify`. The Render deployment keeps its data on Neon; agents and tests never connect to it.
-- Migrations: `002` to `086` are used (`086` is `layers_taken`); the next free number is `087`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
+- Migrations: `002` to `091` are used (`091` is serial numbers); the next free number is `092`. New ones: one `BEGIN; ... COMMIT;`, safe to rerun (12 old ones up to `023` are not), plus a static test `tests/unit/test_migration_0NN.py`.
 - Lock all product rows a request will touch (`services.stock.lock_products`) once, before `lock_levels` and before the first audited insert. An invoice or purchase order is locked before its customer or supplier, and those before products. A tenant-row lock before an audit insert must be `FOR NO KEY UPDATE` (the audit trigger takes an advisory lock).
 - Write `ledger_entries` only through `services/ledger.py` (a unit test checks this), last in the transaction: after products and stock levels. A test shop needs `provision_system_accounts`, or every sale is refused. Migrations 049 to 051 and their API are released together, with the old API stopped (`docs/DEPLOY.md`); a push to `dev` can deploy to Render.
 - An opening due is an invoice or purchase order with `is_opening`: leave it out of every sales, purchase, VAT and Mushak query, but not out of what is owed. Read what is owed through `services/party.py`.
 - `scripts/check_books.py` compares the books with their sources. A change that posts from a new kind of record adds that record there, and its event to `KINDS` in `tests/integration/test_check_books.py`. Never widen its allowance to make a run pass.
 - A route that takes a quantity calls `require_qty` (`services/units.py`): 3 decimals for weighed units (English and Bangla names), whole numbers for others. A sale line costs `line_money(qty, price, decimals)`, with the decimals from the shop's settings (a till order: from the order); the bill's rounding goes to `invoices.rounding` and, in the books, stays inside sales income (`4000`). The value table for API, web and till is `apps/api/tests/unit/line_money.json`.
 - Stock, cost layers and returns are in the product's own unit only. A purchase or sale line given in packs goes through `services/packs.py`; the money comes from the pack price, not from the rounded piece price. The till does the same in `lib/core/money.dart`: never work out money there with plain doubles.
+- A route that moves stock of a product with `has_serials` moves its numbers too, through `services/serials.py`. A till sale may come without numbers (`invoice_lines.serials_missing`); never refuse it for that.
 - asyncpg has no JSONB codec: parse JSONB text with `json.loads`, write with `json.dumps(...)` and `::jsonb`.
 - The API refuses to start without a real `JWT_SECRET_KEY` (32+ chars) unless `TESTING`, nor without `SUPERUSER_USERNAME` and `SUPERUSER_PASSWORD_HASH` (tests get theirs from `tests/conftest.py`). bcrypt stays `<5` (passlib 1.7.4).
 - Tenant comes from the Host (`<tenant>.<PLATFORM_ROOT_DOMAIN>`); `X-Shopper-Tenant` and localhost work only with `ALLOW_TENANT_OVERRIDE=true` (dev).

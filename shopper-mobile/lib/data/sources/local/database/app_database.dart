@@ -29,6 +29,8 @@ class Products extends Table {
   TextColumn get images => text().nullable()(); // JSON string of image URLs
   RealColumn get stockQuantity => real()();
   RealColumn get minStockLevel => real().nullable()();
+  IntColumn get warrantyMonths => integer().nullable()(); // 0 is none, null is not known yet
+  BoolColumn get hasSerials => boolean().withDefault(const Constant(false))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   BoolColumn get isTaxable => boolean().withDefault(const Constant(false))();
   RealColumn get taxRate => real().nullable()();
@@ -116,6 +118,8 @@ class OrderItems extends Table {
   RealColumn get vatRatePct => real().withDefault(const Constant(0.0))();
   RealColumn get vatAmount => real().withDefault(const Constant(0.0))();
   TextColumn get notes => text().nullable()();
+  IntColumn get warrantyMonths => integer().nullable()(); // As the product had it when it was sold
+  TextColumn get serials => text().nullable()(); // One serial number on each line
 
   @override
   Set<Column> get primaryKey => {id};
@@ -179,13 +183,42 @@ class CatalogCategories extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Products, CartItems, Orders, OrderItems, StockAdjustments, TillShifts, TillCustomers, CatalogCategories])
+/// Carts set aside on this phone. The row [currentCart] has no lines: it keeps what was typed at the
+/// checkout for the cart that is open.
+@DataClassName('HeldSaleRow')
+class HeldSales extends Table {
+  TextColumn get id => text()();
+  TextColumn get tenant => text().withDefault(const Constant(''))();
+  TextColumn get branch => text().withDefault(const Constant(''))();
+  TextColumn get username => text().withDefault(const Constant(''))();
+  DateTimeColumn get heldAt => dateTime()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  TextColumn get draft => text().nullable()();
+  TextColumn get lines => text().withDefault(const Constant('[]'))();
+  RealColumn get total => real().withDefault(const Constant(0))();
+  IntColumn get items => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [
+  Products,
+  CartItems,
+  Orders,
+  OrderItems,
+  StockAdjustments,
+  TillShifts,
+  TillCustomers,
+  CatalogCategories,
+  HeldSales,
+])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 19;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -229,9 +262,9 @@ class AppDatabase extends _$AppDatabase {
         // Version 7: Decimal quantities, packs, and who made the sale. The tables are copied, since
         // SQLite cannot change the type of a column.
         // ignore_for_file: experimental_member_use
-        await m.alterTable(TableMigration(products, newColumns: [products.allowDecimal, products.packs, products.variantGroup, products.categoryId]));
+        await m.alterTable(TableMigration(products, newColumns: [products.allowDecimal, products.packs, products.variantGroup, products.categoryId, products.warrantyMonths, products.hasSerials]));
         await m.alterTable(TableMigration(cartItems, newColumns: [cartItems.pack]));
-        await m.alterTable(TableMigration(orderItems, newColumns: [orderItems.pack]));
+        await m.alterTable(TableMigration(orderItems, newColumns: [orderItems.pack, orderItems.warrantyMonths, orderItems.serials]));
         await m.addColumn(orders, orders.soldBy);
       }
       if (from < 8) {
@@ -271,8 +304,19 @@ class AppDatabase extends _$AppDatabase {
       }
       // Version 16: A low-stock level can be a part of a unit. Version 7 copies the table with it already.
       if (from >= 7 && from < 16) {
-        await m.alterTable(TableMigration(products));
+        await m.alterTable(TableMigration(products, newColumns: [products.warrantyMonths, products.hasSerials]));
       }
+      // Version 17: Warranty. Versions 7 and 16 copied the products with it already, and 7 the sale lines.
+      if (from >= 16 && from < 17) {
+        await m.addColumn(products, products.warrantyMonths);
+      }
+      if (from >= 7 && from < 17) {
+        await m.addColumn(orderItems, orderItems.warrantyMonths);
+      }
+      if (from < 18) await m.createTable(heldSales);
+      // Version 19: Serial numbers. The copies of versions 7 and 16 have them already.
+      if (from >= 16 && from < 19) await m.addColumn(products, products.hasSerials);
+      if (from >= 7 && from < 19) await m.addColumn(orderItems, orderItems.serials);
     },
   );
 
@@ -432,10 +476,36 @@ class AppDatabase extends _$AppDatabase {
   Future<void> updateCartItem(CartItemsCompanion cartItem) =>
       update(cartItems).replace(cartItem);
 
-  Future<void> deleteCartItem(String id) =>
-      (delete(cartItems)..where((tbl) => tbl.id.equals(id))).go();
+  Future<void> deleteCartItem(String id) => transaction(() async {
+        await (delete(cartItems)..where((tbl) => tbl.id.equals(id))).go();
+        if ((await getAllCartItems()).isEmpty) await deleteHeld(currentCart);
+      });
 
-  Future<void> clearCart() => delete(cartItems).go();
+  Future<void> clearCart() => transaction(() async {
+        await delete(cartItems).go();
+        await deleteHeld(currentCart);
+      });
+
+  /// The id of the row with what was typed at the checkout for the open cart.
+  static const currentCart = 'cart';
+
+  Future<HeldSaleRow?> heldById(String id) =>
+      (select(heldSales)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<void> saveHeld(HeldSalesCompanion row) => into(heldSales).insertOnConflictUpdate(row);
+
+  Future<void> deleteHeld(String id) => (delete(heldSales)..where((t) => t.id.equals(id))).go();
+
+  /// The carts this user set aside in this branch, the newest first.
+  Stream<List<HeldSaleRow>> watchHeld({required String tenant, required String branch, required String username}) =>
+      (select(heldSales)
+            ..where((t) =>
+                t.id.equals(currentCart).not() &
+                t.tenant.equals(tenant) &
+                t.username.equals(username) &
+                (branch.isEmpty ? const Constant(true) : t.branch.isIn([branch, ''])))
+            ..orderBy([(t) => OrderingTerm.desc(t.heldAt)]))
+          .watch();
 
   // Order operations
   Future<List<Order>> getAllOrders() => select(orders).get();
@@ -532,6 +602,7 @@ class AppDatabase extends _$AppDatabase {
   Future<void> clearTenantData({bool keepUnsyncedAdjustments = false}) async {
     await transaction(() async {
       await clearCart();
+      await delete(heldSales).go();
       await delete(orderItems).go();
       await clearOrders();
       await clearProducts();

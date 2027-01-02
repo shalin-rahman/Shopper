@@ -2,6 +2,7 @@ import { Component, ElementRef, ViewChild, OnDestroy, OnInit, computed, inject, 
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { Subscription, finalize, map } from 'rxjs';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { environment } from '../../../environments/environment';
@@ -12,6 +13,7 @@ import { isManager } from '../../core/nav/nav-items';
 import { TenantSettingsStore } from '../../core/tenant/tenant-settings.store';
 import { CustomField, CustomFieldsComponent, customFields, readCustomFields } from '../../shared/components/custom-fields.component';
 import { OpeningDueComponent } from '../../shared/components/opening-due.component';
+import { DueReminderComponent } from '../../shared/components/due-reminder.component';
 import { PartyStatementComponent } from '../../shared/components/party-statement.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
@@ -43,7 +45,7 @@ function creditChoice(row: any): CreditChoice {
 @Component({
   selector: 'app-customers-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent, BankAccountPickerComponent, EntryActionsComponent, PickerComponent, ListSearchComponent, ListPagerComponent],
+  imports: [CommonModule, DueReminderComponent, FormsModule, TranslocoModule, ShopperDataGridComponent, ShopperButtonComponent, TaxNumbersComponent, CustomFieldsComponent, PartyStatementComponent, OpeningDueComponent, BankAccountPickerComponent, EntryActionsComponent, PickerComponent, ListSearchComponent, ListPagerComponent],
   template: `
     <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -251,6 +253,7 @@ function creditChoice(row: any): CreditChoice {
               @switch (col.key) {
                 @case ('total_due') {
                   <span class="whitespace-nowrap font-black">{{ due(row) }}</span>
+                  <app-due-reminder [phone]="row.phone" [name]="label(row)" [due]="row.total_due" />
                 }
                 @case ('oldest_due_date') {
                   <span class="whitespace-nowrap">{{ day(row.oldest_due_date) }}</span>
@@ -332,6 +335,7 @@ function creditChoice(row: any): CreditChoice {
 })
 export class CustomersPageComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly i18n = inject(TranslocoService);
   private readonly auth = inject(AuthService);
   private readonly locale = inject(LocaleService);
@@ -448,6 +452,8 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    // The dues report links here with the customer to find.
+    this.list.q = this.route?.snapshot.queryParamMap.get('q') ?? '';
     this.loadAll();
   }
 
@@ -527,6 +533,10 @@ export class CustomersPageComponent implements OnInit, OnDestroy {
     this.panel.set(null);
     this.notice.set({ text: this.i18n.translate('party.openingSaved'), error: false });
     this.loadAll();
+  }
+
+  label(row: PartyRow): string {
+    return (this.locale.activeLang() === 'bn' && row.name_bn) || row.name_en;
   }
 
   due(row: PartyRow): string {

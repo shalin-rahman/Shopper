@@ -9,7 +9,7 @@ import io
 
 import asyncpg
 import qrcode
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from reportlab.pdfgen import canvas
 from reportlab.lib.enums import TA_CENTER
@@ -22,7 +22,7 @@ from core.clock import shop_today
 from core.storefront_url import tenant_storefront_url
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AdminDep, BranchDep, ManagerDep, SettingsDep, StaffDep
-from services import voids
+from services import bangla_qr, voids
 from services.buyer import buyer_on_paper, number_line, refuse_opening
 from services.checkout_link import new_checkout_link
 from services.invoice_lines import _earlier_refund, _insert_refund, _read_invoice
@@ -249,22 +249,46 @@ async def get_invoice_qr(
     _, _, path = new_checkout_link(
         ctx.tenant_id, id, settings.jwt_secret_key, timedelta(days=settings.printed_checkout_link_days)
     )
-    qr_payload = f"{base_url.rstrip('/')}{path}"
+    return _qr_png(f"{base_url.rstrip('/')}{path}")
 
+
+def _qr_png(text: str) -> Response:
     qr = qrcode.QRCode(
         version=1,
         error_correction=qrcode.constants.ERROR_CORRECT_L,
         box_size=10,
         border=4,
     )
-    qr.add_data(qr_payload)
+    qr.add_data(text)
     qr.make(fit=True)
 
     img = qr.make_image(fill_color="black", back_color="white")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
-    
     return Response(content=buf.getvalue(), media_type="image/png")
+
+
+@router.get(
+    "/{id}/bangla-qr",
+    responses={200: {"content": {"image/png": {}}}, 204: {"description": "The shop has no Bangla QR, or nothing is due"}},
+)
+async def get_invoice_bangla_qr(
+    ctx: TenantCtxDep, id: UUID, _auth: StaffDep, branch: BranchDep,
+    amount: Decimal | None = Query(default=None, gt=0, max_digits=18, decimal_places=2),
+):
+    """The shop's Bangla QR with what is due, or with a smaller `amount`. Staff confirm the payment themselves."""
+    async with ctx.transaction() as conn:
+        await _check_payable(conn, branch, id)
+        row = await conn.fetchrow(
+            """
+            SELECT i.balance_due, s.bangla_qr FROM tenant_data.invoices i
+            JOIN platform.tenant_settings s ON s.tenant_id = i.tenant_id WHERE i.id = $1
+            """, id,
+        )
+    due = round(row["balance_due"], 2) if row else Decimal(0)
+    if due <= 0 or not row["bangla_qr"]:
+        return Response(status_code=204)
+    return _qr_png(bangla_qr.with_amount(row["bangla_qr"], min(amount or due, due)))
 
 
 @router.get("/{id}/mushak", responses={200: {"content": {"application/pdf": {}}}})

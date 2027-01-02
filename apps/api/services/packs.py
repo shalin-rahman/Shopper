@@ -45,7 +45,7 @@ def check_count(pack_qty: Decimal) -> None:
 
 async def find_pack(conn, product_id: UUID, pack_id: UUID):
     pack = await conn.fetchrow(
-        "SELECT id, factor, is_active FROM tenant_data.product_packs WHERE id = $1 AND product_id = $2",
+        "SELECT id, factor, is_active, name_en, name_bn FROM tenant_data.product_packs WHERE id = $1 AND product_id = $2",
         pack_id, product_id,
     )
     if not pack:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 import io
 import asyncpg
@@ -15,7 +15,7 @@ from core.modules import require_module
 from core.clock import SHOP_TZ, shop_today
 from core.tenant_context import TenantCtxDep
 from core.dependencies import AccountantDep, AdminDep, BranchChoice, BranchDep, ManagerDep, limited_staff_uid
-from services import voids
+from services import serials, voids
 from services.ledger import EQUITY, INVENTORY, PAYABLE, STOCK_LOSS, money_account_for, post_receipt, post_stock
 from services.packs import check_line, find_pack, piece_price, require_active
 from services.payment_settlement import request_id_used
@@ -26,6 +26,10 @@ from services.stock import (
 from services.units import QTY_LIMIT, format_qty, line_money, require_qty, shop_rounding
 
 router = APIRouter(prefix="/v1/tenant/inventory", tags=["inventory"], dependencies=[require_module("inventory")])
+
+
+# The pieces' serial numbers, for a product marked as having them.
+SerialList = Annotated[list[str] | None, Field(max_length=1000)]
 
 
 class StockReceiveRequest(BaseModel):
@@ -45,6 +49,7 @@ class StockReceiveRequest(BaseModel):
     reason_code: str | None = None
     batch_no: str | None = Field(default=None, max_length=64)
     expiry_date: date | None = None
+    serials: SerialList = None
     # The same id on a retry, so the change counts once.
     request_id: UUID | None = None
 
@@ -84,6 +89,7 @@ class StockAdjustRequest(BaseModel):
     type: Literal["out", "damage", "return_out", "gift_out", "expired"] = "damage"
     notes: str | None = None
     reason_code: str | None = None
+    serials: SerialList = None
     # The same id on a retry, so the change counts once.
     request_id: UUID | None = None
 
@@ -97,6 +103,7 @@ class StockTransferRequest(BaseModel):
     # None means the main branch.
     from_branch_id: UUID | None = None
     notes: str | None = None
+    serials: SerialList = None
     # The same id on a retry, so the change counts once.
     request_id: UUID | None = None
 
@@ -167,6 +174,13 @@ def _default_cost(product) -> Decimal | None:
     return product["wac_cost"] or product["buy_price"] or None
 
 
+def _serials_of(product, qty: Decimal, given: list[str] | None) -> list[str]:
+    numbers = serials.clean(given)
+    serials.require_marked(product["has_serials"], numbers)
+    serials.require_at_most(qty, numbers)
+    return numbers
+
+
 @router.post("/receive", status_code=201)
 async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: ManagerDep, branch: BranchDep):
     """
@@ -175,7 +189,7 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
     async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            "SELECT id, unit, wac_cost, buy_price FROM tenant_data.products"
+            "SELECT id, unit, has_serials, wac_cost, buy_price FROM tenant_data.products"
             f" WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
             body.sku.strip(),
             body.request_id,
@@ -200,6 +214,7 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
         if pack:
             require_active(pack)
         require_qty(product["unit"], qty)
+        numbers = _serials_of(product, qty, body.serials)
         if unit_cost is None:
             unit_cost = _default_cost(product)
             if unit_cost is None:
@@ -227,6 +242,7 @@ async def stock_receive(ctx: TenantCtxDep, body: StockReceiveRequest, auth: Mana
                 "UPDATE tenant_data.cost_layers SET batch_no = $2, expiry_date = $3 WHERE transaction_id = $1",
                 tx["id"], (body.batch_no or "").strip() or None, body.expiry_date,
             )
+        await serials.add(conn, ctx, branch_id, product["id"], numbers, kind="received", tx_id=tx["id"])
         sku = body.sku.strip()
         if order:
             await post_receipt(
@@ -297,7 +313,7 @@ async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, auth: Manage
     async with request_id_conflicts(), ctx.transaction() as conn:
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
-            f"SELECT id, unit FROM tenant_data.products WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
+            f"SELECT id, unit, has_serials FROM tenant_data.products WHERE sku = $1 AND {_active_or_repeat(2)} FOR UPDATE",
             body.sku.strip(),
             body.request_id,
         )
@@ -311,12 +327,16 @@ async def stock_adjust(ctx: TenantCtxDep, body: StockAdjustRequest, auth: Manage
         if earlier:
             return {"id": earlier["id"], "type": body.type, "status": "recorded"}
         require_qty(product["unit"], body.qty)
+        numbers = _serials_of(product, body.qty, body.serials)
+        await lock_levels(conn, branch_id, [product["id"]])
+        gone = await serials.take(conn, branch_id, product["id"], numbers)
 
         # Raises 409 if the branch holds less than qty.
         tx = await record_movement(
             conn, ctx, branch_id, product["id"], "out", body.qty,
-            "manual", None, body.notes, reason_code=reason, request_id=body.request_id,
+            "manual", None, body.notes, reason_code=reason, request_id=body.request_id, numbered=len(gone),
         )
+        await serials.log(conn, ctx, gone, "written_off", tx_id=tx["id"])
         await post_stock(conn, ctx, tx, STOCK_LOSS, f"{body.sku.strip()}: {reason}", created_by=auth["uid"])
         return {"id": tx["id"], "type": body.type, "status": "recorded"}
 
@@ -330,7 +350,7 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
         # The one product row, locked before any stock row, as lock_products does.
         product = await conn.fetchrow(
             f"""
-            SELECT id, unit FROM tenant_data.products
+            SELECT id, unit, has_serials FROM tenant_data.products
             WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR sku = $2) AND {_active_or_repeat(3)}
             FOR UPDATE
             """,
@@ -362,6 +382,7 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
                 raise request_id_used()
             return {"id": earlier["id"], "mushak_form": "6.5", "status": "recorded"}
         require_qty(product["unit"], body.qty)
+        numbers = _serials_of(product, body.qty, body.serials)
 
         # Lock both branches' rows in branch order so two opposite transfers cannot deadlock.
         levels = {}
@@ -371,14 +392,17 @@ async def create_stock_transfer(ctx: TenantCtxDep, body: StockTransferRequest, a
             raise HTTPException(status_code=409, detail="Insufficient stock at the source branch")
 
         notes = body.notes or "Branch transfer"
+        moved = await serials.take(conn, from_id, product["id"], numbers, move_to=to_id)
         sent = await record_movement(
             conn, ctx, from_id, product["id"], "transfer_out", body.qty,
-            "transfer", None, notes, reason_code="branch_transfer", request_id=body.request_id,
+            "transfer", None, notes, reason_code="branch_transfer", request_id=body.request_id, numbered=len(moved),
         )
-        await record_movement(
+        arrived = await record_movement(
             conn, ctx, to_id, product["id"], "transfer_in", body.qty,
             "transfer", sent["id"], notes, reason_code="branch_transfer",
         )
+        await serials.log(conn, ctx, moved, "moved_out", branch_id=from_id, tx_id=sent["id"])
+        await serials.log(conn, ctx, moved, "moved_in", branch_id=to_id, tx_id=arrived["id"])
         return {"id": sent["id"], "mushak_form": "6.5", "status": "recorded"}
 
 @router.get("/transfer/{tx_id}/mushak-6-5", responses={200: {"content": {"application/pdf": {}}}})
@@ -440,7 +464,7 @@ async def get_mushak_6_5_pdf(ctx: TenantCtxDep, tx_id: UUID, _auth: AccountantDe
     return Response(content=buf.getvalue(), media_type="application/pdf")
 
 _HISTORY = """
-    SELECT tx.*, p.sku, p.name_en, p.name_bn, v.full_name AS voided_by_name
+    SELECT tx.*, p.sku, p.name_en, p.name_bn, p.has_serials, v.full_name AS voided_by_name
     FROM tenant_data.stock_transactions tx
     JOIN tenant_data.products p ON tx.product_id = p.id
     LEFT JOIN tenant_data.staff v ON v.id = tx.voided_by
@@ -463,6 +487,8 @@ class StockChangeEdit(voids.VoidRequest):
     # Only for goods that came in.
     unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
     notes: str | None = Field(default=None, max_length=500)
+    # None keeps the numbers of the change being corrected.
+    serials: SerialList = None
 
 
 def _keeps_layers(old, body: StockChangeEdit) -> bool:
@@ -476,6 +502,7 @@ async def _undo_change(conn, ctx, old, keep_layers: bool) -> None:
         raise HTTPException(status_code=409, detail="Only a stock change made by hand can be edited")
     if old["transaction_type"] == "out":
         await change_stock(conn, ctx, old["branch_id"], old["product_id"], old["quantity"])
+        await serials.undo_movement(conn, ctx, old["id"])
         if keep_layers:
             return
         if old["layers_taken"] is not None:
@@ -501,6 +528,8 @@ async def _undo_change(conn, ctx, old, keep_layers: bool) -> None:
         if untouched is None:
             raise HTTPException(status_code=409, detail="Some of these goods have already left stock")
         await change_stock(conn, ctx, old["branch_id"], old["product_id"], -old["quantity"])
+        await serials.undo_movement(conn, ctx, old["id"])
+        await serials.check_left(conn, old["branch_id"], old["product_id"])
     await conn.execute(
         """
         UPDATE tenant_data.products p SET wac_cost = s.value / s.stock
@@ -516,8 +545,12 @@ async def _save_change(conn, ctx, old, body: StockChangeEdit, auth) -> UUID:
     """The corrected movement and its journal, dated like the old one."""
     values = voids.given(body, old, "notes")
     qty = old["quantity"] if body.qty is None else body.qty
-    product = await conn.fetchrow("SELECT sku, unit FROM tenant_data.products WHERE id = $1", old["product_id"])
+    product = await conn.fetchrow("SELECT sku, unit, has_serials FROM tenant_data.products WHERE id = $1", old["product_id"])
     require_qty(product["unit"], qty)
+    given = body.serials
+    if given is None and product["has_serials"]:
+        given = await serials.undone(conn, old["id"])
+    numbers = _serials_of(product, qty, given)
     inward = old["transaction_type"] == "in"
     ref_type = "stock_in" if inward else "stock_out"
     day = await voids.old_date(conn, ref_type, old["id"])
@@ -549,11 +582,15 @@ async def _save_change(conn, ctx, old, body: StockChangeEdit, auth) -> UUID:
     if keep_layers:
         # Migration 085: this movement takes nothing from the cost layers.
         await conn.execute("SELECT set_config('shopper.keep_layers', 'on', true)")
+    gone = [] if inward else await serials.take(conn, old["branch_id"], old["product_id"], numbers)
     tx = await record_movement(
         conn, ctx, old["branch_id"], old["product_id"], old["transaction_type"], qty, "manual", None,
         values["notes"] or None, unit_cost=unit_cost, reason_code=old["reason_code"], paid_by=by,
-        paid_amount=paid if by == "cash" else None,
+        paid_amount=paid if by == "cash" else None, numbered=len(gone),
     )
+    if inward:
+        await serials.add(conn, ctx, old["branch_id"], old["product_id"], numbers, kind="received", tx_id=tx["id"])
+    await serials.log(conn, ctx, gone, "written_off", tx_id=tx["id"])
     if keep_layers:
         await conn.execute("SELECT set_config('shopper.keep_layers', 'off', true)")
         await conn.execute(
@@ -810,10 +847,19 @@ async def approve_count(ctx: TenantCtxDep, count_id: UUID, auth: ManagerDep, bra
                         status_code=422,
                         detail=f"{product['sku']}: no average cost or buy price. Set its buy price first.",
                     )
-            movements.append((product["sku"], await record_movement(
-                conn, ctx, count["branch_id"], product["id"], "in" if difference > 0 else "out",
-                abs(difference), "stock_count", count_id, None, unit_cost=unit_cost, reason_code="count",
-            )))
+            try:
+                movement = await record_movement(
+                    conn, ctx, count["branch_id"], product["id"], "in" if difference > 0 else "out",
+                    abs(difference), "stock_count", count_id, None, unit_cost=unit_cost, reason_code="count",
+                )
+            except HTTPException as error:
+                if error.detail != serials.NUMBERS_NEEDED:
+                    raise
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"{product['sku']}: cancel this count, write off the missing serial numbers, then count again.",
+                )
+            movements.append((product["sku"], movement))
         for sku, movement in movements:
             await post_stock(
                 conn, ctx, movement, STOCK_LOSS, f"{sku}: stock count", created_by=auth["uid"]

@@ -22,6 +22,7 @@ const PRODUCTS = [
       id: 'p2', sku: 'SOAP', name_en: 'Soap', name_bn: 'সাবান', unit: 'pcs', sell_price: '10.00', vat_rate_pct: null,
       barcode: '222', packs: [{ id: 'k1', name_en: 'box', name_bn: 'বাক্স', factor: '24', sell_price: '230.00', barcode: '333' }],
     },
+    { id: 'p3', sku: 'PHONE', name_en: 'Phone', unit: 'pcs', sell_price: '9000', vat_rate_pct: null, barcode: '444', packs: [], has_serials: true },
 ];
 const RAHIM = { id: 'c1', code: 'C1', name_en: 'Rahim', delivery_address: 'Old bazar' };
 
@@ -90,6 +91,20 @@ describe('InvoiceFormComponent', () => {
     expect(sent.delivery_address).toBeUndefined();
   });
 
+  it('saves the bill as a quotation instead of a sale', () => {
+    let quoted = 0;
+    form.quoted.subscribe(() => quoted++);
+    scan('111');
+    form.chooseCustomer(RAHIM);
+    form.submit(false, true);
+    const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/quotations'));
+    expect(req.request.body).toEqual(jasmine.objectContaining({ customer_id: 'c1', request_id: jasmine.any(String) }));
+    expect(req.request.body.lines.length).toBe(1);
+    req.flush({ id: 'q1' });
+    expect(api.create).not.toHaveBeenCalled();
+    expect([quoted, form.saving()]).toEqual([1, false]);
+  });
+
   it('adds a scanned product, and counts a second scan on the same line', () => {
     scan('111');
     scan('111');
@@ -153,6 +168,29 @@ describe('InvoiceFormComponent', () => {
       ],
     });
     expect(created).toEqual([{ invoice: jasmine.objectContaining({ id: 'a1' }), sell: false }]);
+  });
+
+  it('sends the numbers of a product that has them, but none with a quotation', () => {
+    scan('444');
+    form.chooseCustomer(RAHIM);
+    form.lines[0].serials = ['A1'];
+    form.submit(false);
+    expect(api.create.calls.mostRecent().args[0].lines[0]).toEqual(jasmine.objectContaining({ product_id: 'p3', serials: ['A1'] }));
+    form.submit(false, true);
+    const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/quotations'));
+    expect('serials' in req.request.body.lines[0]).toBeFalse();
+  });
+
+  it('shows the numbers box for a replaced line whose numbers are missing, even if the product is no longer listed', () => {
+    const line = { description: 'Phone', qty: '1', unit_price: '9000', vat_rate_pct: '0', vat_amount: '0', line_total: '9000' };
+    const old = {
+      id: 'a9', lines: [
+        { ...line, product_id: 'gone', has_serials: true },
+        { ...line, product_id: 'p3', has_serials: true, serials: ['A1'] },
+      ],
+    };
+    (form as any).copy(old, [PRODUCTS[2]]);
+    expect(form.lines.map((l) => [l.product?.has_serials, l.serials])).toEqual([[true, []], [true, ['A1']]]);
   });
 
   it('asks to go on to the payment for a counter sale', () => {

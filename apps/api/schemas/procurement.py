@@ -153,6 +153,7 @@ class ReceiveLine(BaseModel):
     vat_amount: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     batch_no: str | None = Field(default=None, max_length=64)
     expiry_date: date | None = None
+    serials: list[str] | None = Field(default=None, max_length=1000)
 
 class POReceive(BaseModel):
     """The supplier's invoice. Without lines, everything that has not arrived yet arrives now."""

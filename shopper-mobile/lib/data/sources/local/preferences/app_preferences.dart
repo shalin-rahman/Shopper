@@ -20,9 +20,10 @@ class AppPreferences {
   static const String _tillCustomersKey = 'till_customers';
   static const String _discountLimitKey = 'cashier_discount_limit_pct';
   static const String _buyerNumberFromKey = 'buyer_number_from';
+  static const String _banglaQrKey = 'bangla_qr';
   static const String _catalogTimeKey = 'catalog_time';
-  // A new name makes the next download a whole one: needed when products get a field (2: low-stock level).
-  static const String _catalogSinceKey = 'catalog_since_2';
+  // A new name makes the next download a whole one: needed when products get a field (4: serial numbers).
+  static const String _catalogSinceKey = 'catalog_since_4';
   static const String _catalogSinceBranchKey = 'catalog_since_branch';
   static const String _catalogNoteHoursKey = 'catalog_note_hours';
   static const String _catalogWarnHoursKey = 'catalog_warn_hours';
@@ -149,6 +150,13 @@ class AppPreferences {
     await _sharedPreferences.setDouble(_discountLimitKey, percent);
   }
 
+  /// The text inside the shop's own Bangla QR; empty when it has none.
+  Future<String> getBanglaQr() async => _sharedPreferences.getString(_banglaQrKey) ?? '';
+
+  Future<void> setBanglaQr(String text) async {
+    await _sharedPreferences.setString(_banglaQrKey, text);
+  }
+
   Future<double?> getBuyerNumberFrom() async => _sharedPreferences.getDouble(_buyerNumberFromKey);
 
   Future<void> setBuyerNumberFrom(double total) async {
@@ -234,6 +242,7 @@ class AppPreferences {
     await _sharedPreferences.remove(_tillCustomersKey);
     await _sharedPreferences.remove(_discountLimitKey);
     await _sharedPreferences.remove(_buyerNumberFromKey);
+    await _sharedPreferences.remove(_banglaQrKey);
     await _sharedPreferences.remove(_catalogTimeKey);
     await _sharedPreferences.remove(_catalogNoteHoursKey);
     await _sharedPreferences.remove(_catalogWarnHoursKey);

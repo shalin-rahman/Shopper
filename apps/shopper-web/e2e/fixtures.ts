@@ -343,6 +343,13 @@ export const test = base.extend<Fixtures>({
       if (pathname.endsWith('/v1/tenant/reports/vat-register')) {
         return route.fulfill({ json: { total_taxable_value: '1000000.00', total_vat_amount: '150000.00', lines: [] } });
       }
+      if (/\/v1\/tenant\/serials(\/missing|\/unnumbered)?$/.test(pathname)) {
+        return route.fulfill({ json: { items: [], has_more: false } });
+      }
+      if (pathname.endsWith('/v1/tenant/vat-deductions')) {
+        const totals = { total_value: '0', total_vat: '0', total_deducted: '0', waiting: 0 };
+        return route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 50, totals } });
+      }
       if (pathname.endsWith('/v1/tenant/customers') && req.method() === 'GET') {
         return route.fulfill({ json: CUSTOMERS });
       }

@@ -6,6 +6,7 @@ import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { Subscription } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { DueReminderComponent } from '../../shared/components/due-reminder.component';
 import { ShopperButtonComponent } from '../../shared/components/shopper-button.component';
 import { ShopperDataGridComponent } from '../../shared/components/shopper-data-grid.component';
 import { saveBlob } from './save-blob';
@@ -15,6 +16,7 @@ interface DueRow {
   name?: string;
   name_bn?: string | null;
   phone?: string | null;
+  total?: string;
 }
 
 /** What customers owe today, by how old the invoices are. */
@@ -22,7 +24,7 @@ interface DueRow {
   selector: 'app-due-ages',
   standalone: true,
   imports: [
-    DecimalPipe, RouterLink, TranslocoModule, ShopperButtonComponent, ShopperDataGridComponent,
+    DecimalPipe, DueReminderComponent, RouterLink, TranslocoModule, ShopperButtonComponent, ShopperDataGridComponent,
   ],
   template: `
     <div class="mb-4 flex flex-wrap items-end gap-4">
@@ -43,8 +45,9 @@ interface DueRow {
           @if (col.key !== 'name') {
             <span class="whitespace-nowrap" [class.font-black]="!row.customer_id">{{ row[col.key] | number: '1.2-2' }}</span>
           } @else if (row.customer_id) {
-            <a [routerLink]="['/customers', row.customer_id]" class="font-bold text-shopper-primary underline">{{ label(row) }}</a>
+            <a routerLink="/customers" [queryParams]="{ q: row.phone || row.name }" class="font-bold text-shopper-primary underline">{{ label(row) }}</a>
             <span class="block text-xs text-shopper-muted">{{ row.phone }}</span>
+            <app-due-reminder [phone]="row.phone" [name]="label(row)" [due]="row.total" />
           } @else {
             <span class="font-black">{{ 'reports.sales.total' | transloco }}</span>
           }

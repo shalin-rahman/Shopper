@@ -27,6 +27,8 @@ import '../../domain/usecases/cart/get_cart_usecase.dart';
 import '../../domain/usecases/cart/update_cart_item_usecase.dart';
 import '../../domain/usecases/cart/remove_from_cart_usecase.dart';
 import '../../domain/usecases/cart/clear_cart_usecase.dart';
+import '../../domain/usecases/cart/hold_cart_usecase.dart';
+import '../../domain/usecases/cart/restore_held_usecase.dart';
 import '../../domain/usecases/orders/create_order_usecase.dart';
 import '../../domain/usecases/orders/get_orders_usecase.dart';
 import '../../domain/usecases/orders/sync_orders_usecase.dart';
@@ -156,6 +158,8 @@ Future<void> setupDependencyInjection() async {
   getIt.registerLazySingleton<ClearCartUseCase>(
     () => ClearCartUseCase(getIt<CartRepository>()),
   );
+  getIt.registerLazySingleton<HoldCartUseCase>(() => HoldCartUseCase(getIt<CartRepository>()));
+  getIt.registerLazySingleton<RestoreHeldUseCase>(() => RestoreHeldUseCase(getIt<CartRepository>()));
 
   // Orders
   getIt.registerLazySingleton<CreateOrderUseCase>(
@@ -208,6 +212,8 @@ Future<void> setupDependencyInjection() async {
       changePackUseCase: getIt<ChangePackUseCase>(),
       removeFromCartUseCase: getIt<RemoveFromCartUseCase>(),
       clearCartUseCase: getIt<ClearCartUseCase>(),
+      holdCartUseCase: getIt<HoldCartUseCase>(),
+      restoreHeldUseCase: getIt<RestoreHeldUseCase>(),
     ),
   );
 

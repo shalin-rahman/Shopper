@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:mobile_scanner/mobile_scanner.dart' show BarcodeCapture;
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/bloc/cart/cart_bloc.dart';
@@ -182,7 +182,7 @@ class _ScanScreenState extends State<ScanScreen> {
           Text(l10n.scanHint, style: kBodySmall),
           const SizedBox(height: kSpacing12),
           if (widget.camera) ...[
-            SizedBox(height: 240, child: MobileScanner(onDetect: _onDetect)),
+            SizedBox(height: 240, child: ScanCamera(onDetect: _onDetect)),
             const SizedBox(height: kSpacing12),
           ],
           // A USB or Bluetooth scanner types into this field and presses Enter.

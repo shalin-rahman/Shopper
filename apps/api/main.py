@@ -108,6 +108,9 @@ from routers.settings import router as settings_router
 from routers.storefront import router as storefront_router
 from routers.orders import public_router as order_requests_router
 from routers.orders import router as orders_router
+from routers.quotations import router as quotations_router
+from routers.serials import router as serials_router
+from routers.vat_deductions import router as vat_deductions_router
 from routers.inventory import router as inventory_router
 from routers.suppliers import router as suppliers_router
 from routers.registration import router as registration_router
@@ -198,7 +201,7 @@ app.add_middleware(
     allow_credentials=_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Total-Count"],
+    expose_headers=["X-Total-Count", "Content-Disposition"],
 )
 
 
@@ -316,6 +319,9 @@ app.include_router(customers_router)
 app.include_router(storefront_router)
 app.include_router(order_requests_router)
 app.include_router(orders_router)
+app.include_router(quotations_router)
+app.include_router(vat_deductions_router)
+app.include_router(serials_router)
 # Payment session endpoint added below in payments_router
 app.include_router(invoices_router)
 app.include_router(invoice_returns_router)

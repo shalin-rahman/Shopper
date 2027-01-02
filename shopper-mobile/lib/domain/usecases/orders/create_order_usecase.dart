@@ -17,6 +17,9 @@ class CreateOrderParams extends Equatable {
   final String paymentMethod;
   final double amountPaid;
 
+  /// The serial numbers of a line, by the id of its cart item.
+  final Map<String, List<String>> serials;
+
   const CreateOrderParams({
     required this.cart,
     this.customerId,
@@ -26,6 +29,7 @@ class CreateOrderParams extends Equatable {
     this.notes,
     this.paymentMethod = 'cash',
     this.amountPaid = 0,
+    this.serials = const {},
   });
 
   /// Validates the create order parameters
@@ -66,7 +70,7 @@ class CreateOrderParams extends Equatable {
   }
 
   @override
-  List<Object?> get props => [cart, customerName, customerPhone, notes, paymentMethod, amountPaid, customerId, newCustomer];
+  List<Object?> get props => [cart, customerName, customerPhone, notes, paymentMethod, amountPaid, customerId, newCustomer, serials];
 }
 
 class CreateOrderUseCase implements UseCase<Order, CreateOrderParams> {
@@ -91,6 +95,7 @@ class CreateOrderUseCase implements UseCase<Order, CreateOrderParams> {
       notes: params.notes,
       paymentMethod: params.paymentMethod,
       amountPaid: params.amountPaid,
+      serials: params.serials,
     );
   }
 }

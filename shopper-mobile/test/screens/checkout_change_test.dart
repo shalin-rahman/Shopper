@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -226,6 +229,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(l10n.buyerNumberBody('৳500')), findsOneWidget);
     verifyNever(() => orders.add(any()));
+  });
+
+  testWidgets('the shop QR shows for a payment by app with what is being paid, in Bangla', (tester) async {
+    final table = jsonDecode(File('../apps/api/tests/unit/bangla_qr.json').readAsStringSync()) as Map<String, dynamic>;
+    final text = (table['good'] as List).first['text'] as String;
+    SharedPreferences.setMockInitialValues({'bangla_qr': text});
+    getIt.registerSingleton<AppPreferences>(
+      AppPreferences(await SharedPreferences.getInstance(), const FlutterSecureStorage()),
+    );
+    addTearDown(() => getIt.unregister<AppPreferences>());
+    final l10n = await pump(tester, const CheckoutScreen(), lang: 'bn');
+    final qr = find.byKey(const Key('bangla-qr'));
+    expect(qr, findsNothing);
+
+    await tester.tap(find.text(l10n.payBkash));
+    await tester.pump();
+    expect(qr, findsOneWidget);
+    expect(find.text(l10n.banglaQrHint), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    for (final method in [l10n.payCard, l10n.payCredit]) {
+      await tester.tap(find.text(method));
+      await tester.pump();
+      expect(qr, findsNothing);
+    }
+    await tester.tap(find.text(l10n.payNagad));
+    await tester.pump();
+    await tester.enterText(find.descendant(of: money, matching: find.byType(TextFormField)), '0');
+    await tester.pump();
+    expect(qr, findsNothing);
   });
 
   testWidgets('credit does not ask and collects 0', (tester) async {

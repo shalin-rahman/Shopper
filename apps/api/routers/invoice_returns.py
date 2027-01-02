@@ -22,6 +22,7 @@ from services.invoice_lines import (
 )
 from services.ledger import post_sale
 from services.payment_settlement import refund_due, request_id_used
+from services import serials
 from services.stock import lock_products, request_id_conflicts, same_qty
 from services.units import require_qty
 
@@ -300,6 +301,14 @@ async def create_sales_return(ctx: TenantCtxDep, body: SalesReturnCreate, _auth:
                 branch_id=invoice.get("branch_id"),
             )
 
+        back: dict[UUID, Decimal] = {}
+        for allocation in allocations:
+            line_id = allocation["invoice_line_id"]
+            back[line_id] = back.get(line_id, Decimal("0")) + allocation["qty"]
+        await serials.give_back(
+            conn, ctx, back, {i: line_terms[i]["qty"] - returned_by_line[i] for i in back},
+            serials.clean(n for item in body.items for n in item.serials or []),
+        )
         await _write_credit_note_vat_lines(conn, ctx, note_no, invoice, allocations, vat_after_discount)
         await post_sale(
             conn, ctx, ref_type="credit_note", ref_id=cn_row["id"], total=total_adjustment, vat=total_vat,

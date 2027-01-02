@@ -62,6 +62,8 @@
     "accounting": "Accounting",
     "expenses": "Expenses",
     "suppliers": "Suppliers",
+    "serials": "Serial numbers",
+    "vatDeductions": "VAT kept back",
     "invoices": "Invoices",
     "inventory": "Inventory",
     "procurement": "Procurement",
@@ -71,6 +73,7 @@
     "branches": "Branches",
     "reports": "Reports",
     "settings": "Settings",
+    "quotations": "Quotations",
     "orders": "Orders"
   },
   "footer": {
@@ -85,6 +88,13 @@
     "refresh": "Refresh service health status"
   },
   "settings": {
+    "export": {
+      "title": "Your shop's data",
+      "hint": "Download everything your shop has in Shopper: products, customers, sales, purchases, stock, accounts and receipt photos. It is a ZIP file with a table for each, which opens in Excel. Passwords and payment gateway keys are not in it. It holds your customers' names and dues, so keep it safe.",
+      "button": "Download all data",
+      "failed": "Could not make the download. Try again.",
+      "busy": "A download is already being made. Wait a minute and try again."
+    },
     "terms": {
       "title": "Terms and privacy",
       "text": "Please read both pages and agree to them for your shop. Until then your shop works as before, and the platform owner does not see its monthly sales total.",
@@ -208,12 +218,15 @@
       "bank_routing_no": "Routing number",
       "pay_bkash_no": "bKash number",
       "pay_nagad_no": "Nagad number",
-      "pay_rocket_no": "Rocket number"
+      "pay_rocket_no": "Rocket number",
+      "bangla_qr": "Bangla QR text"
     },
+    "banglaQrHint": "Scan your shop's own Bangla QR with any QR scanner app and paste the text it shows. The till and the payment form then show the QR with the amount already in it. Leave it empty to turn this off.",
     "discountLimit": "Cashier discount limit (%)",
     "catalogNoteHours": "Show the time of the prices after (hours)",
     "catalogWarnHours": "Warn after (hours)",
     "catalogRange": "The hours must be whole numbers from 1 to 720, and the first less than the second",
+    "quotationDays": "A quotation is valid for (days)",
     "phoneSaleDays": "Keep sales on the phone for",
     "phoneSaleChoices": {
       "d30": "30 days",
@@ -532,6 +545,8 @@
     "failed": "The packs could not be loaded or saved."
   },
   "products": {
+    "hasSerials": "Each piece has a serial number or IMEI",
+    "hasSerialsHint": "You write the numbers when stock comes in and choose them when you sell. Only for products counted in pieces.",
     "subtitle": "Manage your product list and stock.",
     "quickActions": "Quick actions",
     "skuHint": "e.g. SKU-1001",
@@ -990,6 +1005,8 @@
     "issue": "Issue",
     "cancel": "Cancel",
     "payLink": "Copy pay link",
+    "banglaQr": "Bangla QR with the amount",
+    "banglaQrHint": "The customer scans this with a bank or wallet app. Check that the money has arrived before you save the payment.",
     "issueHint": "Total {{total}}. Enter what the customer pays now, or leave it empty to sell on credit.",
     "paidNow": "Paid now (optional)",
     "issued": "Invoice issued.",
@@ -1160,7 +1177,8 @@
       "check": "Cheque",
       "bkash": "bKash",
       "nagad": "Nagad",
-      "rocket": "Rocket"
+      "rocket": "Rocket",
+      "vat_deducted": "VAT kept back"
     },
     "payTo": "Pay to",
     "advance": "This is an advance: it may be more than the shop owes this supplier.",
@@ -1530,6 +1548,13 @@
     "importFailed": "Could not add the items."
   },
   "party": {
+    "remind": {
+      "whatsapp": "WhatsApp",
+      "sms": "SMS",
+      "whatsappTo": "WhatsApp reminder to {{name}}",
+      "smsTo": "SMS reminder to {{name}}",
+      "text": "Dear {{name}}, you have {{amount}} due. Please pay when you can. Thank you."
+    },
     "statement": "Statement",
     "close": "Close",
     "what": "Details",
@@ -1579,7 +1604,8 @@
       "bank": "bank",
       "check": "cheque",
       "card": "card",
-      "sslcommerz": "SSLCommerz"
+      "sslcommerz": "SSLCommerz",
+      "vat_deducted": "VAT kept back"
     }
   },
   "import": {
@@ -1693,6 +1719,7 @@
       "amount_paid": "Amount paid",
       "attributes": "Details",
       "balance_due": "Due",
+      "bangla_qr": "Bangla QR",
       "bank_account_name": "Bank account name",
       "bank_account_no": "Bank account number",
       "bank_branch": "Bank branch",
@@ -1718,6 +1745,7 @@
       "cashier_discount_limit_pct": "Cashier discount limit %",
       "catalog_note_hours": "Till: show price time after (hours)",
       "catalog_warn_hours": "Till: warn about old prices after (hours)",
+      "quotation_days": "Quotation: valid for (days)",
       "phone_sale_days": "Phone: keep sales for (days, 0 = always)",
       "category_id": "Category",
       "code": "Code",
@@ -1835,6 +1863,7 @@
       "sale_line_decimals": "Sale line decimals",
       "sales_after_returns": "Sales shown after returns",
       "salesperson_id": "Salesperson",
+      "data_downloaded": "All shop data downloaded",
       "secrets_changed": "Password or secret key changed",
       "sell_price": "Selling price",
       "sessions_valid_from": "Signed out everywhere",
@@ -2015,6 +2044,115 @@
     "price": "New sale price",
     "now": "Now {{price}}",
     "failed": "The goods are in stock, but the sale price could not be changed."
+  },
+  "serials": {
+    "numbers": "Serial numbers",
+    "count": "{{n}} of {{of}}",
+    "hint": "Scan or type one number on each line.",
+    "pick": "In stock: tap to choose",
+    "replace": "Serial numbers (only if they change)",
+    "failed": "That did not work. Try again.",
+    "subtitle": "Find an IMEI or serial number: where it was bought, who it was sold to, and when its warranty ends.",
+    "find": "IMEI or serial number",
+    "search": "Search",
+    "none": "No number found.",
+    "more": "Show more",
+    "history": "History",
+    "hide": "Hide",
+    "warranty": "Warranty until {{date}}",
+    "warrantyOver": "Warranty ended {{date}}",
+    "rename": "Correct the number",
+    "newNo": "Correct number",
+    "save": "Save",
+    "cancel": "Cancel",
+    "takeOff": "Take off the list",
+    "takeOffSure": "Take this number off the list? The stock count does not change.",
+    "takeOffYes": "Yes, take it off",
+    "missing": "Sold without a number",
+    "missingHint": "These sales came from the till without a serial number. Write the number of the piece that was sold.",
+    "unnumbered": "In stock without a number",
+    "unnumberedHint": "Write the numbers of pieces that were in stock before you started using serial numbers.",
+    "pieces": "Numbers needed: {{n}}",
+    "register": "Save the numbers",
+    "fill": "Write the numbers",
+    "saved": "Saved.",
+    "status": {
+      "in_stock": "In stock",
+      "sold": "Sold",
+      "gone": "No longer in stock"
+    },
+    "event": {
+      "added": "Added",
+      "received": "Received from supplier",
+      "sold": "Sold",
+      "returned": "Returned by customer",
+      "sale_cancelled": "Sale cancelled",
+      "moved_out": "Sent to another branch",
+      "moved_in": "Came from another branch",
+      "sent_back": "Returned to supplier",
+      "written_off": "Written off",
+      "undone": "Entry undone",
+      "taken_off": "Taken off the list",
+      "renamed": "Number corrected",
+      "refused": "Number not accepted"
+    }
+  },
+  "vatDeductions": {
+    "subtitle": "VAT your shop kept back from a supplier's bill, and the Mushak 6.6 certificate for it.",
+    "unconfirmed": "The form follows the NBR rules we could read, and a VAT consultant has not confirmed it yet. Ask yours before you give a certificate.",
+    "notRegistered": "Only a VAT registered shop can keep back VAT. Turn it on in Settings if your shop is registered.",
+    "add": "Record VAT kept back",
+    "noBin": "This supplier has no BIN. A certificate needs it: add it under",
+    "fromPurchases": "Invoices of this supplier",
+    "take": "Use",
+    "invoiceNo": "Mushak 6.3 number",
+    "invoiceDate": "Invoice date",
+    "value": "Value with VAT",
+    "vat": "VAT",
+    "deducted": "VAT kept back",
+    "remove": "Remove",
+    "addInvoice": "Add another invoice",
+    "purchase": "Lowers the due of",
+    "noPurchase": "The supplier as a whole",
+    "effect": "You then owe the supplier this much less, and owe it to the government as VAT.",
+    "save": "Save",
+    "saved": "Saved as {{ no }}. Issue the certificate after the VAT is paid to the government.",
+    "waiting": "Waiting for a certificate",
+    "cancelled": "Cancelled",
+    "certificate": "Certificate (PDF)",
+    "issue": "Issue certificate",
+    "issueHint": "Issue it only after the VAT is in your return or paid to the treasury. The certificate number cannot be used again.",
+    "depositMethod": "How the VAT was paid",
+    "deposits": {
+      "return_adjustment": "In the VAT return",
+      "treasury_challan": "Treasury challan",
+      "book_transfer": "Book transfer"
+    },
+    "depositedOn": "Paid on",
+    "depositRef": "Challan or transfer number",
+    "issueNow": "Issue",
+    "issued": "Certificate {{ no }} is issued.",
+    "empty": "No VAT was kept back in this period.",
+    "previous": "Previous",
+    "next": "Next",
+    "failed": "That did not work. Try again."
+  },
+  "quotations": {
+    "subtitle": "Price offers for customers. A quotation takes no stock and is not a sale until you make an invoice from it.",
+    "howTo": "To write one, open Invoices, fill in the new invoice form and press \"Save as quotation\".",
+    "save": "Save as quotation",
+    "show": "Show",
+    "status": {
+      "all": "All",
+      "open": "Open",
+      "expired": "Expired",
+      "invoiced": "Made into an invoice"
+    },
+    "walkIn": "No customer",
+    "validUntil": "Valid until",
+    "makeInvoice": "Make invoice",
+    "confirmExpired": "Quotation {{no}} has expired. Make the invoice at its old prices anyway?",
+    "made": "Draft invoice {{no}} is ready. Issue it from Invoices to take the stock and the money."
   },
   "orders": {
     "subtitle": "Orders from your public shop page. Accepting one makes an unpaid invoice and takes the stock.",

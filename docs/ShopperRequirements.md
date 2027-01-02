@@ -318,7 +318,7 @@ This specification resolves contradictions between multiple planning documents a
 - The system shall support English and Bengali for user interfaces, data labels, and reports when required.
 - Numeric and date formatting shall be locale-aware.
 
-**Implementation status:** PARTIALLY_IMPLEMENTED
+**Implementation status:** PARTIALLY_IMPLEMENTED (web, till, receipts and reports have English and Bangla text, and tests compare the web key lists; a check of both languages on a real phone, X7, is pending)
 
 ### REQ-NFR-004: Operational quality
 
@@ -328,8 +328,9 @@ This specification resolves contradictions between multiple planning documents a
 **Repository evidence:**
 
 - apps/api/main.py defines /health and structured logging filter.
+- Repeated requests are tested on PostgreSQL (V45, `test_invoice_money.py`).
 
-**Implementation status:** PARTIALLY_IMPLEMENTED
+**Implementation status:** PARTIALLY_IMPLEMENTED (live host checks, X4, are pending)
 
 ## 6. Required cross-cutting architecture
 
@@ -369,17 +370,11 @@ This section aligns business requirements with verification methods and current 
 
 ## 8. Known conflicts and unresolved items
 
-**Priority 1 unresolved items:**
+The conflicts first listed here are settled. What is open waits for someone outside the repository, and is tracked in the plan (`docs/superpowers/plans/2026-11-13-master-plan.md`):
 
-- The README states the project is production-ready, but repository evidence and planning docs classify the work as in progress.
-- Some docs describe a single-tenant silo model, while code and architecture review docs describe hybrid multi-tenancy with RLS and optional dedicated DBs.
-- docs/archive/TODO.md cites pending work in auth guards, POS validation, mobile DI, and web alignment.
-
-**Priority 2 unresolved items:**
-
-- Payment callback idempotency is not fully evidenced in the repo.
-- OpenAPI and frontend contract alignment remains incomplete.
-- Mobile and web apps require additional validation before release claim.
+- Rocket's provider contract (X1) and live gateway payments (X4).
+- A VAT consultant's review of the VAT figures and the Mushak forms (V3).
+- Checks on a real phone (X7), then the pilot shop (V6).
 
 ## 9. Implementation status summary
 
@@ -388,15 +383,15 @@ Current repository status by major capability:
 - Tenant routing and request-scoped context: IMPLEMENTED_UNVERIFIED
 - Product and stock management: IMPLEMENTED_VERIFIED
 - Sales and invoice processing: IMPLEMENTED_VERIFIED
-- Offline POS sync: PARTIALLY_IMPLEMENTED
-- Payment gateway processing: PARTIALLY_IMPLEMENTED
+- Offline POS sync: PARTIALLY_IMPLEMENTED (device checks, X7)
+- Payment gateway processing: PARTIALLY_IMPLEMENTED (X1, X4)
 - Public storefront and marketplace: IMPLEMENTED_VERIFIED
 - Admin controls: IMPLEMENTED_VERIFIED
-- Reporting and compliance: PARTIALLY_IMPLEMENTED
-- Security and audit hardening: PARTIALLY_IMPLEMENTED
+- Reporting and compliance: PARTIALLY_IMPLEMENTED (VAT consultant, V3)
+- Security and audit hardening: PARTIALLY_IMPLEMENTED (live host checks, X4)
 - Web and mobile client alignment: PARTIALLY_IMPLEMENTED (device checks, X7)
 
-This document intentionally avoids labeling the platform as production-ready until the required tests and contract alignment are complete.
+This document intentionally avoids labeling the platform as production-ready until the checks named above are complete.
 
 ## 10. Release decision
 
@@ -421,6 +416,8 @@ en language.
 - Repeated new invoices (2027-01-01, V45, migration 084): a new invoice may carry a request id. Sending it again returns the first draft and makes no second one; using it for a different sale is refused. The web app sends one.
 - Edited stock changes (2027-01-01, V49, migration 085): editing only the note of a write-off leaves the stock's cost layers, batches and expiry dates as they were. A changed paid stock-in is paid from the same account as before, even one since switched off, and an unchanged cost keeps the money paid, to the paisa.
 - Movement dates and batches (2027-01-02, migration 086): stock movements from a sale carry the sale's time (till sync, drafts, corrections; rows saved earlier keep their old time), and a changed write-off quantity goes back to the batches it came from (write-offs saved before 086 still come back without one). The sales report says that Sold leaves out cancelled invoices while net sales and profit follow the books.
+- Warranty on a sale (2027-01-02, V55, migration 087): a sale line keeps the product's warranty months of that day, and the invoice, receipt and till show the length and the last day. A later change of the product does not change sold lines; lines sold before have none.
+- Held sales on the till (2027-01-02, V56): a cashier may set a cart aside with its customer, discount and a note, and bring it back. Kept on the phone only, per shop, branch and user; takes no stock; prices are read again on return and a change is told. Logging out deletes them.
 - Repeated money entries (2026-12-24): an expense, a supplier payment, a return to a supplier and an account transfer may carry a request id too, with the same rule. A changed payment number or reference makes it another payment; a changed description or reason does not. The web sends one.
 - Ledger for sales (2026-12-24): each sales event is one balanced entry. Income is the total less VAT. Cash goes to `1000`, bank to `1001`, bKash, Nagad and Rocket to `1002`, cards and SSLCommerz to `1003`. Money taken at another branch stays in that branch's drawer, the due is cleared at the invoice's branch, and `1900` records what one branch owes the other. An online payment without an invoice, or on a cancelled one, is a customer advance (`2300`). Online payments are in BDT only. Built in the API (migration 049); released only together with purchases and opening balances (migrations 050, 051).
 - Ledger for purchases, stock and expenses (2026-12-24, migration 050): each is one balanced entry too. An expense says what it was paid from, and its date. Stock received without a purchase order says who paid: the owner, the shop's cash, bank or mobile wallet, or a supplier on credit; credit adds to what the shop owes that supplier. Damage, expiry and gifts go to stock losses (`5002`); opening stock is the owner's capital (`3000`). A supplier payment above what is owed is refused unless marked as an advance. Transfers move money only between cash, bank, wallet, card and capital.
@@ -470,6 +467,10 @@ en language.
 - Marketplace visibility: products are excluded by default and are returned globally only after explicit product-level opt-in and while the product and tenant are active.
 - Provider APIs: provider verification documentation was not available during this implementation. bKash and Nagad callbacks must fail closed until their approved server-to-server verification contracts are implemented. This does not count as completing gateway integration.
 - Gateway secrets (D36, built 2026-12-29, V21): a shop's gateway passwords and keys are saved encrypted with the server's `SECRETS_KEY`, set by the shop's admin only and never sent back. Without the right key that shop's online payment is switched off. The admin saves them on the web Settings page, where the account IDs are shown to the admin only; bKash and Nagad take no payments yet.
+- Bangla QR (D56, built 2027-01-02, V57, migration 088): the shop's admin saves the text inside its own Bangla QR; the API checks its checksum, currency and country. The till and the payment box on the website show it with the amount. Staff confirm that the money arrived: nothing is read from the bank. Not yet tried with a real bank app (X4).
+- Quotations (D55, built 2027-01-02, V58, migration 089): a quotation is kept apart from invoices, with its own `QT-` number, and takes no stock, posts nothing to the books and is in no sales or VAT figure. The shop sets how many days it stays valid (default 7). It becomes one draft invoice, once, at the quoted prices; an expired one asks first.
+- VAT deducted at source (D55, built 2027-01-02, V59, migration 090): a VAT-registered shop records the VAT it deducted from a supplier's invoices, which lowers what it owes the supplier and raises its VAT payable, and issues a Mushak 6.6 certificate with its own number for each July to June year. The register covers any period. The form waits for a VAT consultant (V3).
+- IMEI and serial numbers (D55, built 2027-01-02, V60, migration 091): a product counted in pieces can be marked as having serial numbers. Numbers are entered when stock comes in, chosen at the sale, freed by a return or cancel, and found with their history. A number is in stock once per shop. A till sale without numbers is accepted and listed until the number is written.
 - Operating limits (V15, V20, V26, 2026-12-30, migration 079): staff sign-in length (default 12 hours, 1 to 24), database pool size, query time limit, payment hold and gateway rate limits are settings; HTTPS only on a real domain, 2 MB request bodies, no checkout or payment notice signature in any log; a former platform owner's staff account is switched off when the new owner signs in to that shop; load target p95 under 1 s at 10 users.
 - Stock availability: POS sync checks aggregate product demand while holding product row locks, and the database enforces non-negative stock.
 - Tenant category ownership: product-category references are tenant-qualified at the database boundary.
@@ -932,7 +933,7 @@ Retry timing should reflect real-world conditions. Spacing retries to coincide w
 
 When a tenant is terminated, whether voluntarily or due to non-payment, the offboarding process must be auditable and secure.
 
-1.  **Data Portability**: Before purging data, the system should allow the tenant to perform a data export (e.g., to CSV or SQL) to ensure portability and compliance with data rights.
+1.  **Data Portability**: Before purging data, the system should allow the tenant to perform a data export (e.g., to CSV or SQL) to ensure portability and compliance with data rights. Built: the shop's admin downloads it from Settings (`GET /v1/tenant/settings/data-export`).
 
 2.  **Asset Reassignment**: For organizational accounts, the workflow must automatically reassign business files, repositories, and communications to a manager to ensure business continuity.
 

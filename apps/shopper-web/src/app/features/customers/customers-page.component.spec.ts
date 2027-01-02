@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -18,7 +19,7 @@ describe('CustomersPageComponent collections', () => {
   let fixture: ComponentFixture<CustomersPageComponent>;
   let page: CustomersPageComponent;
 
-  function make(role = 'accountant') {
+  function make(role = 'accountant', query = {}) {
     TestBed.configureTestingModule({
       imports: [CustomersPageComponent, TranslocoTestingModule.forRoot({
         langs: { en: {} },
@@ -28,6 +29,7 @@ describe('CustomersPageComponent collections', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: { role: () => role } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -54,6 +56,11 @@ describe('CustomersPageComponent collections', () => {
     page.colInvoiceId = id;
     page.onInvoice();
   }
+
+  it('opens on the customer a link asks for', () => {
+    make('accountant', { q: '01711000000' });
+    expect(page.list.q).toBe('01711000000');
+  });
 
   it('sends the chosen invoice with its balance, and one request id on a retry', () => {
     make();

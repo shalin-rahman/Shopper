@@ -1258,6 +1258,43 @@
         "title": "CategoryOut",
         "type": "object"
       },
+      "CertificateIssue": {
+        "description": "How the deducted VAT reached the treasury. The certificate may not be given before that.",
+        "properties": {
+          "deposit_method": {
+            "enum": [
+              "return_adjustment",
+              "treasury_challan",
+              "book_transfer"
+            ],
+            "title": "Deposit Method",
+            "type": "string"
+          },
+          "deposit_ref": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deposit Ref"
+          },
+          "deposited_on": {
+            "format": "date",
+            "title": "Deposited On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deposit_method",
+          "deposited_on"
+        ],
+        "title": "CertificateIssue",
+        "type": "object"
+      },
       "ChangeRow": {
         "properties": {
           "at": {
@@ -2882,6 +2919,163 @@
         "title": "DebitNoteOut",
         "type": "object"
       },
+      "DeductedInvoice-Input": {
+        "description": "One Mushak 6.3 of the supplier.",
+        "properties": {
+          "deducted": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Deducted"
+          },
+          "invoice_date": {
+            "format": "date",
+            "title": "Invoice Date",
+            "type": "string"
+          },
+          "invoice_no": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          },
+          "vat": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Vat"
+          }
+        },
+        "required": [
+          "invoice_no",
+          "invoice_date",
+          "value",
+          "vat",
+          "deducted"
+        ],
+        "title": "DeductedInvoice",
+        "type": "object"
+      },
+      "DeductedInvoice-Output": {
+        "description": "One Mushak 6.3 of the supplier.",
+        "properties": {
+          "deducted": {
+            "title": "Deducted",
+            "type": "string"
+          },
+          "invoice_date": {
+            "format": "date",
+            "title": "Invoice Date",
+            "type": "string"
+          },
+          "invoice_no": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "vat": {
+            "title": "Vat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_no",
+          "invoice_date",
+          "value",
+          "vat",
+          "deducted"
+        ],
+        "title": "DeductedInvoice",
+        "type": "object"
+      },
+      "DeductionCandidate": {
+        "description": "An arrival of goods with VAT on the supplier's invoice.",
+        "properties": {
+          "already_deducted": {
+            "title": "Already Deducted",
+            "type": "string"
+          },
+          "invoice_date": {
+            "format": "date",
+            "title": "Invoice Date",
+            "type": "string"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "po_id": {
+            "format": "uuid",
+            "title": "Po Id",
+            "type": "string"
+          },
+          "po_no": {
+            "title": "Po No",
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "title": "Receipt Id",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "vat": {
+            "title": "Vat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "po_id",
+          "po_no",
+          "invoice_no",
+          "invoice_date",
+          "value",
+          "vat",
+          "already_deducted"
+        ],
+        "title": "DeductionCandidate",
+        "type": "object"
+      },
       "DeleteTenantBody": {
         "properties": {
           "confirm": {
@@ -4087,6 +4281,26 @@
                 "type": "null"
               }
             ]
+          },
+          "serials": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "propertyNames": {
+                  "format": "uuid"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serials"
           }
         },
         "title": "InvoiceIssue",
@@ -4170,6 +4384,21 @@
             ],
             "title": "Qty"
           },
+          "serials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serials"
+          },
           "unit_price": {
             "anyOf": [
               {
@@ -4211,6 +4440,11 @@
             "minLength": 1,
             "title": "Description",
             "type": "string"
+          },
+          "has_serials": {
+            "default": false,
+            "title": "Has Serials",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -4270,6 +4504,25 @@
           "qty": {
             "title": "Qty",
             "type": "string"
+          },
+          "serials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serials"
+          },
+          "serials_missing": {
+            "default": 0,
+            "title": "Serials Missing",
+            "type": "integer"
           },
           "unit_price": {
             "title": "Unit Price",
@@ -5273,6 +5526,74 @@
         "title": "MigrateTenantBody",
         "type": "object"
       },
+      "MissingLine": {
+        "properties": {
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "invoice_no": {
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "sold_at": {
+            "format": "date-time",
+            "title": "Sold At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "invoice_id",
+          "invoice_no",
+          "sold_at",
+          "product_id",
+          "sku",
+          "name_en",
+          "name_bn",
+          "missing"
+        ],
+        "title": "MissingLine",
+        "type": "object"
+      },
       "OpeningDueSet": {
         "properties": {
           "amount": {
@@ -6174,6 +6495,69 @@
         "title": "PackUpdate",
         "type": "object"
       },
+      "Page_MissingLine_": {
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MissingLine"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "has_more"
+        ],
+        "title": "Page[MissingLine]",
+        "type": "object"
+      },
+      "Page_SerialOut_": {
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SerialOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "has_more"
+        ],
+        "title": "Page[SerialOut]",
+        "type": "object"
+      },
+      "Page_UnnumberedStock_": {
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnnumberedStock"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "has_more"
+        ],
+        "title": "Page[UnnumberedStock]",
+        "type": "object"
+      },
       "PasswordChange": {
         "properties": {
           "current_password": {
@@ -6847,6 +7231,11 @@
             ],
             "title": "Description En"
           },
+          "has_serials": {
+            "default": false,
+            "title": "Has Serials",
+            "type": "boolean"
+          },
           "hs_code": {
             "anyOf": [
               {
@@ -7142,6 +7531,11 @@
               }
             ],
             "title": "Description En"
+          },
+          "has_serials": {
+            "default": false,
+            "title": "Has Serials",
+            "type": "boolean"
           },
           "hs_code": {
             "anyOf": [
@@ -7475,6 +7869,17 @@
               }
             ],
             "title": "Description En"
+          },
+          "has_serials": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Serials"
           },
           "hs_code": {
             "anyOf": [
@@ -8089,6 +8494,420 @@
         "title": "PurchaseSaleLineOut",
         "type": "object"
       },
+      "QuotationCreate": {
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "delivered_by": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered By"
+          },
+          "delivery_address": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Address"
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Discount"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLineCreate"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "salesperson_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesperson Id"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms"
+          }
+        },
+        "required": [
+          "lines",
+          "request_id"
+        ],
+        "title": "QuotationCreate",
+        "type": "object"
+      },
+      "QuotationInvoice": {
+        "properties": {
+          "accept_expired": {
+            "default": false,
+            "title": "Accept Expired",
+            "type": "boolean"
+          }
+        },
+        "title": "QuotationInvoice",
+        "type": "object"
+      },
+      "QuotationLineOut": {
+        "description": "As quoted: the price is for what the quantity counts, one pack or one unit.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Bn"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "pack_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Id"
+          },
+          "pack_name_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Name Bn"
+          },
+          "pack_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Name En"
+          },
+          "pack_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Qty"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "vat_rate_pct": {
+            "title": "Vat Rate Pct",
+            "type": "string"
+          }
+        },
+        "required": [
+          "qty",
+          "price",
+          "vat_rate_pct",
+          "amount"
+        ],
+        "title": "QuotationLineOut",
+        "type": "object"
+      },
+      "QuotationOut": {
+        "properties": {
+          "branch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "customer_name_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name Bn"
+          },
+          "customer_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name En"
+          },
+          "customer_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Phone"
+          },
+          "discount": {
+            "title": "Discount",
+            "type": "string"
+          },
+          "expired": {
+            "title": "Expired",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "invoice_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Status"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "prices_include_vat": {
+            "title": "Prices Include Vat",
+            "type": "boolean"
+          },
+          "quotation_no": {
+            "title": "Quotation No",
+            "type": "string"
+          },
+          "rounding": {
+            "title": "Rounding",
+            "type": "string"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "string"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "string"
+          },
+          "total_vat": {
+            "title": "Total Vat",
+            "type": "string"
+          },
+          "valid_until": {
+            "format": "date",
+            "title": "Valid Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "quotation_no",
+          "lines",
+          "subtotal",
+          "discount",
+          "total_vat",
+          "rounding",
+          "total_amount",
+          "prices_include_vat",
+          "valid_until",
+          "expired",
+          "created_at"
+        ],
+        "title": "QuotationOut",
+        "type": "object"
+      },
       "ReceiveLine": {
         "description": "What arrived of one line of the order, in base units.",
         "properties": {
@@ -8133,6 +8952,21 @@
               }
             ],
             "title": "Qty"
+          },
+          "serials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serials"
           },
           "vat_amount": {
             "anyOf": [
@@ -8678,6 +9512,21 @@
               }
             ],
             "title": "Qty"
+          },
+          "serials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serials"
           }
         },
         "required": [
@@ -8819,6 +9668,384 @@
           "profit"
         ],
         "title": "SalesTotalsOut",
+        "type": "object"
+      },
+      "SerialEvent": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "branch_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Name"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "po_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Po No"
+          },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name"
+          }
+        },
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "SerialEvent",
+        "type": "object"
+      },
+      "SerialFill": {
+        "properties": {
+          "serials": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Serials",
+            "type": "array"
+          }
+        },
+        "required": [
+          "serials"
+        ],
+        "title": "SerialFill",
+        "type": "object"
+      },
+      "SerialHistory": {
+        "properties": {
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/SerialEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "serial_no": {
+            "title": "Serial No",
+            "type": "string"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "sold_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "warranty_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Until"
+          }
+        },
+        "required": [
+          "id",
+          "serial_no",
+          "status",
+          "product_id",
+          "sku",
+          "name_en",
+          "name_bn",
+          "branch_name",
+          "events"
+        ],
+        "title": "SerialHistory",
+        "type": "object"
+      },
+      "SerialOut": {
+        "properties": {
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "serial_no": {
+            "title": "Serial No",
+            "type": "string"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "sold_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "warranty_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Until"
+          }
+        },
+        "required": [
+          "id",
+          "serial_no",
+          "status",
+          "product_id",
+          "sku",
+          "name_en",
+          "name_bn",
+          "branch_name"
+        ],
+        "title": "SerialOut",
+        "type": "object"
+      },
+      "SerialRegister": {
+        "properties": {
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "serials": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Serials",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_id",
+          "serials"
+        ],
+        "title": "SerialRegister",
+        "type": "object"
+      },
+      "SerialRename": {
+        "properties": {
+          "serial_no": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Serial No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "serial_no"
+        ],
+        "title": "SerialRename",
         "type": "object"
       },
       "ShiftCashOut": {
@@ -9799,6 +11026,21 @@
             ],
             "title": "Request Id"
           },
+          "serials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serials"
+          },
           "sku": {
             "minLength": 1,
             "title": "Sku",
@@ -9864,6 +11106,21 @@
             "format": "uuid",
             "title": "Request Id",
             "type": "string"
+          },
+          "serials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serials"
           },
           "unit_cost": {
             "anyOf": [
@@ -10031,6 +11288,21 @@
             ],
             "title": "Request Id"
           },
+          "serials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serials"
+          },
           "sku": {
             "minLength": 1,
             "title": "Sku",
@@ -10141,6 +11413,21 @@
               }
             ],
             "title": "Request Id"
+          },
+          "serials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serials"
           },
           "sku": {
             "anyOf": [
@@ -11664,6 +12951,17 @@
             "title": "Address On 63",
             "type": "string"
           },
+          "bangla_qr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bangla Qr"
+          },
           "bank_account_name": {
             "anyOf": [
               {
@@ -12020,6 +13318,11 @@
             "title": "Purchase Line Decimals",
             "type": "integer"
           },
+          "quotation_days": {
+            "default": 7,
+            "title": "Quotation Days",
+            "type": "integer"
+          },
           "sale_line_decimals": {
             "default": 2,
             "title": "Sale Line Decimals",
@@ -12201,6 +13504,18 @@
               }
             ],
             "title": "Address On 63"
+          },
+          "bangla_qr": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bangla Qr"
           },
           "bank_account_name": {
             "anyOf": [
@@ -12728,6 +14043,19 @@
             ],
             "title": "Purchase Line Decimals"
           },
+          "quotation_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Days"
+          },
           "sale_line_decimals": {
             "anyOf": [
               {
@@ -13061,6 +14389,56 @@
         "title": "TrialRow",
         "type": "object"
       },
+      "UnnumberedStock": {
+        "properties": {
+          "branch_id": {
+            "format": "uuid",
+            "title": "Branch Id",
+            "type": "string"
+          },
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "name_bn": {
+            "title": "Name Bn",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "branch_id",
+          "branch_name",
+          "sku",
+          "name_en",
+          "name_bn",
+          "quantity",
+          "missing"
+        ],
+        "title": "UnnumberedStock",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -13140,6 +14518,317 @@
           "skipped"
         ],
         "title": "VariantResult",
+        "type": "object"
+      },
+      "VatDeductionCreate": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DeductedInvoice-Input"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "po_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Po Id"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "supplier_id",
+          "lines"
+        ],
+        "title": "VatDeductionCreate",
+        "type": "object"
+      },
+      "VatDeductionOut": {
+        "properties": {
+          "branch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          },
+          "certificate_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificate No"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deducted_on": {
+            "format": "date",
+            "title": "Deducted On",
+            "type": "string"
+          },
+          "deposit_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "return_adjustment",
+                  "treasury_challan",
+                  "book_transfer"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deposit Method"
+          },
+          "deposit_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deposit Ref"
+          },
+          "deposited_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deposited On"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issued_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued On"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DeductedInvoice-Output"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "payment_id": {
+            "format": "uuid",
+            "title": "Payment Id",
+            "type": "string"
+          },
+          "payment_no": {
+            "title": "Payment No",
+            "type": "string"
+          },
+          "po_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Po Id"
+          },
+          "po_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Po No"
+          },
+          "supplier_bin": {
+            "title": "Supplier Bin",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          },
+          "supplier_name_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name Bn"
+          },
+          "supplier_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name En"
+          },
+          "total_deducted": {
+            "title": "Total Deducted",
+            "type": "string"
+          },
+          "total_value": {
+            "title": "Total Value",
+            "type": "string"
+          },
+          "total_vat": {
+            "title": "Total Vat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "payment_id",
+          "payment_no",
+          "supplier_id",
+          "supplier_name_en",
+          "supplier_name_bn",
+          "supplier_bin",
+          "po_id",
+          "po_no",
+          "branch_id",
+          "deducted_on",
+          "lines",
+          "total_value",
+          "total_vat",
+          "total_deducted",
+          "certificate_no",
+          "issued_on",
+          "deposit_method",
+          "deposit_ref",
+          "deposited_on",
+          "cancelled",
+          "created_at"
+        ],
+        "title": "VatDeductionOut",
+        "type": "object"
+      },
+      "VatDeductionPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VatDeductionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/VatDeductionTotals"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "totals"
+        ],
+        "title": "VatDeductionPage",
+        "type": "object"
+      },
+      "VatDeductionTotals": {
+        "description": "Without the cancelled ones.",
+        "properties": {
+          "total_deducted": {
+            "title": "Total Deducted",
+            "type": "string"
+          },
+          "total_value": {
+            "title": "Total Value",
+            "type": "string"
+          },
+          "total_vat": {
+            "title": "Total Vat",
+            "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_value",
+          "total_vat",
+          "total_deducted",
+          "waiting"
+        ],
+        "title": "VatDeductionTotals",
         "type": "object"
       },
       "VatRegisterLineOut": {
@@ -19683,6 +21372,93 @@
         ]
       }
     },
+    "/v1/tenant/invoices/{id}/bangla-qr": {
+      "get": {
+        "description": "The shop's Bangla QR with what is due, or with a smaller `amount`. Staff confirm the payment themselves.",
+        "operationId": "get_invoice_bangla_qr_v1_tenant_invoices__id__bangla_qr_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "amount",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Amount"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "204": {
+            "description": "The shop has no Bangla QR, or nothing is due"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Invoice Bangla Qr",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
     "/v1/tenant/invoices/{id}/buyer": {
       "post": {
         "description": "Fill in who bought, on a sale made without a BIN, NID or TIN. A manager may also correct a stored number.",
@@ -22743,6 +24519,375 @@
         ]
       }
     },
+    "/v1/tenant/quotations": {
+      "get": {
+        "operationId": "list_quotations_v1_tenant_quotations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "expired",
+                    "invoiced"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QuotationOut"
+                  },
+                  "title": "Response List Quotations V1 Tenant Quotations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Quotations",
+        "tags": [
+          "quotations"
+        ]
+      },
+      "post": {
+        "description": "Save an offer. Nothing is sold, reserved or posted.",
+        "operationId": "create_quotation_v1_tenant_quotations_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Quotation",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
+    "/v1/tenant/quotations/{quotation_id}": {
+      "get": {
+        "operationId": "get_quotation_v1_tenant_quotations__quotation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Quotation",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
+    "/v1/tenant/quotations/{quotation_id}/invoice": {
+      "post": {
+        "description": "One draft sale at the quoted prices. Asking again returns the same one, unless that sale was cancelled.",
+        "operationId": "make_invoice_v1_tenant_quotations__quotation_id__invoice_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationInvoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Make Invoice",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
+    "/v1/tenant/quotations/{quotation_id}/pdf": {
+      "get": {
+        "operationId": "get_quotation_pdf_v1_tenant_quotations__quotation_id__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "bn"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Quotation Pdf",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
     "/v1/tenant/receipts/{invoice_id}": {
       "get": {
         "description": "Generates a bilingual receipt for thermal printers (80mm).",
@@ -24778,6 +26923,518 @@
         ]
       }
     },
+    "/v1/tenant/serials": {
+      "get": {
+        "description": "Numbers that contain the text. `in_stock` with a product: what can be sold at the chosen branch.",
+        "operationId": "search_serials_v1_tenant_serials_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 60,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "in_stock",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "In Stock",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SerialOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Serials",
+        "tags": [
+          "serials"
+        ]
+      }
+    },
+    "/v1/tenant/serials/lines/{line_id}": {
+      "post": {
+        "description": "Give a sale the numbers it was made without.",
+        "operationId": "fill_missing_v1_tenant_serials_lines__line_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SerialFill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fill Missing",
+        "tags": [
+          "serials"
+        ]
+      }
+    },
+    "/v1/tenant/serials/missing": {
+      "get": {
+        "description": "Sales of marked products whose number was not given, such as a sale of an old till.",
+        "operationId": "list_missing_v1_tenant_serials_missing_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MissingLine_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Missing",
+        "tags": [
+          "serials"
+        ]
+      }
+    },
+    "/v1/tenant/serials/register": {
+      "post": {
+        "description": "Give numbers to pieces already in stock, for example after a product is marked.",
+        "operationId": "register_serials_v1_tenant_serials_register_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SerialRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SerialOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Register Serials",
+        "tags": [
+          "serials"
+        ]
+      }
+    },
+    "/v1/tenant/serials/unnumbered": {
+      "get": {
+        "description": "Pieces of marked products that are in stock without a number.",
+        "operationId": "list_unnumbered_v1_tenant_serials_unnumbered_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_UnnumberedStock_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Unnumbered",
+        "tags": [
+          "serials"
+        ]
+      }
+    },
+    "/v1/tenant/serials/{serial_id}": {
+      "get": {
+        "operationId": "serial_history_v1_tenant_serials__serial_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "serial_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Serial Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerialHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Serial History",
+        "tags": [
+          "serials"
+        ]
+      },
+      "patch": {
+        "description": "Correct a number that was typed wrong. The bill that holds it is corrected too.",
+        "operationId": "rename_serial_v1_tenant_serials__serial_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "serial_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Serial Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SerialRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rename Serial",
+        "tags": [
+          "serials"
+        ]
+      }
+    },
+    "/v1/tenant/serials/{serial_id}/take-off": {
+      "post": {
+        "description": "Take a number entered by mistake off the stock. The quantity does not change.",
+        "operationId": "take_off_v1_tenant_serials__serial_id__take_off_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "serial_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Serial Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take Off",
+        "tags": [
+          "serials"
+        ]
+      }
+    },
     "/v1/tenant/settings": {
       "get": {
         "operationId": "get_tenant_settings_v1_tenant_settings_get",
@@ -24843,6 +27500,26 @@
           }
         ],
         "summary": "Update Tenant Settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/v1/tenant/settings/data-export": {
+      "get": {
+        "description": "Everything the shop owns as a ZIP of CSV files, without passwords and gateway keys.",
+        "operationId": "export_shop_data_v1_tenant_settings_data_export_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Shop Data",
         "tags": [
           "settings"
         ]
@@ -25889,6 +28566,391 @@
         "summary": "Supplier Statement",
         "tags": [
           "procurement"
+        ]
+      }
+    },
+    "/v1/tenant/vat-deductions": {
+      "get": {
+        "description": "Deductions of a period by the day of the deduction. Cancelled ones are listed but not added up.",
+        "operationId": "deduction_register_v1_tenant_vat_deductions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "xlsx",
+                "pdf"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "bn"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VatDeductionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deduction Register",
+        "tags": [
+          "vat-deductions"
+        ]
+      },
+      "post": {
+        "description": "Keep back VAT from what the shop owes a supplier.",
+        "operationId": "record_deduction_v1_tenant_vat_deductions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VatDeductionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VatDeductionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record Deduction",
+        "tags": [
+          "vat-deductions"
+        ]
+      }
+    },
+    "/v1/tenant/vat-deductions/candidates": {
+      "get": {
+        "description": "The supplier's last invoices with VAT, to fill in the form from.",
+        "operationId": "deduction_candidates_v1_tenant_vat_deductions_candidates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "supplier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Supplier Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeductionCandidate"
+                  },
+                  "title": "Response Deduction Candidates V1 Tenant Vat Deductions Candidates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deduction Candidates",
+        "tags": [
+          "vat-deductions"
+        ]
+      }
+    },
+    "/v1/tenant/vat-deductions/{deduction_id}/certificate": {
+      "post": {
+        "description": "Number the Mushak 6.6, once the VAT is in the treasury. A second call gives the same one.",
+        "operationId": "issue_certificate_v1_tenant_vat_deductions__deduction_id__certificate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deduction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Deduction Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateIssue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VatDeductionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Issue Certificate",
+        "tags": [
+          "vat-deductions"
+        ]
+      }
+    },
+    "/v1/tenant/vat-deductions/{deduction_id}/pdf": {
+      "get": {
+        "description": "The certificate on the government's form, in Bangla.",
+        "operationId": "certificate_pdf_v1_tenant_vat_deductions__deduction_id__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deduction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Deduction Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shopper-branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Shopper-Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Certificate Pdf",
+        "tags": [
+          "vat-deductions"
         ]
       }
     }

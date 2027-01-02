@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
@@ -5,22 +7,97 @@ import '../core/design_system.dart';
 import '../core/localized_text.dart';
 import '../core/bloc/cart/cart_bloc.dart';
 import '../core/money.dart';
+import '../data/repositories/till_desk.dart';
 import '../domain/entities/cart.dart';
+import '../domain/entities/held_sale.dart';
 import '../navigation/app_router.dart';
 import '../widgets/index.dart';
+import 'held_sales_screen.dart';
 
 class CartScreen extends StatefulWidget {
-  const CartScreen({super.key});
+  const CartScreen({super.key, this.desk = const TillDesk()});
+
+  final TillDesk desk;
 
   @override
   State<CartScreen> createState() => _CartScreenState();
 }
 
 class _CartScreenState extends State<CartScreen> {
+  int _heldCount = 0;
+  StreamSubscription<List<HeldSale>>? _heldSub;
+
   @override
   void initState() {
     super.initState();
     context.read<CartBloc>().add(CartLoaded());
+    _heldSub = widget.desk.held().listen((held) {
+      if (mounted) setState(() => _heldCount = held.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _heldSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _hold(AppLocalizations l10n) async {
+    final bloc = context.read<CartBloc>();
+    var note = '';
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.holdSale),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.holdSaleBody),
+            TextField(
+              key: const Key('holdNote'),
+              maxLength: 60,
+              decoration: InputDecoration(labelText: l10n.notesOptional),
+              onChanged: (text) => note = text,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.cancel)),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.hold)),
+        ],
+      ),
+    );
+    if (sure == true) bloc.add(CartHeld(note.trim()));
+  }
+
+  Future<void> _openHeld() async {
+    final bloc = context.read<CartBloc>();
+    final id = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => HeldSalesScreen(desk: widget.desk)),
+    );
+    if (id != null) bloc.add(HeldSaleRestored(id));
+  }
+
+  /// Says what is different in a sale that was brought back.
+  void _tellRestored(AppLocalizations l10n, RestoredSale restored) {
+    final lines = [
+      if (restored.heldCurrent) l10n.heldCurrentToo,
+      for (final c in restored.priceChanges)
+        l10n.heldPriceChanged(
+            nameOf(l10n, c.nameEn, c.nameBn), c.from.toStringAsFixed(2), c.to.toStringAsFixed(2)),
+      for (final m in restored.missing) l10n.heldMissing(nameOf(l10n, m.nameEn, m.nameBn)),
+    ];
+    if (lines.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.heldBack),
+        content: SingleChildScrollView(child: Text(lines.join('\n\n'))),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.close))],
+      ),
+    );
   }
 
   @override
@@ -30,6 +107,7 @@ class _CartScreenState extends State<CartScreen> {
       title: l10n.cart,
       body: BlocConsumer<CartBloc, CartState>(
         listener: (context, state) {
+          if (state is CartRestored) _tellRestored(l10n, state.restored);
           if (state is CartError) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(l10n, state.message))));
           }
@@ -44,9 +122,18 @@ class _CartScreenState extends State<CartScreen> {
                 title: l10n.cart,
                 icon: Icons.shopping_cart_outlined,
                 message: l10n.cartEmpty,
-                action: ShopperPrimaryButton(
-                  text: l10n.goToProducts,
-                  onPressed: () => Navigator.pushNamed(context, AppRouter.products),
+                action: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ShopperPrimaryButton(
+                      text: l10n.goToProducts,
+                      onPressed: () => Navigator.pushNamed(context, AppRouter.products),
+                    ),
+                    if (_heldCount > 0) ...[
+                      const SizedBox(height: kSpacing12),
+                      ShopperSecondaryButton(text: l10n.heldSalesCount(_heldCount), onPressed: _openHeld),
+                    ],
+                  ],
                 ),
               );
             }
@@ -55,8 +142,23 @@ class _CartScreenState extends State<CartScreen> {
                 Expanded(
                   child: ListView.builder(
                     padding: const EdgeInsets.all(kSpacing16),
-                    itemCount: cart.items.length,
+                    itemCount: cart.items.length + 1,
                     itemBuilder: (context, index) {
+                      // After the last line, not in the footer, which must leave room for the lines on a small phone.
+                      if (index == cart.items.length) {
+                        return Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          children: [
+                            TextButton.icon(
+                              icon: const Icon(Icons.pause_circle_outline),
+                              label: Text(l10n.holdSale),
+                              onPressed: () => _hold(l10n),
+                            ),
+                            if (_heldCount > 0)
+                              TextButton(onPressed: _openHeld, child: Text(l10n.heldSalesCount(_heldCount))),
+                          ],
+                        );
+                      }
                       final item = cart.items[index];
                       return Padding(
                         padding: const EdgeInsets.only(bottom: kSpacing16),

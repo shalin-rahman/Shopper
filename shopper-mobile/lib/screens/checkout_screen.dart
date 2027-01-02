@@ -1,18 +1,23 @@
 import 'dart:math' as math;
 
 import 'package:shopper_mobile/l10n/app_localizations.dart';
+import '../core/bangla_qr.dart';
 import '../core/design_system.dart';
 import '../core/localized_text.dart';
 import '../core/money.dart';
+import '../core/serials.dart';
 import '../data/repositories/till_desk.dart';
 import '../domain/entities/cart.dart';
+import '../domain/entities/held_sale.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/bloc/cart/cart_bloc.dart';
 import '../core/bloc/orders/orders_bloc.dart';
 import '../core/bloc/printer/printer_bloc.dart';
 import '../widgets/index.dart';
+import '../widgets/serials_field.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key, this.desk = const TillDesk()});
@@ -31,6 +36,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   final TextEditingController _discountController = TextEditingController();
 
+  // By the id of the cart item.
+  final Map<String, TextEditingController> _serials = {};
+
   String _paymentMethod = 'cash';
   bool _percent = false;
   List<TillCustomer> _customers = const [];
@@ -42,6 +50,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _customerOpen = false;
   bool _notesOpen = false;
   double? _numberFrom;
+  String _shopQr = '';
 
   @override
   void initState() {
@@ -52,12 +61,61 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _amountPaidController.text = _total.toStringAsFixed(2);
     }
     widget.desk.customers().then((customers) {
-      if (mounted) setState(() => _customers = customers);
+      if (!mounted) return;
+      setState(() => _customers = customers);
+      _fillDraft();
     });
     widget.desk.buyerNumberFrom().then((from) {
       if (mounted) setState(() => _numberFrom = from);
     });
+    widget.desk.banglaQr().then((text) {
+      if (mounted) setState(() => _shopQr = text);
+    });
   }
+
+  /// Puts back what was typed for this cart before. What the cashier typed by now stays.
+  Future<void> _fillDraft() async {
+    final draft = await widget.desk.draft();
+    if (draft == null || !mounted) return;
+    setState(() {
+      if (_picked == null && _nameController.text.isEmpty && _phoneController.text.isEmpty) {
+        final found = _customers.where((c) => c.id == draft.customerId);
+        if (found.isNotEmpty) {
+          _picked = found.first;
+        } else {
+          _nameController.text = draft.name;
+          _phoneController.text = draft.phone;
+        }
+        if ('${draft.name}${draft.phone}'.isNotEmpty) _customerOpen = true;
+      }
+      if (_notesController.text.isEmpty && draft.notes.isNotEmpty) {
+        _notesController.text = draft.notes;
+        _notesOpen = true;
+      }
+      for (final MapEntry(key: id, value: typed) in draft.serials.entries) {
+        final field = _serials.putIfAbsent(id, TextEditingController.new);
+        if (field.text.isEmpty) field.text = typed;
+      }
+    });
+    if (_discountController.text.isEmpty && draft.discount.isNotEmpty) {
+      _percent = draft.percent;
+      _discountController.text = draft.discount;
+      _onDiscountChanged();
+    }
+  }
+
+  CartDraft get _draft => CartDraft(
+        customerId: _picked?.id,
+        name: _picked?.name ?? _nameController.text.trim(),
+        phone: _picked?.phone ?? _phoneController.text.trim(),
+        discount: _discountController.text.trim(),
+        percent: _percent,
+        notes: _notesController.text.trim(),
+        serials: {
+          for (final MapEntry(key: id, value: field) in _serials.entries)
+            if (field.text.trim().isNotEmpty) id: field.text.trim(),
+        },
+      );
 
   Cart? get _cart {
     final state = context.read<CartBloc>().state;
@@ -92,6 +150,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _notesController.dispose();
     _amountPaidController.dispose();
     _discountController.dispose();
+    for (final controller in _serials.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -155,6 +216,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final discount = _discountOn(loaded);
     if (discount == null) return _say(l10n.discountInvalid);
     if (!_onCredit && _amount == null) return _say(l10n.amountInvalid);
+    final serials = {
+      for (final item in _numbered(loaded)) item.id: readSerials(_serials[item.id]?.text ?? ''),
+    };
+    for (final item in _numbered(loaded)) {
+      if (serials[item.id]!.length > item.quantity) {
+        return _say(l10n.serialsTooMany(productName(l10n, item.product)));
+      }
+    }
+    final seen = <String>{};
+    for (final number in serials.values.expand((numbers) => numbers)) {
+      if (!seen.add(number)) return _say(l10n.serialsTwice(number));
+    }
     final cart = loaded.copyWith(billDiscount: discount);
     _total = cart.total;
     final name = _nameController.text.trim();
@@ -189,6 +262,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       notes: _notesController.text.isNotEmpty ? _notesController.text : null,
       paymentMethod: _paymentMethod,
       amountPaid: math.min(_received, _total),
+      serials: serials,
     ));
   }
 
@@ -296,6 +370,29 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  List<CartItem> _numbered(Cart cart) => cart.items.where((item) => item.product.hasSerials).toList();
+
+  // Only when something in the sale has serial numbers. It may be left empty: the shop is told later.
+  Widget _buildSerialsCard(AppLocalizations l10n, List<CartItem> items) {
+    return ShopperCard(
+      child: ShopperColumn(
+        spacing: kSpacing12,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ShopperSectionHeader(title: l10n.serials),
+          Text(l10n.serialsHint),
+          for (final item in items)
+            SerialsField(
+              key: Key('serials-${item.id}'),
+              name: productName(l10n, item.product),
+              pieces: item.quantity.floor(),
+              controller: _serials.putIfAbsent(item.id, TextEditingController.new),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDiscountCard(AppLocalizations l10n) {
     final cart = _cart;
     return ShopperCard(
@@ -342,7 +439,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   void _setReceived(double amount) => setState(() => _amountPaidController.text = amount.toStringAsFixed(2));
 
+  /// The shop's Bangla QR with what is being paid. A card goes through the shop's own machine.
+  String? get _paymentQr => _paymentMethod == 'cash' || _paymentMethod == 'card' || _onCredit
+      ? null
+      : banglaQrWithAmount(_shopQr, math.min(_received, _total));
+
   Widget _buildPaymentCard(AppLocalizations l10n) {
+    final qr = _paymentQr;
     final methods = [
       {'id': 'cash', 'label': l10n.payCash, 'icon': Icons.payments_outlined},
       {'id': 'bkash', 'label': l10n.payBkash, 'icon': Icons.smartphone_outlined},
@@ -436,6 +539,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ),
                 ],
               ),
+            if (qr != null) ...[
+              Center(
+                child: QrImageView(
+                  key: const Key('bangla-qr'),
+                  data: qr,
+                  size: 240,
+                  backgroundColor: Colors.white,
+                  semanticsLabel: l10n.banglaQrLabel,
+                ),
+              ),
+              Text(l10n.banglaQrHint, style: kBodyMedium),
+            ],
           ],
         ],
       ),
@@ -461,6 +576,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final cart = _cart;
+    final numbered = cart == null ? const <CartItem>[] : _numbered(cart);
     return BlocListener<OrdersBloc, OrdersState>(
       listener: (context, state) {
         if (state is OrderCreatedSuccess) {
@@ -479,7 +596,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(l10n, state.message))));
         }
       },
-      child: Scaffold(
+      child: PopScope(
+        // Left without selling: the customer and the discount stay with the cart.
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop && !_placing) widget.desk.saveDraft(_draft);
+        },
+        child: Scaffold(
         appBar: AppBar(
           title: Text(l10n.checkout),
         ),
@@ -489,6 +611,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const CatalogAgeNotice(),
+              if (numbered.isNotEmpty) ...[
+                _buildSerialsCard(l10n, numbered),
+                const SizedBox(height: kSpacing12),
+              ],
               _buildPaymentCard(l10n),
               const SizedBox(height: kSpacing12),
               _buildDiscountCard(l10n),
@@ -517,6 +643,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 )
               : const SizedBox.shrink(),
         ),
+      ),
       ),
     );
   }

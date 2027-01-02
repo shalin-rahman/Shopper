@@ -4437,3 +4437,94 @@ Generated 2026-12-26; search by name, line numbers are left out on purpose.
 **Verify:** full API unit and integration, ruff, web `ng test`, lint, `ng build`, `npm run e2e`. Update the Baselines line in `rules.md`, and the counts in `AGENTS.md` and `tasks.md`.
 
 **Done 2027-01-02:** docs and `tasks.md` updated; API unit 1022, integration 583, web 472 unit and 126 e2e, build, ruff and lint pass.
+
+## V53. Shop downloads its own data
+
+**Area:** API, web. **Decision:** D55.
+
+**Why:** requirements (data portability): the tenant can export its data. Today only `GET /v1/admin/tenants/{id}/export` exists, for the platform admin.
+**Rules:** `GET /v1/tenant/settings/data-export`, `AdminDep`. A ZIP with one CSV per table of `TENANT_EXPORT_TABLES` plus the shop settings, read through the shop's own context (RLS, own-database shops included). No password hashes, tokens or gateway secrets. Cells that a spreadsheet would run as a formula are made text. Written to a spooled file, not held in memory. Each download is in the audit log, written in its own short transaction after the reading.
+**Tests:** another shop's rows are absent; no secret column; a manager gets 403; the audit row exists; web button.
+
+**Verify:** as in `rules.md` for each area touched.
+
+**Done 2027-01-02:** the admin downloads a ZIP of every table and the receipt photos; each download is in the change log.
+
+## V54. Due reminder by WhatsApp or SMS
+
+**Area:** Web. **Decision:** D55.
+
+**Why:** a shop collects dues by phone; nothing helps it today.
+**Rules:** on the dues report and the customer page, a WhatsApp and an SMS link for a customer with a due and a usable mobile number (`01XXXXXXXXX`, `+880`, `880`). The text (shop name, customer, amount, language of the screen) is only pre-filled: staff send it. No message is sent or stored by Shopper.
+**Tests:** number forms, Bangla text, no link without a number or a due.
+
+**Verify:** as in `rules.md` for each area touched.
+
+**Done 2027-01-02:** a ready message opens from the customer page and the dues report; staff send it.
+
+## V55. Warranty on invoice and receipt
+
+**Area:** Database, API, till. **Decision:** D55.
+
+**Why:** `products.warranty_months` is stored and never printed.
+**Rules:** the months are copied to the sale line when it is saved, so a later product change does not alter an old bill. Printed under the line on the invoice PDF, the receipt and the till's receipt: months and last day, counted from the sale date. Nothing for 0 or empty. The till gets the months by `/pos/sync` (new `catalog_since` name).
+**Tests:** static migration test; old bill unchanged after a product edit; PDF and till receipt text in both languages; offline till sale.
+
+**Verify:** as in `rules.md` for each area touched.
+
+**Done 2027-01-02:** the months are kept on the sale line (migration 087) and shown with the end date.
+
+## V56. Hold a sale on the till
+
+**Area:** Till. **Decision:** D55.
+
+**Rules:** "Hold" on the cart sets the cart aside with its customer, discount and an optional note; a list brings one back or deletes it (asks first). Kept on the phone only, per shop, branch and user; survives a restart. Takes no stock. Bringing one back re-reads prices and stock from the phone's product list and says so if a price changed; a non-empty cart is held first, never lost. Logout keeps the rule for carts that exists now.
+**Tests:** hold, restore, delete, restart, changed price, product gone.
+
+**Verify:** as in `rules.md` for each area touched.
+
+**Done 2027-01-02:** several sales can be held on the phone, with a note; logging out deletes them.
+
+## V57. Bangla QR with the bill amount
+
+**Area:** Database, API, web, till. **Decision:** D55.
+
+**Rules:** D56. Setting: the text inside the shop's Bangla QR (EMVCo merchant-presented). The API checks its CRC, currency 050 and country BD. Shown with the amount (tag 54), point of initiation 12 and a new CRC on the till's checkout and the web invoice's payment box. Payment stays confirmed by staff. Not checked with a real bank app: goes to X4.
+**Tests:** one value table for API, web and till: CRC, amount, existing tag 54 replaced, a bad text refused.
+
+**Verify:** as in `rules.md` for each area touched.
+
+**Done 2027-01-02:** the shop QR with the amount on the till and the payment box (migration 088); real bank app check is in X4.
+
+## V58. Quotations
+
+**Area:** Database, API, web. **Decision:** D55.
+
+**Rules:** own tables, number `QT-`, valid for a number of days set by the shop (default 7). Takes no stock, posts nothing to the ledger, in no sales or VAT figure. PDF with the shop header, marked as a quotation and not a VAT invoice. "Make invoice" creates a draft sale once, at the quoted prices, through the normal invoice code; an expired one warns. Same roles as invoices.
+**Tests:** totals equal `line_money`; convert twice gives one invoice; books and VAT unchanged; RLS; role matrix; 360 px Bangla.
+
+**Verify:** as in `rules.md` for each area touched.
+
+**Done 2027-01-02:** own tables and `QT-` numbers, PDF, one draft invoice at the quoted prices (migration 089).
+
+## V59. Mushak 6.6, VAT deducted at source
+
+**Area:** Database, API, web. **Decision:** D55.
+
+**Rules:** the shop as the party that deducts: from a supplier payment or purchase, a 6.6 certificate with its own yearly number, and a register for a period. The form's particulars come from the current NBR form, checked before coding. Only for a VAT-registered shop. Marked as waiting for the consultant (V3) until confirmed.
+**Tests:** numbering, totals, register, PDF in Bangla, cancelled payment.
+
+**Verify:** as in `rules.md` for each area touched.
+
+**Done 2027-01-02:** VAT deducted from a supplier as its own payment kind, 6.6 certificate and register (migration 090); the form waits for V3. API unit 1092, `test_vat_deductions`, `test_check_books`, `test_ledger_purchases` and the role matrix (119) pass; web unit 494, `layout.spec.ts` 97 and `csp.spec.ts` 34 pass.
+
+## V60. IMEI and serial numbers
+
+**Area:** Database, API, web, till. **Decision:** D55.
+
+**Rules:** a product can be marked "has serial numbers". Numbers are entered at stock-in or receiving, chosen at the sale, freed by a return or cancel, and found by search with their history (supplier, bill, customer, warranty end). One number is in stock once per shop. A product that is not marked behaves as today. An old till's sale without numbers is accepted and listed as "number missing".
+**Tests:** buy, sell, return, cancel, edit, transfer, write-off, two sales of one number at once.
+
+**Verify:** as in `rules.md` for each area touched.
+
+**Done 2027-01-02:** Numbers entered at stock-in, chosen at the sale, found with their history, on web and till (migration 091); a till sale without numbers is listed until filled in. API unit 1097, `test_serials` (7) and the role matrix (127) pass; web unit 510, `layout.spec.ts` and `csp.spec.ts` 135 pass; mobile 336 pass.

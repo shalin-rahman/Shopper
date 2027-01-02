@@ -41,6 +41,8 @@ class ProductBase(BaseModel):
     hs_code: str | None = Field(default=None, max_length=20)
     shelf_location: str | None = Field(default=None, max_length=40)
     warranty_months: int | None = Field(default=None, ge=0, le=600)
+    # Each piece has its own number (IMEI, serial number), followed from purchase to sale.
+    has_serials: bool = False
     reorder_level: Decimal | None = Field(default=None, ge=0)
     # The maker's barcode. Left out, one is made from the SKU.
     barcode: str | None = Field(default=None, max_length=64)
@@ -95,6 +97,7 @@ class ProductUpdate(BaseModel):
     hs_code: str | None = Field(default=None, max_length=20)
     shelf_location: str | None = Field(default=None, max_length=40)
     warranty_months: int | None = Field(default=None, ge=0, le=600)
+    has_serials: bool | None = None
     reorder_level: Decimal | None = Field(default=None, ge=0)
     barcode: str | None = Field(default=None, max_length=64)
     attributes: dict[str, str] | None = None
@@ -140,6 +143,7 @@ class ProductOut(BaseModel):
     hs_code: str | None = None
     shelf_location: str | None = None
     warranty_months: int | None = None
+    has_serials: bool = False
     reorder_level: Decimal | None = None
     attributes: dict[str, str] = Field(default_factory=dict)
     category_id: UUID | None
