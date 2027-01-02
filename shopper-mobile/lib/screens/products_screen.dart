@@ -147,7 +147,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           return ShopperProductCard(
                             name: productName(l10n, product),
                             description: product.manufacturer,
-                            price: '৳${product.effectivePrice.toStringAsFixed(2)}',
+                            price: l10n.taka(product.effectivePrice),
                             imageUrl: product.imageUrl,
                             isOutOfStock: product.isOutOfStock,
                             onTap: () => _addToCart(context, l10n, product),

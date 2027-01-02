@@ -179,6 +179,34 @@ void main() {
     expect((bloc.state as OrdersLoadSuccess).rejected.single.localId, 'b');
   });
 
+  test('only a sync that was asked for, and got through, downloads what changed on the web', () async {
+    var reachable = true;
+    var downloads = 0;
+    final asked = OrdersBloc(
+      createOrderUseCase: bloc.createOrderUseCase,
+      getOrdersUseCase: bloc.getOrdersUseCase,
+      syncOrdersUseCase: bloc.syncOrdersUseCase,
+      serverReachable: () async => reachable,
+      refreshCatalog: () async => downloads++,
+    );
+    addTearDown(asked.close);
+
+    asked.add(const OrdersSyncRequested(automatic: true));
+    await settle();
+    expect(downloads, 0);
+
+    asked.add(const OrdersSyncRequested());
+    await expectLater(asked.stream, emitsThrough(isA<OrdersSyncSuccess>()));
+    expect(downloads, 1);
+    await settle();
+
+    reachable = false;
+    asked.add(const OrdersSyncRequested());
+    await expectLater(asked.stream, emitsThrough(isA<OrdersSyncFailure>()));
+    expect(downloads, 1);
+    serverUnreachable.value = false;
+  });
+
   test('a rejection with a plain text error keeps the text', () async {
     await storeSale('a');
     answer({

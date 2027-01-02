@@ -87,10 +87,10 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                   childAspectRatio: 1.2,
                   children: [
                     if (costValuation != null)
-                      _summaryTile(l10n.stockValueCost, '৳${costValuation.toStringAsFixed(2)}', Colors.indigo),
-                    _summaryTile(l10n.stockValueRetail, '৳${retailValuation.toStringAsFixed(2)}', Colors.green),
-                    _summaryTile(l10n.unitsInStock, l10n.unitsOfProducts(formatQty(totalUnits), products.length), kPrimaryColor),
-                    _summaryTile(l10n.lowOrOut, '$lowOrOutCount ${l10n.itemsCount}', lowOrOutCount > 0 ? Colors.orange : Colors.teal),
+                      _summaryTile(l10n.stockValueCost, l10n.taka(costValuation), Colors.indigo),
+                    _summaryTile(l10n.stockValueRetail, l10n.taka(retailValuation), Colors.green),
+                    _summaryTile(l10n.unitsInStock, l10n.unitsOfProducts(l10n.qty(totalUnits), products.length), kPrimaryColor),
+                    _summaryTile(l10n.lowOrOut, '${l10n.digits('$lowOrOutCount')} ${l10n.itemsCount}', lowOrOutCount > 0 ? Colors.orange : Colors.teal),
                   ],
                 ),
                 const SizedBox(height: kSpacing16),
@@ -130,11 +130,11 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${product.sku ?? '—'} • ${l10n.stockLabel}: ${formatQty(product.stockQuantity)} ${product.unit ?? l10n.unitPiece}',
+                                '${product.sku ?? '—'} • ${l10n.stockLabel}: ${l10n.qty(product.stockQuantity)} ${l10n.unitName(product.unit)}',
                                 style: kBodySmall.copyWith(color: Colors.grey),
                               ),
                               Text(
-                                '${product.costPrice != null ? l10n.unitCost : l10n.unitPrice}: ৳${unitValue.toStringAsFixed(2)}',
+                                '${product.costPrice != null ? l10n.unitCost : l10n.unitPrice}: ${l10n.taka(unitValue)}',
                                 style: kBodySmall.copyWith(color: Colors.grey),
                               ),
                             ],
@@ -160,7 +160,7 @@ class _InventorySummaryScreenState extends State<InventorySummaryScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              '৳${lineValuation.toStringAsFixed(2)}',
+                              l10n.taka(lineValuation),
                               style: kBodyMedium.copyWith(
                                 fontWeight: FontWeight.w900,
                                 color: kPrimaryColor,

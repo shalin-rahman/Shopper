@@ -159,8 +159,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             ),
                             child: Text(
                               product.allowDecimal
-                                  ? '${formatQty(quantity)} ${product.unit ?? ''}'
-                                  : formatQty(quantity),
+                                  ? l10n.qtyOf(quantity, product.unit)
+                                  : l10n.qty(quantity),
                               style: kHeadline6,
                             ),
                           ),
@@ -277,7 +277,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                   Text('SKU: ${product.sku}', style: kBodySmall.copyWith(color: Colors.grey)),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '${l10n.stockLabel}: ${formatQty(product.stockQuantity)}',
+                                    '${l10n.stockLabel}: ${l10n.qty(product.stockQuantity)}',
                                     style: TextStyle(
                                       color: product.isOutOfStock ||
                                               (product.minStockLevel != null

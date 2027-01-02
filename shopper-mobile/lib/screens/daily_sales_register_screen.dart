@@ -58,7 +58,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(r.order.orderNumber, style: kBodyMedium.copyWith(fontWeight: FontWeight.bold)),
-                  Text('৳${r.order.total.toStringAsFixed(2)}', style: kBodyMedium),
+                  Text(l10n.taka(r.order.total), style: kBodyMedium),
                   Text(
                     errorText(l10n, r.reason.message),
                     style: kBodySmall,
@@ -156,7 +156,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                               children: [
                                 Text(order.orderNumber, style: kHeadline6.copyWith(fontSize: 16, fontWeight: FontWeight.w900)),
                                 Text(
-                                  '${DateFormat('d MMM, h:mm a', l10n.localeName).format(order.createdAt)} • ${order.items.length} ${l10n.itemsCount}',
+                                  '${DateFormat('d MMM, h:mm a', l10n.localeName).format(order.createdAt)} • ${l10n.digits('${order.items.length}')} ${l10n.itemsCount}',
                                   style: kBodySmall.copyWith(color: Colors.grey),
                                 ),
                               ],
@@ -198,7 +198,7 @@ class _DailySalesRegisterScreenState extends State<DailySalesRegisterScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Flexible(child: Text(l10n.totalAmount, style: kBodyMedium)),
-                          Text('৳${order.total.toStringAsFixed(2)}', style: kHeadline6.copyWith(color: kPrimaryColor, fontWeight: FontWeight.w900)),
+                          Text(l10n.taka(order.total), style: kHeadline6.copyWith(color: kPrimaryColor, fontWeight: FontWeight.w900)),
                         ],
                       ),
                     ],

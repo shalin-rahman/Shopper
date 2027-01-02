@@ -86,7 +86,7 @@ class _CartScreenState extends State<CartScreen> {
       if (restored.heldCurrent) l10n.heldCurrentToo,
       for (final c in restored.priceChanges)
         l10n.heldPriceChanged(
-            nameOf(l10n, c.nameEn, c.nameBn), c.from.toStringAsFixed(2), c.to.toStringAsFixed(2)),
+            nameOf(l10n, c.nameEn, c.nameBn), l10n.amount(c.from), l10n.amount(c.to)),
       for (final m in restored.missing) l10n.heldMissing(nameOf(l10n, m.nameEn, m.nameBn)),
     ];
     if (lines.isEmpty) return;
@@ -182,7 +182,7 @@ class _CartScreenState extends State<CartScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(l10n.subtotal, style: kBodyMedium),
-                            Text(cart.subtotal.toStringAsFixed(2), style: kBodyMedium),
+                            Text(l10n.amount(cart.subtotal), style: kBodyMedium),
                           ],
                         ),
                         const SizedBox(height: kSpacing8),
@@ -190,7 +190,7 @@ class _CartScreenState extends State<CartScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(child: Text(cart.pricesIncludeVat ? l10n.vatIncluded : l10n.taxVat, style: kBodyMedium)),
-                            Text(cart.taxAmount.toStringAsFixed(2), style: kBodyMedium),
+                            Text(l10n.amount(cart.taxAmount), style: kBodyMedium),
                           ],
                         ),
                         if (cart.rounding != 0) ...[
@@ -199,7 +199,7 @@ class _CartScreenState extends State<CartScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(child: Text(l10n.rounding, style: kBodyMedium)),
-                              Text(cart.rounding.toStringAsFixed(2), style: kBodyMedium),
+                              Text(l10n.amount(cart.rounding), style: kBodyMedium),
                             ],
                           ),
                         ],
@@ -208,7 +208,7 @@ class _CartScreenState extends State<CartScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(l10n.total, style: kHeadline3),
-                            Text(cart.total.toStringAsFixed(2),
+                            Text(l10n.amount(cart.total),
                                 style: kHeadline3.copyWith(color: kPrimaryColor)),
                           ],
                         ),
@@ -263,7 +263,7 @@ class _CartLine extends StatelessWidget {
       context,
       title: productName(l10n, item.product),
       unit: item.pack == null
-          ? item.product.unit ?? l10n.unitPiece
+          ? l10n.unitName(item.product.unit)
           : packLabel(l10n, item.pack!, item.product.unit),
       initial: item.countPrice,
     );
@@ -303,7 +303,7 @@ class _CartLine extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Flexible(
-                            child: Text('${l10n.pricePrefix} ${item.countPrice.toStringAsFixed(2)}', style: kBodySmall),
+                            child: Text('${l10n.pricePrefix} ${l10n.amount(item.countPrice)}', style: kBodySmall),
                           ),
                           const SizedBox(width: kSpacing4),
                           Icon(Icons.edit_outlined, size: 14, semanticLabel: l10n.changePrice),
@@ -311,14 +311,14 @@ class _CartLine extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Text('= ৳${item.amount.toStringAsFixed(2)}', style: kBodySmall),
+                  Text('= ${l10n.taka(item.amount)}', style: kBodySmall),
                 ],
               ),
             ),
             if (weighed) ...[
               OutlinedButton(
                 onPressed: () => _askQuantity(context),
-                child: Text('${formatQty(item.quantity)} ${product.unit ?? ''}'),
+                child: Text(l10n.qtyOf(item.quantity, product.unit)),
               ),
               IconButton(
                 icon: const Icon(Icons.delete_outline),
@@ -341,7 +341,7 @@ class _CartLine extends StatelessWidget {
             isExpanded: true,
             value: pack?.id ?? '',
             items: [
-              DropdownMenuItem(value: '', child: Text(product.unit ?? l10n.unitPiece)),
+              DropdownMenuItem(value: '', child: Text(l10n.unitName(product.unit))),
               for (final p in packs)
                 DropdownMenuItem(value: p.id, child: Text(packLabel(l10n, p, product.unit))),
             ],

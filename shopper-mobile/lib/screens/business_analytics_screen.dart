@@ -131,11 +131,11 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                     mainAxisSpacing: kSpacing12,
                     childAspectRatio: 1.1,
                     children: [
-                      _metricTile(l10n.avgSale, '৳${avgOrderValue.toStringAsFixed(2)}', Colors.indigo),
+                      _metricTile(l10n.avgSale, l10n.taka(avgOrderValue), Colors.indigo),
                       if (costsKnown) ...[
-                        _metricTile(l10n.stockValueCost, '৳${inventoryCostValue.toStringAsFixed(2)}', Colors.green),
-                        _metricTile(l10n.costOfSales, '৳${estimatedCogs.toStringAsFixed(2)}', kPrimaryColor),
-                        _metricTile(l10n.stockTurnover, '${itr.toStringAsFixed(2)}x', Colors.teal),
+                        _metricTile(l10n.stockValueCost, l10n.taka(inventoryCostValue), Colors.green),
+                        _metricTile(l10n.costOfSales, l10n.taka(estimatedCogs), kPrimaryColor),
+                        _metricTile(l10n.stockTurnover, '${l10n.amount(itr)}x', Colors.teal),
                       ],
                     ],
                   ),
@@ -166,7 +166,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                                     ),
                                   ),
                                   Text(
-                                    l10n.soldCount(formatQty(entry.value)),
+                                    l10n.soldCount(l10n.qty(entry.value)),
                                     style: kBodyMedium.copyWith(
                                       fontWeight: FontWeight.w900,
                                       color: kPrimaryColor,
@@ -204,7 +204,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                                     ),
                                   ),
                                   Text(
-                                    l10n.leftCount(formatQty(product.stockQuantity)),
+                                    l10n.leftCount(l10n.qty(product.stockQuantity)),
                                     style: kBodyMedium.copyWith(
                                       fontWeight: FontWeight.w900,
                                       color: Colors.orange,

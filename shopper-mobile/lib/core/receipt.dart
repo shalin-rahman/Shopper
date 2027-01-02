@@ -160,10 +160,10 @@ String _itemName(AppLocalizations l10n, OrderItem item, Product? product) =>
 
 String _quantity(AppLocalizations l10n, OrderItem item, Product? product) {
   final pack = item.pack;
-  if (pack == null) return '${formatQty(item.quantity)} ${product?.unit ?? l10n.unitPiece}';
+  if (pack == null) return '${formatQty(item.quantity)} ${l10n.unitName(product?.unit)}';
   final bangla = pack.nameBn?.trim() ?? '';
   final name = l10n.localeName == 'bn' && bangla.isNotEmpty ? bangla : pack.nameEn;
-  final unit = pack.unit ?? product?.unit ?? l10n.unitPiece;
+  final unit = l10n.unitName(pack.unit ?? product?.unit);
   return '${formatQty(item.count)} $name (${formatQty(item.quantity)} $unit)';
 }
 

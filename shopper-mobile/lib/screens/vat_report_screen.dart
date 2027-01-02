@@ -176,7 +176,7 @@ class _VatReportScreenState extends State<VatReportScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(child: Text(label, style: style)),
-        Text('৳${amount.toStringAsFixed(2)}', style: style),
+        Text(l10n.taka(amount), style: style),
       ],
     );
   }

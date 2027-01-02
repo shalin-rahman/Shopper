@@ -46,7 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
         AuthErrorReason.ownerLoginFailed => l10n.ownerLoginFailed,
         AuthErrorReason.noInternet => l10n.noInternet,
         AuthErrorReason.tooManyTries => switch (error.waitMinutes) {
-            final minutes? => l10n.loginWaitMinutes('$minutes'),
+            final minutes? => l10n.loginWaitMinutes(l10n.digits('$minutes')),
             null => l10n.loginWait,
           },
         null when error.message == 'Authentication failed' => l10n.errorLogin,

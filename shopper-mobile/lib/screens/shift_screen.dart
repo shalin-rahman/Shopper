@@ -3,6 +3,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/design_system.dart';
 import '../core/di/injection.dart';
+import '../core/localized_text.dart';
 import '../core/money.dart';
 import '../data/repositories/till_shifts.dart';
 import '../data/sources/local/database/app_database.dart';
@@ -118,7 +119,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
     await _run(() => _shifts.close(shift.id, amount, _note.text));
   }
 
-  String _money(double value) => '৳${value.toStringAsFixed(2)}';
+  String _money(double value) => AppLocalizations.of(context)!.taka(value);
 
   String _time(DateTime at) {
     final material = MaterialLocalizations.of(context);

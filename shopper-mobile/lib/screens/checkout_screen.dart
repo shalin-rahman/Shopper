@@ -243,7 +243,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
     if (!mounted) return;
     if (!_onCredit && _due > 0) {
-      final due = '৳${_due.toStringAsFixed(2)}';
+      final due = l10n.taka(_due);
       if (!await _confirm(l10n.dueConfirmTitle(due), l10n.dueConfirmBody)) return;
     }
     final numberFrom = await widget.desk.buyerNumberFrom();
@@ -346,7 +346,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(picked.nameIn(language)),
-              subtitle: Text('${picked.phone}\n${l10n.customerOwes('৳${picked.due.toStringAsFixed(2)}')}'),
+              subtitle: Text('${picked.phone}\n${l10n.customerOwes(l10n.taka(picked.due))}'),
               trailing: IconButton(
                 key: const Key('customer-clear'),
                 icon: const Icon(Icons.close),
@@ -439,7 +439,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(child: Text(l10n.total, style: kBodyMedium)),
-                Text('৳${_discounted(cart).total.toStringAsFixed(2)}', style: kHeadline6),
+                Text(l10n.taka(_discounted(cart).total), style: kHeadline6),
               ],
             ),
         ],
@@ -544,7 +544,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 children: [
                   Expanded(child: Text(l10n.changeDue, style: kBodyMedium)),
                   Text(
-                    '৳${_change.toStringAsFixed(2)}',
+                    l10n.taka(_change),
                     style: kHeadline6.copyWith(color: kPrimaryColor, fontWeight: FontWeight.w900),
                   ),
                 ],

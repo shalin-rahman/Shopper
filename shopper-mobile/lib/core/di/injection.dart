@@ -223,6 +223,7 @@ Future<void> setupDependencyInjection() async {
       getOrdersUseCase: getIt<GetOrdersUseCase>(),
       syncOrdersUseCase: getIt<SyncOrdersUseCase>(),
       serverReachable: getIt<ApiClient>().isServerReachable,
+      refreshCatalog: () => getIt<ProductRepository>().getProducts(limit: 1),
     ),
   );
 

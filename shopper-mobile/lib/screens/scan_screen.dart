@@ -158,7 +158,7 @@ class _ScanScreenState extends State<ScanScreen> {
                     key: const Key('scan-cart'),
                     onPressed: () => Navigator.pushNamed(context, AppRouter.cart),
                     icon: Icon(Icons.shopping_cart, semanticLabel: l10n.cart),
-                    label: Text('৳${state.cart.total.toStringAsFixed(2)}'),
+                    label: Text(l10n.taka(state.cart.total)),
                   ),
                 ),
               )
@@ -208,10 +208,10 @@ class _ScanScreenState extends State<ScanScreen> {
                   Text('${product.sku ?? ''}  ${product.category ?? ''}', style: kBodySmall),
                   const SizedBox(height: kSpacing8),
                   Text(
-                    '৳${(_pack?.pricedFor(product).sellPrice ?? product.effectivePrice).toStringAsFixed(2)}',
+                    l10n.taka(_pack?.pricedFor(product).sellPrice ?? product.effectivePrice),
                     style: kHeadline3,
                   ),
-                  Text(l10n.scanStock('${formatQty(product.stockQuantity)} ${product.unit ?? ''}'.trim())),
+                  Text(l10n.scanStock(l10n.qtyOf(product.stockQuantity, product.unit))),
                   if (_variants.length > 1) ...[
                     const SizedBox(height: kSpacing8),
                     Wrap(
@@ -237,7 +237,7 @@ class _ScanScreenState extends State<ScanScreen> {
                         for (final pack in [null, ...product.packs])
                           ChoiceChip(
                             label: Text(pack == null
-                                ? product.unit ?? l10n.unitPiece
+                                ? l10n.unitName(product.unit)
                                 : packLabel(l10n, pack, product.unit)),
                             selected: _pack?.id == pack?.id,
                             onSelected: (_) => setState(() => _pack = pack),

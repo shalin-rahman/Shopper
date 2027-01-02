@@ -178,6 +178,7 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     required this.getOrdersUseCase,
     required this.syncOrdersUseCase,
     this.serverReachable,
+    this.refreshCatalog,
     this.checkEvery = const Duration(minutes: 1),
   }) : super(OrdersInitial()) {
     serverUnreachable.addListener(_watchServer);
@@ -194,6 +195,9 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
 
   /// Asks the server whether it answers; null takes it that it does.
   final Future<bool> Function()? serverReachable;
+
+  /// Downloads what changed on the web, after a sync that the user asked for.
+  final Future<void> Function()? refreshCatalog;
   final Duration checkEvery;
   Timer? _check;
 
@@ -366,6 +370,9 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     // Asked before the result is told: the button must not say "done" to a server that is away.
     final away = ask && !(await serverReachable?.call() ?? true);
     if (ask) serverUnreachable.value = away;
+    // The button also brings what changed on the web: corrected sales and prices. An automatic sync
+    // does not, to save the shop's data.
+    if (!_quiet && stopped == null && !away) await refreshCatalog?.call();
     _syncing = false;
     if (isClosed) return;
 

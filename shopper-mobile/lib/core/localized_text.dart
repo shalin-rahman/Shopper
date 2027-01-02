@@ -5,6 +5,41 @@ import 'error/failures.dart';
 import 'money.dart';
 import 'services/printer_service.dart';
 
+/// Numbers and units as the app shows them. Not for text fields, receipts, phone numbers or codes.
+extension LocalizedNumbers on AppLocalizations {
+  /// [text] with Bangla digits when the app is in Bangla.
+  String digits(String text) => localeName == 'bn'
+      ? text.replaceAllMapped(RegExp('[0-9]'), (m) => String.fromCharCode(0x09E6 + int.parse(m[0]!)))
+      : text;
+
+  /// `12.50`, for a place that has its own ৳ sign or none.
+  String amount(double value) => digits(value.toStringAsFixed(2));
+
+  String taka(double value) => '৳${amount(value)}';
+
+  String qty(double value) => digits(formatQty(value));
+
+  /// `3 pcs`; the number alone for a product without a unit.
+  String qtyOf(double value, String? unit) =>
+      (unit ?? '').trim().isEmpty ? qty(value) : '${qty(value)} ${unitName(unit)}';
+
+  /// A product's unit. Common English ones are shown in Bangla; a shop's own unit stays as it is.
+  String unitName(String? unit) {
+    final name = unit?.trim() ?? '';
+    if (name.isEmpty) return unitPiece;
+    if (localeName != 'bn') return name;
+    return switch (name.toLowerCase()) {
+      'pcs' || 'pc' || 'piece' || 'pieces' => unitPiece,
+      'kg' => 'কেজি',
+      'g' || 'gm' || 'gram' => 'গ্রাম',
+      'l' || 'ltr' || 'liter' || 'litre' => 'লিটার',
+      'ml' => 'মিলি',
+      'dozen' => 'ডজন',
+      _ => name,
+    };
+  }
+}
+
 /// The product's name in the app's language.
 String productName(AppLocalizations l10n, Product product) => nameOf(l10n, product.nameEn, product.nameBn);
 
@@ -15,7 +50,7 @@ String nameOf(AppLocalizations l10n, String english, String? bangla) =>
 String packLabel(AppLocalizations l10n, ProductPack pack, String? unit) {
   final bangla = pack.nameBn?.trim() ?? '';
   final name = l10n.localeName == 'bn' && bangla.isNotEmpty ? bangla : pack.nameEn;
-  return '$name (${formatQty(pack.factor)} ${unit ?? l10n.unitPiece})';
+  return '$name (${l10n.qty(pack.factor)} ${l10n.unitName(unit)})';
 }
 
 // "Failed to load cart: <exception>" and the like. The exception is no use to a shopkeeper.

@@ -29,6 +29,21 @@ void main() {
     expect(productName(bn, product(' ')), 'Soap');
   });
 
+  test('numbers and units follow the app language', () {
+    expect(bn.taka(1234.5), '৳১২৩৪.৫০');
+    expect(en.taka(1234.5), '৳1234.50');
+    expect(bn.taka(-3), '৳-৩.০০');
+    expect(bn.qtyOf(0.25, 'kg'), '০.২৫ কেজি');
+    expect(en.qtyOf(0.25, 'kg'), '0.25 kg');
+    expect(bn.qtyOf(8, 'PCS'), '৮ পিস');
+    expect(bn.qtyOf(8, null), '৮');
+    expect(bn.unitName(null), 'পিস');
+    expect(en.unitName(' '), 'pcs');
+    expect(bn.unitName('bundle'), 'bundle');
+    expect(bn.salesWaiting(12), contains('১২'));
+    expect(en.salesWaiting(12), contains('12'));
+  });
+
   test('common failures have no English in Bangla', () {
     for (final message in [
       kNoConnectionMessage,

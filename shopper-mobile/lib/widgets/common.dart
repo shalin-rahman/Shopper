@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 import '../core/theme_provider.dart';
 import 'buttons.dart';
 import 'layouts.dart';
@@ -396,7 +397,7 @@ class ShopperQuantitySelector extends StatelessWidget {
               borderRadius: BorderRadius.circular(kBorderRadiusSmall),
             ),
             child: Text(
-              quantity.toString(),
+              AppLocalizations.of(context)?.digits('$quantity') ?? '$quantity',
               style: kBodyLarge.copyWith(fontWeight: FontWeight.w600),
             ),
           ),

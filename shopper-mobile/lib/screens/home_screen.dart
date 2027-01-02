@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/design_system.dart';
 import '../core/di/injection.dart';
+import '../core/localized_text.dart';
 import '../data/repositories/auth_repository.dart';
 import '../domain/repositories/product_repository.dart';
 import '../data/sources/local/database/app_database.dart';
@@ -213,7 +214,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _buildMetricsGrid(AppLocalizations l10n) {
     final stats = _stats;
-    String show(Object? value) => value == null ? '—' : '$value';
+    String show(Object? value) => value == null ? '—' : l10n.digits('$value');
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
@@ -224,7 +225,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       children: [
         _buildMetricCard(
           l10n.homeTodaySales,
-          stats == null ? '—' : '৳${stats.salesTotal.toStringAsFixed(2)}',
+          stats == null ? '—' : l10n.taka(stats.salesTotal),
           Icons.trending_up,
           Colors.green,
         ),

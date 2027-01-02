@@ -120,7 +120,8 @@ class _QuantityPadState extends State<_QuantityPad> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final unit = widget.unit ?? widget.product.unit ?? '';
+    final ownUnit = widget.unit ?? widget.product.unit ?? '';
+    final unit = ownUnit.isEmpty ? '' : l10n.unitName(ownUnit);
     final amount = lineMoney(_quantity, _price, widget.lineDecimals);
     final total = widget.pricesIncludeVat ? amount : amount + vatOf(amount, widget.vatRatePct);
     return AlertDialog(
@@ -170,8 +171,8 @@ class _QuantityPadState extends State<_QuantityPad> {
           const SizedBox(height: kSpacing12),
           Text(
             widget.byMoney
-                ? '${formatQty(_quantity)} $unit = ৳${total.toStringAsFixed(2)}'
-                : '${formatQty(_quantity)} $unit',
+                ? '${l10n.qtyOf(_quantity, unit)} = ${l10n.taka(total)}'
+                : l10n.qtyOf(_quantity, unit),
             style: kHeadline6,
           ),
         ],

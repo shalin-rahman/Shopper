@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 
 import '../core/design_system.dart';
+import '../core/localized_text.dart';
 import '../data/repositories/till_desk.dart';
 import '../domain/entities/held_sale.dart';
 import '../widgets/index.dart';
@@ -66,7 +67,7 @@ class _HeldSalesScreenState extends State<HeldSalesScreen> {
     return ShopperCard(
       child: ListTile(
         contentPadding: const EdgeInsets.only(left: kSpacing12),
-        title: Text('৳${sale.total.toStringAsFixed(2)}', style: kHeadline6),
+        title: Text(l10n.taka(sale.total), style: kHeadline6),
         subtitle: Text([l10n.heldAtLines(time, sale.items), if (about.isNotEmpty) about].join('\n')),
         onTap: () => Navigator.pop(context, sale.id),
         trailing: IconButton(
