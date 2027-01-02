@@ -1,16 +1,29 @@
-import 'dart:typed_data';
-
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
+import 'package:flutter/services.dart';
 
 import '../receipt.dart';
+
+const kBluetoothRefusedMessage = 'Bluetooth permission refused';
+const kBluetoothOffMessage = 'Bluetooth is off';
+
+/// Why a scan could not look for printers. [message] is one of the two above.
+class PrinterScanException implements Exception {
+  final String message;
+  const PrinterScanException(this.message);
+}
 
 class PrinterService {
   final BlueThermalPrinter _printer = BlueThermalPrinter.instance;
 
+  /// The paired printers. Throws [PrinterScanException] when the app may not look, or Bluetooth is off.
   Future<List<BluetoothDevice>> getDevices() async {
     try {
-      return await _printer.getBondedDevices();
-    } catch (e) {
+      final devices = await _printer.getBondedDevices();
+      // With Bluetooth off the phone answers with an empty list.
+      if (devices.isEmpty && await _printer.isOn == false) throw const PrinterScanException(kBluetoothOffMessage);
+      return devices;
+    } on PlatformException catch (e) {
+      if (e.code == 'no_permissions') throw const PrinterScanException(kBluetoothRefusedMessage);
       return [];
     }
   }

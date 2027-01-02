@@ -1826,6 +1826,18 @@ abstract class AppLocalizations {
   /// **'The camera cannot be used. Allow it in the phone settings, or type the number.'**
   String get cameraRefused;
 
+  /// No description provided for @bluetoothRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluetooth cannot be used. In the phone settings, allow Location or Nearby devices for this app. Android asks for it to find printers.'**
+  String get bluetoothRefused;
+
+  /// No description provided for @bluetoothOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluetooth is off. Turn it on, then scan again.'**
+  String get bluetoothOff;
+
   /// No description provided for @weight250g.
   ///
   /// In en, this message translates to:

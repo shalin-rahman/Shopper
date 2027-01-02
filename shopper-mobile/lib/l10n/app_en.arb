@@ -323,6 +323,8 @@
   "errorHeldGone": "This held sale is no longer on the phone.",
   "errorHeldNothing": "None of these products is sold any more. Delete this held sale.",
   "cameraRefused": "The camera cannot be used. Allow it in the phone settings, or type the number.",
+  "bluetoothRefused": "Bluetooth cannot be used. In the phone settings, allow Location or Nearby devices for this app. Android asks for it to find printers.",
+  "bluetoothOff": "Bluetooth is off. Turn it on, then scan again.",
   "weight250g": "250 g",
   "weight500g": "500 g",
   "weight1kg": "1 kg"

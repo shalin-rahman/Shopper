@@ -988,6 +988,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The camera cannot be used. Allow it in the phone settings, or type the number.';
 
   @override
+  String get bluetoothRefused =>
+      'Bluetooth cannot be used. In the phone settings, allow Location or Nearby devices for this app. Android asks for it to find printers.';
+
+  @override
+  String get bluetoothOff =>
+      'Bluetooth is off. Turn it on, then scan again.';
+
+  @override
   String get weight250g => '250 g';
 
   @override

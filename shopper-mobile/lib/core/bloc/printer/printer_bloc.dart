@@ -104,8 +104,11 @@ class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
 
   Future<void> _onScanRequested(PrinterScanRequested event, Emitter<PrinterState> emit) async {
     emit(PrinterScanning());
-    final devices = await printerService.getDevices();
-    emit(PrinterScanSuccess(devices));
+    try {
+      emit(PrinterScanSuccess(await printerService.getDevices()));
+    } on PrinterScanException catch (e) {
+      emit(PrinterError(e.message));
+    }
   }
 
   Future<void> _onConnectRequested(PrinterConnectRequested event, Emitter<PrinterState> emit) async {

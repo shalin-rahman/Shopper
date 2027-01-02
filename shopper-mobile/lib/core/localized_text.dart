@@ -3,6 +3,7 @@ import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../domain/entities/product.dart';
 import 'error/failures.dart';
 import 'money.dart';
+import 'services/printer_service.dart';
 
 /// The product's name in the app's language.
 String productName(AppLocalizations l10n, Product product) => nameOf(l10n, product.nameEn, product.nameBn);
@@ -38,6 +39,8 @@ String errorText(AppLocalizations l10n, String message) {
     'Adjustment failed' => l10n.errorAdjustment,
     'Failed to connect to printer' => l10n.errorPrinterConnect,
     'Failed to print receipt' => l10n.errorPrint,
+    kBluetoothRefusedMessage => l10n.bluetoothRefused,
+    kBluetoothOffMessage => l10n.bluetoothOff,
     'Shop code is required' ||
     'Shop code may use only letters, digits and hyphens' =>
       l10n.errorShopCode,

@@ -974,6 +974,14 @@ class AppLocalizationsBn extends AppLocalizations {
       'ক্যামেরা ব্যবহার করা যাচ্ছে না। ফোনের সেটিংসে ক্যামেরার অনুমতি দিন, অথবা নম্বরটি লিখুন।';
 
   @override
+  String get bluetoothRefused =>
+      'ব্লুটুথ ব্যবহার করা যাচ্ছে না। ফোনের সেটিংসে এই অ্যাপকে লোকেশন বা কাছের ডিভাইসের অনুমতি দিন। প্রিন্টার খুঁজতে অ্যান্ড্রয়েড এটি চায়।';
+
+  @override
+  String get bluetoothOff =>
+      'ব্লুটুথ বন্ধ আছে। চালু করে আবার খুঁজুন।';
+
+  @override
   String get weight250g => '২৫০ গ্রাম';
 
   @override
