@@ -156,6 +156,16 @@ void main() {
     expect(placed().single.cart.discount, 20);
   });
 
+  testWidgets('money already entered stays when a discount follows', (tester) async {
+    await pump(tester, _Desk());
+    await type(tester, 'money-received', '1000');
+    await type(tester, 'discount', '40');
+    expect(tester.widget<EditableText>(find.descendant(
+        of: find.byKey(const Key('money-received')), matching: find.byType(EditableText))).controller.text, '1000');
+    await place(tester);
+    expect(placed().single.cart.total, 760);
+  });
+
   testWidgets('a discount above the subtotal is refused', (tester) async {
     await pump(tester, _Desk(manager: true));
     await type(tester, 'discount', '801');

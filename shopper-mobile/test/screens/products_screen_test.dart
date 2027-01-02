@@ -7,6 +7,7 @@ import 'package:shopper_mobile/core/bloc/cart/cart_bloc.dart';
 import 'package:shopper_mobile/core/bloc/products/products_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import 'package:shopper_mobile/screens/products_screen.dart';
+import 'package:shopper_mobile/widgets/index.dart';
 
 import 'package:shopper_mobile/domain/entities/product.dart';
 
@@ -73,8 +74,42 @@ void main() {
     expect(tester.widgetList(find.textContaining('Item ')).length, lessThan(60));
     expect(find.text('Item 40'), findsNothing);
     await tester.scrollUntilVisible(find.text('Item 40'), 300,
-        scrollable: find.descendant(of: find.byType(GridView), matching: find.byType(Scrollable)));
+        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)));
     expect(find.text('Item 40'), findsOneWidget);
+  });
+
+  testWidgets('a card is as high as its text, also with large text', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final products = MockProductsBloc();
+    final cart = MockCartBloc();
+    Product item(String id, String name) => Product(
+        id: id, nameEn: name, price: 10, stockQuantity: 0, isActive: true, isTaxable: false,
+        manufacturer: id == 'p1' ? "Bangladesh Milk Producers' Cooperative Union" : null,
+        createdAt: DateTime(2026), updatedAt: DateTime(2026));
+    whenListen(products, const Stream<ProductsState>.empty(), initialState: ProductsLoadSuccess(
+        products: [item('p1', 'Spicy Chicken Nuggets family pack'), item('p2', 'Salt'), item('p3', 'Tea')]));
+    whenListen(cart, const Stream<CartState>.empty(), initialState: CartInitial());
+    await tester.pumpWidget(MultiBlocProvider(
+      providers: [
+        BlocProvider<ProductsBloc>.value(value: products),
+        BlocProvider<CartBloc>.value(value: cart),
+      ],
+      child: const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProductsScreen(),
+      ),
+    ));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    Size card(int i) => tester.getSize(find.byType(ShopperProductCard).at(i));
+    expect(card(1), card(0));
+    expect(card(2).width, card(0).width);
+    expect(card(2).height, lessThan(card(0).height));
   });
 
   testWidgets('added-to-cart bar closes by itself', (tester) async {

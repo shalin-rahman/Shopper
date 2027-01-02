@@ -88,8 +88,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
               context.read<ProductsBloc>().add(ProductsRefreshed(query: _searchController.text, all: true)),
         ),
       ],
-      body: ShopperColumn(
-        spacing: kSpacing16,
+      body: Column(
         children: [
           // Search Bar
           Padding(
@@ -113,6 +112,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
             ),
           ),
 
+          const SizedBox(height: kSpacing8),
           const RefusedAdjustmentsNotice(),
           const CatalogAgeNotice(),
 
@@ -140,11 +140,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       context.read<ProductsBloc>().add(ProductsRefreshed(query: _searchController.text));
                     },
                     child: Padding(
-                      padding: const EdgeInsets.all(kSpacing16),
+                      padding: const EdgeInsets.fromLTRB(kSpacing16, kSpacing8, kSpacing16, 0),
                       child: ShopperResponsiveGrid(
                         scrolls: true,
-                        // Room for a two-line name and the maker on a 360 px phone.
-                        childAspectRatio: 0.62,
                         children: state.products.map((product) {
                           return ShopperProductCard(
                             name: productName(l10n, product),

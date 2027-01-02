@@ -28,32 +28,40 @@ class ShopperSearchBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: kSurfaceColor,
         borderRadius: BorderRadius.circular(kBorderRadiusMedium),
         border: Border.all(color: Colors.grey[300]!),
       ),
-      child: TextField(
-        controller: controller,
-        onChanged: onChanged,
-        style: kBodyMedium.copyWith(color: kOnSurfaceColor),
-        decoration: InputDecoration(
-          hintText: hintText ?? 'Search...',
-          hintStyle: kBodyMedium.copyWith(color: Colors.grey),
-          prefixIcon: leading ?? const Icon(Icons.search, color: Colors.grey),
-          suffixIcon: showClearButton && controller?.text.isNotEmpty == true
-              ? IconButton(
-                  icon: const Icon(Icons.clear),
-                  tooltip: AppLocalizations.of(context)?.clearSearch,
-                  onPressed: () {
-                    controller?.clear();
-                    onChanged?.call('');
-                    onClear?.call();
-                  },
-                )
-              : trailing,
-          border: InputBorder.none,
-        ),
+      // The clear button comes and goes with the text.
+      child: controller == null
+          ? _field(context)
+          : ListenableBuilder(listenable: controller!, builder: (context, _) => _field(context)),
+    );
+  }
+
+  Widget _field(BuildContext context) {
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      style: kBodyMedium.copyWith(color: kOnSurfaceColor),
+      decoration: InputDecoration(
+        hintText: hintText ?? 'Search...',
+        hintStyle: kBodyMedium.copyWith(color: Colors.grey),
+        prefixIcon: leading ?? const Icon(Icons.search, color: Colors.grey),
+        suffixIcon: showClearButton && controller?.text.isNotEmpty == true
+            ? IconButton(
+                icon: const Icon(Icons.clear),
+                tooltip: AppLocalizations.of(context)?.clearSearch,
+                onPressed: () {
+                  controller?.clear();
+                  onChanged?.call('');
+                  onClear?.call();
+                },
+              )
+            : trailing,
+        border: InputBorder.none,
       ),
     );
   }
@@ -98,11 +106,10 @@ class ShopperFilterChip extends StatelessWidget {
   }
 }
 
-// Responsive Grid Layout
+// Responsive Grid Layout. A row is as high as its tallest card, so large text is not cut off.
 class ShopperGrid extends StatelessWidget {
   final List<Widget> children;
   final int crossAxisCount;
-  final double childAspectRatio;
   final double crossAxisSpacing;
   final double mainAxisSpacing;
 
@@ -113,7 +120,6 @@ class ShopperGrid extends StatelessWidget {
     super.key,
     required this.children,
     this.crossAxisCount = 2,
-    this.childAspectRatio = 1.0,
     this.crossAxisSpacing = kSpacing16,
     this.mainAxisSpacing = kSpacing16,
     this.scrolls = false,
@@ -121,17 +127,22 @@ class ShopperGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
+    final rows = (children.length / crossAxisCount).ceil();
+    return ListView.separated(
       shrinkWrap: !scrolls,
       physics: scrolls ? const AlwaysScrollableScrollPhysics() : const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        childAspectRatio: childAspectRatio,
-        crossAxisSpacing: crossAxisSpacing,
-        mainAxisSpacing: mainAxisSpacing,
+      itemCount: rows,
+      separatorBuilder: (_, __) => SizedBox(height: mainAxisSpacing),
+      itemBuilder: (context, row) => IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: crossAxisSpacing,
+          children: [
+            for (var i = row * crossAxisCount; i < (row + 1) * crossAxisCount; i++)
+              Expanded(child: i < children.length ? children[i] : const SizedBox.shrink()),
+          ],
+        ),
       ),
-      itemCount: children.length,
-      itemBuilder: (context, index) => children[index],
     );
   }
 }

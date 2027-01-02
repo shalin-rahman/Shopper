@@ -293,7 +293,7 @@ class ShopperProductCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (imageUrl != null)
+          if (imageUrl != null) ...[
             Container(
               height: 120,
               width: double.infinity,
@@ -305,7 +305,8 @@ class ShopperProductCard extends StatelessWidget {
                 ),
               ),
             ),
-          const SizedBox(height: kSpacing8),
+            const SizedBox(height: kSpacing8),
+          ],
           Text(
             name,
             style: kBodyLarge.copyWith(

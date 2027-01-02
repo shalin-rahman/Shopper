@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shopper_mobile/l10n/app_localizations.dart';
 import '../core/bloc/auth/auth_bloc.dart';
@@ -243,16 +244,29 @@ class _MainNavigationState extends State<MainNavigation> {
         builder: (context, unreachable, _) {
           final offline = unreachable || _noNetwork;
           final banners = signInToSync || offline || _waiting > 0;
+          final colors = Theme.of(context).colorScheme;
+          final top = signInToSync || offline ? colors.errorContainer : colors.secondaryContainer;
           return Column(
             children: [
               if (banners)
-                SafeArea(
-                  bottom: false,
-                  child: Column(
-                    children: [
-                      if (signInToSync) const _OfflineOnlyBanner(),
-                      if (offline || _waiting > 0) _SyncBanner(offline: offline, waiting: _waiting, onTap: _syncNow),
-                    ],
+                // The status bar takes the colour of the first banner, with icons that show on it.
+                AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: ThemeData.estimateBrightnessForColor(top) == Brightness.dark
+                      ? SystemUiOverlayStyle.light
+                      : SystemUiOverlayStyle.dark,
+                  child: ColoredBox(
+                    key: const Key('banner-area'),
+                    color: top,
+                    child: SafeArea(
+                      bottom: false,
+                      child: Column(
+                        children: [
+                          if (signInToSync) const _OfflineOnlyBanner(),
+                          if (offline || _waiting > 0)
+                            _SyncBanner(offline: offline, waiting: _waiting, onTap: _syncNow),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               Expanded(

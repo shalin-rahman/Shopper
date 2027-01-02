@@ -137,6 +137,18 @@ void main() {
     expect(banner, findsNothing);
   });
 
+  testWidgets('the status bar area has the colour of the banner below it', (tester) async {
+    waiting = 1;
+    await pump(tester);
+    Color area() => tester.widget<ColoredBox>(find.byKey(const Key('banner-area'))).color;
+    final colors = Theme.of(tester.element(find.byType(MainNavigation))).colorScheme;
+    expect(area(), colors.secondaryContainer);
+
+    unreachable.value = true;
+    await tester.pump();
+    expect(area(), colors.errorContainer);
+  });
+
   testWidgets('says the server cannot be reached, without a network or after a failed sync', (tester) async {
     waiting = 1;
     final l10n = await pump(tester, lang: 'bn');

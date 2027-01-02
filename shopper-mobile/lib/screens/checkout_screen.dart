@@ -133,13 +133,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Cart _discounted(Cart cart) => cart.copyWith(billDiscount: _discountOn(cart) ?? 0);
 
-  // The amount received follows the total until the cashier changes the discount again.
+  // The amount received follows the total, unless the cashier entered another amount.
   void _onDiscountChanged() {
     final cart = _cart;
     if (cart == null) return;
     setState(() {
+      final follows = _amount?.toStringAsFixed(2) == _total.toStringAsFixed(2);
       _total = _discounted(cart).total;
-      _amountPaidController.text = _total.toStringAsFixed(2);
+      if (follows) _amountPaidController.text = _total.toStringAsFixed(2);
     });
   }
 

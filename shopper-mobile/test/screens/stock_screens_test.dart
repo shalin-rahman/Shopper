@@ -102,6 +102,18 @@ void main() {
     await tester.tap(find.byIcon(Icons.clear));
     expect(typed, ['']);
   });
+
+  testWidgets('the clear button of the search box comes and goes with the text', (tester) async {
+    final controller = TextEditingController();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ShopperSearchBar(controller: controller))));
+    expect(find.byIcon(Icons.clear), findsNothing);
+    await tester.enterText(find.byType(TextField), 'rice');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.clear));
+    await tester.pump();
+    expect(controller.text, isEmpty);
+    expect(find.byIcon(Icons.clear), findsNothing);
+  });
 }
 
 class ProductsBlocWithSaved extends MockProductsBloc {
